@@ -19,9 +19,8 @@ type adaptiveChannelFilterField struct {
 	Inherited string
 	Editable  bool
 
-	// ChannelOff marks an option whose family the peer's block leaves disabled.
-	// The page greys the control out: a channel that does not exist has nowhere
-	// for a draft to write the option.
+	// ChannelOff is the initial state; an editable option can become active
+	// when the form enables its family.
 	ChannelOff bool
 
 	// Removable is set for an option the channel states itself, the only kind a
@@ -92,13 +91,7 @@ var adaptiveFilterDirections = []string{"import", "export"}
 // the staged draft, so a pending draft can never make a blocked option editable.
 func adaptiveChannelFilterFields(peer configmap.BGPSession, staged []configmap.ChannelDraft, canSave bool) []adaptiveChannelFilterField {
 	var fields []adaptiveChannelFilterField
-	channels := append([]configmap.Channel(nil), peer.Channels...)
-	for _, family := range adaptiveNewPeerFamilies {
-		if !slices.ContainsFunc(channels, func(channel configmap.Channel) bool { return channel.Family == family }) {
-			channels = append(channels, configmap.Channel{Family: family})
-		}
-	}
-	for _, channel := range channels {
+	for _, channel := range adaptivePeerFormChannels(peer) {
 		if channel.Family != "ipv4" && channel.Family != "ipv6" {
 			continue
 		}
@@ -123,7 +116,7 @@ func adaptiveChannelFilterFields(peer configmap.BGPSession, staged []configmap.C
 					field.Inherited = channel.PolicyBlockFor(direction).Construct.InheritedFrom
 				}
 			}
-			field.Editable = field.Editable && canSave && !off
+			field.Editable = field.Editable && canSave
 			field.Removable = field.Editable && filter.Origin == configmap.OriginLocal
 			fields = append(fields, field)
 		}
@@ -230,7 +223,7 @@ func adaptiveChannelFilterChanges(r *http.Request, v *adaptivePeerFormView) ([]c
 	var changes []configmap.ChannelDraft
 	valid := true
 	for _, field := range v.ChannelFilters {
-		if !field.Editable || adaptiveChannelPostedOff(r, field.Family) {
+		if !field.Editable || !adaptiveChannelFormActive(r, v.ChannelToggles, field.Family) {
 			continue
 		}
 		ref, problem := adaptiveChannelFilterDraft(field.Value, r.FormValue(field.Input))

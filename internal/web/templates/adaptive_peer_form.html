@@ -130,13 +130,13 @@
 								{{if and .Inherited .Editable}}
 								<details class="inherited-policy-details">
 									<summary class="inherited-policy">Inherited by template {{.Inherited}}</summary>
-									<select id="{{.Input}}" name="{{.Input}}" class="mono">
+									<select id="{{.Input}}" name="{{.Input}}" class="mono" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}>
 										<option value="" selected>Use template {{.Inherited}}</option>
 										{{range $field.Choices $.PolicyChoices}}<option value="{{.Value}}">{{.Label}}</option>{{end}}
 									</select>
 								</details>
 								{{else if or .Editable .ChannelOff}}
-								<select id="{{.Input}}" name="{{.Input}}" class="mono"{{if .ChannelOff}} disabled{{end}}>
+								<select id="{{.Input}}" name="{{.Input}}" class="mono"{{if .Editable}} data-peer-channel="{{.Family}}"{{end}}{{if or .ChannelOff (not .Editable)}} disabled{{end}}>
 									{{if not .Value}}<option value="" selected>No explicit policy</option>{{end}}
 									{{if .CustomPolicyChoice $.PolicyChoices}}<option value="{{.Value}}" selected>{{.Value}}</option>{{end}}
 									{{range $field.Choices $.PolicyChoices}}<option value="{{.Value}}"{{if eq .Value $field.Value}} selected{{end}}>{{.Label}}</option>{{end}}
@@ -144,7 +144,7 @@
 								{{else}}
 								<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" disabled>
 								{{end}}
-								{{if .Removable}}<label class="check"><input type="checkbox" name="{{.RemoveInput}}" value="1"{{if .Removed}} checked{{end}}> Remove this statement</label>{{end}}
+								{{if .Removable}}<label class="check"><input type="checkbox" name="{{.RemoveInput}}" value="1" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}{{if .Removed}} checked{{end}}> Remove this statement</label>{{end}}
 								{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							{{end}}
@@ -165,8 +165,8 @@
 							<div class="field">
 								{{$label := printf "%s import limit" .Family}}
 								<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}</div>
-								<input type="text" inputmode="numeric" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off" placeholder="number of routes"{{if not .Editable}} disabled{{end}}>
-								{{if .Removable}}<label class="check"><input type="checkbox" name="{{.RemoveInput}}" value="1"{{if .Removed}} checked{{end}}> Remove this statement</label>{{end}}
+								<input type="text" inputmode="numeric" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off" placeholder="number of routes"{{if .Editable}} data-peer-channel="{{.Family}}"{{end}}{{if or .ChannelOff (not .Editable)}} disabled{{end}}>
+								{{if .Removable}}<label class="check"><input type="checkbox" name="{{.RemoveInput}}" value="1" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}{{if .Removed}} checked{{end}}> Remove this statement</label>{{end}}
 								{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							{{end}}

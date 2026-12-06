@@ -33,8 +33,32 @@ func adaptiveChannelToggles(peer configmap.BGPSession, templates []configmap.BGP
 	return rows
 }
 
-func adaptiveChannelPostedOff(r *http.Request, family string) bool {
-	return r.PostFormValue("channel_"+family) == "off"
+func adaptiveChannelFormActive(r *http.Request, rows []adaptiveChannelToggle, family string) bool {
+	for _, row := range rows {
+		if row.Family != family {
+			continue
+		}
+		if !row.Locked && row.Inherited == "" {
+			switch r.PostFormValue("channel_" + family) {
+			case "on":
+				return true
+			case "off":
+				return false
+			}
+		}
+		return row.Present
+	}
+	return false
+}
+
+func adaptivePeerFormChannels(peer configmap.BGPSession) []configmap.Channel {
+	channels := append([]configmap.Channel(nil), peer.Channels...)
+	for _, family := range adaptiveNewPeerFamilies {
+		if !slices.ContainsFunc(channels, func(channel configmap.Channel) bool { return channel.Family == family }) {
+			channels = append(channels, configmap.Channel{Family: family})
+		}
+	}
+	return channels
 }
 
 func adaptiveChannelToggleChanges(r *http.Request, rows []adaptiveChannelToggle, changes []configmap.ChannelDraft) []configmap.ChannelDraft {

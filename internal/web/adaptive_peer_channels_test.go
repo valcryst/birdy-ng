@@ -490,10 +490,10 @@ func TestAdaptivePeerChannelFilterGreysOutTheOptionsOfADisabledChannel(t *testin
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 	for _, want := range []string{
-		`<select id="ipv4_import" name="ipv4_import" class="mono">`,
-		`<select id="ipv4_export" name="ipv4_export" class="mono">`,
-		`<select id="ipv6_import" name="ipv6_import" class="mono" disabled>`,
-		`<select id="ipv6_export" name="ipv6_export" class="mono" disabled>`,
+		`<select id="ipv4_import" name="ipv4_import" class="mono" data-peer-channel="ipv4">`,
+		`<select id="ipv4_export" name="ipv4_export" class="mono" data-peer-channel="ipv4">`,
+		`<select id="ipv6_import" name="ipv6_import" class="mono" data-peer-channel="ipv6" disabled>`,
+		`<select id="ipv6_export" name="ipv6_export" class="mono" data-peer-channel="ipv6" disabled>`,
 		"The ipv6 channel is disabled",
 	} {
 		if !strings.Contains(page, want) {
@@ -527,8 +527,8 @@ func TestAdaptivePeerChannelFilterGreysOutAChannelTheDraftDisables(t *testing.T)
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V6/edit", nil).Body.String()
 	for _, want := range []string{
-		`<select id="ipv4_import" name="ipv4_import" class="mono">`,
-		`<select id="ipv6_import" name="ipv6_import" class="mono" disabled>`,
+		`<select id="ipv4_import" name="ipv4_import" class="mono" data-peer-channel="ipv4">`,
+		`<select id="ipv6_import" name="ipv6_import" class="mono" data-peer-channel="ipv6" disabled>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the form should contain %q", want)

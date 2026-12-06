@@ -123,8 +123,17 @@
 		});
 	}
 
+	function syncPeerChannels() {
+		form.querySelectorAll("[data-peer-channel]").forEach(function (el) {
+			var toggle = document.getElementById("channel_" + el.getAttribute("data-peer-channel"));
+			if (toggle) el.disabled = toggle.value !== "on";
+		});
+	}
+
 	syncFamilies();
+	syncPeerChannels();
 	form.addEventListener("change", syncFamilies);
+	form.addEventListener("change", syncPeerChannels);
 	form.addEventListener("input", schedule);
 	form.addEventListener("change", schedule);
 	if (form.hasAttribute("data-preview-initial")) run();

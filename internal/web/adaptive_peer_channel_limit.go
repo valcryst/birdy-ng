@@ -16,12 +16,13 @@ const maxImportLimit = 2147483647
 const importLimitRangeProblem = "Enter an import limit between 1 and 2147483647 routes."
 
 type adaptiveChannelLimitField struct {
-	Family   string
-	Input    string
-	Value    string
-	Origin   string
-	Where    string
-	Editable bool
+	Family     string
+	Input      string
+	Value      string
+	Origin     string
+	Where      string
+	Editable   bool
+	ChannelOff bool
 
 	// Removable and Removed work as on adaptiveChannelFilterField.
 	Removable   bool
@@ -34,13 +35,14 @@ type adaptiveChannelLimitField struct {
 // show: one the config names, or one an include or an unresolved template may hold.
 func adaptiveChannelLimitFields(peer configmap.BGPSession, staged []configmap.ChannelDraft, canSave bool) []adaptiveChannelLimitField {
 	var fields []adaptiveChannelLimitField
-	for _, channel := range peer.Channels {
+	for _, channel := range adaptivePeerFormChannels(peer) {
 		if channel.Family != "ipv4" && channel.Family != "ipv6" {
 			continue
 		}
 		stagedChannel := stagedChannelDraft(staged, channel.Family)
 		field := adaptiveChannelLimitField{
 			Family: channel.Family, Input: channel.Family + "_import_limit",
+			ChannelOff:  !adaptiveChannelPresent(peer.Channels, channel.Family, stagedChannel),
 			RemoveInput: channel.Family + "_import_limit_remove", Removed: stagedChannel.RemoveImportLimit,
 		}
 		adaptiveChannelLimitValue(&field, peer, channel, stagedChannel.ImportLimit)
@@ -129,7 +131,7 @@ func importLimitNumber(text string) (int64, bool) {
 func adaptiveChannelLimitChanges(r *http.Request, v *adaptivePeerFormView, changes []configmap.ChannelDraft) ([]configmap.ChannelDraft, bool) {
 	valid := true
 	for _, field := range v.ChannelLimits {
-		if !field.Editable || adaptiveChannelPostedOff(r, field.Family) {
+		if !field.Editable || !adaptiveChannelFormActive(r, v.ChannelToggles, field.Family) {
 			continue
 		}
 		limit, problem := adaptiveImportLimitDraft(field.Value, r.FormValue(field.Input))
