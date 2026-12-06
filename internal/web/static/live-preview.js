@@ -114,6 +114,17 @@
 		timer = setTimeout(run, 350);
 	}
 
+	// A family checkbox owns the controls marked data-family: a switched-off family is
+	// not part of the config being edited, so its controls are off and unsubmitted.
+	function syncFamilies() {
+		form.querySelectorAll("[data-family]").forEach(function (el) {
+			var box = form.elements.namedItem("family" + el.getAttribute("data-family").toUpperCase());
+			if (box) el.disabled = !box.checked;
+		});
+	}
+
+	syncFamilies();
+	form.addEventListener("change", syncFamilies);
 	form.addEventListener("input", schedule);
 	form.addEventListener("change", schedule);
 })();

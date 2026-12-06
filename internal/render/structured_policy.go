@@ -3,6 +3,7 @@ package render
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/configmap"
@@ -18,9 +19,10 @@ import (
 // explicit binding: a structured policy reads BOGONS_V4, rpki4 or BOGON_ASNS only
 // when the spec names them, and checks the local ASN only when the spec carries
 // it, because an Adaptive config holds what its operator declared and nothing
-// else. An empty binding is left out of the filter. A family with no rule of its
-// own is not rendered, except that an accept-only set of one family rejects the
-// other family rather than disappearing there.
+// else. An empty binding is left out of the filter. A family outside Families is
+// not rendered at all; inside it, a family with no rule of its own is left out
+// too, except that an accept-only set of one family rejects the other family
+// rather than disappearing there.
 //
 // The direction decides what happens to a route the policy lets through:
 //
@@ -33,10 +35,15 @@ import (
 //     anything else reaches the closing reject (RFC 8212).
 type StructuredPolicy struct {
 	// Name is the policy's name, a BIRD symbol of at most store.MaxPolicyNameLen
-	// characters. The rendered filters are imp_<Name>_v4 and imp_<Name>_v6 for an
-	// import policy, exp_<Name>_v4 and exp_<Name>_v6 for an export one.
+	// characters. The rendered filters are <Name>_v4 and <Name>_v6; the family suffix
+	// is what keeps the two symbols apart, and the direction is no part of a name.
 	Name      string
 	Direction string
+	// Families names the address families the policy renders for: "ipv4", "ipv6"
+	// or both. Empty makes both eligible, and a family with no applicable rule
+	// still renders no filter. What goes in here is the operator's choice and
+	// nothing else: no rule and no filter name decides it.
+	Families []string
 
 	// DefaultRoute decides what an import policy does with 0.0.0.0/0 and ::/0:
 	// store.DefaultReject drops it, store.DefaultAccept lets it through, and
@@ -79,10 +86,11 @@ type StructuredPolicy struct {
 	ROATableV4 string
 	ROATableV6 string
 	// ROV is the route-origin validation mode: store.ROVOff (the zero value too),
-	// store.ROVLog or store.ROVReject. Import only. A mode other than off needs
-	// both ROA tables: validating one family and quietly skipping the other is how
-	// a config ends up looking protected and is not. A table nothing fills reports
-	// every route unknown, which looks like RPKI working and protects nothing.
+	// store.ROVLog or store.ROVReject. Import only. A mode other than off needs the
+	// ROA table of every family in Families: validating one family and quietly
+	// skipping the other is how a config ends up looking protected and is not. A
+	// table nothing fills reports every route unknown, which looks like RPKI
+	// working and protects nothing.
 	ROV string
 	// ROVLogTag is the community a log-only policy stamps on an invalid route.
 	// Required for store.ROVLog, refused otherwise. A large community is tagged
@@ -162,7 +170,7 @@ type PolicyFilter struct {
 }
 
 // RenderStructuredPolicy renders spec as one standalone BIRD filter per address
-// family that has a rule of its own, IPv4 first.
+// family in Families that has a rule of its own, IPv4 first.
 //
 // It declares none of the symbols the filters reference: the bound prefix sets,
 // AS sets, ROA tables and named communities must exist in the config the filters
@@ -180,7 +188,7 @@ func RenderStructuredPolicy(spec StructuredPolicy) ([]PolicyFilter, error) {
 		if !structuredPolicyHasRule(spec, fam) {
 			continue
 		}
-		name := policyPrefix(spec.Direction) + spec.Name + "_" + fam.suffix
+		name := spec.Name + "_" + fam.suffix
 		var b strings.Builder
 		writeStructuredFilter(&b, spec, fam, name)
 		filters = append(filters, PolicyFilter{Family: fam.channel, Name: name, Source: b.String()})
@@ -205,15 +213,33 @@ func normalizeStructuredPolicy(spec StructuredPolicy) StructuredPolicy {
 	if spec.ROV == "" {
 		spec.ROV = store.ROVOff
 	}
+	if len(spec.Families) > 0 {
+		families := make([]string, len(spec.Families))
+		for i, family := range spec.Families {
+			families[i] = strings.TrimSpace(family)
+		}
+		spec.Families = families
+	}
 	return spec
 }
 
-// The two symbols each filter reads; everything else about a family is fixed.
+// The families the spec renders for, IPv4 first. An empty list renders both, which is
+// what a caller without a family choice of its own gets.
 func structuredFamilies(spec StructuredPolicy) []family {
 	v4, v6 := familyV4, familyV6
 	v4.bogonSet, v4.roaTable = spec.BogonSetV4, spec.ROATableV4
 	v6.bogonSet, v6.roaTable = spec.BogonSetV6, spec.ROATableV6
-	return []family{v4, v6}
+	both := []family{v4, v6}
+	if len(spec.Families) == 0 {
+		return both
+	}
+	chosen := make([]family, 0, len(both))
+	for _, fam := range both {
+		if slices.Contains(spec.Families, fam.channel) {
+			chosen = append(chosen, fam)
+		}
+	}
+	return chosen
 }
 
 // structuredPolicyCoversFamily keeps an export policy's additions, deletions and
@@ -246,16 +272,21 @@ func structuredPolicyCoversFamily(spec StructuredPolicy, fam family) bool {
 	return false
 }
 
-// structuredPolicyHasRule decides whether a family gets a filter. ROV counts here
-// only for a family with a ROA table, so a policy can validate one family and say
-// nothing about the other.
+// structuredPolicyHasRule decides whether a family gets a filter. ROV counts wherever
+// it has a table, and for every family the operator selected explicitly: asking for
+// ROV there is a rule of its own, so a missing table is reported instead of the family
+// being skipped without a word.
 func structuredPolicyHasRule(spec StructuredPolicy, fam family) bool {
-	return spec.ROV != store.ROVOff && fam.roaTable != "" || structuredPolicyCoversFamily(spec, fam)
+	rovApplies := spec.ROV != store.ROVOff &&
+		(fam.roaTable != "" || slices.Contains(spec.Families, fam.channel))
+	return rovApplies || structuredPolicyCoversFamily(spec, fam)
 }
 
-// StructuredROATablesMissing lists the channels this policy covers but cannot
-// validate, because no ROA table is named for them. A family with no rule of its
-// own needs no table, which is what lets a policy validate IPv4 only.
+// StructuredROATablesMissing lists the channels this policy renders for but cannot
+// validate, because no ROA table is named for them. A family with no rule of its own
+// needs no table, which is what lets a policy validate IPv4 only. A family the
+// operator selected explicitly needs its table even when ROV is its only rule: the
+// filter is what would carry the check.
 //
 // The builder marks the returned channels' selects; the renderer refuses the spec,
 // because a filter that validates against nothing looks protected and is not.
@@ -266,14 +297,19 @@ func StructuredROATablesMissing(spec StructuredPolicy) []string {
 	}
 	var missing []string
 	for _, fam := range structuredFamilies(spec) {
-		if fam.roaTable == "" && structuredPolicyCoversFamily(spec, fam) {
+		if fam.roaTable == "" && structuredPolicyHasRule(spec, fam) {
 			missing = append(missing, fam.channel)
 		}
 	}
 	if len(missing) == 0 && spec.ROATableV4 == "" && spec.ROATableV6 == "" {
 		// ROV with no table at all checks nothing, whichever families the policy
-		// otherwise covers.
-		return []string{familyV4.channel, familyV6.channel}
+		// otherwise covers. It can only name the families the policy renders for.
+		families := structuredFamilies(spec)
+		channels := make([]string, 0, len(families))
+		for _, fam := range families {
+			channels = append(channels, fam.channel)
+		}
+		return channels
 	}
 	return missing
 }
@@ -500,6 +536,9 @@ func validateStructuredPolicy(spec StructuredPolicy) error {
 	if spec.Direction != store.DirImport && spec.Direction != store.DirExport {
 		return fmt.Errorf("direction %q is neither %q nor %q", spec.Direction, store.DirImport, store.DirExport)
 	}
+	if err := validateStructuredFamilies(spec); err != nil {
+		return err
+	}
 	if err := validateStructuredSymbols(spec); err != nil {
 		return err
 	}
@@ -510,6 +549,17 @@ func validateStructuredPolicy(spec StructuredPolicy) error {
 		return err
 	}
 	return validateStructuredOptions(spec)
+}
+
+// validateStructuredFamilies refuses a family BIRD has no channel for. Ignoring it
+// would narrow the scope without a word, which is the failure this field exists to end.
+func validateStructuredFamilies(spec StructuredPolicy) error {
+	for _, family := range spec.Families {
+		if family != familyV4.channel && family != familyV6.channel {
+			return fmt.Errorf("Families holds %q, want %q or %q", family, familyV4.channel, familyV6.channel)
+		}
+	}
+	return nil
 }
 
 // validateStructuredSymbols refuses a name that is not a BIRD symbol: it would be

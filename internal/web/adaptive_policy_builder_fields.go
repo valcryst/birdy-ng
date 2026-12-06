@@ -23,6 +23,12 @@ type adaptivePolicyBuilderView struct {
 
 	Direction string
 
+	// FamilyV4 and FamilyV6 are the render scope, both on by default. Nothing else
+	// decides it: a rule's presence and the policy's name are both guesses about what
+	// the operator wants rendered.
+	FamilyV4 bool
+	FamilyV6 bool
+
 	// A list is empty when the config declares nothing the matching control could
 	// bind, which keeps a preset from naming a symbol that does not exist.
 	PrefixV4     []adaptivePolicyOption
@@ -123,6 +129,7 @@ func populateAdaptivePolicyBuilder(v *adaptivePolicyBuilderView, source adaptive
 	v.IsNew = true
 	v.bindings = adaptivePolicyBuilderBindings(source.parsed, pending)
 	v.Direction = adaptivePolicyPresetDirection(v.Direction)
+	v.FamilyV4, v.FamilyV6 = true, true
 	v.Files, v.File = adaptivePolicyBuilderFiles(v.File, source)
 	v.Communities = v.bindings.communityDefs()
 	v.PrefixV4, v.PrefixV6 = v.bindings.prefixOptions(store.FamilyV4), v.bindings.prefixOptions(store.FamilyV6)

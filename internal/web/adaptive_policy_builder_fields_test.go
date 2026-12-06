@@ -13,7 +13,7 @@ import (
 	"github.com/valcryst/birdy-ng/internal/store"
 )
 
-// The filter imp_EXISTING_v4 collides with what a policy named EXISTING becomes.
+// The filter EXISTING_v4 collides with what a policy named EXISTING becomes.
 const adaptivePolicyBuilderConf = `router id 10.99.0.1;
 define ALLOW_V4 = [ 192.0.2.0/24 ];
 define ALLOW_V6 = [ 2001:db8::/32 ];
@@ -23,7 +23,7 @@ define CUSTOMER_AS = [ 64500 ];
 define BLOCKED = (64500, 666);
 roa4 table rpki4;
 roa6 table rpki6;
-filter imp_EXISTING_v4 { reject; }
+filter EXISTING_v4 { reject; }
 protocol bgp UPSTREAM {
   local as 65547;
   neighbor 192.0.2.1 as 65001;
@@ -109,6 +109,8 @@ func TestAdaptivePolicyBuilderRendersOneFilterPerFamily(t *testing.T) {
 		"direction":        {"import"},
 		"name":             {"LAB_IN"},
 		"file":             {v.File},
+		"familyV4":         {"on"},
+		"familyV6":         {"on"},
 		"bogonV4":          {"DISTRUST_V4"},
 		"matchCommunity":   {"BLOCKED"},
 		"addCommunity":     {"65000:666\n(65547, 900, 1)\nLAB_BLOCK"},
@@ -133,7 +135,7 @@ func TestAdaptivePolicyBuilderRendersOneFilterPerFamily(t *testing.T) {
 		t.Fatalf("staged filters = %+v, want one per family", draft.Policies)
 	}
 	if got, want := []string{draft.Policies[0].Name, draft.Policies[1].Name},
-		[]string{"imp_LAB_IN_v4", "imp_LAB_IN_v6"}; !slices.Equal(got, want) {
+		[]string{"LAB_IN_v4", "LAB_IN_v6"}; !slices.Equal(got, want) {
 		t.Fatalf("staged filter names = %v, want %v", got, want)
 	}
 	v4, v6 := *draft.Policies[0].Body, *draft.Policies[1].Body
@@ -183,8 +185,8 @@ func TestAdaptivePolicyBuilderRendersOneFilterPerFamily(t *testing.T) {
 		draft.Communities[0].Kind != configmap.ChangeCreate || draft.Communities[0].Value != "(65547, 666, 1)" {
 		t.Fatalf("staged communities = %+v, want the named define as a tuple", draft.Communities)
 	}
-	if !strings.HasPrefix(v.Preview, "define LAB_BLOCK = (65547, 666, 1);\n\nfilter imp_LAB_IN_v4\n{") ||
-		!strings.Contains(v.Preview, "filter imp_LAB_IN_v6\n{") {
+	if !strings.HasPrefix(v.Preview, "define LAB_BLOCK = (65547, 666, 1);\n\nfilter LAB_IN_v4\n{") ||
+		!strings.Contains(v.Preview, "filter LAB_IN_v6\n{") {
 		t.Errorf("Preview does not open with the define and both filters:\n%s", v.Preview)
 	}
 	parsed, diagnostics := birdcfg.ParseFile("policy builder preview", v.Preview)
@@ -196,14 +198,15 @@ func TestAdaptivePolicyBuilderRendersOneFilterPerFamily(t *testing.T) {
 	}
 }
 
-// A policy validates the families it has rules for. ROV with one table and no other
-// rule is an IPv4-only policy, not a reason to demand the IPv6 table.
+// A policy validates the families it is checked for. With IPv6 switched off, ROV
+// needs only the IPv4 table.
 func TestAdaptivePolicyBuilderStagesAnIPv4OnlyROVPolicy(t *testing.T) {
 	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
 	form := url.Values{
 		"direction": {"import"},
 		"name":      {"STRICT_V4"},
 		"file":      {v.File},
+		"familyV4":  {"on"},
 		"rov":       {"reject"},
 		"roa4":      {"rpki4"},
 	}
@@ -211,8 +214,8 @@ func TestAdaptivePolicyBuilderStagesAnIPv4OnlyROVPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("structuredPolicyDraft: %v (errs %v)", err, v.Errs)
 	}
-	if len(draft.Policies) != 1 || draft.Policies[0].Name != "imp_STRICT_V4_v4" {
-		t.Fatalf("staged filters = %+v, want only imp_STRICT_V4_v4", draft.Policies)
+	if len(draft.Policies) != 1 || draft.Policies[0].Name != "STRICT_V4_v4" {
+		t.Fatalf("staged filters = %+v, want only STRICT_V4_v4", draft.Policies)
 	}
 	if !strings.Contains(*draft.Policies[0].Body, "if roa_check(rpki4, net, bgp_path.last) = ROA_INVALID then reject") {
 		t.Errorf("the staged v4 filter does not validate:\n%s", *draft.Policies[0].Body)
@@ -225,6 +228,8 @@ func TestAdaptivePolicyBuilderExportSelectsInsteadOfStamping(t *testing.T) {
 		"direction":       {"export"},
 		"name":            {"LAB_OUT"},
 		"file":            {v.File},
+		"familyV4":        {"on"},
+		"familyV6":        {"on"},
 		"announceV4":      {"ALLOW_V4"},
 		"announceDefault": {"on"},
 		"roleTag":         {"BLOCKED\n65000:7"},
@@ -234,8 +239,8 @@ func TestAdaptivePolicyBuilderExportSelectsInsteadOfStamping(t *testing.T) {
 		t.Fatalf("structuredPolicyDraft: %v (errs %v)", err, v.Errs)
 	}
 
-	if len(draft.Policies) != 2 || draft.Policies[0].Name != "exp_LAB_OUT_v4" ||
-		draft.Policies[1].Name != "exp_LAB_OUT_v6" {
+	if len(draft.Policies) != 2 || draft.Policies[0].Name != "LAB_OUT_v4" ||
+		draft.Policies[1].Name != "LAB_OUT_v6" {
 		t.Fatalf("staged filters = %+v, want the default route of both families", draft.Policies)
 	}
 	v4, v6 := *draft.Policies[0].Body, *draft.Policies[1].Body
@@ -265,9 +270,9 @@ func TestAdaptivePolicyBuilderRefusesInvalidBindings(t *testing.T) {
 	}{
 		{
 			name:  "a definition named like the policy's own filter",
-			form:  url.Values{"definitionName": {"imp_LAB_IN_v4"}, "definitionValue": {"65000:7"}},
+			form:  url.Values{"definitionName": {"LAB_IN_v4"}, "definitionValue": {"65000:7"}},
 			field: "definitionName",
-			want:  "imp_LAB_IN_v4",
+			want:  "LAB_IN_v4",
 		},
 		{
 			name:  "a prefix set of the other family",
@@ -279,12 +284,12 @@ func TestAdaptivePolicyBuilderRefusesInvalidBindings(t *testing.T) {
 			name:  "a filter name the config declares",
 			form:  url.Values{"name": {"EXISTING"}},
 			field: "name",
-			want:  "imp_EXISTING_v4",
+			want:  "EXISTING_v4",
 		},
 		{
 			name: "a filter name a pending draft changes",
 			pending: configmap.Draft{Policies: []configmap.PolicyDraft{
-				{Name: "imp_LAB_IN_v4", Kind: configmap.ChangeUpdate},
+				{Name: "LAB_IN_v4", Kind: configmap.ChangeUpdate},
 			}},
 			field: "name",
 			want:  "pending draft",
@@ -298,6 +303,14 @@ func TestAdaptivePolicyBuilderRefusesInvalidBindings(t *testing.T) {
 		{
 			name:  "ROV without the table of a family the policy covers",
 			form:  url.Values{"rov": {"reject"}, "roa4": {"rpki4"}, "maxAsPathLen": {"64"}},
+			field: "roa6",
+			want:  "IPv6",
+		},
+		{
+			// The checked family is the scope: ROV there is a rule of its own, so the
+			// missing table is named instead of the family being skipped.
+			name:  "ROV without the table of a checked family",
+			form:  url.Values{"rov": {"reject"}, "roa4": {"rpki4"}},
 			field: "roa6",
 			want:  "IPv6",
 		},
@@ -317,10 +330,11 @@ func TestAdaptivePolicyBuilderRefusesInvalidBindings(t *testing.T) {
 			name:  "a policy without a rule",
 			form:  url.Values{"bogonV4": {""}},
 			field: "name",
-			want:  "permit nothing",
+			want:  "An empty policy cannot be saved.",
 		},
 	}
-	base := url.Values{"direction": {"import"}, "name": {"LAB_IN"}, "bogonV4": {"DISTRUST_V4"}}
+	base := url.Values{"direction": {"import"}, "name": {"LAB_IN"}, "bogonV4": {"DISTRUST_V4"},
+		"familyV4": {"on"}, "familyV6": {"on"}}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			v, _ := newAdaptivePolicyBuilderTest(t, tc.pending)
@@ -393,6 +407,43 @@ func TestAdaptivePolicyBuilderPreviewNamesTheRefusedField(t *testing.T) {
 	}
 	if payload.Err == "" {
 		t.Error("the joined error must stay for a browser still running the previous live-preview.js")
+	}
+}
+
+// A name alone is a form being filled in, not a mistake: the preview stays quiet and
+// only the save names the missing rule.
+func TestAdaptivePolicyBuilderBlamesTheMissingRuleOnSaveOnly(t *testing.T) {
+	env := policyEnv(t)
+	form := url.Values{
+		"policyBuilder": {"1"},
+		"direction":     {"import"},
+		"name":          {"LAB"},
+		"file":          {adaptiveBuilderSelectedFile(t, env)},
+		"familyV4":      {"on"},
+		"familyV6":      {"on"},
+	}
+	preview := env.do(t, "POST", "/policies/preview", form)
+	if preview.Code != http.StatusOK {
+		t.Fatalf("preview answered %d: %s", preview.Code, preview.Body.String())
+	}
+	var payload struct {
+		Err    string            `json:"err"`
+		Fields map[string]string `json:"fields"`
+	}
+	if err := json.Unmarshal(preview.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("preview is not JSON: %v", err)
+	}
+	if payload.Err != "" || len(payload.Fields) != 0 {
+		t.Errorf("preview err = %q, fields = %v; want a quiet pane while the form is filled in",
+			payload.Err, payload.Fields)
+	}
+
+	rec := postAdaptiveForm(t, env, "/policies/new?direction=import", form)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save answered %d, want the form back: %s", rec.Code, rec.Body.String())
+	}
+	if page := rec.Body.String(); !strings.Contains(page, "An empty policy cannot be saved.") {
+		t.Error("staging a policy without a rule does not say why it was refused")
 	}
 }
 

@@ -164,6 +164,16 @@ func seededAnnounceSetNames() []string {
 	return names
 }
 
+// SeededPrefixSets returns the prefix sets the starter seed plants, in seed order.
+// The family is part of the answer, so a caller need not read it off the name.
+func SeededPrefixSets() []PrefixSet {
+	sets := make([]PrefixSet, 0, len(seededAnnounceSets))
+	for _, set := range seededAnnounceSets {
+		sets = append(sets, PrefixSet{Name: set.Name, Family: set.Family, Description: set.Description})
+	}
+	return sets
+}
+
 func seedPolicies(tx *sql.Tx) error {
 	for _, seeded := range seededPolicies {
 		if err := seedPolicy(tx, seeded.Policy); err != nil {
@@ -194,7 +204,8 @@ func seedPolicy(tx *sql.Tx, policy Policy) error {
 // an export row and vice versa, the same way Validate zeroes the half the direction
 // does not use, so the table defaults keep applying to the other half. The columns
 // added to policies after the base schema (rov, origin_as_set_id, match_community,
-// accept_blackhole) arrive in later migrations than this seed, so they are absent.
+// accept_blackhole, families) arrive in later migrations than this seed, so they are
+// absent.
 func seedPolicyColumns(policy Policy) ([]string, []any) {
 	cols := []string{"name", "description", "direction", "builtin", "reject_bogon_prefixes", "created_at", "updated_at"}
 	args := []any{policy.Name, policy.Description, policy.Direction, 1, policy.RejectBogonPrefixes, now(), now()}

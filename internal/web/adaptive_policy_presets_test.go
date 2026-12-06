@@ -136,7 +136,7 @@ func TestAdaptivePolicyPresetAcceptsOneMarkerPerRole(t *testing.T) {
 func TestAdaptivePolicyPresetGapCoversABroaderExport(t *testing.T) {
 	v4, v6 := presetPrefixOptions()
 	view := adaptivePolicyBuilderView{
-		Direction: store.DirExport, PrefixV4: v4, PrefixV6: v6,
+		Direction: store.DirExport, PrefixV4: v4, PrefixV6: v6, FamilyV4: true, FamilyV6: true,
 		AnnounceV4: store.AnnounceSetV4, AnnounceV6: store.AnnounceSetV6,
 		BogonV4: store.BogonSetV4, BogonV6: store.BogonSetV6,
 		AnnounceEverything: true,
@@ -195,7 +195,7 @@ func TestAdaptivePolicyPresetBindsOnlyDeclaredAnnounceSets(t *testing.T) {
 func TestAdaptivePolicyPresetGapNamesEveryDroppedGuard(t *testing.T) {
 	v4, v6 := presetPrefixOptions()
 	matching := adaptivePolicyBuilderView{
-		Direction: store.DirImport, PrefixV4: v4, PrefixV6: v6,
+		Direction: store.DirImport, PrefixV4: v4, PrefixV6: v6, FamilyV4: true, FamilyV6: true,
 		BogonV4: store.BogonSetV4, BogonV6: store.BogonSetV6, BogonASSet: "BOGON_ASNS",
 		DefaultRoute: store.DefaultReject, RejectOwnASN: true, LocalASN: 64496,
 		MinLenV4: 8, MaxLenV4: 24, MinLenV6: 12, MaxLenV6: 48, MaxASPathLen: 64,

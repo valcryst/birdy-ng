@@ -18,7 +18,7 @@ func policyFilter(t *testing.T, filters []PolicyFilter, family string) PolicyFil
 	return PolicyFilter{}
 }
 
-const structuredImportV4 = `filter imp_CUSTOMER_IN_v4
+const structuredImportV4 = `filter CUSTOMER_IN_v4
 {
 	# birdy-channel: ipv4 import
 	# the default route is accepted like any other prefix
@@ -43,7 +43,7 @@ const structuredImportV4 = `filter imp_CUSTOMER_IN_v4
 
 `
 
-const structuredImportV6 = `filter imp_CUSTOMER_IN_v6
+const structuredImportV6 = `filter CUSTOMER_IN_v6
 {
 	# birdy-channel: ipv6 import
 	# the default route is accepted like any other prefix
@@ -120,7 +120,7 @@ func TestStructuredROVLogTagStripsAnIncomingCopy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderStructuredPolicy: %v", err)
 	}
-	wantV4 := `filter imp_ROV_LOG_v4
+	wantV4 := `filter ROV_LOG_v4
 {
 	# birdy-channel: ipv4 import
 	bgp_large_community.add(RPKI_INVALID);
@@ -134,7 +134,7 @@ func TestStructuredROVLogTagStripsAnIncomingCopy(t *testing.T) {
 	if got := policyFilter(t, filters, "ipv4").Source; got != wantV4 {
 		t.Errorf("v4 filter:\n%s\nwant:\n%s", got, wantV4)
 	}
-	wantV6 := `filter imp_ROV_LOG_v6
+	wantV6 := `filter ROV_LOG_v6
 {
 	# birdy-channel: ipv6 import
 	bgp_large_community.add(RPKI_INVALID);
@@ -158,7 +158,7 @@ func TestStructuredDefaultRouteAndPrefixBounds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderStructuredPolicy: %v", err)
 	}
-	wantReject := `filter imp_REJECT_v4
+	wantReject := `filter REJECT_v4
 {
 	# birdy-channel: ipv4 import
 	if net = 0.0.0.0/0 then reject "default route not accepted";
@@ -202,7 +202,7 @@ func TestStructuredAcceptOnlySetRejectsTheOtherFamily(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderStructuredPolicy: %v", err)
 	}
-	wantV4 := `filter imp_ALLOW_v4
+	wantV4 := `filter ALLOW_v4
 {
 	# birdy-channel: ipv4 import
 	if net ~ BOGONS_V4 then reject "bogon prefix";
@@ -214,7 +214,7 @@ func TestStructuredAcceptOnlySetRejectsTheOtherFamily(t *testing.T) {
 	if got := policyFilter(t, filters, "ipv4").Source; got != wantV4 {
 		t.Errorf("v4 filter:\n%s\nwant:\n%s", got, wantV4)
 	}
-	wantV6 := `filter imp_ALLOW_v6
+	wantV6 := `filter ALLOW_v6
 {
 	# birdy-channel: ipv6 import
 	# CUSTOMER_V4 is ipv4, so this policy permits nothing here.
@@ -241,7 +241,7 @@ func TestStructuredAcceptOnlySetRejectsTheOtherFamily(t *testing.T) {
 	}
 }
 
-const structuredExportV4 = `filter exp_CUSTOMER_OUT_v4
+const structuredExportV4 = `filter CUSTOMER_OUT_v4
 {
 	# birdy-channel: ipv4 export
 	if net ~ BOGONS_V4 then reject "bogon prefix";
@@ -258,7 +258,7 @@ const structuredExportV4 = `filter exp_CUSTOMER_OUT_v4
 
 `
 
-const structuredExportV6 = `filter exp_CUSTOMER_OUT_v6
+const structuredExportV6 = `filter CUSTOMER_OUT_v6
 {
 	# birdy-channel: ipv6 export
 	if net ~ BOGONS_V6 then reject "bogon prefix";
@@ -329,7 +329,7 @@ func TestStructuredAnnounceEverythingAppliesItsActions(t *testing.T) {
 	if len(filters) != 2 {
 		t.Fatalf("rendered %d filters, want both families for announce-everything", len(filters))
 	}
-	want := `filter exp_ALL_v4
+	want := `filter ALL_v4
 {
 	# birdy-channel: ipv4 export
 	if net ~ BOGONS_V4 then reject "bogon prefix";
@@ -358,7 +358,7 @@ func TestStructuredExportWithoutPermitAnnouncesNothing(t *testing.T) {
 	if len(filters) != 1 {
 		t.Fatalf("rendered %d filters, want only the family that names a set", len(filters))
 	}
-	want := `filter exp_DENY_ALL_v4
+	want := `filter DENY_ALL_v4
 {
 	# birdy-channel: ipv4 export
 	if net ~ BOGONS_V4 then reject "bogon prefix";

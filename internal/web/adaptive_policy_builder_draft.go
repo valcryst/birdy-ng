@@ -26,8 +26,7 @@ const (
 )
 
 // One literal, so a sentence read in the UI greps back to its origin.
-const adaptiveBuilderEmptyProblem = "This policy would check, change and permit nothing. " +
-	"Name a check, a community or, for an export policy, what to announce."
+const adaptiveBuilderEmptyProblem = "An empty policy cannot be saved."
 
 type adaptiveBuilderSetting struct {
 	Field   string
@@ -47,6 +46,17 @@ type adaptiveBuilderPolicy struct {
 // refusal leaves every problem in Errs under its control, so a caller that only shows
 // the message still repeats all of them.
 func (v *adaptivePolicyBuilderView) structuredPolicyDraft(form url.Values) (configmap.Draft, error) {
+	return v.readStructuredPolicy(form, true)
+}
+
+// previewStructuredPolicy is the same read without the empty-policy refusal: an
+// operator typing a name has not chosen a rule yet, and a red control for it would
+// blame them for a form they are still filling in.
+func (v *adaptivePolicyBuilderView) previewStructuredPolicy(form url.Values) (configmap.Draft, error) {
+	return v.readStructuredPolicy(form, false)
+}
+
+func (v *adaptivePolicyBuilderView) readStructuredPolicy(form url.Values, staging bool) (configmap.Draft, error) {
 	v.Preview = ""
 	v.Errs = map[string]string{}
 	v.problems = nil
@@ -59,6 +69,9 @@ func (v *adaptivePolicyBuilderView) structuredPolicyDraft(form url.Values) (conf
 		return configmap.Draft{}, err
 	}
 	if !adaptiveBuilderPolicySelects(policy) {
+		if !staging {
+			return configmap.Draft{}, nil
+		}
 		v.builderProblem("name", adaptiveBuilderEmptyProblem)
 		return configmap.Draft{}, v.builderRefusal()
 	}
@@ -68,6 +81,7 @@ func (v *adaptivePolicyBuilderView) structuredPolicyDraft(form url.Values) (conf
 	}
 	v.checkBuilderFilterNames(filters)
 	v.checkBuilderDefineFilterName(filters)
+	v.checkBuilderFamilyFilters(filters)
 	if err := v.builderRefusal(); err != nil {
 		return configmap.Draft{}, err
 	}
@@ -95,6 +109,76 @@ func (v *adaptivePolicyBuilderView) readBuilderIdentity(form url.Values) {
 	v.checkBuilderName()
 	v.File = strings.TrimSpace(form.Get("file"))
 	v.checkBuilderFile()
+	v.readBuilderFamilies(form)
+}
+
+// readBuilderFamilies takes the render scope from the two checkboxes. Neither a rule
+// nor the filter name decides it: both would be a guess about what the operator meant.
+func (v *adaptivePolicyBuilderView) readBuilderFamilies(form url.Values) {
+	v.FamilyV4 = form.Get("familyV4") == "on"
+	v.FamilyV6 = form.Get("familyV6") == "on"
+	if !v.FamilyV4 && !v.FamilyV6 {
+		v.builderProblem("familyV4", "Choose IPv4, IPv6 or both.")
+	}
+}
+
+// builderFamilies is the render scope. An empty list would mean both to the
+// renderer, so readBuilderFamilies refuses that case before it can get there.
+func (v *adaptivePolicyBuilderView) builderFamilies() []string {
+	families := make([]string, 0, 2)
+	if v.FamilyV4 {
+		families = append(families, store.FamilyV4)
+	}
+	if v.FamilyV6 {
+		families = append(families, store.FamilyV6)
+	}
+	return families
+}
+
+// checkBuilderFamiliesOff refuses a rule for a family the operator switched off. A
+// disabled control posts nothing, so a value here did not come from this form.
+func (v *adaptivePolicyBuilderView) checkBuilderFamiliesOff(form url.Values) {
+	for _, family := range []struct {
+		on     bool
+		name   string
+		fields []string
+	}{
+		{v.FamilyV4, "IPv4", []string{"bogonV4", "minLenV4", "maxLenV4", "acceptOnlyV4", "roa4", "announceV4"}},
+		{v.FamilyV6, "IPv6", []string{"bogonV6", "minLenV6", "maxLenV6", "acceptOnlyV6", "roa6", "announceV6"}},
+	} {
+		if family.on {
+			continue
+		}
+		for _, field := range family.fields {
+			for _, value := range form[field] {
+				if text := strings.TrimSpace(value); text != "" && !(text == "0" && adaptiveBuilderNumberField(field)) {
+					v.builderProblem(adaptiveBuilderFamilyFieldKey(field), family.name+" is switched off for this policy.")
+				}
+			}
+		}
+	}
+}
+
+// adaptiveBuilderNumberField reports whether a control posts a number, where zero is
+// the neutral value. A selector has no such neutral value.
+func adaptiveBuilderNumberField(field string) bool {
+	switch field {
+	case "minLenV4", "maxLenV4", "minLenV6", "maxLenV6":
+		return true
+	}
+	return false
+}
+
+// adaptiveBuilderFamilyFieldKey names the control a refusal is shown under: the two
+// length inputs share the message their pair check writes.
+func adaptiveBuilderFamilyFieldKey(control string) string {
+	switch control {
+	case "minLenV4", "maxLenV4":
+		return "lenV4"
+	case "minLenV6", "maxLenV6":
+		return "lenV6"
+	}
+	return control
 }
 
 func (v *adaptivePolicyBuilderView) checkBuilderName() {
@@ -124,17 +208,19 @@ func (v *adaptivePolicyBuilderView) checkBuilderFile() {
 
 func (v *adaptivePolicyBuilderView) readBuilderPolicy(form url.Values) adaptiveBuilderPolicy {
 	policy := adaptiveBuilderPolicy{spec: birdconf.StructuredPolicy{Name: v.Name, Direction: v.Direction}}
+	policy.spec.Families = v.builderFamilies()
 	v.readBuilderLimits(form, &policy.spec)
 	v.readBuilderASPath(form, &policy.spec)
 	v.readBuilderPrefixChecks(form, &policy)
 	v.readBuilderValidation(form, &policy.spec)
 	v.readBuilderCommunities(form, &policy.spec)
 	v.readBuilderAnnouncements(form, &policy)
-	// After every rule is known: whether a family needs a ROA table depends on
-	// whether the policy covers that family at all.
+	// After every rule is known: an explicitly checked family needs its ROA table even
+	// when ROV is its only rule, because the v6 filter is what would carry the check.
 	v.checkBuilderROVTables(policy.spec)
 	v.checkBuilderExportActions(policy.spec)
 	v.checkBuilderDirection(policy)
+	v.checkBuilderFamiliesOff(form)
 	return policy
 }
 
@@ -290,7 +376,9 @@ func (v *adaptivePolicyBuilderView) builderROATable(field, name string, tables m
 
 // A family the policy has rules for needs its ROA table, or the filter validates
 // against nothing while looking protected. A family with no rule of its own needs
-// no table: it gets no filter.
+// no table: it gets no filter, which is what lets a policy validate IPv4 only. A
+// family the operator checked is such a rule: ROV there has nowhere to run without
+// its table, so the refusal names the table instead of the filter disappearing.
 func (v *adaptivePolicyBuilderView) checkBuilderROVTables(spec birdconf.StructuredPolicy) {
 	for _, channel := range birdconf.StructuredROATablesMissing(spec) {
 		v.builderProblem(adaptiveBuilderROAField(channel),
@@ -516,6 +604,9 @@ func (v *adaptivePolicyBuilderView) renderBuilderFilters(policy adaptiveBuilderP
 	}
 	filters := make([]birdconf.PolicyFilter, 0, len(families))
 	for _, family := range families {
+		if len(policy.spec.Families) > 0 && !slices.Contains(policy.spec.Families, family.channel) {
+			continue
+		}
 		perFamily := policy.spec
 		perFamily.AcceptOnlySet = adaptiveBuilderFamilyAllowList(family.own, family.other)
 		rendered, err := birdconf.RenderStructuredPolicy(perFamily)
@@ -536,6 +627,27 @@ func adaptiveBuilderFamilyAllowList(own, other *store.PrefixSet) *store.PrefixSe
 		return own
 	}
 	return other
+}
+
+// checkBuilderFamilyFilters refuses a policy that renders nothing for a family the
+// operator checked. A checkbox that silently covers no filter is the surprise this
+// switch exists to remove.
+func (v *adaptivePolicyBuilderView) checkBuilderFamilyFilters(filters []birdconf.PolicyFilter) {
+	for _, family := range []struct {
+		on            bool
+		channel, name string
+		field         string
+	}{
+		{v.FamilyV4, store.FamilyV4, "IPv4", "familyV4"},
+		{v.FamilyV6, store.FamilyV6, "IPv6", "familyV6"},
+	} {
+		if !family.on {
+			continue
+		}
+		if !slices.ContainsFunc(filters, func(filter birdconf.PolicyFilter) bool { return filter.Family == family.channel }) {
+			v.builderProblem(family.field, family.name+" is checked, but no rule of this policy applies to it.")
+		}
+	}
 }
 
 func (v *adaptivePolicyBuilderView) checkBuilderFilterNames(filters []birdconf.PolicyFilter) {

@@ -160,7 +160,7 @@ func (v *adaptivePolicyBuilderView) bindPresetBogonPrefixes(seeded store.SeededP
 			*family.bound = family.set
 			continue
 		}
-		notices = append(notices, "The preset rejects bogon prefixes, but this config declares no "+family.set+" set; that family stays unchecked until you choose a set.")
+		notices = append(notices, "The preset rejects bogon prefixes, but this config declares no "+family.set+" set; that family's bogon check stays off until you choose a set.")
 	}
 	return notices
 }
@@ -263,13 +263,16 @@ func (v *adaptivePolicyBuilderView) presetBindingGaps(seeded store.SeededPolicy)
 	if !v.AnnounceEverything {
 		gaps = append(gaps, v.presetRoleGaps(seeded)...)
 		for _, name := range seeded.AnnounceSets {
+			if !v.familyEnabled(adaptiveSeededSetFamily(name)) {
+				continue
+			}
 			if v.AnnounceV4 != name && v.AnnounceV6 != name {
 				gaps = append(gaps, "it announces "+name+", but the filter does not bind that set")
 			}
 		}
 	}
 	if seeded.RejectBogonPrefixes {
-		gaps = append(gaps, presetBogonPrefixGaps(v.BogonV4, v.BogonV6)...)
+		gaps = append(gaps, v.presetBogonPrefixGaps()...)
 	}
 	if seeded.RejectOwnASN && !v.RejectOwnASN {
 		gaps = append(gaps, "it rejects routes carrying our own ASN, but the loop check is off")
@@ -289,12 +292,23 @@ func (v *adaptivePolicyBuilderView) presetScalarGaps(seeded store.SeededPolicy) 
 			", but the form selects "+adaptiveDefaultRouteChoice(v.DefaultRoute))
 	}
 	if seeded.MinLenV4 != 0 || seeded.MaxLenV4 != 0 || seeded.MinLenV6 != 0 || seeded.MaxLenV6 != 0 {
-		if seeded.MinLenV4 != v.MinLenV4 || seeded.MaxLenV4 != v.MaxLenV4 ||
-			seeded.MinLenV6 != v.MinLenV6 || seeded.MaxLenV6 != v.MaxLenV6 {
-			gaps = append(gaps, "it limits prefix lengths to "+adaptiveLengthWindow(seeded.MinLenV4, seeded.MaxLenV4)+
-				" (IPv4) and "+adaptiveLengthWindow(seeded.MinLenV6, seeded.MaxLenV6)+
-				", but the form has "+adaptiveLengthWindow(v.MinLenV4, v.MaxLenV4)+
-				" (IPv4) and "+adaptiveLengthWindow(v.MinLenV6, v.MaxLenV6)+" (IPv6)")
+		for _, family := range []struct {
+			label                string
+			on                   bool
+			seededMin, seededMax int
+			formMin, formMax     int
+		}{
+			{"IPv4", v.FamilyV4, seeded.MinLenV4, seeded.MaxLenV4, v.MinLenV4, v.MaxLenV4},
+			{"IPv6", v.FamilyV6, seeded.MinLenV6, seeded.MaxLenV6, v.MinLenV6, v.MaxLenV6},
+		} {
+			if !family.on {
+				continue
+			}
+			if family.seededMin != family.formMin || family.seededMax != family.formMax {
+				gaps = append(gaps, "it limits "+family.label+" prefix lengths to "+
+					adaptiveLengthWindow(family.seededMin, family.seededMax)+
+					", but the form has "+adaptiveLengthWindow(family.formMin, family.formMax))
+			}
 		}
 	}
 	if seeded.MaxASPathLen > 0 && v.MaxASPathLen != seeded.MaxASPathLen {
@@ -403,20 +417,43 @@ func adaptiveLengthWindow(minLen, maxLen int) string {
 	return strconv.Itoa(minLen) + ".." + strconv.Itoa(maxLen)
 }
 
-func presetBogonPrefixGaps(bogonV4, bogonV6 string) []string {
+func (v *adaptivePolicyBuilderView) presetBogonPrefixGaps() []string {
 	var gaps []string
 	for _, family := range []struct {
 		label string
+		on    bool
 		bound string
 	}{
-		{"IPv4", bogonV4},
-		{"IPv6", bogonV6},
+		{"IPv4", v.FamilyV4, v.BogonV4},
+		{"IPv6", v.FamilyV6, v.BogonV6},
 	} {
-		if family.bound == "" {
+		if family.on && family.bound == "" {
 			gaps = append(gaps, "it rejects bogon prefixes, but no "+family.label+" bogon set is selected")
 		}
 	}
 	return gaps
+}
+
+// familyEnabled reports whether the policy renders for that family. A family the
+// seeded set does not name is nobody's business here.
+func (v *adaptivePolicyBuilderView) familyEnabled(family string) bool {
+	switch family {
+	case store.FamilyV4:
+		return v.FamilyV4
+	case store.FamilyV6:
+		return v.FamilyV6
+	}
+	return true
+}
+
+// adaptiveSeededSetFamily reads the family off the seeded set, never off its name.
+func adaptiveSeededSetFamily(name string) string {
+	for _, set := range store.SeededPrefixSets() {
+		if set.Name == name {
+			return set.Family
+		}
+	}
+	return ""
 }
 
 func adaptivePolicyOptionNamed(options []adaptivePolicyOption, name string) bool {
