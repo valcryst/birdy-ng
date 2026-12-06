@@ -30,3 +30,9 @@ func migrateToSchemaV15(tx *sql.Tx) error {
 	}
 	return ensureColumn(tx, "policies", "accept_blackhole", `ALTER TABLE policies ADD COLUMN accept_blackhole INTEGER NOT NULL DEFAULT 0`)
 }
+
+func migrateToSchemaV44(tx *sql.Tx) error {
+	// Both families by default: that is what every policy rendered before the column
+	// existed, so an older database keeps its config after the upgrade.
+	return ensureColumn(tx, "policies", "families", `ALTER TABLE policies ADD COLUMN families TEXT NOT NULL DEFAULT 'both'`)
+}

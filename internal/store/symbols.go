@@ -76,7 +76,7 @@ var derivedSymbols = []struct {
 	pattern *regexp.Regexp
 	table   string
 }{
-	{regexp.MustCompile(`^(?:imp|exp|bh)_(.+)_v[46]$`), "policies"},
+	{regexp.MustCompile(`^(?:bh_)?(.+)_v[46]$`), "policies"},
 	{regexp.MustCompile(`^(?:ebgp|ibgp)_(?:in|out)_(.+)$`), "peers"},
 	{regexp.MustCompile(`^originate_(.+)$`), "prefix_sets"},
 }

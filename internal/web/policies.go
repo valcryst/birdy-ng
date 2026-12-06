@@ -166,9 +166,10 @@ func (s *Server) handlePolicyNew(w http.ResponseWriter, r *http.Request) {
 		Direction: dir, DefaultRoute: store.DefaultReject, RejectBogonPrefixes: true,
 		RejectOwnASN: true, BogonASNs: store.BogonASNsAll, ROV: store.ROVOff,
 		MinLenV4: 8, MaxLenV4: 24, MinLenV6: 12, MaxLenV6: 48, MaxASPathLen: 64,
+		Families: store.FamiliesBoth,
 	}
 	if dir == store.DirExport {
-		p = store.Policy{Direction: dir, RejectBogonPrefixes: true}
+		p = store.Policy{Direction: dir, RejectBogonPrefixes: true, Families: store.FamiliesBoth}
 	}
 	s.renderPolicyForm(w, policyFormView{Active: "policies/new", ReadOnly: s.readOnly, IsNew: true, Policy: p})
 }
@@ -218,6 +219,8 @@ func policyFromForm(r *http.Request) store.Policy {
 		RejectBogonPrefixes: r.FormValue("rejectBogonPrefixes") == "on",
 		MatchCommunity:      strings.TrimSpace(r.FormValue("matchCommunity")),
 		AcceptBlackhole:     r.FormValue("acceptBlackhole") == "on",
+
+		Families: policyFamiliesFromForm(r),
 	}
 	if id, err := strconv.ParseInt(r.FormValue("acceptOnlySetId"), 10, 64); err == nil && id > 0 {
 		p.AcceptOnlySetID = sql.NullInt64{Int64: id, Valid: true}
@@ -227,6 +230,22 @@ func policyFromForm(r *http.Request) store.Policy {
 	}
 	p.SetIDs = idList(r.Form["announceSetIds"])
 	return p
+}
+
+// policyFamiliesFromForm reads the render scope from the two checkboxes. Neither
+// checked stays empty on purpose: the form asked which families to render and got
+// no answer, which is a refusal and not the "both" an empty column means.
+func policyFamiliesFromForm(r *http.Request) string {
+	v4, v6 := r.FormValue("familyV4") == "on", r.FormValue("familyV6") == "on"
+	switch {
+	case v4 && v6:
+		return store.FamiliesBoth
+	case v4:
+		return store.FamilyV4
+	case v6:
+		return store.FamilyV6
+	}
+	return ""
 }
 
 // idList turns posted select values into ids, dropping the "none" sentinel.
@@ -265,6 +284,7 @@ func (s *Server) handlePolicySave(w http.ResponseWriter, r *http.Request) {
 	}
 	isNew := r.PathValue("name") == ""
 	p := policyFromForm(r)
+	postedFamilies := p.Families
 
 	if !isNew {
 		existing, ok := namedEntity(s, w, r, s.store.GetPolicyByName, "policy")
@@ -279,6 +299,13 @@ func (s *Server) handlePolicySave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	errs := p.Validate()
+	// Validate reads an empty column as both, which is right for a row saved before
+	// the choice existed. The form is the other case: neither box checked is a
+	// missing answer, so the save is refused and the form keeps showing no choice.
+	if postedFamilies == "" {
+		p.Families = ""
+		errs["families"] = store.PolicyFamiliesProblem
+	}
 	if msg := s.checkCommunityRefs(p.MatchCommunity); msg != "" {
 		errs["matchCommunity"] = msg
 	}
@@ -384,10 +411,16 @@ func (s *Server) renderPolicyForm(w http.ResponseWriter, v policyFormView) {
 	render(w, s.log, "policy_form.html", v)
 }
 
-// previewPolicy renders just this policy's two BIRD functions.
+// previewPolicy renders just this policy's BIRD functions, one per family it
+// renders for.
 func previewPolicy(pol store.Policy, sets []store.PrefixSet, asSets []store.ASSet, rpkiServers []store.RPKIServer, bogonASNs []store.BogonASN, localASN int64) (string, string) {
 	if localASN == 0 {
 		return "", "Set the local ASN under Settings to preview the generated BIRD code."
+	}
+	// An empty scope would render both, which is a config the operator never asked
+	// for. Only the form can tell that apart from "both": see Validate.
+	if pol.Families == "" {
+		return "", store.PolicyFamiliesProblem
 	}
 	probe := pol
 	if errs := probe.Validate(); len(errs) > 0 {
@@ -400,14 +433,7 @@ func previewPolicy(pol store.Policy, sets []store.PrefixSet, asSets []store.ASSe
 	if err != nil {
 		return "", err.Error()
 	}
-	return sectionsFrom(full, "function "+policyFuncPrefix(probe)+probe.Name+"_"), ""
-}
-
-func policyFuncPrefix(p store.Policy) string {
-	if p.IsImport() {
-		return "imp_"
-	}
-	return "exp_"
+	return sectionsFrom(full, "function "+probe.Name+"_"), ""
 }
 
 // sectionsFrom slices out every top-level block whose declaration starts with

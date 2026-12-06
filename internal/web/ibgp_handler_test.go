@@ -311,7 +311,8 @@ func TestBFDAndBlackholePersist(t *testing.T) {
 	}
 
 	pol := url.Values{"name": {"CUST_IN"}, "direction": {"import"}, "defaultRoute": {"reject"},
-		"bogonAsns": {"off"}, "rov": {"off"}, "acceptBlackhole": {"on"}}
+		"bogonAsns": {"off"}, "rov": {"off"}, "acceptBlackhole": {"on"},
+		"familyV4": {"on"}, "familyV6": {"on"}}
 	if rec := env.do(t, "POST", "/policies/new", pol); rec.Code != http.StatusSeeOther {
 		t.Fatalf("policy save: %d %s", rec.Code, rec.Body.String())
 	}

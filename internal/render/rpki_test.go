@@ -66,14 +66,14 @@ func TestROVModes(t *testing.T) {
 	in.PrefixSets, in.RPKIServers = bogonSets(), []store.RPKIServer{rtr()}
 
 	in.Policies = []store.Policy{rovPolicy(store.ROVReject)}
-	fn := block(t, mustRender(t, in), "function imp_IMPORT_SANITY_v4()")
+	fn := block(t, mustRender(t, in), "function IMPORT_SANITY_v4()")
 	if !strings.Contains(fn, `if roa_check(rpki4, net, bgp_path.last) = ROA_INVALID then reject "RPKI invalid";`) {
 		t.Errorf("reject mode should drop invalids:\n%s", fn)
 	}
 
 	in.Policies = []store.Policy{rovPolicy(store.ROVLog)}
 	out := mustRender(t, in)
-	fn = block(t, out, "function imp_IMPORT_SANITY_v4()")
+	fn = block(t, out, "function IMPORT_SANITY_v4()")
 	if !strings.Contains(fn, "bgp_large_community.add(RPKI_INVALID);") {
 		t.Errorf("log mode should tag invalids:\n%s", fn)
 	}
@@ -85,7 +85,7 @@ func TestROVModes(t *testing.T) {
 	}
 
 	in.Policies = []store.Policy{rovPolicy(store.ROVOff)}
-	if fn := block(t, mustRender(t, in), "function imp_IMPORT_SANITY_v4()"); strings.Contains(fn, "roa_check") {
+	if fn := block(t, mustRender(t, in), "function IMPORT_SANITY_v4()"); strings.Contains(fn, "roa_check") {
 		t.Error("off mode should emit no validation")
 	}
 }
@@ -97,7 +97,7 @@ func TestROVUsesTheRightTablePerFamily(t *testing.T) {
 	in.Policies = []store.Policy{rovPolicy(store.ROVReject)}
 	out := mustRender(t, in)
 
-	if v6 := block(t, out, "function imp_IMPORT_SANITY_v6()"); !strings.Contains(v6, "roa_check(rpki6,") || strings.Contains(v6, "rpki4") {
+	if v6 := block(t, out, "function IMPORT_SANITY_v6()"); !strings.Contains(v6, "roa_check(rpki6,") || strings.Contains(v6, "rpki4") {
 		t.Errorf("the v6 function must read rpki6:\n%s", v6)
 	}
 }

@@ -209,13 +209,16 @@ func Lint(in Input) []Warning {
 
 	// Opting into RFC 7999 blackholing does nothing in a chain with no allow-list:
 	// the renderer honours a blackhole only inside prefixes the peer may announce,
-	// and without an accept-only set it has no record of which those are.
+	// and without an accept-only set it has no record of which those are. A policy
+	// scoped to the other family is skipped rather than blamed: its allow-list
+	// never runs on this session's channel.
 	for _, p := range in.Peers {
-		if honoursBlackholes(p.ImportPolicies) {
+		fam := peerFamily(p)
+		if honoursBlackholes(p.ImportPolicies, fam) {
 			continue
 		}
 		for _, pol := range p.ImportPolicies {
-			if pol.AcceptBlackhole {
+			if pol.AcceptBlackhole && policyRendersFamily(pol, fam) {
 				add(SeverityDanger, p.Name,
 					"%s accepts blackhole requests, but this session's import chain has no accept-only prefix set, so none is honoured: birdy discards traffic only for addresses inside the peer's own prefixes (RFC 7999). Add a policy that accepts only the peer's prefix set.",
 					pol.Name)

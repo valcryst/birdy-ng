@@ -278,7 +278,7 @@ func TestPeerPreviewAppliesTheTemplate(t *testing.T) {
 	if resp.Err != "" {
 		t.Fatalf("preview error: %s", resp.Err)
 	}
-	for _, want := range []string{"Shape inherited from peer template IX_PEERS", "imp_IMPORT_SANITY_v4();", "import limit 50000", "bgp_large_community.add(FROM_IX)"} {
+	for _, want := range []string{"Shape inherited from peer template IX_PEERS", "IMPORT_SANITY_v4();", "import limit 50000", "bgp_large_community.add(FROM_IX)"} {
 		if !strings.Contains(resp.Preview, want) {
 			t.Errorf("preview should reflect the template, missing %q:\n%s", want, resp.Preview)
 		}

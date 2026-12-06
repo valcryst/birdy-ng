@@ -37,7 +37,7 @@ func TestOriginPeerOnlyRendersOnTheSession(t *testing.T) {
 	}
 	// It must land on the peer's filter, not inside a shared policy function:
 	// the check names the peer's own ASN.
-	if strings.Contains(block(t, mustRender(t, in), "function imp_IMPORT_SANITY_v4()"), "bgp_path.last") {
+	if strings.Contains(block(t, mustRender(t, in), "function IMPORT_SANITY_v4()"), "bgp_path.last") {
 		t.Error("a shared policy function must not reference one peer's ASN")
 	}
 
@@ -64,7 +64,7 @@ func TestOriginASSetRendersInThePolicy(t *testing.T) {
 		}
 	}
 	// It applies to both families: an ASN has no address family.
-	for _, fn := range []string{"function imp_IMPORT_SANITY_v4()", "function imp_IMPORT_SANITY_v6()"} {
+	for _, fn := range []string{"function IMPORT_SANITY_v4()", "function IMPORT_SANITY_v6()"} {
 		if !strings.Contains(block(t, out, fn), "\tif ! (bgp_path.last ~ AS_CUSTOMER_A) then reject;\t# origin AS not in AS_CUSTOMER_A\n") {
 			t.Errorf("%s should filter the origin AS", fn)
 		}

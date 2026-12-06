@@ -530,7 +530,7 @@ func TestConfigAddressesRefuseZones(t *testing.T) {
 
 // BIRD refuses a symbol longer than 64 characters, and birdy derives longer
 // symbols from three kinds of name: a peer's filters (ebgp_out_NAME), a
-// policy's functions (imp_NAME_v4) and a prefix set's originator
+// policy's functions (NAME_v4) and a prefix set's originator
 // (originate_NAME). A name that fits on its own but not inside what is derived
 // from it saved fine and then failed every apply with "Symbol too long".
 func TestNameLengthLeavesRoomForDerivedSymbols(t *testing.T) {
@@ -568,7 +568,7 @@ func TestNameLengthLeavesRoomForDerivedSymbols(t *testing.T) {
 	// The derived symbols those caps leave room for.
 	for _, sym := range []string{
 		"ebgp_out_" + name(MaxPeerNameLen),
-		"imp_" + name(MaxPolicyNameLen) + "_v4",
+		"bh_" + name(MaxPolicyNameLen) + "_v4",
 		"originate_" + name(MaxPrefixSetNameLen),
 	} {
 		if len(sym) != 64 {

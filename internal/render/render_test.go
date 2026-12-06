@@ -97,12 +97,12 @@ func TestImportPoliciesOnlyRejectAndExportPoliciesOnlyAccept(t *testing.T) {
 	}
 	out := mustRender(t, in)
 
-	imp := block(t, out, "function imp_IMPORT_SANITY_v4()")
+	imp := block(t, out, "function IMPORT_SANITY_v4()")
 	if strings.Contains(imp, "accept;") {
 		t.Errorf("an import policy must never accept — it would end the chain early:\n%s", imp)
 	}
 
-	exp := block(t, out, "function exp_EXPORT_MIX_v4()")
+	exp := block(t, out, "function EXPORT_MIX_v4()")
 	for _, line := range strings.Split(exp, "\n") {
 		if strings.Contains(line, "reject") && !strings.Contains(line, "bogon") {
 			t.Errorf("an export policy may only reject bogons, got: %s", strings.TrimSpace(line))
@@ -121,7 +121,7 @@ func TestImportGuards(t *testing.T) {
 	in.Peers = []store.Peer{p}
 	out := mustRender(t, in)
 
-	fn := block(t, out, "function imp_IMPORT_SANITY_v4()")
+	fn := block(t, out, "function IMPORT_SANITY_v4()")
 	for _, want := range []string{
 		`if net = 0.0.0.0/0 then reject "default route not accepted";`,
 		`if net.len < 8 || net.len > 24 then reject "prefix length out of bounds";`,
@@ -136,7 +136,7 @@ func TestImportGuards(t *testing.T) {
 	}
 
 	// The v6 twin must use the v6 constants and never the v4 set.
-	fn6 := block(t, out, "function imp_IMPORT_SANITY_v6()")
+	fn6 := block(t, out, "function IMPORT_SANITY_v6()")
 	if !strings.Contains(fn6, "net ~ BOGONS_V6") || strings.Contains(fn6, "BOGONS_V4") {
 		t.Errorf("v6 function must reference only the v6 bogon set:\n%s", fn6)
 	}
@@ -155,7 +155,7 @@ func TestDefaultRouteModes(t *testing.T) {
 	only := store.Policy{ID: 1, Name: "P", Direction: store.DirImport, DefaultRoute: store.DefaultOnly, BogonASNs: store.BogonASNsOff}
 	in := baseInput()
 	in.PrefixSets, in.Policies = sets, []store.Policy{only}
-	fn := block(t, mustRender(t, in), "function imp_P_v4()")
+	fn := block(t, mustRender(t, in), "function P_v4()")
 	if !strings.Contains(fn, "\tif net != 0.0.0.0/0 then reject;\t# only the default route is accepted") {
 		t.Errorf("accept-only-default must reject everything else:\n%s", fn)
 	}
@@ -165,7 +165,7 @@ func TestDefaultRouteModes(t *testing.T) {
 	accept := store.Policy{ID: 1, Name: "P", Direction: store.DirImport, DefaultRoute: store.DefaultAccept,
 		MinLenV4: 8, MaxLenV4: 24, BogonASNs: store.BogonASNsOff}
 	in.Policies = []store.Policy{accept}
-	fn = block(t, mustRender(t, in), "function imp_P_v4()")
+	fn = block(t, mustRender(t, in), "function P_v4()")
 	if strings.Contains(fn, `if net = 0.0.0.0/0 then reject`) {
 		t.Error("accept mode must not reject the default route")
 	}
@@ -183,12 +183,12 @@ func TestBogonASNModes(t *testing.T) {
 		store.BogonASNsExceptPrivate: "if bgp_path ~ BOGON_ASNS_EXCEPT_PRIVATE then reject",
 	} {
 		in.Policies = []store.Policy{{ID: 1, Name: "P", Direction: store.DirImport, DefaultRoute: store.DefaultReject, BogonASNs: mode}}
-		if fn := block(t, mustRender(t, in), "function imp_P_v4()"); !strings.Contains(fn, want) {
+		if fn := block(t, mustRender(t, in), "function P_v4()"); !strings.Contains(fn, want) {
 			t.Errorf("mode %q should emit %q", mode, want)
 		}
 	}
 	in.Policies = []store.Policy{{ID: 1, Name: "P", Direction: store.DirImport, DefaultRoute: store.DefaultReject, BogonASNs: store.BogonASNsOff}}
-	if fn := block(t, mustRender(t, in), "function imp_P_v4()"); strings.Contains(fn, "BOGON_ASNS") {
+	if fn := block(t, mustRender(t, in), "function P_v4()"); strings.Contains(fn, "BOGON_ASNS") {
 		t.Error("mode off should emit no bogon-ASN check")
 	}
 
@@ -332,8 +332,8 @@ func TestExportChainEndsInReject(t *testing.T) {
 	in.Policies, in.Peers = []store.Policy{a, b}, []store.Peer{p}
 
 	f := block(t, mustRender(t, in), "filter ebgp_out_edge_v4")
-	first := strings.Index(f, "exp_EXPORT_OWN_v4();")
-	second := strings.Index(f, "exp_EXPORT_CUSTOMERS_v4();")
+	first := strings.Index(f, "EXPORT_OWN_v4();")
+	second := strings.Index(f, "EXPORT_CUSTOMERS_v4();")
 	if first < 0 || second < 0 || first > second {
 		t.Errorf("export policies must be called in attachment order:\n%s", f)
 	}
@@ -358,7 +358,7 @@ func TestImportChainOrderIsPreserved(t *testing.T) {
 	in := baseInput()
 	in.PrefixSets, in.Policies, in.Peers = bogonSets(), []store.Policy{a, b}, []store.Peer{p}
 	f := block(t, mustRender(t, in), "filter ebgp_in_edge_v4")
-	if strings.Index(f, "imp_SECOND_v4();") > strings.Index(f, "imp_FIRST_v4();") {
+	if strings.Index(f, "SECOND_v4();") > strings.Index(f, "FIRST_v4();") {
 		t.Errorf("import policies must be called in attachment order, not name order:\n%s", f)
 	}
 }
@@ -372,10 +372,10 @@ func TestExportSetsAreFamilyFiltered(t *testing.T) {
 	in.Policies = []store.Policy{pol}
 	out := mustRender(t, in)
 
-	if v4 := block(t, out, "function exp_EXP_v4()"); strings.Contains(v4, "ANNOUNCE_V6") {
+	if v4 := block(t, out, "function EXP_v4()"); strings.Contains(v4, "ANNOUNCE_V6") {
 		t.Error("a v4 function must not reference a v6 set")
 	}
-	if v6 := block(t, out, "function exp_EXP_v6()"); strings.Contains(v6, "ANNOUNCE_V4") {
+	if v6 := block(t, out, "function EXP_v6()"); strings.Contains(v6, "ANNOUNCE_V4") {
 		t.Error("a v6 function must not reference a v4 set")
 	}
 }
@@ -391,10 +391,10 @@ func TestAcceptOnlySetRejectsTheOtherFamily(t *testing.T) {
 	in.Policies = []store.Policy{pol}
 	out := mustRender(t, in)
 
-	if v4 := block(t, out, "function imp_CUST_v4()"); !strings.Contains(v4, "\tif ! (net ~ CUST_A_V4) then reject;\t# not in CUST_A_V4") {
+	if v4 := block(t, out, "function CUST_v4()"); !strings.Contains(v4, "\tif ! (net ~ CUST_A_V4) then reject;\t# not in CUST_A_V4") {
 		t.Errorf("v4 function should permit only the set:\n%s", v4)
 	}
-	v6 := block(t, out, "function imp_CUST_v6()")
+	v6 := block(t, out, "function CUST_v6()")
 	if !strings.Contains(v6, "so this policy permits nothing here.\n\treject;") {
 		t.Errorf("v6 function must reject everything, not silently accept:\n%s", v6)
 	}
@@ -1014,7 +1014,7 @@ func TestBlackholeRunsTheWholeChain(t *testing.T) {
 	in, _ := customerChain()
 	cfg := mustRender(t, in)
 
-	for _, fn := range []string{"function imp_CUST_IN_v4", "function imp_CUST_PFX_v4", "function bh_CUST_IN_v4", "function bh_CUST_PFX_v4"} {
+	for _, fn := range []string{"function CUST_IN_v4", "function CUST_PFX_v4", "function bh_CUST_IN_v4", "function bh_CUST_PFX_v4"} {
 		body := block(t, cfg, fn)
 		if strings.Contains(body, "accept;") || strings.Contains(body, "RTD_BLACKHOLE") {
 			t.Errorf("an import policy only ever rejects; %s accepts or discards:\n%s", fn, body)
@@ -1027,8 +1027,8 @@ func TestBlackholeRunsTheWholeChain(t *testing.T) {
 		"\t\tbh_CUST_PFX_v4();\n" +
 		"\t\tdest = RTD_BLACKHOLE;\n" +
 		"\t} else {\n" +
-		"\t\timp_CUST_IN_v4();\n" +
-		"\t\timp_CUST_PFX_v4();\n" +
+		"\t\tCUST_IN_v4();\n" +
+		"\t\tCUST_PFX_v4();\n" +
 		"\t}\n"
 	if !strings.Contains(f, want) {
 		t.Errorf("a blackhole request must pass every policy in the chain before it is discarded:\n%s", f)
@@ -1055,7 +1055,7 @@ func TestBlackholeRunsTheWholeChain(t *testing.T) {
 		t.Errorf("a blackhole request must fall inside the allow-list:\n%s", pfx)
 	}
 	// Ordinary routes are filtered exactly as before.
-	if fn := block(t, cfg, "function imp_CUST_IN_v4"); !strings.Contains(fn, `if net.len < 8 || net.len > 24 then reject "prefix length out of bounds";`) {
+	if fn := block(t, cfg, "function CUST_IN_v4"); !strings.Contains(fn, `if net.len < 8 || net.len > 24 then reject "prefix length out of bounds";`) {
 		t.Errorf("ordinary routes keep their length bounds:\n%s", fn)
 	}
 }
@@ -1078,7 +1078,7 @@ func TestBlackholeNeedsAnAllowList(t *testing.T) {
 	if strings.Contains(cfg, "RTD_BLACKHOLE") || strings.Contains(cfg, "bh_CUST_IN") {
 		t.Errorf("without an allow-list no blackhole may be honoured:\n%s", cfg)
 	}
-	if !strings.Contains(block(t, cfg, "function imp_CUST_IN_v4"), "prefix length out of bounds") {
+	if !strings.Contains(block(t, cfg, "function CUST_IN_v4"), "prefix length out of bounds") {
 		t.Error("the tagged host route still meets the length bounds")
 	}
 	var found bool
@@ -1140,7 +1140,7 @@ func TestBlackholeFormSkipsRPKIKeepsOriginSet(t *testing.T) {
 	if !strings.Contains(bh, "if ! (bgp_path.last ~ CUST_ASNS) then reject;") {
 		t.Errorf("the origin AS set still applies to a blackhole request:\n%s", bh)
 	}
-	if !strings.Contains(block(t, cfg, "function imp_CUST_PFX_v4"), "roa_check") {
+	if !strings.Contains(block(t, cfg, "function CUST_PFX_v4"), "roa_check") {
 		t.Error("ordinary routes keep RPKI validation")
 	}
 }
@@ -1159,7 +1159,7 @@ func TestDrainSurvivesImportLocalPref(t *testing.T) {
 	in.Peers = []store.Peer{p}
 
 	f := block(t, mustRender(t, in), "filter ebgp_in_edge_v4")
-	call := strings.Index(f, "imp_CUST_IN_v4();")
+	call := strings.Index(f, "CUST_IN_v4();")
 	drain := strings.Index(f, "bgp_local_pref = 0;")
 	if call < 0 || drain < 0 {
 		t.Fatalf("expected both the policy call and the drain:\n%s", f)

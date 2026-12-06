@@ -735,11 +735,14 @@ func writeStaticRoutes(b *strings.Builder, routes []store.StaticRoute) {
 	}
 }
 
-// writePolicy emits one function per address family. An import policy that a
-// blackhole-honouring chain uses also gets its blackhole form, one more function
-// per family (see blackholeForms).
+// writePolicy emits one function per address family the policy renders for. An
+// import policy that a blackhole-honouring chain uses also gets its blackhole form,
+// one more function per family it renders for (see blackholeForms).
 func writePolicy(b *strings.Builder, in Input, pol store.Policy, sets map[int64]store.PrefixSet, asSets map[int64]store.ASSet, blackhole bool) error {
 	for _, fam := range []family{familyV4, familyV6} {
+		if !policyRendersFamily(pol, fam) {
+			continue
+		}
 		if pol.Description != "" {
 			fmt.Fprintf(b, "# %s\n", pol.Description)
 		}
@@ -762,6 +765,9 @@ func writePolicy(b *strings.Builder, in Input, pol store.Policy, sets map[int64]
 		"# without the prefix-length bounds or RPKI, and an allow-list only has to\n"+
 		"# cover the host route.\n", pol.Name)
 	for _, fam := range []family{familyV4, familyV6} {
+		if !policyRendersFamily(pol, fam) {
+			continue
+		}
 		fmt.Fprintf(b, "function %s\n{\n", blackholeFunc(pol, fam))
 		if err := writeImportBody(b, in, pol, fam, sets, asSets, true); err != nil {
 			return err
@@ -771,18 +777,14 @@ func writePolicy(b *strings.Builder, in Input, pol store.Policy, sets map[int64]
 	return nil
 }
 
-func policyFunc(pol store.Policy, fam family) string {
-	return policyPrefix(pol.Direction) + pol.Name + "_" + fam.suffix + "()"
+// policyRendersFamily reports whether the policy has a function for fam. An empty
+// value is a row saved before the column existed, which means both.
+func policyRendersFamily(pol store.Policy, fam family) bool {
+	return pol.Families == "" || pol.Families == store.FamiliesBoth || pol.Families == fam.channel
 }
 
-// policyPrefix marks what a policy may do to a route. An import policy only ever
-// rejects, an export policy only ever accepts, and the name says which one a
-// reading of the config is looking at.
-func policyPrefix(direction string) string {
-	if direction == store.DirImport {
-		return "imp_"
-	}
-	return "exp_"
+func policyFunc(pol store.Policy, fam family) string {
+	return pol.Name + "_" + fam.suffix + "()"
 }
 
 // blackholeFunc names an import policy's blackhole form. It is no longer than
@@ -792,32 +794,41 @@ func blackholeFunc(pol store.Policy, fam family) string {
 }
 
 // honoursBlackholes reports whether an import chain turns RFC 7999 blackhole
-// requests into discards: some policy in it opts in, and some policy in it is an
-// allow-list. The allow-list is not optional. RFC 7999 §3.3 honours a blackhole
-// only for a prefix the peer is authorised to announce, and the allow-lists are
-// the only record of that birdy has; without one, a peer could null-route any
-// address on the internet.
-func honoursBlackholes(chain []store.Policy) bool {
+// requests into discards on one channel: some policy that renders there opts in,
+// and some policy that renders there is an allow-list. The allow-list is not
+// optional. RFC 7999 §3.3 honours a blackhole only for a prefix the peer is
+// authorised to announce, and the allow-lists are the only record of that birdy
+// has; without one, a peer could null-route any address on the internet. Skipping
+// the policies of the other family is what keeps the two channels apart: their
+// allow-list never runs here, so their opt-in must not count.
+func honoursBlackholes(chain []store.Policy, fam family) bool {
 	var optIn, allowList bool
 	for _, pol := range chain {
+		if !policyRendersFamily(pol, fam) {
+			continue
+		}
 		optIn = optIn || pol.AcceptBlackhole
 		allowList = allowList || pol.AcceptOnlySetID.Valid
 	}
 	return optIn && allowList
 }
 
-// blackholeForms names the import policies that need a blackhole form: every
-// member of a chain that honours blackholes. The form is written only where a
-// chain calls it, so a router that honours no blackhole renders exactly as it
-// did before blackhole requests went through the whole chain.
+// blackholeForms names the import policies that need a blackhole form: a policy a
+// chain that honours blackholes calls on its own channel. The form is written only
+// where a channel calls it, so a router that honours no blackhole renders exactly
+// as it did before blackhole requests went through the whole chain, and a policy
+// scoped to a family no session of this router carries gets no function at all.
 func blackholeForms(peers []store.Peer) map[string]bool {
 	out := map[string]bool{}
 	for _, p := range peers {
-		if !honoursBlackholes(p.ImportPolicies) {
+		fam := peerFamily(p)
+		if !honoursBlackholes(p.ImportPolicies, fam) {
 			continue
 		}
 		for _, pol := range p.ImportPolicies {
-			out[pol.Name] = true
+			if policyRendersFamily(pol, fam) {
+				out[pol.Name] = true
+			}
 		}
 	}
 	return out
@@ -1144,15 +1155,21 @@ func writeReflectorOptions(b *strings.Builder, in Input, t store.PeerTemplate) {
 	}
 }
 
+// peerFamily is the one channel a session carries, decided by the neighbor
+// address: an import or export filter of a peer belongs to that channel alone.
+func peerFamily(p store.Peer) family {
+	if p.IsV6() {
+		return familyV6
+	}
+	return familyV4
+}
+
 // writePeer renders one session: its filters, then its protocol block. With
 // inherits set, the peer's template is in the file and the block is declared
 // "from" it, so the shared session options are left to the template; an
 // unlinked peer states every option itself, exactly as it always has.
 func writePeer(b *strings.Builder, in Input, p store.Peer, inherits bool) error {
-	fam := familyV4
-	if p.IsV6() {
-		fam = familyV6
-	}
+	fam := peerFamily(p)
 
 	hasImport := len(p.ImportPolicies) > 0
 	hasExport := len(p.ExportPolicies) > 0
@@ -1326,7 +1343,7 @@ func writePeerImportFilter(b *strings.Builder, in Input, p store.Peer, fam famil
 		fmt.Fprintf(b, "\tbgp_large_community.add(%s);\n", tag.name)
 	}
 
-	if honoursBlackholes(p.ImportPolicies) {
+	if honoursBlackholes(p.ImportPolicies, fam) {
 		// RFC 7999: a host route tagged BLACKHOLE asks us to discard traffic to
 		// that address. It is a route like any other here — the import policies
 		// compose with AND for it too — so it runs the whole chain, in each
@@ -1336,15 +1353,24 @@ func writePeerImportFilter(b *strings.Builder, in Input, p store.Peer, fam famil
 		fmt.Fprintf(b, "\t# A host route tagged BLACKHOLE (RFC 7999) must pass the whole chain too.\n"+
 			"\tif (65535, 666) ~ bgp_community && net.len = %d then {\n", fam.bits)
 		for _, pol := range p.ImportPolicies {
+			if !policyRendersFamily(pol, fam) {
+				continue
+			}
 			fmt.Fprintf(b, "\t\t%s;\n", blackholeFunc(pol, fam))
 		}
 		b.WriteString("\t\tdest = RTD_BLACKHOLE;\n\t} else {\n")
 		for _, pol := range p.ImportPolicies {
+			if !policyRendersFamily(pol, fam) {
+				continue
+			}
 			fmt.Fprintf(b, "\t\t%s;\n", policyFunc(pol, fam))
 		}
 		b.WriteString("\t}\n")
 	} else {
 		for _, pol := range p.ImportPolicies {
+			if !policyRendersFamily(pol, fam) {
+				continue
+			}
 			fmt.Fprintf(b, "\t%s;\n", policyFunc(pol, fam))
 		}
 	}
@@ -1386,6 +1412,9 @@ func writePeerExportFilter(b *strings.Builder, in Input, p store.Peer, fam famil
 	}
 
 	for _, pol := range p.ExportPolicies {
+		if !policyRendersFamily(pol, fam) {
+			continue
+		}
 		fmt.Fprintf(b, "\t%s;\n", policyFunc(pol, fam))
 	}
 	// A bare reject: BIRD logs a reject's message for every route it drops, and

@@ -39,7 +39,7 @@ func TestControlKeywordsRefusedAsNames(t *testing.T) {
 	}
 }
 
-// A policy's name never reaches BIRD on its own — only inside imp_NAME_v4 and
+// A policy's name never reaches BIRD on its own — only inside NAME_v4 and
 // its siblings — so no keyword can come of it, and existing habits like a
 // policy called "all" keep working.
 func TestPolicyNamesAreNotKeywordChecked(t *testing.T) {

@@ -29,6 +29,15 @@ const (
 	BogonASNsExceptPrivate = "except_private" // for peers that legitimately use a private ASN
 )
 
+// FamiliesBoth is the render scope of a policy that serves IPv4 and IPv6. The
+// single-family values are FamilyV4 and FamilyV6.
+const FamiliesBoth = "both"
+
+// PolicyFamiliesProblem is the refusal an empty render scope gets from the form.
+// Validate reads the empty value as FamiliesBoth, because that is what a policy
+// without a choice renders; only the form can tell "both" from "unanswered".
+const PolicyFamiliesProblem = "Choose IPv4, IPv6 or both."
+
 var (
 	defaultRouteModes = map[string]bool{DefaultReject: true, DefaultAccept: true, DefaultOnly: true}
 	bogonASNModes     = map[string]bool{BogonASNsOff: true, BogonASNsAll: true, BogonASNsExceptPrivate: true}
@@ -68,6 +77,11 @@ type Policy struct {
 	AnnounceFromCustomer bool
 	SetIDs               []int64 // prefix sets this policy announces
 
+	// Families is the render scope: both, FamilyV4 or FamilyV6. A policy renders
+	// one function per family it names, and a peer's filter skips it on the other
+	// channel. Empty means both, which is what a policy without a choice renders.
+	Families string
+
 	// both
 	RejectBogonPrefixes bool
 	// MatchCommunity matches a single BGP community on the route. Its action
@@ -89,6 +103,13 @@ func (p Policy) IsImport() bool { return p.Direction == DirImport }
 func (p *Policy) Validate() map[string]string {
 	var errs map[string]string
 	p.Name, errs = validateIdentDesc(p.Name, p.Description, MaxPolicyNameLen)
+
+	if p.Families == "" {
+		p.Families = FamiliesBoth
+	}
+	if p.Families != FamiliesBoth && p.Families != FamilyV4 && p.Families != FamilyV6 {
+		errs["families"] = PolicyFamiliesProblem
+	}
 
 	if p.Direction != DirImport && p.Direction != DirExport {
 		errs["direction"] = "Choose import or export."
@@ -118,6 +139,14 @@ func (p *Policy) Validate() map[string]string {
 		}
 		if msg := checkLenBounds(p.MinLenV6, p.MaxLenV6, 128); msg != "" {
 			errs["lenV6"] = msg
+		}
+		// A window in a family the policy does not render would be dropped without a
+		// word, which reads as a check that is in force.
+		if p.Families == FamilyV4 && (p.MinLenV6 != 0 || p.MaxLenV6 != 0) {
+			errs["lenV6"] = "IPv6 is switched off for this policy."
+		}
+		if p.Families == FamilyV6 && (p.MinLenV4 != 0 || p.MaxLenV4 != 0) {
+			errs["lenV4"] = "IPv4 is switched off for this policy."
 		}
 		if p.MaxASPathLen < 0 || p.MaxASPathLen > 255 {
 			errs["maxAsPathLen"] = "Enter a length between 1 and 255, or 0 to not check."
@@ -182,7 +211,7 @@ const policyCols = `id, name, description, direction, builtin,
 	default_route, min_len_v4, max_len_v4, min_len_v6, max_len_v6,
 	reject_own_asn, max_as_path_len, bogon_asns, accept_only_set_id, origin_as_set_id, rov, set_local_pref,
 	announce_everything, announce_default, announce_from_upstream, announce_from_ix,
-	announce_from_customer, reject_bogon_prefixes, match_community, accept_blackhole`
+	announce_from_customer, reject_bogon_prefixes, match_community, accept_blackhole, families`
 
 func scanPolicy(sc scanner) (Policy, error) {
 	var p Policy
@@ -190,7 +219,10 @@ func scanPolicy(sc scanner) (Policy, error) {
 		&p.DefaultRoute, &p.MinLenV4, &p.MaxLenV4, &p.MinLenV6, &p.MaxLenV6,
 		&p.RejectOwnASN, &p.MaxASPathLen, &p.BogonASNs, &p.AcceptOnlySetID, &p.OriginASSetID, &p.ROV, &p.SetLocalPref,
 		&p.AnnounceEverything, &p.AnnounceDefault, &p.AnnounceFromUpstream, &p.AnnounceFromIX,
-		&p.AnnounceFromCustomer, &p.RejectBogonPrefixes, &p.MatchCommunity, &p.AcceptBlackhole)
+		&p.AnnounceFromCustomer, &p.RejectBogonPrefixes, &p.MatchCommunity, &p.AcceptBlackhole, &p.Families)
+	if p.Families == "" {
+		p.Families = FamiliesBoth
+	}
 	return p, err
 }
 
@@ -271,13 +303,13 @@ func (s *Store) CreatePolicy(p Policy) (int64, error) {
 			default_route, min_len_v4, max_len_v4, min_len_v6, max_len_v6,
 			reject_own_asn, max_as_path_len, bogon_asns, accept_only_set_id, origin_as_set_id, rov, set_local_pref,
 			announce_everything, announce_default, announce_from_upstream, announce_from_ix,
-			announce_from_customer, reject_bogon_prefixes, match_community, accept_blackhole, created_at, updated_at)
-		VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			announce_from_customer, reject_bogon_prefixes, match_community, accept_blackhole, families, created_at, updated_at)
+		VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.Name, p.Description, p.Direction,
 		p.DefaultRoute, p.MinLenV4, p.MaxLenV4, p.MinLenV6, p.MaxLenV6,
 		p.RejectOwnASN, p.MaxASPathLen, p.BogonASNs, p.AcceptOnlySetID, p.OriginASSetID, p.ROV, p.SetLocalPref,
 		p.AnnounceEverything, p.AnnounceDefault, p.AnnounceFromUpstream, p.AnnounceFromIX,
-		p.AnnounceFromCustomer, p.RejectBogonPrefixes, p.MatchCommunity, p.AcceptBlackhole, ts, ts)
+		p.AnnounceFromCustomer, p.RejectBogonPrefixes, p.MatchCommunity, p.AcceptBlackhole, p.Families, ts, ts)
 	if err != nil {
 		return 0, fmt.Errorf("store: create policy: %w", err)
 	}
@@ -303,13 +335,14 @@ func (s *Store) UpdatePolicy(p Policy) error {
 			reject_own_asn = ?, max_as_path_len = ?, bogon_asns = ?, accept_only_set_id = ?,
 			origin_as_set_id = ?, rov = ?, set_local_pref = ?,
 			announce_everything = ?, announce_default = ?, announce_from_upstream = ?, announce_from_ix = ?,
-			announce_from_customer = ?, reject_bogon_prefixes = ?, match_community = ?, accept_blackhole = ?, updated_at = ?
+			announce_from_customer = ?, reject_bogon_prefixes = ?, match_community = ?, accept_blackhole = ?,
+			families = ?, updated_at = ?
 		WHERE id = ?`,
 		p.Name, p.Description, p.Direction,
 		p.DefaultRoute, p.MinLenV4, p.MaxLenV4, p.MinLenV6, p.MaxLenV6,
 		p.RejectOwnASN, p.MaxASPathLen, p.BogonASNs, p.AcceptOnlySetID, p.OriginASSetID, p.ROV, p.SetLocalPref,
 		p.AnnounceEverything, p.AnnounceDefault, p.AnnounceFromUpstream, p.AnnounceFromIX,
-		p.AnnounceFromCustomer, p.RejectBogonPrefixes, p.MatchCommunity, p.AcceptBlackhole, now(), p.ID)
+		p.AnnounceFromCustomer, p.RejectBogonPrefixes, p.MatchCommunity, p.AcceptBlackhole, p.Families, now(), p.ID)
 	if err != nil {
 		return fmt.Errorf("store: update policy: %w", err)
 	}

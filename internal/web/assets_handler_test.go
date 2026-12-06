@@ -162,6 +162,7 @@ func TestPolicyOriginASSetRoundTrip(t *testing.T) {
 	form := url.Values{
 		"name": {"IMPORT_CUST"}, "direction": {"import"}, "defaultRoute": {"reject"},
 		"bogonAsns": {"except_private"}, "originAsSetId": {itoa(id)},
+		"familyV4": {"on"}, "familyV6": {"on"},
 	}
 	if rec := env.do(t, "POST", "/policies/new", form); rec.Code != http.StatusSeeOther {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body)

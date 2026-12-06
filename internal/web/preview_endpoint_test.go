@@ -75,7 +75,8 @@ func TestOtherPreviewEndpoints(t *testing.T) {
 		{"/library/static-routes/preview", url.Values{"prefix": {"198.51.100.0/26"}, "action": {"blackhole"}, "enabled": {"on"}}, "blackhole"},
 		{"/library/prefix-sets/preview", url.Values{"name": {"MY_SET"}, "family": {"ipv4"}, "entries": {"192.0.2.0/24"}}, "MY_SET"},
 		{"/library/as-sets/preview", url.Values{"name": {"AS_CUST"}, "entries": {"64512"}}, "AS_CUST"},
-		{"/policies/preview", url.Values{"name": {"IMP"}, "direction": {"import"}, "defaultRoute": {"reject"}, "bogonAsns": {"off"}, "rov": {"off"}}, "function imp_IMP"},
+		{"/policies/preview", url.Values{"name": {"IMP"}, "direction": {"import"}, "defaultRoute": {"reject"}, "bogonAsns": {"off"}, "rov": {"off"},
+			"familyV4": {"on"}, "familyV6": {"on"}}, "function IMP"},
 	}
 	for _, c := range cases {
 		pr := decodePreview(t, env.do(t, "POST", c.path, c.form).Body.String())

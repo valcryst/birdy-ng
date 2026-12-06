@@ -215,6 +215,9 @@ CREATE TABLE IF NOT EXISTS policies (
 
 	-- used by both directions
 	reject_bogon_prefixes INTEGER NOT NULL DEFAULT 1,
+	-- one function per family named here; 'both' is what every policy rendered
+	-- before this column existed
+	families              TEXT NOT NULL DEFAULT 'both',
 
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL

@@ -63,7 +63,7 @@ func TestDisabledExportSetDroppedFromPolicy(t *testing.T) {
 	}}
 	cfg := mustRender(t, in)
 
-	fn := block(t, cfg, "function exp_EXPORT_X_v4()")
+	fn := block(t, cfg, "function EXPORT_X_v4()")
 	if strings.Contains(fn, "net ~ ANNOUNCE_X") {
 		t.Errorf("a disabled set must not be announced:\n%s", fn)
 	}
@@ -89,7 +89,7 @@ func TestDisabledImportAllowListFailsClosed(t *testing.T) {
 	}}
 	cfg := mustRender(t, in)
 
-	fn := block(t, cfg, "function imp_IMPORT_X_v4()")
+	fn := block(t, cfg, "function IMPORT_X_v4()")
 	if strings.Contains(fn, "! (net ~ CUST_IN)") {
 		t.Errorf("a disabled allow-list must not render its membership check:\n%s", fn)
 	}

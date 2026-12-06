@@ -56,7 +56,7 @@ func TestFailedLibraryRenamePostsBackToTheStoredName(t *testing.T) {
 		}},
 		{"policy", "/policies", func(name string, n int) url.Values {
 			return url.Values{"name": {name}, "direction": {"import"}, "defaultRoute": {"reject"},
-				"bogonAsns": {"off"}, "rov": {"off"}}
+				"bogonAsns": {"off"}, "rov": {"off"}, "familyV4": {"on"}, "familyV6": {"on"}}
 		}, func(env *testEnv, name string) (int64, error) {
 			v, err := env.store.GetPolicyByName(name)
 			return v.ID, err

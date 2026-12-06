@@ -41,6 +41,14 @@
 								<input type="text" id="description" name="description" value="{{.Policy.Description}}" autocomplete="off">
 								{{with index .Errs "description"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
+							<div class="field">
+								<div class="checks">
+									<label class="check"><input type="checkbox" name="familyV4" {{if or (eq .Policy.Families "both") (eq .Policy.Families "ipv4")}}checked{{end}}> IPv4</label>
+									<label class="check"><input type="checkbox" name="familyV6" {{if or (eq .Policy.Families "both") (eq .Policy.Families "ipv6")}}checked{{end}}> IPv6</label>
+								</div>
+								<div class="hint">One function per checked family. A peer's filter on the other channel skips this policy, so it cannot constrain it there.</div>
+								{{with index .Errs "families"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
 						</div>
 					</div>
 
@@ -65,9 +73,9 @@
 								<div class="field">
 									<label for="minLenV4">IPv4 prefix length</label>
 									<div style="display:flex;gap:8px;align-items:center">
-										<input type="number" id="minLenV4" name="minLenV4" class="mono" value="{{.Policy.MinLenV4}}" min="0" max="32" aria-label="shortest IPv4 prefix">
+										<input type="number" id="minLenV4" name="minLenV4" class="mono" data-family="v4" value="{{.Policy.MinLenV4}}" min="0" max="32" aria-label="shortest IPv4 prefix">
 										<span class="text-muted">to</span>
-										<input type="number" name="maxLenV4" class="mono" value="{{.Policy.MaxLenV4}}" min="0" max="32" aria-label="longest IPv4 prefix">
+										<input type="number" name="maxLenV4" class="mono" data-family="v4" value="{{.Policy.MaxLenV4}}" min="0" max="32" aria-label="longest IPv4 prefix">
 									</div>
 									<div class="hint">0 and 0 to not check. The usual window is /8 to /24.</div>
 									{{with index .Errs "lenV4"}}<div class="field-error">{{.}}</div>{{end}}
@@ -75,9 +83,9 @@
 								<div class="field">
 									<label for="minLenV6">IPv6 prefix length</label>
 									<div style="display:flex;gap:8px;align-items:center">
-										<input type="number" id="minLenV6" name="minLenV6" class="mono" value="{{.Policy.MinLenV6}}" min="0" max="128" aria-label="shortest IPv6 prefix">
+										<input type="number" id="minLenV6" name="minLenV6" class="mono" data-family="v6" value="{{.Policy.MinLenV6}}" min="0" max="128" aria-label="shortest IPv6 prefix">
 										<span class="text-muted">to</span>
-										<input type="number" name="maxLenV6" class="mono" value="{{.Policy.MaxLenV6}}" min="0" max="128" aria-label="longest IPv6 prefix">
+										<input type="number" name="maxLenV6" class="mono" data-family="v6" value="{{.Policy.MaxLenV6}}" min="0" max="128" aria-label="longest IPv6 prefix">
 									</div>
 									<div class="hint">The usual window is /12 to /48.</div>
 									{{with index .Errs "lenV6"}}<div class="field-error">{{.}}</div>{{end}}
@@ -242,7 +250,7 @@
 						{{end}}
 						</div>
 						<div class="card-body preview-note">
-							One function per address family, so an IPv4 filter never compares against an IPv6 set.
+							One function per checked family, so an IPv4 filter never compares against an IPv6 set.
 							{{if .Policy.IsImport}}An import policy only rejects; falling off the end means "no objection".
 							{{else}}An export policy only accepts; falling off the end means "not permitted by me".{{end}}
 						</div>

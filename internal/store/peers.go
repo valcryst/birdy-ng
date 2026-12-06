@@ -66,7 +66,7 @@ var birdIdent = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,62}$`)
 const (
 	birdSymbolMax       = 64
 	MaxPeerNameLen      = birdSymbolMax - len("ebgp_out_")  // filters ebgp_in_/ebgp_out_/ibgp_in_/ibgp_out_NAME
-	MaxPolicyNameLen    = birdSymbolMax - len("imp__v4")    // functions imp_/exp_/bh_NAME_v4 and _v6
+	MaxPolicyNameLen    = birdSymbolMax - len("bh__v4")     // the longest derived name, bh_NAME_v4
 	MaxPrefixSetNameLen = birdSymbolMax - len("originate_") // the originating static protocol originate_NAME
 )
 
@@ -131,7 +131,7 @@ func validateNameDescMax(name, description string, maxLen int) (string, map[stri
 
 // validateIdentDesc checks only the shape of the name and the description. On
 // its own it is for a kind whose name never becomes a symbol by itself — a
-// policy, which BIRD only ever sees inside imp_NAME_v4 and the like.
+// policy, which BIRD only ever sees inside NAME_v4 and the like.
 func validateIdentDesc(name, description string, maxLen int) (string, map[string]string) {
 	errs := map[string]string{}
 	name = strings.TrimSpace(name)
