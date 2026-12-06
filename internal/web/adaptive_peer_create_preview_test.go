@@ -54,8 +54,28 @@ func TestAdaptivePeerCreatePreviewShowsTheBlockWithoutStaging(t *testing.T) {
 	assertPeerFileUnchanged(t, env, adaptivePeerConf)
 }
 
-// The server-side field checks answer the pane too, so a half-filled form shows the
-// sentence a stage would refuse it with instead of a block.
+func TestAdaptivePeerCreatePreviewIgnoresPendingLibraryChanges(t *testing.T) {
+	env := localPeerEnv(t)
+	assertSeeOther(t, postAdaptiveForm(t, env, "/library/prefix-sets/new", url.Values{
+		"name": {"CUSTOMER_PFX"}, "entries": {"192.0.2.0/24+"},
+	}), "stage a library set")
+	for _, tc := range []struct{ template, file, block string }{
+		{"", "bird.conf", "protocol bgp AS64500_LAB {"},
+		{"verizon", "bgp.d/verizon.conf", "protocol bgp AS64500_LAB from verizon {"},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			form := newPeerPreviewForm()
+			form.Set("template", tc.template)
+			form.Set("localAS", "64500")
+			pr := postNewPeerPreview(t, env, form)
+			if pr.Err != "" || pr.File != tc.file || !strings.HasPrefix(pr.Preview, tc.block) || strings.Contains(pr.Preview, "CUSTOMER_PFX") {
+				t.Fatalf("preview = %+v, want only %q in %s", pr, tc.block, tc.file)
+			}
+		})
+	}
+}
+
+// The preview and save refuse the same incomplete forms.
 func TestAdaptivePeerCreatePreviewNamesTheRefusedField(t *testing.T) {
 	env := localPeerEnv(t)
 	form := newPeerPreviewForm()

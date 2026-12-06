@@ -44,7 +44,7 @@
 			</div>
 			{{end}}
 
-			<form method="post" action="/peers/{{.Name}}/edit">
+			<form method="post" action="/peers/{{.Name}}/edit"{{if .CanSave}} data-preview-url="/peers/{{.Name}}/edit/preview" data-preview-initial{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			<div class="split">
 				<div>
@@ -189,6 +189,14 @@
 				</div>
 
 				<div>
+					{{if .CanSave}}
+					<div class="card">
+						<div class="card-header"><span class="card-title">{{template "icon-changes"}}Generated BIRD code</span><span class="live-badge">live</span></div>
+						<div data-preview-body aria-live="polite">
+							<div class="card-body text-muted">The peer block and its destination file appear here.</div>
+						</div>
+					</div>
+					{{end}}
 					{{range .ChannelOptions}}
 					{{$family := .Family}}
 					<div class="card">
@@ -233,5 +241,6 @@
 	</div>
 </div>
 <script src="/static/peer-form-accordion.js?v=dev-ui1"></script>
+<script src="/static/live-preview.js?v=dev-ui4"></script>
 </body>
 </html>

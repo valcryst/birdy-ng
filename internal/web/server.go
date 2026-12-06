@@ -687,7 +687,8 @@ func (s *Server) routes() {
 
 	// Live preview: render a form's BIRD code without saving. Read-only-safe.
 	s.mux.Handle("POST /peers/preview", s.requireAuth(s.handlePeerPreview))
-	s.mux.Handle("POST /peers/new/preview", s.requireAuth(s.handleAdaptivePeerCreatePreview))
+	s.mux.Handle("POST /peers/new/preview", s.requireAuth(s.handleAdaptivePeerPreview))
+	s.mux.Handle("POST /peers/{name}/edit/preview", s.requireAuth(s.handleAdaptivePeerPreview))
 	s.mux.Handle("POST /policies/preview", s.requireAuth(s.handlePolicyPreview))
 	s.mux.Handle("POST /library/prefix-sets/preview", s.requireAuth(s.handlePrefixSetPreview))
 	s.mux.Handle("POST /library/as-sets/preview", s.requireAuth(s.handleASSetPreview))

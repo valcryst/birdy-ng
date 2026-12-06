@@ -127,4 +127,5 @@
 	form.addEventListener("change", syncFamilies);
 	form.addEventListener("input", schedule);
 	form.addEventListener("change", schedule);
+	if (form.hasAttribute("data-preview-initial")) run();
 })();
