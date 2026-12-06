@@ -151,11 +151,12 @@ type Channel struct {
 	Family string
 	Span   birdcfg.Span
 
-	Table       ModelValue
-	Import      ChannelFilter
-	Export      ChannelFilter
-	NextHop     ModelValue
-	ImportLimit ModelValue
+	Table              ModelValue
+	Import             ChannelFilter
+	Export             ChannelFilter
+	NextHop            ModelValue
+	ImportLimit        ModelValue
+	ImportKeepFiltered ModelValue
 
 	// ImportPolicy and ExportPolicy judge the effective policy statement of each
 	// direction; Import and Export carry the value, these say whether birdy may

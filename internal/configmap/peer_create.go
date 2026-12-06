@@ -148,8 +148,13 @@ func (u *draftBuilder) newPeerChannel(draft PeerDraft, channel ChannelDraft, rea
 	if !edit.setLimit(channel.ImportLimit) {
 		return "", false
 	}
-	if channel.ImportKeepFiltered {
-		edit.added = append(edit.added, "import keep filtered on;")
+	keep := channel.SetImportKeepFiltered
+	if keep == nil && channel.ImportKeepFiltered {
+		on := true
+		keep = &on
+	}
+	if !edit.setKeepFiltered(keep) {
+		return "", false
 	}
 	if len(edit.added) == 0 {
 		return channel.Family + ";", true

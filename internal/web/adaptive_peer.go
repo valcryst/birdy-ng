@@ -180,17 +180,18 @@ type adaptivePeerFormView struct {
 	LocalASOrigin string
 	LocalASWhere  string
 
-	Multihop         string
-	MultihopOrigin   string
-	MultihopWhere    string
-	MultihopEditable bool
-	Switches         []adaptivePeerSwitch
-	ChannelFilters   []adaptiveChannelFilterField
-	PolicyChoices    []adaptivePolicyChoice
-	ChannelLimits    []adaptiveChannelLimitField
-	ChannelOptions   []adaptiveChannelOptions
-	DraftView        string
-	policyMarkers    map[string]configmap.FilterChannelMarker
+	Multihop            string
+	MultihopOrigin      string
+	MultihopWhere       string
+	MultihopEditable    bool
+	Switches            []adaptivePeerSwitch
+	ChannelFilters      []adaptiveChannelFilterField
+	PolicyChoices       []adaptivePolicyChoice
+	ChannelLimits       []adaptiveChannelLimitField
+	ChannelKeepFiltered []adaptiveChannelKeepFilteredField
+	ChannelOptions      []adaptiveChannelOptions
+	DraftView           string
+	policyMarkers       map[string]configmap.FilterChannelMarker
 	// PasswordOrigin says where the block's password comes from. Its value never
 	// enters the page: it is the session secret and the page goes to a browser.
 	PasswordOrigin string
@@ -377,6 +378,7 @@ func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (confi
 	if channels, valid = adaptiveChannelLimitChanges(r, v, channels); !valid {
 		return change, false
 	}
+	channels = adaptiveKeepFilteredChanges(r, v, channels)
 	change.Channels = adaptiveChannelToggleChanges(r, v.ChannelToggles, channels)
 	if password := r.FormValue("password"); password != "" {
 		change.Password = &password
@@ -486,6 +488,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.policyMarkers = configmap.FilterChannelMarkers(source.parsed)
 	v.PolicyChoices = adaptivePolicyChoices(configmap.PeerFilterNames(source.parsed, name), v.policyMarkers, held.Pending)
 	v.ChannelLimits = adaptiveChannelLimitFields(peer, active.Channels, v.CanSave)
+	v.ChannelKeepFiltered = adaptiveChannelKeepFilteredFields(peer, active.Channels, v.CanSave)
 	return v, nil
 }
 
@@ -578,6 +581,7 @@ func mergeChannelDrafts(staged, change []configmap.ChannelDraft) []configmap.Cha
 		held.Import, held.RemoveImport = keepStagedOption(held.Import, held.RemoveImport, draft.Import, draft.RemoveImport)
 		held.Export, held.RemoveExport = keepStagedOption(held.Export, held.RemoveExport, draft.Export, draft.RemoveExport)
 		held.ImportLimit, held.RemoveImportLimit = keepStagedOption(held.ImportLimit, held.RemoveImportLimit, draft.ImportLimit, draft.RemoveImportLimit)
+		held.SetImportKeepFiltered = keepStagedValue(held.SetImportKeepFiltered, draft.SetImportKeepFiltered)
 	}
 	return merged
 }

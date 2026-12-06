@@ -65,7 +65,7 @@ func (p *peerUpdate) applyChannel(draft ChannelDraft) {
 		return
 	}
 	if !channel.setFilter("import", draft.Import) || !channel.setFilter("export", draft.Export) ||
-		!channel.setLimit(draft.ImportLimit) || !channel.removeOptions(draft) {
+		!channel.setLimit(draft.ImportLimit) || !channel.setKeepFiltered(draft.SetImportKeepFiltered) || !channel.removeOptions(draft) {
 		return
 	}
 	if draft.Present != nil && *draft.Present && !channel.hasBlock && len(channel.added) == 0 {

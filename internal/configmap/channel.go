@@ -61,7 +61,7 @@ func projectImport(src string, node *birdcfg.Node, channel *Channel) {
 		}
 		takeValue(&channel.ImportLimit, importLimitValue(src, node), &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 	case len(args) >= 2 && args[0] == "keep" && args[1] == "filtered":
-		channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, reasonKeepFiltered))
+		projectChannelKeepFiltered(src, node, channel)
 	case len(args) >= 2 && args[0] == "table":
 		channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, reasonChannelTable))
 	default:

@@ -409,6 +409,7 @@ func mergeChannel(local, inherited Channel, template string) Channel {
 	merged.Export = inheritFilter(local.Export, inherited.Export, template)
 	merged.NextHop = inheritValue(local.NextHop, inherited.NextHop, template)
 	merged.ImportLimit = inheritValue(local.ImportLimit, inherited.ImportLimit, template)
+	merged.ImportKeepFiltered = inheritValue(local.ImportKeepFiltered, inherited.ImportKeepFiltered, template)
 	merged.ImportPolicy = inheritPolicy(local.ImportPolicy, inherited.ImportPolicy, template)
 	merged.ExportPolicy = inheritPolicy(local.ExportPolicy, inherited.ExportPolicy, template)
 	merged.Unsupported = make([]UnsupportedConstruct, 0, len(local.Unsupported)+len(inherited.Unsupported))

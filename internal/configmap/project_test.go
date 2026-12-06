@@ -215,13 +215,13 @@ func assertInheritedIPV6Channel(t *testing.T, channel configmap.Channel) {
 
 func assertKeepFiltered(t *testing.T, channel configmap.Channel) {
 	t.Helper()
-	requireEqual(t, "channel unsupported", len(channel.Unsupported), 1)
-	kept := findUnsupported(t, channel.Unsupported, "import keep filtered on")
+	requireEqual(t, "channel unsupported", len(channel.Unsupported), 0)
+	kept := channel.ImportKeepFiltered
+	assertEqual(t, "import keep filtered value", kept.Value, "on")
 	if kept.Origin != configmap.OriginLocal {
 		t.Errorf("import keep filtered origin = %v, want OriginLocal", kept.Origin)
 	}
 	assertEqual(t, "import keep filtered line", kept.Span.Start.Line, 29)
-	assertEqual(t, "import keep filtered reason", kept.Reason, "birdy does not model import keep filtered")
 }
 
 func assertPeerUnsupported(t *testing.T, peer configmap.BGPSession) {

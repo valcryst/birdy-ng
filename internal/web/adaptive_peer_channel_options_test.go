@@ -32,7 +32,7 @@ protocol bgp AS702_SR3_V4 from verizon {
 }
 `
 
-func TestAdaptivePeerFormShowsEveryChannelOptionReadOnly(t *testing.T) {
+func TestAdaptivePeerFormShowsChannelOptionsAndKeepFilteredControl(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfChannelOptions)
 	adoptValidAdaptiveConfig(t, env)
@@ -46,7 +46,7 @@ func TestAdaptivePeerFormShowsEveryChannelOptionReadOnly(t *testing.T) {
 		`<span class="mono">master4</span>`,
 		"birdy does not model a per-channel or import table",
 		`<span class="mono">self</span>`,
-		`<span class="mono">import keep filtered</span>`,
+		`<select id="ipv4_keep_filtered" name="ipv4_keep_filtered" data-peer-channel="ipv4">`,
 		`<span class="mono">export limit 50</span>`,
 	} {
 		if !strings.Contains(page, want) {

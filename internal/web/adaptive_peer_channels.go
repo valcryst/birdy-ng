@@ -292,6 +292,9 @@ func adaptiveChannelAudit(drafts []configmap.ChannelDraft) string {
 		if draft.ImportLimit != nil {
 			message += fmt.Sprintf(" %s import limit %d", draft.Family, *draft.ImportLimit)
 		}
+		if draft.SetImportKeepFiltered != nil {
+			message += fmt.Sprintf(" %s keep filtered %t", draft.Family, *draft.SetImportKeepFiltered)
+		}
 		if draft.RemoveImportLimit {
 			message += " " + draft.Family + " import limit removed"
 		}

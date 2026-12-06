@@ -74,12 +74,13 @@ type BGPTemplateDraft struct {
 // value, or BIRD's default, applies again; it is never written as an explicit "off"
 // or "none", and a draft that removes and sets the same option is refused.
 type ChannelDraft struct {
-	Family             string
-	Present            *bool
-	Import             *ChannelFilterRef
-	Export             *ChannelFilterRef
-	ImportLimit        *int64
-	ImportKeepFiltered bool
+	Family                string
+	Present               *bool
+	Import                *ChannelFilterRef
+	Export                *ChannelFilterRef
+	ImportLimit           *int64
+	ImportKeepFiltered    bool  // Legacy create flag; old drafts serialized false for unchanged.
+	SetImportKeepFiltered *bool `json:",omitempty"`
 
 	RemoveImport      bool
 	RemoveExport      bool

@@ -35,6 +35,7 @@ func adaptiveChannelOptionsOf(peer configmap.BGPSession) []adaptiveChannelOption
 			{"Import", adaptiveFilterValue(channel.Import)},
 			{"Export", adaptiveFilterValue(channel.Export)},
 			{"Import limit", channel.ImportLimit},
+			{"Keep filtered routes", channel.ImportKeepFiltered},
 			{"Next hop", channel.NextHop},
 		} {
 			if option.value.Origin == 0 {
