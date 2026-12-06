@@ -22,13 +22,13 @@ const structuredImportV4 = `filter CUSTOMER_IN_v4
 {
 	# birdy-channel: ipv4 import
 	# the default route is accepted like any other prefix
-	if net != 0.0.0.0/0 && (net.len < 8 || net.len > 24) then reject "prefix length out of bounds";
 	if net ~ BOGONS_V4 then reject "bogon prefix";
 	if (64500, 666) ~ bgp_community then reject "matched community (64500, 666)";
 	if ! (bgp_path.last ~ ORIGIN_ASNS) then reject;	# origin AS not in ORIGIN_ASNS
 	if bgp_path.len > 64 then reject "AS path too long";
 	if bgp_path ~ [64500] then reject "our own ASN in AS path";
 	if bgp_path ~ BOGON_ASNS then reject "bogon ASN in AS path";
+	if net != 0.0.0.0/0 && (net.len < 8 || net.len > 24) then reject "prefix length out of bounds";
 	bgp_local_pref = 200;
 	bgp_community.empty;
 	bgp_large_community.empty;
@@ -47,13 +47,13 @@ const structuredImportV6 = `filter CUSTOMER_IN_v6
 {
 	# birdy-channel: ipv6 import
 	# the default route is accepted like any other prefix
-	if net != ::/0 && (net.len < 12 || net.len > 48) then reject "prefix length out of bounds";
 	if net ~ BOGONS_V6 then reject "bogon prefix";
 	if (64500, 666) ~ bgp_community then reject "matched community (64500, 666)";
 	if ! (bgp_path.last ~ ORIGIN_ASNS) then reject;	# origin AS not in ORIGIN_ASNS
 	if bgp_path.len > 64 then reject "AS path too long";
 	if bgp_path ~ [64500] then reject "our own ASN in AS path";
 	if bgp_path ~ BOGON_ASNS then reject "bogon ASN in AS path";
+	if net != ::/0 && (net.len < 12 || net.len > 48) then reject "prefix length out of bounds";
 	bgp_local_pref = 200;
 	bgp_community.empty;
 	bgp_large_community.empty;
@@ -162,8 +162,8 @@ func TestStructuredDefaultRouteAndPrefixBounds(t *testing.T) {
 {
 	# birdy-channel: ipv4 import
 	if net = 0.0.0.0/0 then reject "default route not accepted";
-	if net.len < 8 || net.len > 24 then reject "prefix length out of bounds";
 	if net ~ BOGONS_V4 then reject "bogon prefix";
+	if net.len < 8 || net.len > 24 then reject "prefix length out of bounds";
 	accept;
 }
 
@@ -447,6 +447,8 @@ var structuredRefusalCases = []struct {
 		s.ROATableV4, s.ROATableV6 = "rpki4", "rpki6"
 	}, "ROV is an import check"},
 	{"export with a reserved AS set", func(s *StructuredPolicy) { s.Direction = store.DirExport; s.BogonASSet = "BOGON_ASNS" }, "BogonASSet is an import check"},
+	{"blackhole without an allow-list", func(s *StructuredPolicy) { s.AcceptBlackhole = true }, "AcceptBlackhole"},
+	{"export with a blackhole opt-in", func(s *StructuredPolicy) { s.Direction = store.DirExport; s.AcceptBlackhole = true }, "import check"},
 	{"import announcing everything", func(s *StructuredPolicy) { s.AnnounceEverything = true }, "AnnounceEverything"},
 	{"import announcing the default", func(s *StructuredPolicy) { s.AnnounceDefault = true }, "AnnounceDefault"},
 	{"import announcing sets", func(s *StructuredPolicy) {
@@ -468,6 +470,74 @@ func TestStructuredROVRidesOnTheFamiliesThePolicyCovers(t *testing.T) {
 	}
 	if !strings.Contains(filters[0].Source, "if roa_check(rpki4, net, bgp_path.last) = ROA_INVALID then reject") {
 		t.Errorf("the v4 filter does not validate:\n%s", filters[0].Source)
+	}
+}
+
+// An RFC 7999 request is diverted after the checks it must still pass and before the
+// two it cannot: roa_check, which drops a host route its covering ROA cannot validate,
+// and the length window. The allow-list is what authorizes the request.
+func TestStructuredBlackholeBranch(t *testing.T) {
+	allow := &store.PrefixSet{
+		Name: "CUSTOMER_V4", Family: store.FamilyV4,
+		Entries: []store.PrefixEntry{{Prefix: "185.66.0.0/24", Modifier: "+"}},
+	}
+	filters, err := RenderStructuredPolicy(StructuredPolicy{
+		Name: "CUST_IN", Direction: store.DirImport, Families: []string{store.FamilyV4},
+		AcceptOnlySet: allow, AcceptBlackhole: true,
+		MinLenV4: 8, MaxLenV4: 24, ROV: store.ROVReject, ROATableV4: "rpki4",
+	})
+	if err != nil {
+		t.Fatalf("RenderStructuredPolicy: %v", err)
+	}
+	want := `filter CUST_IN_v4
+{
+	# birdy-channel: ipv4 import
+	if ! (net ~ CUSTOMER_V4) then reject;	# not in CUSTOMER_V4
+	if (65535, 666) ~ bgp_community then {
+		if net.len != 32 then reject "blackhole request is not a host route";
+		dest = RTD_BLACKHOLE;
+		accept;
+	}
+	if roa_check(rpki4, net, bgp_path.last) = ROA_INVALID then reject "RPKI invalid";
+	if net.len < 8 || net.len > 24 then reject "prefix length out of bounds";
+	accept;
+}
+
+`
+	if got := policyFilter(t, filters, "ipv4").Source; got != want {
+		t.Errorf("blackhole filter:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// The host length is the family's: a /128 on an IPv6 channel.
+func TestStructuredBlackholeBranchOnIPv6(t *testing.T) {
+	allow := &store.PrefixSet{
+		Name: "CUSTOMER_V6", Family: store.FamilyV6,
+		Entries: []store.PrefixEntry{{Prefix: "2001:db8:1::/48", Modifier: "+"}},
+	}
+	filters, err := RenderStructuredPolicy(StructuredPolicy{
+		Name: "CUST_IN", Direction: store.DirImport, Families: []string{store.FamilyV6},
+		AcceptOnlySet: allow, AcceptBlackhole: true, MinLenV6: 48, MaxLenV6: 48,
+	})
+	if err != nil {
+		t.Fatalf("RenderStructuredPolicy: %v", err)
+	}
+	want := `filter CUST_IN_v6
+{
+	# birdy-channel: ipv6 import
+	if ! (net ~ CUSTOMER_V6) then reject;	# not in CUSTOMER_V6
+	if (65535, 666) ~ bgp_community then {
+		if net.len != 128 then reject "blackhole request is not a host route";
+		dest = RTD_BLACKHOLE;
+		accept;
+	}
+	if net.len < 48 || net.len > 48 then reject "prefix length out of bounds";
+	accept;
+}
+
+`
+	if got := policyFilter(t, filters, "ipv6").Source; got != want {
+		t.Errorf("blackhole filter:\n%s\nwant:\n%s", got, want)
 	}
 }
 

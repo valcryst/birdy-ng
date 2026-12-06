@@ -58,6 +58,13 @@ type StructuredPolicy struct {
 	MinLenV6 int
 	MaxLenV6 int
 
+	// AcceptBlackhole honours an RFC 7999 request: a host route tagged with the
+	// well-known BLACKHOLE community 65535:666 is turned into a discard instead of
+	// being judged by the length window and RPKI, which a host route cannot pass.
+	// It needs AcceptOnlySet, because RFC 7999 §3.3 honours a request only for an
+	// address inside a prefix the peer may announce. Import only.
+	AcceptBlackhole bool
+
 	// AcceptOnlySet is the prefix set an imported route must match. A set of one
 	// family makes the other family's filter reject everything: an allow-list that
 	// disappears on the other channel would turn "only these prefixes" into
@@ -337,7 +344,6 @@ func writeStructuredImportBody(b *strings.Builder, spec StructuredPolicy, fam fa
 		return
 	}
 	writeDefaultRouteCheck(b, fam, spec.DefaultRoute)
-	writePrefixLengthBounds(b, fam, spec.DefaultRoute, structuredMinLen(spec, fam), structuredMaxLen(spec, fam), false)
 	if fam.bogonSet != "" {
 		writeBogonPrefixVeto(b, fam.bogonSet)
 	}
@@ -348,9 +354,6 @@ func writeStructuredImportBody(b *strings.Builder, spec StructuredPolicy, fam fa
 	if spec.OriginASSet != "" {
 		writeOriginASVeto(b, spec.OriginASSet)
 	}
-	if spec.ROV == store.ROVReject {
-		writeROARejectVeto(b, fam)
-	}
 	if spec.MaxASPathLen > 0 {
 		writeASPathLenVeto(b, spec.MaxASPathLen)
 	}
@@ -360,6 +363,14 @@ func writeStructuredImportBody(b *strings.Builder, spec StructuredPolicy, fam fa
 	if spec.BogonASSet != "" {
 		writeReservedASVeto(b, spec.BogonASSet)
 	}
+	// Every rule a blackhole request must still satisfy has run; the branch sits
+	// above the two it cannot satisfy, so a tagged host route never falls back into
+	// the ordinary path and never passes for a normal unicast route.
+	writeStructuredBlackholeBranch(b, spec, fam)
+	if spec.ROV == store.ROVReject {
+		writeROARejectVeto(b, fam)
+	}
+	writePrefixLengthBounds(b, fam, spec.DefaultRoute, structuredMinLen(spec, fam), structuredMaxLen(spec, fam), false)
 	if spec.SetLocalPref > 0 {
 		writeLocalPref(b, spec.SetLocalPref)
 	}
@@ -373,6 +384,20 @@ func writeStructuredImportBody(b *strings.Builder, spec StructuredPolicy, fam fa
 		writeROALogTag(b, fam, attr, expr)
 	}
 	b.WriteString("\taccept;\n")
+}
+
+// writeStructuredBlackholeBranch diverts an RFC 7999 request after the checks the
+// request must still pass and before the two it cannot: roa_check drops a /32 whose
+// covering /24 has a ROA, and the length window rejects every host route. The
+// allow-list above is what authorizes the request (RFC 7999 §3.3), so a set that does
+// not cover hosts admits none.
+func writeStructuredBlackholeBranch(b *strings.Builder, spec StructuredPolicy, fam family) {
+	if !spec.AcceptBlackhole {
+		return
+	}
+	b.WriteString("\tif (65535, 666) ~ bgp_community then {\n")
+	fmt.Fprintf(b, "\t\tif net.len != %d then reject \"blackhole request is not a host route\";\n", fam.bits)
+	b.WriteString("\t\tdest = RTD_BLACKHOLE;\n\t\taccept;\n\t}\n")
 }
 
 // writeStructuredAllowListRejection fails closed for the whole family. The route
@@ -754,6 +779,8 @@ func validateStructuredExportOptions(spec StructuredPolicy) error {
 		return errors.New("SetLocalPref is an import setting and has no place in an export policy")
 	case spec.ROV != store.ROVOff:
 		return errors.New("ROV is an import check and has no place in an export policy")
+	case spec.AcceptBlackhole:
+		return errors.New("AcceptBlackhole is an import check and has no place in an export policy")
 	case spec.BogonASSet != "":
 		return errors.New("BogonASSet is an import check and has no place in an export policy")
 	case spec.RejectOwnASN:
@@ -768,6 +795,8 @@ func validateStructuredExportOptions(spec StructuredPolicy) error {
 // silently do nothing.
 func validateStructuredImportOptions(spec StructuredPolicy) error {
 	switch {
+	case spec.AcceptBlackhole && spec.AcceptOnlySet == nil:
+		return errors.New("AcceptBlackhole needs an accept-only prefix set: RFC 7999 honours a request only for an address the peer may announce")
 	case spec.AnnounceEverything:
 		return errors.New("AnnounceEverything is an export setting and has no place in an import policy")
 	case spec.AnnounceDefault:

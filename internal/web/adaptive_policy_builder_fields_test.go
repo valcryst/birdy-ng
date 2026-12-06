@@ -222,6 +222,33 @@ func TestAdaptivePolicyBuilderStagesAnIPv4OnlyROVPolicy(t *testing.T) {
 	}
 }
 
+// RFC 7999: the request is diverted after the allow-list that authorizes it and
+// before the length window it cannot pass.
+func TestAdaptivePolicyBuilderStagesTheBlackholeBranch(t *testing.T) {
+	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
+	form := url.Values{
+		"direction": {"import"}, "name": {"CUST_IN"}, "file": {v.File}, "familyV4": {"on"},
+		"acceptOnlyV4": {"ALLOW_V4"}, "acceptBlackhole": {"on"}, "minLenV4": {"8"}, "maxLenV4": {"24"},
+	}
+	draft, err := v.structuredPolicyDraft(form)
+	if err != nil {
+		t.Fatalf("structuredPolicyDraft: %v (errs %v)", err, v.Errs)
+	}
+	if len(draft.Policies) != 1 {
+		t.Fatalf("staged filters = %+v, want one", draft.Policies)
+	}
+	body := *draft.Policies[0].Body
+	allow := strings.Index(body, "if ! (net ~ ALLOW_V4)")
+	branch := strings.Index(body, "dest = RTD_BLACKHOLE;")
+	window := strings.Index(body, "prefix length out of bounds")
+	if allow < 0 || branch < allow || window < branch {
+		t.Fatalf("the branch is not between the allow-list and the length window:\n%s", body)
+	}
+	if !strings.Contains(body, `if net.len != 32 then reject "blackhole request is not a host route";`) {
+		t.Errorf("the branch does not hold the request to a host route:\n%s", body)
+	}
+}
+
 func TestAdaptivePolicyBuilderExportSelectsInsteadOfStamping(t *testing.T) {
 	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
 	form := url.Values{
@@ -319,6 +346,24 @@ func TestAdaptivePolicyBuilderRefusesInvalidBindings(t *testing.T) {
 			form:  url.Values{"direction": {"export"}, "addCommunity": {"65000:666"}},
 			field: "announceV4",
 			want:  "never run",
+		},
+		{
+			name:  "a blackhole opt-in without an allow-list",
+			form:  url.Values{"acceptBlackhole": {"on"}},
+			field: "acceptBlackhole",
+			want:  "has none",
+		},
+		{
+			name:  "a blackhole opt-in without the IPv6 allow-list",
+			form:  url.Values{"acceptBlackhole": {"on"}, "acceptOnlyV4": {"ALLOW_V4"}},
+			field: "acceptBlackhole",
+			want:  "IPv6 has none",
+		},
+		{
+			name:  "a blackhole opt-in on an export policy",
+			form:  url.Values{"direction": {"export"}, "announceV4": {"ALLOW_V4"}, "acceptBlackhole": {"on"}},
+			field: "acceptBlackhole",
+			want:  "import check",
 		},
 		{
 			name:  "an AS path limit above 255",

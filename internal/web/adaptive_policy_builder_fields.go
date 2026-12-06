@@ -52,6 +52,10 @@ type adaptivePolicyBuilderView struct {
 	ROA6         string
 	ROVLogTag    string
 	RejectOwnASN bool
+	// AcceptBlackhole diverts a host route tagged 65535:666 before the checks it
+	// cannot pass. It needs the allow-list of every checked family: RFC 7999 honours
+	// a request only for an address the peer may announce.
+	AcceptBlackhole bool
 	// It stays zero until the operator enters it; a config whose sessions agree
 	// prefills it.
 	LocalASN     int64

@@ -215,6 +215,7 @@ func (v *adaptivePolicyBuilderView) readBuilderPolicy(form url.Values) adaptiveB
 	v.readBuilderValidation(form, &policy.spec)
 	v.readBuilderCommunities(form, &policy.spec)
 	v.readBuilderAnnouncements(form, &policy)
+	v.readBuilderBlackhole(form, &policy)
 	// After every rule is known: an explicitly checked family needs its ROA table even
 	// when ROV is its only rule, because the v6 filter is what would carry the check.
 	v.checkBuilderROVTables(policy.spec)
@@ -297,6 +298,30 @@ func (v *adaptivePolicyBuilderView) readBuilderPrefixChecks(form url.Values, pol
 	policy.allowV6 = v.builderAllowList("acceptOnlyV6", v.AcceptOnlyV6, store.FamilyV6)
 	policy.spec.OriginASSet = v.builderASSetName("originASSet", v.OriginASSet)
 	policy.spec.BogonASSet = v.builderASSetName("bogonASSet", v.BogonASSet)
+}
+
+// readBuilderBlackhole takes the RFC 7999 opt-in and holds it to the one thing RFC
+// 7999 §3.3 requires: an allow-list per rendered family. Without one there is no
+// record of which addresses the peer may announce, so no request may be honoured.
+func (v *adaptivePolicyBuilderView) readBuilderBlackhole(form url.Values, policy *adaptiveBuilderPolicy) {
+	v.AcceptBlackhole = form.Get("acceptBlackhole") == "on"
+	policy.spec.AcceptBlackhole = v.AcceptBlackhole
+	if !v.AcceptBlackhole || v.Direction != store.DirImport {
+		return
+	}
+	for _, family := range []struct {
+		on    bool
+		set   *store.PrefixSet
+		label string
+	}{
+		{v.FamilyV4, policy.allowV4, "IPv4"},
+		{v.FamilyV6, policy.allowV6, "IPv6"},
+	} {
+		if !family.on || family.set != nil {
+			continue
+		}
+		v.builderProblem("acceptBlackhole", "A blackhole request is honoured only inside the accept-only set of its family, and "+family.label+" has none.")
+	}
 }
 
 // A set of the other family is refused rather than written: the comparison would be
@@ -478,6 +503,8 @@ func (v *adaptivePolicyBuilderView) importOnlySettings(spec birdconf.StructuredP
 		{"originASSet", "OriginASSet is an import setting and has no place in an export policy.",
 			v.OriginASSet != ""},
 		{"rov", "ROV is an import check and has no place in an export policy.", spec.ROV != store.ROVOff},
+		{"acceptBlackhole", "AcceptBlackhole is an import check and has no place in an export policy.",
+			v.AcceptBlackhole},
 		{"roa4", "ROA4 is an import check and has no place in an export policy.", v.ROA4 != ""},
 		{"roa6", "ROA6 is an import check and has no place in an export policy.", v.ROA6 != ""},
 		{"rovLogTag", "ROVLogTag is an import check and has no place in an export policy.", v.ROVLogTag != ""},

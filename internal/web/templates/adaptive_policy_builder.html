@@ -131,6 +131,16 @@
 		<div class="hint">
 			Only routes inside the selected sets survive. If you select a set for only one family, the generated filter rejects the other checked family.
 		</div>
+		<div class="checks">
+			<label class="check"><input type="checkbox" name="acceptBlackhole" {{if .AcceptBlackhole}}checked{{end}}> Accept customer blackhole requests (RFC 7999)</label>
+		</div>
+		<div class="hint">
+			A host route tagged with the well-known BLACKHOLE community <span class="mono">65535:666</span> becomes a discard
+			instead of being dropped by the length window or RPKI, which a host route cannot pass. It is honoured only inside the
+			accept-only set above, so that set has to cover the hosts: an entry needs <span class="mono">+</span>, e.g.
+			<span class="mono">185.66.0.0/24+</span>. Every other check still runs, the origin AS set included.
+		</div>
+		{{with index .Errs "acceptBlackhole"}}<div class="field-error">{{.}}</div>{{end}}
 		<div class="field">
 			<label for="originASSet">Originated by</label>
 			<select id="originASSet" name="originASSet">
