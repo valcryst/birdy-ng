@@ -135,6 +135,25 @@
 								</div>
 							{{end}}
 							</div>
+							<div class="field-row">
+							{{range .ChannelNextHopSelf}}
+								<div class="field">
+									{{$label := printf "%s next hop self" .Family}}
+									<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}</div>
+									{{if .Editable}}
+									<select id="{{.Input}}" name="{{.Input}}" class="mono" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}>
+										{{if not .Value}}<option value="" selected>Not set</option>{{end}}
+										<option value="on"{{if eq .Value "on"}} selected{{end}}>On</option>
+										<option value="off"{{if eq .Value "off"}} selected{{end}}>Off</option>
+										<option value="ibgp"{{if eq .Value "ibgp"}} selected{{end}}>iBGP</option>
+										<option value="ebgp"{{if eq .Value "ebgp"}} selected{{end}}>eBGP</option>
+									</select>
+									{{if .Removable}}<label class="check"><input type="checkbox" name="{{.RemoveInput}}" value="1" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}{{if .Removed}} checked{{end}}> Remove this statement</label>{{end}}
+									{{else}}<input type="text" id="{{.Input}}" value="{{.Value}}" disabled>{{end}}
+									{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
+								</div>
+							{{end}}
+							</div>
 						{{range .ChannelPolicyGroups}}
 							<div class="field-row">
 							{{range .Fields}}
@@ -178,9 +197,22 @@
 							</div>
 							{{range .ChannelLimits}}
 							<div class="field">
-								{{$label := printf "%s import limit" .Family}}
+								{{$label := printf "%s %s limit" .Family .Direction}}
 								<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}</div>
-								<input type="text" inputmode="numeric" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off" placeholder="number of routes"{{if .Editable}} data-peer-channel="{{.Family}}"{{end}}{{if or .ChannelOff (not .Editable)}} disabled{{end}}>
+								<div class="field-row">
+									<div class="field">
+										<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off" placeholder="routes, or off"{{if .Editable}} data-peer-channel="{{.Family}}"{{end}}{{if or .ChannelOff (not .Editable)}} disabled{{end}}>
+									</div>
+									<div class="field">
+										<label for="{{.ActionInput}}">When exceeded</label>
+										{{$limit := .}}
+										{{if .Editable}}
+										<select id="{{.ActionInput}}" name="{{.ActionInput}}" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}>
+											{{range .Actions}}<option value="{{.Value}}"{{if eq .Value $limit.Action}} selected{{end}}>{{.Label}}</option>{{end}}
+										</select>
+										{{else}}<input type="text" id="{{.ActionInput}}" value="{{.Action}}" disabled>{{end}}
+									</div>
+								</div>
 								{{if .Removable}}<label class="check"><input type="checkbox" name="{{.RemoveInput}}" value="1" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}{{if .Removed}} checked{{end}}> Remove this statement</label>{{end}}
 								{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
 							</div>

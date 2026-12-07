@@ -27,10 +27,35 @@ type adaptiveNewPeerFilterInput struct {
 	Template  string
 }
 
+type adaptiveNewPeerOptionInput struct {
+	Input   string
+	Label   string
+	Value   string
+	Choices []string
+	// EmptyLabel says what an untouched control writes: nothing, so the template's
+	// value or BIRD's default stays in force.
+	EmptyLabel string
+	Err        string
+	Disabled   bool
+}
+
+type adaptiveNewPeerLimitInput struct {
+	Input       string
+	ActionInput string
+	Label       string
+	Value       string
+	Action      string
+	Actions     []builderChoiceView
+	Err         string
+	Disabled    bool
+}
+
 type adaptiveNewPeerChannelInput struct {
 	Family       string
 	Filters      []adaptiveNewPeerFilterInput
-	KeepFiltered bool
+	KeepFiltered adaptiveNewPeerOptionInput
+	NextHopSelf  adaptiveNewPeerOptionInput
+	Limits       []adaptiveNewPeerLimitInput
 }
 
 // adaptiveNewPeerTemplateState is what one template supplies per channel field, for
@@ -40,17 +65,76 @@ type adaptiveNewPeerTemplateState struct {
 	Locked  []string `json:"locked"`
 }
 
+func adaptiveNewPeerKeepFilteredInput(family string) string {
+	return family + "_keep_filtered"
+}
+
+func adaptiveNewPeerNextHopSelfInput(family string) string {
+	return family + "_next_hop_self"
+}
+
+func adaptiveNewPeerOptionInputs(family string) []string {
+	return []string{adaptiveNewPeerKeepFilteredInput(family), adaptiveNewPeerNextHopSelfInput(family)}
+}
+
+// The action control sits beside the limit input under the same name plus a suffix.
+func adaptiveLimitInputName(family, direction string) string {
+	return family + "_" + direction + "_limit"
+}
+
+func adaptiveLimitActionInputName(family, direction string) string {
+	return adaptiveLimitInputName(family, direction) + "_action"
+}
+
 func (v adaptivePeerNewView) ChannelRows() []adaptiveNewPeerChannelInput {
 	var rows []adaptiveNewPeerChannelInput
 	templates := adaptiveNewPeerTemplates(v.templateSessions, v.Template)
 	for _, family := range adaptiveNewPeerFamilies {
-		row := adaptiveNewPeerChannelInput{Family: family, KeepFiltered: v.KeepFiltered[family]}
+		row := adaptiveNewPeerChannelInput{
+			Family:       family,
+			KeepFiltered: v.keepFilteredInput(family),
+			NextHopSelf:  v.nextHopSelfInput(family),
+		}
 		for _, direction := range adaptiveFilterDirections {
 			row.Filters = append(row.Filters, v.filterInput(templates, family, direction))
+		}
+		for _, direction := range adaptiveLimitDirections {
+			row.Limits = append(row.Limits, v.limitInput(family, direction))
 		}
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+// keepFilteredInput offers off as well, so a peer can turn off what its template keeps.
+func (v adaptivePeerNewView) keepFilteredInput(family string) adaptiveNewPeerOptionInput {
+	input := adaptiveNewPeerKeepFilteredInput(family)
+	return adaptiveNewPeerOptionInput{
+		Input: input, Label: "Keep filtered " + family + " routes", Value: v.ChannelOptions[input],
+		Choices: builderSwitchChoices, EmptyLabel: "Not set",
+		Err: v.Errs[input], Disabled: !v.CanSave,
+	}
+}
+
+func (v adaptivePeerNewView) nextHopSelfInput(family string) adaptiveNewPeerOptionInput {
+	input := adaptiveNewPeerNextHopSelfInput(family)
+	return adaptiveNewPeerOptionInput{
+		Input: input, Label: family + " next hop self", Value: v.ChannelOptions[input],
+		Choices:    nextHopSelfChoices,
+		EmptyLabel: "Leave it to the template",
+		Err:        v.Errs[input],
+	}
+}
+
+// limitInput leaves the action empty when the operator names none, so the statement
+// keeps the action the template applies.
+func (v adaptivePeerNewView) limitInput(family, direction string) adaptiveNewPeerLimitInput {
+	input := adaptiveLimitInputName(family, direction)
+	return adaptiveNewPeerLimitInput{
+		Input: input, ActionInput: adaptiveLimitActionInputName(family, direction), Label: family + " " + direction + " limit",
+		Value: v.Limits[input], Action: v.Limits[adaptiveLimitActionInputName(family, direction)],
+		Actions: choiceViews(builderLimitActions), Err: v.Errs[input], Disabled: !v.CanSave,
+	}
 }
 
 // filterInput is one channel direction of the create form. The select offers what the
@@ -153,20 +237,26 @@ func adaptiveNewPeerFilterInputs(r *http.Request) map[string]string {
 	return inputs
 }
 
-// adaptiveNewPeerLimitInputs reads the import limit fields as typed, so a refused save
-// shows them again.
+// A refused save shows the route limits and their actions as typed.
 func adaptiveNewPeerLimitInputs(r *http.Request) map[string]string {
-	limits := make(map[string]string, len(adaptiveNewPeerFamilies))
+	limits := make(map[string]string, 2*len(adaptiveNewPeerFamilies)*len(adaptiveLimitDirections))
 	for _, family := range adaptiveNewPeerFamilies {
-		limits[family+"_import_limit"] = strings.TrimSpace(r.FormValue(family + "_import_limit"))
+		for _, direction := range adaptiveLimitDirections {
+			input := adaptiveLimitInputName(family, direction)
+			limits[input] = strings.TrimSpace(r.FormValue(input))
+			limits[adaptiveLimitActionInputName(family, direction)] = strings.TrimSpace(r.FormValue(adaptiveLimitActionInputName(family, direction)))
+		}
 	}
 	return limits
 }
 
-func adaptiveNewPeerKeepFiltered(r *http.Request) map[string]bool {
-	values := make(map[string]bool, len(adaptiveNewPeerFamilies))
+// adaptiveNewPeerChannelOptionValues keeps a refused save's choices visible.
+func adaptiveNewPeerChannelOptionValues(r *http.Request) map[string]string {
+	values := make(map[string]string, 2*len(adaptiveNewPeerFamilies))
 	for _, family := range adaptiveNewPeerFamilies {
-		values[family] = r.FormValue(family+"_keep_filtered") == "1"
+		for _, input := range adaptiveNewPeerOptionInputs(family) {
+			values[input] = strings.TrimSpace(r.FormValue(input))
+		}
 	}
 	return values
 }
@@ -182,16 +272,65 @@ func adaptiveNewPeerChannels(v *adaptivePeerNewView) []configmap.ChannelDraft {
 			continue
 		}
 		selected = append(selected, family)
-		drafts = append(drafts, configmap.ChannelDraft{
-			Family:             family,
-			Import:             adaptiveNewPeerFilter(v, family, "import"),
-			Export:             adaptiveNewPeerFilter(v, family, "export"),
-			ImportLimit:        adaptiveNewPeerLimit(v, family),
-			ImportKeepFiltered: v.KeepFiltered[family],
-		})
+		draft := configmap.ChannelDraft{
+			Family: family,
+			Import: adaptiveNewPeerFilter(v, family, "import"),
+			Export: adaptiveNewPeerFilter(v, family, "export"),
+		}
+		draft.SetImportKeepFiltered = adaptiveNewPeerOption(v, adaptiveNewPeerKeepFilteredInput(family), adaptiveKeepFilteredDraft)
+		draft.NextHopSelf = adaptiveNewPeerOption(v, adaptiveNewPeerNextHopSelfInput(family), adaptiveNextHopSelfDraft)
+		adaptiveNewPeerLimits(v, &draft)
+		drafts = append(drafts, draft)
 	}
 	v.Channels = selected
 	return drafts
+}
+
+// A refused value is reported beside its control and yields no draft.
+func adaptiveNewPeerOption[T any](v *adaptivePeerNewView, input string, read func(string) (T, string)) T {
+	var none T
+	value := v.ChannelOptions[input]
+	if value == "" {
+		return none
+	}
+	draft, problem := read(value)
+	if problem != "" {
+		v.Errs[input] = problem
+		return none
+	}
+	return draft
+}
+
+// adaptiveKeepFilteredDraft keeps the legacy "1" of the former checkbox meaning on.
+func adaptiveKeepFilteredDraft(value string) (*bool, string) {
+	switch value {
+	case "on", "1":
+		on := true
+		return &on, ""
+	case "off":
+		off := false
+		return &off, ""
+	}
+	return nil, "Choose on or off."
+}
+
+func adaptiveNextHopSelfDraft(value string) (*string, string) {
+	if !slices.Contains(nextHopSelfChoices, value) {
+		return nil, "Choose on, off, ibgp or ebgp."
+	}
+	return &value, ""
+}
+
+func adaptiveNewPeerLimits(v *adaptivePeerNewView, draft *configmap.ChannelDraft) {
+	for _, direction := range adaptiveLimitDirections {
+		limit, problem := adaptiveLimitDraft("", "", v.Limits[adaptiveLimitInputName(draft.Family, direction)],
+			v.Limits[adaptiveLimitActionInputName(draft.Family, direction)])
+		if problem != "" {
+			v.Errs[adaptiveLimitInputName(draft.Family, direction)] = problem
+			continue
+		}
+		draft.SetLimitDraft(direction, limit)
+	}
 }
 
 // adaptiveNewPeerFilter yields no override for an empty field or for the filter the
@@ -222,33 +361,4 @@ func adaptiveNewPeerTemplateFilter(v *adaptivePeerNewView, family, direction str
 		return ""
 	}
 	return field.Value
-}
-
-// adaptiveNewPeerLimit stages a typed import limit. It reads the same numbers as the edit
-// form and refuses an override the template's own limit forbids: a limit with an action
-// would lose it, because BIRD applies disable when an override names none. An empty
-// field keeps what the template states, or leaves the channel without a limit.
-func adaptiveNewPeerLimit(v *adaptivePeerNewView, family string) *int64 {
-	input := family + "_import_limit"
-	typed := v.Limits[input]
-	if typed == "" {
-		return nil
-	}
-	shown := ""
-	if templates := adaptiveNewPeerTemplates(v.templateSessions, v.Template); len(templates) == 1 {
-		if reason, _ := templates[0].ImportLimitProblem(family); reason != "" {
-			v.Errs[input] = "The template's import limit cannot be overridden: " + reason + "."
-			return nil
-		}
-		for _, channel := range templates[0].Channels {
-			if channel.Family == family {
-				shown = channel.ImportLimit.Value
-			}
-		}
-	}
-	limit, problem := adaptiveImportLimitDraft(shown, typed)
-	if problem != "" {
-		v.Errs[input] = problem
-	}
-	return limit
 }

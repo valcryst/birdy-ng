@@ -491,7 +491,9 @@ func mergeChannel(local, inherited Channel, template string) Channel {
 	merged.Import = inheritFilter(local.Import, inherited.Import, template)
 	merged.Export = inheritFilter(local.Export, inherited.Export, template)
 	merged.NextHop = inheritValue(local.NextHop, inherited.NextHop, template)
-	merged.ImportLimit = inheritValue(local.ImportLimit, inherited.ImportLimit, template)
+	merged.ImportLimit = inheritLimit(local.ImportLimit, inherited.ImportLimit, template)
+	merged.ReceiveLimit = inheritLimit(local.ReceiveLimit, inherited.ReceiveLimit, template)
+	merged.ExportLimit = inheritLimit(local.ExportLimit, inherited.ExportLimit, template)
 	merged.ImportKeepFiltered = inheritValue(local.ImportKeepFiltered, inherited.ImportKeepFiltered, template)
 	merged.ImportPolicy = inheritPolicy(local.ImportPolicy, inherited.ImportPolicy, template)
 	merged.ExportPolicy = inheritPolicy(local.ExportPolicy, inherited.ExportPolicy, template)
@@ -499,6 +501,19 @@ func mergeChannel(local, inherited Channel, template string) Channel {
 	merged.Unsupported = append(merged.Unsupported, local.Unsupported...)
 	merged.Unsupported = append(merged.Unsupported, inheritedConstructs(inherited.Unsupported, template)...)
 	return merged
+}
+
+// inheritLimit takes the template's limit as a whole when the peer states none. BIRD
+// copies the statement, so a peer that overrode only the number would also override the
+// template's action with its own default.
+func inheritLimit(local, inherited ChannelLimit, template string) ChannelLimit {
+	if local.Value.Origin != 0 || inherited.Value.Origin == 0 {
+		return local
+	}
+	return ChannelLimit{
+		Value:  inheritValue(ModelValue{}, inherited.Value, template),
+		Action: inheritValue(ModelValue{}, inherited.Action, template),
+	}
 }
 
 func inheritFilter(local, inherited ChannelFilter, template string) ChannelFilter {

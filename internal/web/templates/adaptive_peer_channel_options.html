@@ -1,0 +1,38 @@
+{{define "peer-channel-options"}}
+<div class="field-row">
+	{{template "peer-channel-choice" .KeepFiltered}}
+	{{template "peer-channel-choice" .NextHopSelf}}
+</div>
+<div class="hint">A number, or off to override the template; empty keeps the template's limit and action.</div>
+{{range .Limits}}{{template "peer-channel-limit" .}}{{end}}
+{{end}}
+
+{{define "peer-channel-choice"}}
+<div class="field">
+	<label for="{{.Input}}">{{.Label}}</label>
+	{{$option := .}}
+	<select id="{{.Input}}" name="{{.Input}}" class="mono" data-channel-option{{if .Disabled}} disabled{{end}}>
+		<option value=""{{if not .Value}} selected{{end}}>{{.EmptyLabel}}</option>
+		{{range .Choices}}<option value="{{.}}"{{if eq . $option.Value}} selected{{end}}>{{.}}</option>{{end}}
+	</select>
+	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
+</div>
+{{end}}
+
+{{define "peer-channel-limit"}}
+<div class="field-row">
+	<div class="field">
+		<label for="{{.Input}}">{{.Label}}</label>
+		<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off" placeholder="routes, or off" data-channel-limit{{if .Disabled}} disabled{{end}}>
+		{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
+	</div>
+	<div class="field">
+		<label for="{{.ActionInput}}">When exceeded</label>
+		{{$limit := .}}
+		<select id="{{.ActionInput}}" name="{{.ActionInput}}" data-channel-action{{if .Disabled}} disabled{{end}}>
+			<option value=""{{if not .Action}} selected{{end}}>Not set</option>
+			{{range .Actions}}<option value="{{.Value}}"{{if eq .Value $limit.Action}} selected{{end}}>{{.Label}}</option>{{end}}
+		</select>
+	</div>
+</div>
+{{end}}

@@ -5,8 +5,8 @@
 // read-only line until it is clicked; the select then offers the filters and "Use
 // template" to put the override back.
 //
-// A channel option only exists inside its channel. Choosing a filter, a limit or
-// keep-filtered therefore declares the family, and unticking "Declare" clears that
+// A channel option only exists inside its channel. Choosing a filter or any other
+// channel option therefore declares the family, and unticking "Declare" clears that
 // family's options instead of leaving values the server would write into the channel
 // the operator just removed.
 (function () {
@@ -64,10 +64,16 @@
 	}
 
 	function clearFamily(family) {
-		var keep = form.elements.namedItem(family + "_keep_filtered");
-		if (keep) keep.checked = false;
-		var limit = form.elements.namedItem(family + "_import_limit");
-		if (limit) limit.value = "";
+		[family + "_keep_filtered", family + "_next_hop_self"].forEach(function (input) {
+			var select = form.elements.namedItem(input);
+			if (select) select.value = "";
+		});
+		["import", "receive", "export"].forEach(function (direction) {
+			var limit = form.elements.namedItem(family + "_" + direction + "_limit");
+			if (limit) limit.value = "";
+			var action = form.elements.namedItem(family + "_" + direction + "_limit_action");
+			if (action) action.value = "";
+		});
 		["import", "export"].forEach(function (direction) {
 			var input = family + "_" + direction;
 			var select = form.elements.namedItem(input);
@@ -87,10 +93,20 @@
 		});
 	});
 
-	form.querySelectorAll("input[data-channel-limit]").forEach(function (input) {
-		var family = input.name.split("_")[0];
-		input.addEventListener("input", function () {
-			if (input.value.trim()) declare(family);
+	form.querySelectorAll("select[data-channel-option]").forEach(function (select) {
+		var family = select.name.split("_")[0];
+		select.addEventListener("change", function () {
+			if (select.value) declare(family);
+		});
+	});
+
+	form.querySelectorAll("input[data-channel-limit], select[data-channel-action]").forEach(function (control) {
+		var family = control.name.split("_")[0];
+		control.addEventListener("input", function () {
+			if (control.value.trim()) declare(family);
+		});
+		control.addEventListener("change", function () {
+			if (control.value.trim()) declare(family);
 		});
 	});
 
@@ -107,12 +123,6 @@
 	["ipv4", "ipv6"].forEach(function (family) {
 		var box = form.querySelector('input[name="channel"][value="' + family + '"]');
 		if (!box) return;
-		var keep = form.elements.namedItem(family + "_keep_filtered");
-		if (keep) {
-			keep.addEventListener("change", function () {
-				if (keep.checked) declare(family);
-			});
-		}
 		box.addEventListener("change", function () {
 			if (!box.checked) clearFamily(family);
 		});

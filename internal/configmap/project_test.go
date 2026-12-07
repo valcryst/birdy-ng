@@ -195,7 +195,7 @@ func assertIPV4ChannelOverrides(t *testing.T, channel configmap.Channel) {
 		t.Errorf("import origin = %v, want OriginInherited", channel.Import.Origin)
 	}
 	assertEqual(t, "export filter", channel.Export.Name, "bgp_verizon_export_policy")
-	assertEqual(t, "next hop", channel.NextHop.Value, "self")
+	assertEqual(t, "next hop", channel.NextHop.Value, "on")
 	if channel.NextHop.Origin != configmap.OriginInherited {
 		t.Errorf("next hop origin = %v, want OriginInherited", channel.NextHop.Origin)
 	}

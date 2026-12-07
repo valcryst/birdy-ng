@@ -151,6 +151,19 @@ type ChannelFilter struct {
 	InheritedFrom string
 }
 
+// ChannelLimit pairs a number or "off" with the action taken when the limit is hit. An
+// empty Action means the statement names none, so BIRD's default, disable, applies.
+type ChannelLimit struct {
+	Value  ModelValue
+	Action ModelValue
+}
+
+var limitKeys = map[string][]string{
+	"import":  {"import", "limit"},
+	"receive": {"receive", "limit"},
+	"export":  {"export", "limit"},
+}
+
 // Channel is one ipv4 or ipv6 channel. A local channel overrides the template's
 // options one by one; it does not replace the channel.
 type Channel struct {
@@ -161,7 +174,9 @@ type Channel struct {
 	Import             ChannelFilter
 	Export             ChannelFilter
 	NextHop            ModelValue
-	ImportLimit        ModelValue
+	ImportLimit        ChannelLimit
+	ReceiveLimit       ChannelLimit
+	ExportLimit        ChannelLimit
 	ImportKeepFiltered ModelValue
 
 	// ImportPolicy and ExportPolicy judge the effective policy statement of each
@@ -171,6 +186,18 @@ type Channel struct {
 	ExportPolicy PolicyBlock
 
 	Unsupported []UnsupportedConstruct
+}
+
+func (c Channel) LimitFor(direction string) ChannelLimit {
+	switch direction {
+	case "import":
+		return c.ImportLimit
+	case "receive":
+		return c.ReceiveLimit
+	case "export":
+		return c.ExportLimit
+	}
+	return ChannelLimit{}
 }
 
 // Policy is one named filter block. Its body is arbitrary filter code, so it

@@ -411,21 +411,101 @@ func TestAdaptivePeerCreateStagesAnImportLimit(t *testing.T) {
 }`)
 }
 
-// A template limit with an action stays as written: an override would drop the action,
-// because BIRD applies disable when an override names none.
-func TestAdaptivePeerCreateRefusesToOverrideATemplateLimitWithAnAction(t *testing.T) {
+// A template limit can be overridden: an action the operator picks decides, and an empty
+// one keeps the action the template states, because BIRD would otherwise apply its
+// default, disable, to the plain number.
+func TestAdaptivePeerCreateCarriesTheTemplateLimitAction(t *testing.T) {
+	cases := []struct {
+		name   string
+		form   url.Values
+		want   string
+		action string
+	}{
+		{name: "no action chosen", form: url.Values{"ipv4_import_limit": {"6000"}}, want: "    import limit 6000 action warn;\n"},
+		{name: "an action chosen", form: url.Values{"ipv4_import_limit": {"6000"}, "ipv4_import_limit_action": {"block"}},
+			want: "    import limit 6000 action block;\n", action: "block"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			env := localPeerEnv(t)
+			writeAdaptiveFile(t, peerFile(env), newPeerFilterTemplate("    import filter a_in;\n    export none;\n    import limit 5000 action warn;\n"))
+			adoptValidAdaptiveConfig(t, env)
+
+			assertSeeOther(t, postNewPeerFilters(t, env, test.form), "create")
+			draft := storedDraft(t, env)
+			channel := onlyPeerChange(t, draft).Channels
+			if len(channel) != 1 || channel[0].ImportLimit == nil || *channel[0].ImportLimit != 6000 {
+				t.Fatalf("channels = %+v, want the ipv4 import limit of 6000", channel)
+			}
+			if test.action == "" && channel[0].ImportLimitAction != nil {
+				t.Errorf("draft action = %q, want none so the template's action stays", *channel[0].ImportLimitAction)
+			}
+			if test.action != "" && (channel[0].ImportLimitAction == nil || *channel[0].ImportLimitAction != test.action) {
+				t.Errorf("draft action = %v, want %q", channel[0].ImportLimitAction, test.action)
+			}
+			assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf", newPeerFilterBlock+`  ipv4 {
+`+test.want+`  };
+}`)
+		})
+	}
+}
+
+// A channel option declares its family even unticked, because it can only live inside a
+// channel: the create stages next hop self, an explicit keep filtered off and the three
+// route limits with their actions.
+func TestAdaptivePeerCreateStagesChannelOptionsAndLimits(t *testing.T) {
 	env := localPeerEnv(t)
-	writeAdaptiveFile(t, peerFile(env), newPeerFilterTemplate("    import filter a_in;\n    export none;\n    import limit 5000 action warn;\n"))
-	adoptValidAdaptiveConfig(t, env)
-
-	rec := postNewPeerFilters(t, env, url.Values{"ipv4_import_limit": {"6000"}})
-
-	page := rec.Body.String()
-	if rec.Code != 200 || !strings.Contains(page, "cannot be overridden") {
-		t.Errorf("code=%d, want the refused form", rec.Code)
+	page := env.do(t, "GET", "/peers/new", nil).Body.String()
+	for _, want := range []string{
+		`<select id="ipv4_next_hop_self" name="ipv4_next_hop_self" class="mono" data-channel-option>`,
+		`<select id="ipv4_keep_filtered" name="ipv4_keep_filtered" class="mono" data-channel-option>`,
+		`<input type="text" id="ipv4_receive_limit" name="ipv4_receive_limit" class="mono" value="" autocomplete="off" placeholder="routes, or off" data-channel-limit>`,
+		`<select id="ipv6_export_limit_action" name="ipv6_export_limit_action" data-channel-action>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the create form should contain %q", want)
+		}
 	}
-	if !strings.Contains(page, `value="6000"`) {
-		t.Error("the refused form should keep the typed limit")
+
+	form := url.Values{
+		"name": {"AS64500_LAB"}, "template": {"verizon"}, "neighbor": {"10.77.9.2"}, "remoteAS": {"64500"},
+		"ipv4_next_hop_self": {"ebgp"}, "ipv4_keep_filtered": {"off"},
+		"ipv4_import_limit": {"1000"}, "ipv4_import_limit_action": {"warn"},
+		"ipv4_receive_limit": {"2000"}, "ipv4_receive_limit_action": {"block"},
+		"ipv4_export_limit": {"off"},
 	}
-	assertNoPeerDraft(t, env, "an overridden template limit")
+	const channel = `  ipv4 {
+    import limit 1000 action warn;
+    receive limit 2000 action block;
+    export limit off;
+    next hop self ebgp;
+    import keep filtered off;
+  };
+}`
+	preview := postNewPeerPreview(t, env, form)
+	if preview.Err != "" || preview.File != "bgp.d/verizon.conf" || !strings.Contains(preview.Preview, channel) {
+		t.Fatalf("preview = %+v, want the new block with:\n%s", preview, channel)
+	}
+	assertNoPeerDraft(t, env, "the preview of a block with channel options")
+
+	assertSeeOther(t, postNewPeerFilters(t, env, form), "create")
+	draft := storedDraft(t, env)
+	channelDraft := onlyPeerChange(t, draft).Channels
+	if len(channelDraft) != 1 || channelDraft[0].Family != "ipv4" {
+		t.Fatalf("channels = %+v, want the ipv4 channel only", channelDraft)
+	}
+	staged := channelDraft[0]
+	if staged.NextHopSelf == nil || *staged.NextHopSelf != "ebgp" {
+		t.Errorf("next hop self = %v, want ebgp", staged.NextHopSelf)
+	}
+	if staged.SetImportKeepFiltered == nil || *staged.SetImportKeepFiltered {
+		t.Errorf("keep filtered = %v, want an explicit off", staged.SetImportKeepFiltered)
+	}
+	if limit := staged.LimitDraft("receive"); limit.Value == nil || *limit.Value != 2000 || limit.Action == nil || *limit.Action != "block" {
+		t.Errorf("receive limit = %+v, want 2000 with the action block", limit)
+	}
+	if !staged.ExportLimitOff {
+		t.Error("export limit = off, want the explicit off")
+	}
+	assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf", newPeerFilterBlock+channel)
 }

@@ -83,6 +83,11 @@ type BGPTemplateDraft struct {
 // Remove flag deletes the channel's own statement of that option, so the template's
 // value, or BIRD's default, applies again; it is never written as an explicit "off"
 // or "none", and a draft that removes and sets the same option is refused.
+//
+// The limits below state BIRD's whole statement: a number or off, and the action taken
+// when the limit is hit. An action that is left out keeps the one the channel applies
+// today, because BIRD reads the whole statement and would otherwise fall back to its
+// default, disable. NextHopSelf is on, off, ibgp or ebgp.
 type ChannelDraft struct {
 	Family                string
 	Present               *bool
@@ -92,9 +97,23 @@ type ChannelDraft struct {
 	ImportKeepFiltered    bool  // Legacy create flag; old drafts serialized false for unchanged.
 	SetImportKeepFiltered *bool `json:",omitempty"`
 
-	RemoveImport      bool
-	RemoveExport      bool
-	RemoveImportLimit bool
+	ImportLimitAction  *string
+	ImportLimitOff     bool
+	ReceiveLimit       *int64
+	ReceiveLimitAction *string
+	ReceiveLimitOff    bool
+	ExportLimit        *int64
+	ExportLimitAction  *string
+	ExportLimitOff     bool
+
+	NextHopSelf *string
+
+	RemoveImport       bool
+	RemoveExport       bool
+	RemoveImportLimit  bool
+	RemoveReceiveLimit bool
+	RemoveExportLimit  bool
+	RemoveNextHopSelf  bool
 }
 
 type ChannelFilterRef struct {

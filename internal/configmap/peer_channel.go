@@ -21,6 +21,10 @@ type channelEdit struct {
 	// readLimit is the reading position every statement of the channel is
 	// written at, see configIndex.statementLimit.
 	readLimit int
+
+	// base is the block whose channel options BIRD applies when the channel has no
+	// block of its own yet: the template a new peer declares from.
+	base *birdcfg.Node
 }
 
 func (p *peerUpdate) applyChannels(drafts []ChannelDraft) {
@@ -61,11 +65,12 @@ func (p *peerUpdate) applyChannel(draft ChannelDraft) {
 	if !p.builder.directionsWritable(p.object, p.ref.node, draft.Family, draft) {
 		return
 	}
-	if (draft.ImportLimit != nil || draft.RemoveImportLimit) && !p.builder.limitWritable(p.object, p.ref.node, draft.Family) {
+	if !p.builder.limitsWritable(p.object, p.ref.node, draft) {
 		return
 	}
 	if !channel.setFilter("import", draft.Import) || !channel.setFilter("export", draft.Export) ||
-		!channel.setLimit(draft.ImportLimit) || !channel.setKeepFiltered(draft.SetImportKeepFiltered) || !channel.removeOptions(draft) {
+		!channel.setLimits(draft) || !channel.setNextHopSelf(draft.NextHopSelf) || !channel.setKeepFiltered(draft.SetImportKeepFiltered) ||
+		!channel.removeOptions(draft) {
 		return
 	}
 	if draft.Present != nil && *draft.Present && !channel.hasBlock && len(channel.added) == 0 {
@@ -100,8 +105,16 @@ func (p *peerUpdate) inheritsChannel(family string) bool {
 }
 
 func (d ChannelDraft) conflictsWithRemoval() bool {
-	return (d.RemoveImport && d.Import != nil) || (d.RemoveExport && d.Export != nil) ||
-		(d.RemoveImportLimit && d.ImportLimit != nil)
+	if (d.RemoveImport && d.Import != nil) || (d.RemoveExport && d.Export != nil) ||
+		(d.RemoveNextHopSelf && d.NextHopSelf != nil) {
+		return true
+	}
+	for _, direction := range limitDirections {
+		if d.LimitRemoved(direction) && !d.LimitDraft(direction).Empty() {
+			return true
+		}
+	}
+	return false
 }
 
 // removeOptions deletes the statements the draft takes out of the channel's own
@@ -114,7 +127,12 @@ func (c *channelEdit) removeOptions(draft ChannelDraft) bool {
 	if draft.RemoveExport && !c.removeFilter("export") {
 		return false
 	}
-	return !draft.RemoveImportLimit || c.removeLimit()
+	for _, direction := range limitDirections {
+		if draft.LimitRemoved(direction) && !c.removeLimit(direction) {
+			return false
+		}
+	}
+	return !draft.RemoveNextHopSelf || c.removeNextHopSelf()
 }
 
 // localChannels returns the peer's blocks for a family. Only a head that is the
@@ -229,21 +247,6 @@ func (u *draftBuilder) policyWritable(object string, node *birdcfg.Node, family,
 	return true
 }
 
-// limitWritable refuses an import limit write over a limit birdy can see and would
-// have to shorten, see BGPSession.ImportLimitProblem.
-func (u *draftBuilder) limitWritable(object string, node *birdcfg.Node, family string) bool {
-	session, ok := u.projectedSession(node)
-	if !ok {
-		u.block(object, family+" import limit", reasonBlockNoBody, node.Span)
-		return false
-	}
-	if reason, span := session.ImportLimitProblem(family); reason != "" {
-		u.block(object, family+" import limit", reason, span)
-		return false
-	}
-	return true
-}
-
 // policyStatements returns the statements of the channel's own block that set the
 // direction's policy; policyWritable has already ruled out every form but one
 // plain statement.
@@ -278,49 +281,6 @@ func filterOptionText(ref ChannelFilterRef) (string, string) {
 	return ref.CanonicalText(), ""
 }
 
-// setLimit writes the channel's import limit. The option takes an action behind the
-// number, which birdy does not model, so a statement that carries one is refused
-// instead of shortened.
-func (c *channelEdit) setLimit(limit *int64) bool {
-	if limit == nil {
-		return true
-	}
-	field := c.family + " import limit"
-	text := strconv.FormatInt(*limit, 10)
-	if problem := validateDraftValue(valueNumber, text); problem != "" {
-		c.peer.builder.block(c.peer.object, field, problem, birdcfg.Span{})
-		return false
-	}
-	statement := "import limit " + text + ";"
-	switch nodes := c.limitStatements(); len(nodes) {
-	case 0:
-		c.added = append(c.added, statement)
-	case 1:
-		if len(statementTokens(nodes[0])) != 3 {
-			c.peer.builder.block(c.peer.object, field, reasonOptionShape, nodes[0].Span)
-			return false
-		}
-		c.peer.rewrite(nodes[0], statement, field)
-	default:
-		c.peer.builder.block(c.peer.object, field, reasonDuplicateOption, nodes[1].Span)
-		return false
-	}
-	return true
-}
-
-func (c *channelEdit) limitStatements() []*birdcfg.Node {
-	if !c.hasBlock {
-		return nil
-	}
-	var nodes []*birdcfg.Node
-	for _, child := range c.block.node.Body {
-		if words := statementWords(child); len(words) >= 2 && words[0] == "import" && words[1] == "limit" {
-			nodes = append(nodes, child)
-		}
-	}
-	return nodes
-}
-
 // removeFilter deletes the channel's own import or export statement. policyWritable
 // has already ruled out every form but one plain statement, so no filter code is
 // ever deleted.
@@ -335,15 +295,6 @@ func (c *channelEdit) removeFilter(direction string) bool {
 		return false
 	}
 	return c.removeStatement(nodes[0], field)
-}
-
-func (c *channelEdit) removeLimit() bool {
-	nodes := c.limitStatements()
-	if len(nodes) == 0 {
-		c.peer.builder.block(c.peer.object, c.family+" import limit", reasonRemoveNothing, birdcfg.Span{})
-		return false
-	}
-	return c.removeStatement(nodes[0], c.family+" import limit")
 }
 
 func (c *channelEdit) removeStatement(node *birdcfg.Node, field string) bool {

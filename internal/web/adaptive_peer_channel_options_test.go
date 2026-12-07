@@ -39,18 +39,25 @@ func TestAdaptivePeerFormShowsChannelOptionsAndKeepFilteredControl(t *testing.T)
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 	for _, want := range []string{
-		`<span class="mono">100 action restart</span>`,
-		"birdy reads only a plain number as an import limit",
-		`<span class="mono">5000</span>`,
-		"BIRD&#39;s default action, disable, applies.",
+		"Comes from template verizon. Hitting it applies restart.",
+		"Hitting it applies restart.",
+		"Hitting it applies disable.",
 		`<span class="mono">master4</span>`,
 		"birdy does not model a per-channel or import table",
-		`<span class="mono">self</span>`,
+		`<span class="mono">on</span>`,
 		`<select id="ipv4_keep_filtered" name="ipv4_keep_filtered" data-peer-channel="ipv4">`,
-		`<span class="mono">export limit 50</span>`,
+		`<select id="ipv4_next_hop_self" name="ipv4_next_hop_self" class="mono" data-peer-channel="ipv4">`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the form should contain %q", want)
+		}
+	}
+	for _, unwanted := range []string{
+		"birdy rewrites only next hop self, with on, off, ibgp or ebgp; another next hop option stays as written",
+		"birdy does not model import keep filtered",
+	} {
+		if strings.Contains(page, unwanted) {
+			t.Errorf("the form should not report %q", unwanted)
 		}
 	}
 }

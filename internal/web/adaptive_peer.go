@@ -192,6 +192,7 @@ type adaptivePeerFormView struct {
 	PolicyChoices       []adaptivePolicyChoice
 	ChannelLimits       []adaptiveChannelLimitField
 	ChannelKeepFiltered []adaptiveChannelKeepFilteredField
+	ChannelNextHopSelf  []adaptiveChannelNextHopSelfField
 	ChannelOptions      []adaptiveChannelOptions
 	DraftView           string
 	policyMarkers       map[string]configmap.FilterChannelMarker
@@ -390,6 +391,9 @@ func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (confi
 	if channels, valid = adaptiveChannelLimitChanges(r, v, channels); !valid {
 		return change, false
 	}
+	if channels, valid = adaptiveNextHopSelfChanges(r, v, channels); !valid {
+		return change, false
+	}
 	channels = adaptiveKeepFilteredChanges(r, v, channels)
 	change.Channels = adaptiveChannelToggleChanges(r, v.ChannelToggles, channels)
 	if password := r.FormValue("password"); password != "" {
@@ -503,6 +507,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.PolicyChoices = adaptivePolicyChoices(configmap.PeerFilterNames(source.parsed, name), v.policyMarkers, held.Pending)
 	v.ChannelLimits = adaptiveChannelLimitFields(peer, active.Channels, v.CanSave)
 	v.ChannelKeepFiltered = adaptiveChannelKeepFilteredFields(peer, active.Channels, v.CanSave)
+	v.ChannelNextHopSelf = adaptiveChannelNextHopSelfFields(peer, active.Channels, v.CanSave)
 	return v, nil
 }
 
@@ -600,7 +605,13 @@ func mergeChannelDrafts(staged, change []configmap.ChannelDraft) []configmap.Cha
 		held.Present = keepStagedValue(held.Present, draft.Present)
 		held.Import, held.RemoveImport = keepStagedOption(held.Import, held.RemoveImport, draft.Import, draft.RemoveImport)
 		held.Export, held.RemoveExport = keepStagedOption(held.Export, held.RemoveExport, draft.Export, draft.RemoveExport)
-		held.ImportLimit, held.RemoveImportLimit = keepStagedOption(held.ImportLimit, held.RemoveImportLimit, draft.ImportLimit, draft.RemoveImportLimit)
+		for _, direction := range adaptiveLimitDirections {
+			if limit := draft.LimitDraft(direction); !limit.Empty() || draft.LimitRemoved(direction) {
+				held.SetLimitDraft(direction, limit)
+				held.SetLimitRemoved(direction, draft.LimitRemoved(direction))
+			}
+		}
+		held.NextHopSelf, held.RemoveNextHopSelf = keepStagedOption(held.NextHopSelf, held.RemoveNextHopSelf, draft.NextHopSelf, draft.RemoveNextHopSelf)
 		held.SetImportKeepFiltered = keepStagedValue(held.SetImportKeepFiltered, draft.SetImportKeepFiltered)
 	}
 	return merged

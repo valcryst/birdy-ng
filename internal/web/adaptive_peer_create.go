@@ -31,10 +31,13 @@ type adaptivePeerNewView struct {
 	RemoteAS      string
 	SourceAddress string
 	Multihop      string
-	KeepFiltered  map[string]bool
 	// Session holds the session options the create form posts, keyed by the input the
 	// template builder names them, so a refused save shows the same choice again.
 	Session map[string]string
+	// ChannelOptions holds the channel options the create form posts, keyed by the
+	// input the edit form names them, so a refused save shows the same choice again.
+	// A channel option states the family even when the box is unticked.
+	ChannelOptions map[string]string
 	// Switched holds the switch inputs the body posted; the decoder refuses any
 	// value other than the checkbox's own "1".
 	Switched map[string]bool
@@ -42,8 +45,8 @@ type adaptivePeerNewView struct {
 	Channels []string
 	// Filters are the typed filter fields keyed family_direction, as the edit form names them.
 	Filters map[string]string
-	// Limits are the typed import limits keyed family_import_limit, as the edit form
-	// names them.
+	// Limits are the typed route limits keyed family_direction_limit, and their actions
+	// keyed family_direction_limit_action, as the edit form names them.
 	Limits map[string]string
 	// PolicyChoices are the filters the config declares, for the channel selects.
 	PolicyChoices []adaptivePolicyChoice
@@ -67,9 +70,21 @@ type adaptivePeerNewView struct {
 // can only live inside its channel, so setting one declares the family even when the
 // box is unticked; a refused save then re-renders the boxes the operator meant.
 func (v adaptivePeerNewView) HasChannel(family string) bool {
-	return slices.Contains(v.Channels, family) || v.KeepFiltered[family] ||
-		v.Filters[family+"_import"] != "" || v.Filters[family+"_export"] != "" ||
-		v.Limits[family+"_import_limit"] != ""
+	if slices.Contains(v.Channels, family) || v.Filters[family+"_import"] != "" || v.Filters[family+"_export"] != "" {
+		return true
+	}
+	for _, input := range adaptiveNewPeerOptionInputs(family) {
+		if v.ChannelOptions[input] != "" {
+			return true
+		}
+	}
+	for _, direction := range adaptiveLimitDirections {
+		if v.Limits[adaptiveLimitInputName(family, direction)] != "" ||
+			v.Limits[adaptiveLimitActionInputName(family, direction)] != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // handleAdaptivePeerNew renders the form that stages a new peer block. It reads the
@@ -161,7 +176,7 @@ func adaptiveNewPeerChangeFromForm(v *adaptivePeerNewView, r *http.Request) (con
 	v.Channels = adaptiveChannelsFromForm(r)
 	v.Filters = adaptiveNewPeerFilterInputs(r)
 	v.Limits = adaptiveNewPeerLimitInputs(r)
-	v.KeepFiltered = adaptiveNewPeerKeepFiltered(r)
+	v.ChannelOptions = adaptiveNewPeerChannelOptionValues(r)
 	change, valid := adaptivePeerCreateFromForm(v, r.FormValue("password"))
 	return change, valid && switchesValid
 }
@@ -183,7 +198,10 @@ func adaptiveNewPeerFirstFieldError(v adaptivePeerNewView) string {
 	}
 	fields = append(fields, "multihop")
 	for _, family := range adaptiveNewPeerFamilies {
-		fields = append(fields, family+"_import_limit")
+		fields = append(fields, adaptiveNewPeerOptionInputs(family)...)
+		for _, direction := range adaptiveLimitDirections {
+			fields = append(fields, adaptiveLimitInputName(family, direction))
+		}
 	}
 	for _, field := range fields {
 		if msg := v.Errs[field]; msg != "" {

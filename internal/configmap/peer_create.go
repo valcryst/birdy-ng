@@ -193,23 +193,27 @@ func (u *draftBuilder) newPeerChannel(draft PeerDraft, channel ChannelDraft, rea
 	if !u.newPeerPolicyWritable(draft, channel) {
 		return "", false
 	}
-	if channel.ImportLimit != nil && draft.Template != "" {
+	edit := channelEdit{peer: &peerUpdate{builder: u, object: object}, family: channel.Family, readLimit: readLimit}
+	if draft.Template != "" {
 		template, ok := u.templateForPeer(draft)
 		if !ok {
 			return "", false
 		}
-		if !u.limitWritable(object, template.node, channel.Family) {
+		edit.base = template.node
+		if !u.limitsWritable(object, template.node, channel) {
 			return "", false
 		}
 	}
-	edit := channelEdit{peer: &peerUpdate{builder: u, object: object}, family: channel.Family, readLimit: readLimit}
 	if !edit.setFilter("import", channel.Import) {
 		return "", false
 	}
 	if !edit.setFilter("export", channel.Export) {
 		return "", false
 	}
-	if !edit.setLimit(channel.ImportLimit) {
+	if !edit.setLimits(channel) {
+		return "", false
+	}
+	if !edit.setNextHopSelf(channel.NextHopSelf) {
 		return "", false
 	}
 	keep := channel.SetImportKeepFiltered

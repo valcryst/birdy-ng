@@ -300,9 +300,10 @@ func TestChannelFilterRef_CanonicalTextSpellsTheOptionForm(t *testing.T) {
 	}
 }
 
-func TestApplyDraftPeerChannel_RefusesAnImportLimitItWouldShorten(t *testing.T) {
-	const limitFormReason = "birdy reads only a plain number as an import limit; an action, off or a symbol stays as written"
-	files := birdConf(`template bgp T {
+// BIRD replaces a limit statement as a whole, so a rewrite has to name the action the
+// channel applies today; a limit birdy cannot read, or one set twice, stays as written.
+func TestApplyDraftPeerChannel_CarriesTheLimitAction(t *testing.T) {
+	const config = `template bgp T {
   ipv4 { import limit 100 action restart; };
 }
 
@@ -319,11 +320,41 @@ protocol bgp TWICE {
   neighbor 10.0.0.4 as 65001;
   ipv4 { import limit 5; import limit 6; };
 }
-`)
+
+protocol bgp SYMBOL {
+  neighbor 10.0.0.5 as 65001;
+  ipv4 { import limit CAP; };
+}
+`
+	parsed, root := parseConfigFiles(t, birdConf(config))
+	draft := configmap.Draft{Peers: []configmap.PeerDraft{
+		channelPeerDraft("INHERITED", configmap.ChannelDraft{
+			Family: "ipv4", ImportLimit: pointer(int64(5)),
+			ReceiveLimit: pointer(int64(7)), ReceiveLimitAction: pointer("warn"), ExportLimitOff: true,
+		}),
+		channelPeerDraft("OFF", configmap.ChannelDraft{Family: "ipv4", ImportLimit: pointer(int64(5))}),
+	}}
+	got := applyDraft(t, parsed, root, draft)["bird.conf"]
+	want := with(config,
+		"neighbor 10.0.0.2 as 65001;\n",
+		"neighbor 10.0.0.2 as 65001;\n  ipv4 {\n    import limit 5 action restart;\n    receive limit 7 action warn;\n    export limit off;\n  };\n",
+		"ipv4 { import limit off; };", "ipv4 { import limit 5; };")
+	assertEqual(t, "bird.conf after overriding two limits", got, want)
+
 	runRefusalCases(t, []refusalCase{
-		{name: "an action inherited from the template", files: files, draft: importLimit("INHERITED"), reason: limitFormReason},
-		{name: "off in the channel", files: files, draft: importLimit("OFF"), reason: limitFormReason},
-		{name: "the limit set twice", files: files, draft: importLimit("TWICE"), reason: duplicateReason},
+		{name: "the limit set twice", files: birdConf(config), draft: importLimit("TWICE"), reason: duplicateReason},
+		{
+			name: "a limit birdy cannot read", files: birdConf(config),
+			draft:  importLimit("SYMBOL"),
+			reason: "birdy rewrites a limit only as a number or off, with one of BIRD's four actions; another form stays as written",
+		},
+		{
+			name: "off beside an action", files: birdConf(config),
+			draft: channelDraftFor("OFF", configmap.ChannelDraft{
+				Family: "ipv4", ImportLimitOff: true, ImportLimitAction: pointer("warn"),
+			}),
+			reason: "a limit that is off takes no action",
+		},
 	})
 }
 
@@ -448,9 +479,9 @@ func TestApplyDraftPeerChannel_TrustsTheBodyMarkerOverTheFilterName(t *testing.T
 	})
 }
 
-// A create may not replace a template limit birdy cannot reproduce: BIRD would apply
-// the default action to the plain number it writes.
-func TestApplyDraftPeerCreate_RefusesALimitTheTemplateWouldLose(t *testing.T) {
+// A create that overrides a template limit names the action the template states, because
+// BIRD would otherwise apply its default, disable, to the plain number.
+func TestApplyDraftPeerCreate_CarriesTheTemplateLimitAction(t *testing.T) {
 	const config = `template bgp T {
   local as 65000;
   ipv4 {
@@ -462,7 +493,7 @@ func TestApplyDraftPeerCreate_RefusesALimitTheTemplateWouldLose(t *testing.T) {
 
 protocol device {}
 `
-	parsed, _ := parseConfigFiles(t, birdConf(config))
+	parsed, root := parseConfigFiles(t, birdConf(config))
 	neighbor, remoteAS, limit := "10.0.0.1", int64(65001), int64(6000)
 	draft := configmap.Draft{Peers: []configmap.PeerDraft{{
 		Name: "NEW", Kind: configmap.ChangeCreate, Template: "T",
@@ -470,5 +501,17 @@ protocol device {}
 		Channels: []configmap.ChannelDraft{{Family: "ipv4", ImportLimit: &limit}},
 	}}}
 
-	assertRefused(t, parsed, draft, "birdy reads only a plain number as an import limit; an action, off or a symbol stays as written")
+	got := applyDraft(t, parsed, root, draft)["bird.conf"]
+	want := config + `
+protocol bgp NEW from T {
+  neighbor 10.0.0.1 as 65001;
+  ipv4 {
+    import limit 6000 action warn;
+  };
+}
+`
+	assertEqual(t, "bird.conf after the create", got, want)
+
+	unreadable, _ := parseConfigFiles(t, birdConf(with(config, "import limit 5000 action warn;", "import limit CAP;")))
+	assertRefused(t, unreadable, draft, "birdy rewrites a limit only as a number or off, with one of BIRD's four actions; another form stays as written")
 }

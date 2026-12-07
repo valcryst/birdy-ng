@@ -4,10 +4,6 @@ import (
 	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
-// importLimitDefaultAction is shown beside every plain import limit: the config
-// states no action, and BIRD then disables the protocol when the limit is hit.
-const importLimitDefaultAction = "Exceeding it disables the protocol: the statement names no action, so BIRD's default action, disable, applies."
-
 // adaptiveChannelOptions is everything one channel block states, read-only. The
 // edit fields above cover only the options birdy can write.
 type adaptiveChannelOptions struct {
@@ -34,22 +30,48 @@ func adaptiveChannelOptionsOf(peer configmap.BGPSession) []adaptiveChannelOption
 			{"Table", channel.Table},
 			{"Import", adaptiveFilterValue(channel.Import)},
 			{"Export", adaptiveFilterValue(channel.Export)},
-			{"Import limit", channel.ImportLimit},
 			{"Keep filtered routes", channel.ImportKeepFiltered},
 			{"Next hop", channel.NextHop},
 		} {
 			if option.value.Origin == 0 {
 				continue
 			}
-			field := adaptiveFieldOf(option.label, option.value)
-			if option.label == "Import limit" && option.value.Origin != configmap.OriginUnsupported {
-				field.Reason = importLimitDefaultAction
-			}
-			options.Fields = append(options.Fields, field)
+			options.Fields = append(options.Fields, adaptiveFieldOf(option.label, option.value))
 		}
+		options.Fields = append(options.Fields, adaptiveChannelLimitFieldsOf(channel)...)
 		out = append(out, options)
 	}
 	return out
+}
+
+// adaptiveChannelLimitFieldsOf shows the action BIRD applies, which a number alone does
+// not tell.
+func adaptiveChannelLimitFieldsOf(channel configmap.Channel) []adaptiveField {
+	var fields []adaptiveField
+	for _, direction := range adaptiveLimitDirections {
+		limit := channel.LimitFor(direction)
+		if limit.Value.Origin == 0 {
+			continue
+		}
+		field := adaptiveFieldOf(limitLabel(direction), limit.Value)
+		if limit.Value.Origin != configmap.OriginUnsupported {
+			field.Reason = adaptiveLimitHitText(limit)
+		}
+		fields = append(fields, field)
+	}
+	return fields
+}
+
+func limitLabel(direction string) string {
+	switch direction {
+	case "import":
+		return "Import limit"
+	case "receive":
+		return "Receive limit"
+	case "export":
+		return "Export limit"
+	}
+	return "Limit"
 }
 
 // adaptiveFilterValue shows a named or all/none filter as a value. An inline

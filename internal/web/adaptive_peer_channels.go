@@ -289,14 +289,28 @@ func adaptiveChannelAudit(drafts []configmap.ChannelDraft) string {
 				message += " " + draft.Family + " " + option.direction + " removed"
 			}
 		}
-		if draft.ImportLimit != nil {
-			message += fmt.Sprintf(" %s import limit %d", draft.Family, *draft.ImportLimit)
+		for _, direction := range adaptiveLimitDirections {
+			limit := draft.LimitDraft(direction)
+			if limit.Off {
+				message += " " + draft.Family + " " + direction + " limit off"
+			} else if limit.Value != nil {
+				message += fmt.Sprintf(" %s %s limit %d", draft.Family, direction, *limit.Value)
+			}
+			if limit.Action != nil {
+				message += " action " + *limit.Action
+			}
+			if draft.LimitRemoved(direction) {
+				message += " " + draft.Family + " " + direction + " limit removed"
+			}
+		}
+		if draft.NextHopSelf != nil {
+			message += " " + draft.Family + " next hop self " + *draft.NextHopSelf
+		}
+		if draft.RemoveNextHopSelf {
+			message += " " + draft.Family + " next hop self removed"
 		}
 		if draft.SetImportKeepFiltered != nil {
 			message += fmt.Sprintf(" %s keep filtered %t", draft.Family, *draft.SetImportKeepFiltered)
-		}
-		if draft.RemoveImportLimit {
-			message += " " + draft.Family + " import limit removed"
 		}
 	}
 	return message
