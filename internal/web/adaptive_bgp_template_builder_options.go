@@ -96,19 +96,3 @@ var bgpTemplateLimitOptions = []builderLimitOption{
 	{Input: "receive_limit", Statement: "receive limit", Label: "Receive limit"},
 	{Input: "export_limit", Statement: "export limit", Label: "Export limit"},
 }
-
-type bgpTemplateProfile struct {
-	Key    string            `json:"key"`
-	Label  string            `json:"label"`
-	Fields map[string]string `json:"fields"`
-}
-
-// bgpTemplateProfiles only name inputs the session card owns. The page script copies
-// them into the form on an explicit click; the server never reads a profile.
-var bgpTemplateProfiles = []bgpTemplateProfile{
-	{Key: "transit", Label: "Transit provider", Fields: map[string]string{"role": "customer", "enforceFirstAS": "on"}},
-	{Key: "route-server", Label: "IX route server", Fields: map[string]string{"role": "rs_client", "enforceFirstAS": "off"}},
-	{Key: "peer", Label: "Private or bilateral peer", Fields: map[string]string{"role": "peer", "enforceFirstAS": "on"}},
-	{Key: "downstream", Label: "Customer / downstream", Fields: map[string]string{"role": "provider", "enforceFirstAS": "on"}},
-	{Key: "ibgp", Label: "Internal iBGP", Fields: map[string]string{"role": "", "enforceFirstAS": ""}},
-}

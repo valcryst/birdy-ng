@@ -103,22 +103,6 @@
 		</div>
 
 		<div data-builder-panel="builder"{{if .Builder.SourceMode}} hidden{{end}}>
-			<div class="setup-assistant">
-				<div>
-					<span class="setup-kicker">Setup assistant</span>
-					<strong>Start from a session profile</strong>
-					<small>Fills role and first-AS check when applied.</small>
-				</div>
-				<div class="preset-control">
-					<label class="sr-only" for="template-preset">Session profile</label>
-					<select id="template-preset" data-profile-select>
-						<option value="">Choose a profile...</option>
-						{{range .Builder.Profiles}}<option value="{{.Key}}">{{.Label}}</option>{{end}}
-					</select>
-					<button type="button" class="btn btn-primary" data-profile-apply{{if .ReadOnly}} disabled{{end}}>Apply profile</button>
-				</div>
-			</div>
-
 			<details class="card collapse-card" name="template-setup" open>
 				<summary class="card-header"><span class="card-title">{{template "icon-shield"}}Session</span></summary>
 				<div class="card-body">
@@ -209,5 +193,4 @@
 		</div>
 	</div>
 </div>
-<script type="application/json" id="bgp-template-profiles">{{.Builder.Profiles}}</script>
 {{end}}

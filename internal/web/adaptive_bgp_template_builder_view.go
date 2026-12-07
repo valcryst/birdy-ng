@@ -89,7 +89,6 @@ type bgpTemplateBuilderView struct {
 	State    bgpTemplateBuilder
 	Catalog  bgpTemplateCatalog
 	Errs     map[string]string
-	Profiles []bgpTemplateProfile
 	ReadOnly bool
 	Notice   string
 
@@ -104,7 +103,6 @@ func newBGPTemplateBuilderView(saved *birdcfg.ParsedConfig, pending configmap.Dr
 	return &bgpTemplateBuilderView{
 		State:    bgpTemplateBuilder{Mode: builderModeBuilder, Session: map[string]string{}, Channels: emptyBuilderChannels()},
 		Errs:     map[string]string{},
-		Profiles: bgpTemplateProfiles,
 		ReadOnly: readOnly,
 		File:     file,
 		files:    files,

@@ -10,10 +10,6 @@
 	var form = document.querySelector("form[data-bgp-template-builder]");
 	if (!form) return;
 
-	function dispatch(el) {
-		el.dispatchEvent(new Event("change", { bubbles: true }));
-	}
-
 	function showPanel(panel, visible) {
 		panel.hidden = !visible;
 		panel.disabled = !visible;
@@ -203,31 +199,6 @@
 			else updateSourceStatus();
 		});
 	});
-
-	var profileSelect = form.querySelector("[data-profile-select]");
-	var profileButton = form.querySelector("[data-profile-apply]");
-	var profileData = document.getElementById("bgp-template-profiles");
-	if (profileSelect && profileButton && profileData) {
-		var profiles = [];
-		try { profiles = JSON.parse(profileData.textContent) || []; } catch (e) { profiles = []; }
-		profileButton.addEventListener("click", function () {
-			var chosen = profiles.filter(function (profile) { return profile.key === profileSelect.value; })[0];
-			if (!chosen) return;
-			profiles.forEach(function (profile) {
-				Object.keys(profile.fields).forEach(function (input) {
-					var control = form.elements.namedItem(input);
-					if (control) control.value = "";
-				});
-			});
-			Object.keys(chosen.fields).forEach(function (input) {
-				var control = form.elements.namedItem(input);
-				if (control) control.value = chosen.fields[input];
-			});
-			dispatch(profileSelect);
-			profileButton.textContent = "Profile applied";
-			window.setTimeout(function () { profileButton.textContent = "Apply profile"; }, 1600);
-		});
-	}
 
 	syncAll();
 	if (activeMode === "source") loadGeneratedCode();
