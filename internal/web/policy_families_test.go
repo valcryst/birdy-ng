@@ -49,7 +49,7 @@ func TestNewPolicyFormChecksBothFamilies(t *testing.T) {
 func TestPolicyPreviewRefusesAnEmptyFamilyScope(t *testing.T) {
 	env := newTestEnv(t, false)
 	withIdentity(t, env)
-	preview := decodePreview(t, env.do(t, "POST", "/policies/preview", policyFormForFamilies("IMPORT_NONE")).Body.String())
+	preview := decodePreview[previewResp](t, env.do(t, "POST", "/policies/preview", policyFormForFamilies("IMPORT_NONE")).Body.String())
 	if preview.Err != "Choose IPv4, IPv6 or both." {
 		t.Errorf("preview err = %q, want the missing scope", preview.Err)
 	}

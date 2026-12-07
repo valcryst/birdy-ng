@@ -9,6 +9,7 @@ import (
 
 	"github.com/valcryst/birdy-ng/internal/configdraft"
 	"github.com/valcryst/birdy-ng/internal/configmap"
+	birdconf "github.com/valcryst/birdy-ng/internal/render"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
 
@@ -313,14 +314,34 @@ func (s *Server) saveAdaptiveObjectChange(r *http.Request, fresh configmap.Draft
 	return s.saveStagedConfigChange(r, staged, audit)
 }
 
-// saveAdaptivePeerChange stages and stores one peer change. Nothing is written to
-// disk or to the model: the draft is what an apply under Changes turns into files.
-func (s *Server) saveAdaptivePeerChange(r *http.Request, change configmap.PeerDraft, shown *string) (adaptiveSaveOutcome, error) {
+// saveAdaptivePeerChange stages and stores one peer change. A change that states the
+// whole block is code, so the apply's checker reads the candidate first and its refusal
+// comes back as a sentence of its own: the block, not the form, is what has to change.
+// Nothing is written to disk or to the model: the draft is what an apply under Changes
+// turns into files.
+func (s *Server) saveAdaptivePeerChange(r *http.Request, change configmap.PeerDraft, shown *string) (adaptiveSaveOutcome, string, error) {
 	staged, outcome, err := s.stagedPeerChange(change, shown)
 	if err != nil || stagedConfigRefused(outcome) {
-		return outcome, err
+		return outcome, "", err
 	}
-	return s.saveStagedConfigChange(r, staged, func(revision int64) string { return adaptivePeerSaveAudit(revision, change) })
+	if change.RawBody != nil {
+		if refusal := s.adaptiveCandidateCheckRefusal(r.Context(), staged); refusal != "" {
+			return adaptiveSaveOutcome{}, refusal, nil
+		}
+	}
+	outcome, err = s.saveStagedConfigChange(r, staged, func(revision int64) string { return adaptivePeerSaveAudit(revision, change) })
+	return outcome, "", err
+}
+
+// adaptiveCandidateCheckRefusal is empty when the candidate passed or no checker
+// exists. It runs on the masked candidate, so a secret near the refused statement
+// never reaches a page.
+func (s *Server) adaptiveCandidateCheckRefusal(ctx context.Context, staged adaptiveStagedChange) string {
+	masked := birdconf.MaskPasswords(staged.candidate.parsed.Logical)
+	if res := birdconf.Check(ctx, s.birdBinary, masked); !res.OK && res.Skipped == "" {
+		return "BIRD rejected the config: " + res.Output
+	}
+	return ""
 }
 
 // stagedConfigRefused reports an outcome that carries a reason instead of a staged

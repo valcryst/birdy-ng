@@ -76,7 +76,7 @@ func (s *Server) bgpTemplateBuilderPreview(r *http.Request) (bgpTemplatePreviewR
 		return bgpTemplatePreviewResp{previewResp: previewResp{Err: adaptiveOutcomeText(outcome)}, Body: &body}, nil
 	}
 	resp := bgpTemplatePreviewResp{previewResp: adaptiveTemplateBlockPreview(staged.candidate, name), Body: &body}
-	if refusal := s.bgpTemplateCheckRefusal(r.Context(), staged); refusal != "" {
+	if refusal := s.adaptiveCandidateCheckRefusal(r.Context(), staged); refusal != "" {
 		resp.Err = refusal
 	}
 	return resp, nil

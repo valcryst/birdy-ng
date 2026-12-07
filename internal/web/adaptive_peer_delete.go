@@ -18,7 +18,7 @@ func (s *Server) handleAdaptivePeerDelete(w http.ResponseWriter, r *http.Request
 	}
 	defer finish()
 	name := r.PathValue("name")
-	outcome, err := s.saveAdaptivePeerChange(r, configmap.PeerDraft{Name: name, Kind: configmap.ChangeDelete}, &shown)
+	outcome, _, err := s.saveAdaptivePeerChange(r, configmap.PeerDraft{Name: name, Kind: configmap.ChangeDelete}, &shown)
 	if err != nil {
 		s.serverError(w, "save the config draft", err)
 		return

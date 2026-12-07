@@ -105,7 +105,7 @@ func (s *Server) saveAdaptivePeerClone(w http.ResponseWriter, r *http.Request, s
 		render(w, s.log, "adaptive_peer_clone.html", v)
 		return
 	}
-	outcome, err := s.saveAdaptivePeerChange(r, change, &shown)
+	outcome, _, err := s.saveAdaptivePeerChange(r, change, &shown)
 	if err != nil {
 		s.serverError(w, "save the config draft", err)
 		return

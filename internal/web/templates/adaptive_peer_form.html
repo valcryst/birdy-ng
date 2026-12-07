@@ -44,10 +44,16 @@
 			</div>
 			{{end}}
 
-			<form method="post" action="/peers/{{.Name}}/edit"{{if .CanSave}} data-preview-url="/peers/{{.Name}}/edit/preview" data-preview-initial{{end}}>
+			<form method="post" action="/peers/{{.Name}}/edit" data-peer-raw-body{{if .CanSave}} data-preview-url="/peers/{{.Name}}/edit/preview" data-preview-initial{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
+			<input type="hidden" name="rawEdited" value="{{if .Raw.Edited}}1{{end}}">
+			<div class="mode-grid" role="radiogroup" aria-label="Editing mode" style="margin:0 0 var(--space-3)">
+				<label class="mode-choice"><input type="radio" name="mode" value="fields" data-mode-radio{{if not .Raw.Source}} checked{{end}}{{if not .CanSave}} disabled{{end}}> Form fields</label>
+				<label class="mode-choice"><input type="radio" name="mode" value="source" data-mode-radio{{if .Raw.Source}} checked{{end}}{{if not .CanSave}} disabled{{end}}> BIRD block</label>
+			</div>
 			<div class="split">
 				<div>
+					<div data-peer-panel="fields"{{if .Raw.Source}} hidden{{end}}>
 					<details class="card collapse-card" name="peer-setup" open>
 						<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Session</span></summary>
 						<div class="card-body">
@@ -224,6 +230,21 @@
 							</div>
 						</div>
 					</details>
+					</div>
+
+					<div class="card" data-peer-panel="source"{{if not .Raw.Source}} hidden{{end}}>
+						<div class="card-header"><span class="card-title">{{template "icon-library"}}BIRD block</span></div>
+						<div class="card-body">
+							<div class="field">
+								<label for="body">BIRD options</label>
+								{{with .Raw.Head}}<div class="source-head mono">{{.}}</div>{{end}}
+								<textarea id="body" name="body" class="mono" rows="18" spellcheck="false"{{if .Raw.Edited}} data-raw-edited{{end}}{{if not .CanSave}} disabled{{end}}>{{.Raw.Body}}</textarea>
+								<div class="source-tail mono">}</div>
+								{{with index .Errs "body"}}<div class="field-error">{{.}}</div>{{end}}
+								<div class="hint">The statements between the braces, written as BIRD reads them. The name and the from clause stay as they are.</div>
+							</div>
+						</div>
+					</div>
 
 					<div class="form-actions">
 						{{if .CanSave}}
@@ -288,6 +309,7 @@
 	</div>
 </div>
 <script src="/static/peer-form-accordion.js?v=dev-ui1"></script>
+<script src="/static/peer-raw-body.js?v=raw1"></script>
 <script src="/static/live-preview.js?v=dev-ui4"></script>
 </body>
 </html>

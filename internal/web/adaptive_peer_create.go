@@ -59,6 +59,9 @@ type adaptivePeerNewView struct {
 	Draft    *adaptiveDraftStatus
 	// DraftView is the token the form posts back to name the draft and files it saw.
 	DraftView string
+	// Raw is the block editor: the mode the page opens in and the text it holds. A body
+	// writes the whole block, so the fields above stay out of that draft.
+	Raw peerRawBody
 
 	// templateSessions are the projected template blocks, so the multihop check reads
 	// what BIRD would inherit instead of the select's name alone.
@@ -143,9 +146,14 @@ func (s *Server) saveAdaptivePeerCreate(w http.ResponseWriter, r *http.Request, 
 		render(w, s.log, "adaptive_peer_new.html", v)
 		return
 	}
-	outcome, err := s.saveAdaptivePeerChange(r, change, &shown)
+	outcome, refusal, err := s.saveAdaptivePeerChange(r, change, &shown)
 	if err != nil {
 		s.serverError(w, "save the config draft", err)
+		return
+	}
+	if refusal != "" {
+		v.Err = refusal
+		render(w, s.log, "adaptive_peer_new.html", v)
 		return
 	}
 	if outcome.Revision == 0 {
@@ -177,7 +185,9 @@ func adaptiveNewPeerChangeFromForm(v *adaptivePeerNewView, r *http.Request) (con
 	v.Filters = adaptiveNewPeerFilterInputs(r)
 	v.Limits = adaptiveNewPeerLimitInputs(r)
 	v.ChannelOptions = adaptiveNewPeerChannelOptionValues(r)
-	change, valid := adaptivePeerCreateFromForm(v, r.FormValue("password"))
+	var posted string
+	v.Raw, posted = adaptivePeerRawBodyPosted(r, v.Raw)
+	change, valid := adaptivePeerCreateFromForm(v, r.FormValue("password"), posted)
 	return change, valid && switchesValid
 }
 
@@ -214,12 +224,16 @@ func adaptiveNewPeerFirstFieldError(v adaptivePeerNewView) string {
 // adaptivePeerCreateFromForm reads the create form into the change the updater gets.
 // The shape checks give a precise message beside the field; the updater still has the
 // last word on every value it writes.
-func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password string) (configmap.PeerDraft, bool) {
+func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password, postedBody string) (configmap.PeerDraft, bool) {
 	change := configmap.PeerDraft{Name: v.Name, Kind: configmap.ChangeCreate}
 	if v.Name == "" {
 		v.Errs["name"] = "A new peer needs a name."
 	}
 	change.Template = adaptiveNewPeerTemplate(v)
+	if v.Raw.Source() {
+		change.RawBody = &postedBody
+		return change, len(v.Errs) == 0
+	}
 	change.Neighbor = adaptivePeerNeighborInput(v.Neighbor, v.Errs)
 	change.LocalAS = adaptiveNewPeerASN(v, "localAS", v.LocalAS, "local")
 	change.RemoteAS = adaptiveNewPeerASN(v, "remoteAS", v.RemoteAS, "remote")
@@ -299,8 +313,8 @@ func (v adaptivePeerNewView) SessionControls() []builderControl {
 	return controls
 }
 
-// An empty control writes no statement, so the template's value or BIRD's default stays
-// in force.
+// adaptiveNewPeerSessionDraft stages the session options a new block states. An empty
+// control writes no statement, so the template's value or BIRD's default stays in force.
 func adaptiveNewPeerSessionDraft(v *adaptivePeerNewView, change *configmap.PeerDraft) {
 	for _, option := range adaptivePeerSessionOptions() {
 		value := v.Session[option.Input]
@@ -317,8 +331,9 @@ func adaptiveNewPeerSessionDraft(v *adaptivePeerNewView, change *configmap.PeerD
 	}
 }
 
-// A value the template supplies is not read, so a pair birdy cannot see is left to the
-// check BIRD runs on the candidate.
+// adaptiveNewPeerSessionContext refuses what BIRD rejects for the AS pair this block
+// states. A value the template supplies is not read, so a pair birdy cannot see is left
+// to the check BIRD runs on the candidate.
 func adaptiveNewPeerSessionContext(v *adaptivePeerNewView, change configmap.PeerDraft) {
 	facts := adaptivePeerSessionFacts{
 		LocalAS:        adaptiveSessionNumber(change.LocalAS),

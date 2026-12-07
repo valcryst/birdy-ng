@@ -52,35 +52,52 @@ func (s *Server) adaptivePeerCreatePreviewChange(r *http.Request) (configmap.Pee
 	return change, previewResp{}
 }
 
-func (s *Server) adaptivePeerPreview(r *http.Request) (previewResp, error) {
+func (s *Server) adaptivePeerPreview(r *http.Request) (adaptivePeerPreviewResp, error) {
 	shown, valid := adaptiveShownView(r)
 	if !valid {
-		return previewResp{Err: "Reload the page: the form does not name the draft view it was loaded with."}, nil
+		return adaptivePeerPreviewResp{previewResp: previewResp{Err: "Reload the page: the form does not name the draft view it was loaded with."}}, nil
 	}
-	name := r.PathValue("name")
-	if name != "" {
-		return s.adaptivePeerEditPreview(r, name, shown)
+	if name := r.PathValue("name"); name != "" {
+		preview, err := s.adaptivePeerEditPreview(r, name, shown)
+		return adaptivePeerPreviewResp{previewResp: preview}, err
 	}
 	change, refusal := s.adaptivePeerCreatePreviewChange(r)
 	if refusal.Err != "" {
-		return refusal, nil
+		return adaptivePeerPreviewResp{previewResp: refusal}, nil
 	}
-	return s.previewStagedPeer(change, shown)
+	preview, staged, err := s.previewStagedPeer(r, change, shown)
+	if err != nil {
+		return adaptivePeerPreviewResp{}, err
+	}
+	resp := adaptivePeerPreviewResp{previewResp: preview}
+	if body, ok := adaptivePeerSeedBody(staged, change.Name); ok {
+		resp.Body = &body
+	}
+	return resp, nil
 }
 
-func (s *Server) previewStagedPeer(change configmap.PeerDraft, shown string) (previewResp, error) {
+// previewStagedPeer renders the block a stage would write, without storing it. A
+// change that states the whole block runs the apply's checker too, so the pane names a
+// block BIRD refuses before the save does.
+func (s *Server) previewStagedPeer(r *http.Request, change configmap.PeerDraft, shown string) (previewResp, adaptiveStagedChange, error) {
 	staged, outcome, err := s.stagePeerPreview(change, shown)
 	if err != nil {
-		return previewResp{}, err
+		return previewResp{}, adaptiveStagedChange{}, err
 	}
 	if stagedConfigRefused(outcome) {
-		return previewResp{Err: adaptiveOutcomeText(outcome)}, nil
+		return previewResp{Err: adaptiveOutcomeText(outcome)}, adaptiveStagedChange{}, nil
 	}
 	name := change.Name
 	if held := stagedPeerDrafts(staged.changes)[name]; held.SetName != nil {
 		name = *held.SetName
 	}
-	return adaptivePeerBlockPreview(staged.candidate, name), nil
+	preview := adaptivePeerBlockPreview(staged.candidate, name)
+	if change.RawBody != nil {
+		if refusal := s.adaptiveCandidateCheckRefusal(r.Context(), staged); refusal != "" {
+			preview.Err = refusal
+		}
+	}
+	return preview, staged, nil
 }
 
 func adaptivePeerBlockPreview(candidate adaptiveCandidate, name string) previewResp {

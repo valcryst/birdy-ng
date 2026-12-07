@@ -98,6 +98,10 @@ func (u *draftBuilder) updatePeer(draft PeerDraft) {
 	if !ok {
 		return
 	}
+	if draft.RawBody != nil {
+		u.updatePeerBody(draft, ref)
+		return
+	}
 	peer := peerUpdate{builder: u, ref: ref, object: object, template: peerTemplate(ref)}
 	if !peer.setTemplate(draft.SetTemplate) {
 		return
@@ -135,11 +139,11 @@ func peerTemplate(ref blockRef) string {
 	return template
 }
 
-// peerDraftHasFields reports a draft that states a value beside its peer's name. A
-// clone source counts too: only a create writes one, so an update or a delete that
-// carried it would drop it without a word.
+// peerDraftHasFields reports a draft that states a value beside its peer's name, so a
+// delete that carries one is refused instead of dropping it and an update that states
+// nothing is refused as empty.
 func peerDraftHasFields(draft PeerDraft) bool {
-	return draft.SetName != nil || draft.CloneSource != nil || draft.SetTemplate != nil || draft.Neighbor != nil || draft.LocalAS != nil || draft.RemoteAS != nil ||
+	return draft.RawBody != nil || draft.SetName != nil || draft.CloneSource != nil || draft.SetTemplate != nil || draft.Neighbor != nil || draft.LocalAS != nil || draft.RemoteAS != nil ||
 		draft.SourceAddress != nil || draft.Password != nil || draft.Multihop != nil ||
 		draft.Passive != nil || draft.BFD != nil || draft.RRClient != nil ||
 		draft.TTLSecurity != nil || peerSessionStated(draft) || len(draft.Channels) != 0

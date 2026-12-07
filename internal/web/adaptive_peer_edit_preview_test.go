@@ -16,12 +16,12 @@ func TestAdaptivePeerEditPreviewsAndStagesNewChannelOptionsTogether(t *testing.T
 		"ipv6_import_limit": {"1000"}, "ipv6_keep_filtered": {"on"},
 		"password": {"lab-edit-secret"},
 	}
-	pr := decodePreview(t, env.do(t, "POST", path+"/preview", form).Body.String())
+	pr := decodePreview[previewResp](t, env.do(t, "POST", path+"/preview", form).Body.String())
 	assertNewIPv6PeerBlock(t, pr)
 	assertNoPeerDraft(t, env, "an edit preview")
 	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "stage a channel with its options")
 	form.Set("draftView", shownDraftView(t, env, path))
-	staged := decodePreview(t, env.do(t, "POST", path+"/preview", url.Values{
+	staged := decodePreview[previewResp](t, env.do(t, "POST", path+"/preview", url.Values{
 		"draftView": form["draftView"], "neighbor": {"10.77.3.3"},
 	}).Body.String())
 	assertNewIPv6PeerBlock(t, staged)

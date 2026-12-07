@@ -28,7 +28,7 @@ func (u *draftBuilder) createBGPTemplate(draft BGPTemplateDraft, object string) 
 		return
 	}
 	if _, err := birdcfg.RestoreConfigSecretMasks("", draft.Body); err != nil {
-		u.block(object, "body", "enter a new value for any masked secret", birdcfg.Span{})
+		u.block(object, "body", reasonMaskedSecret, birdcfg.Span{})
 		return
 	}
 	file, ok := u.filterTargetFile(draft.File, object)
@@ -119,11 +119,7 @@ func BGPTemplateCloneBody(body string) string {
 
 // BGPTemplateBody excludes the head so edits keep a template's parent and name.
 func BGPTemplateBody(src string, node *birdcfg.Node) (string, bool) {
-	open, closeAt, ok := blockBodyOffsets(src, node)
-	if !ok {
-		return "", false
-	}
-	return strings.Trim(src[open+1:closeAt], "\r\n"), true
+	return blockBodyText(src, node)
 }
 
 // BGPTemplateHead reads the declaration line BGPTemplateBody leaves out, so an

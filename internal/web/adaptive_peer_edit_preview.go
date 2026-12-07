@@ -28,7 +28,8 @@ func (s *Server) adaptivePeerEditPreview(r *http.Request, name, shown string) (p
 	if !valid {
 		return previewResp{Fields: v.Errs}, nil
 	}
-	return s.previewStagedPeer(change, shown)
+	preview, _, err := s.previewStagedPeer(r, change, shown)
+	return preview, err
 }
 
 func (s *Server) stagePeerPreview(change configmap.PeerDraft, shown string) (adaptiveStagedChange, adaptiveSaveOutcome, error) {

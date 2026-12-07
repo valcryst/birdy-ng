@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -82,7 +81,7 @@ func fillAdaptiveBGPTemplateView(v adaptiveBGPTemplateView, parsed *birdcfg.Pars
 		if template.Name != name {
 			continue
 		}
-		src, node, ok := adaptiveBGPTemplateSource(parsed, template.Span)
+		src, node, ok := adaptiveConfigBlockSource(parsed, template.Span)
 		if !ok {
 			return v, false
 		}
@@ -108,7 +107,9 @@ func fillAdaptiveBGPTemplateView(v adaptiveBGPTemplateView, parsed *birdcfg.Pars
 	return v, false
 }
 
-func adaptiveBGPTemplateSource(parsed *birdcfg.ParsedConfig, span birdcfg.Span) (string, *birdcfg.Node, bool) {
+// The block editor reads the head and the body from the file bytes rather than from the
+// model, so an edit shows what the file holds.
+func adaptiveConfigBlockSource(parsed *birdcfg.ParsedConfig, span birdcfg.Span) (string, *birdcfg.Node, bool) {
 	for _, file := range parsed.Files {
 		if file.Source.Path != span.File {
 			continue
@@ -220,15 +221,6 @@ func (s *Server) stagedBGPTemplateChange(change configmap.BGPTemplateDraft, show
 		}, &shown)
 }
 
-// bgpTemplateCheckRefusal is empty when the candidate passed or no checker exists.
-func (s *Server) bgpTemplateCheckRefusal(ctx context.Context, staged adaptiveStagedChange) string {
-	masked := birdconf.MaskPasswords(staged.candidate.parsed.Logical)
-	if res := birdconf.Check(ctx, s.birdBinary, masked); !res.OK && res.Skipped == "" {
-		return "BIRD rejected the config: " + res.Output
-	}
-	return ""
-}
-
 func (s *Server) stageAdaptiveBGPTemplate(r *http.Request, change configmap.BGPTemplateDraft, shown string) string {
 	staged, outcome, err := s.stagedBGPTemplateChange(change, shown)
 	if err != nil {
@@ -238,7 +230,7 @@ func (s *Server) stageAdaptiveBGPTemplate(r *http.Request, change configmap.BGPT
 	if stagedConfigRefused(outcome) {
 		return adaptiveOutcomeText(outcome)
 	}
-	if refusal := s.bgpTemplateCheckRefusal(r.Context(), staged); refusal != "" {
+	if refusal := s.adaptiveCandidateCheckRefusal(r.Context(), staged); refusal != "" {
 		return refusal
 	}
 	outcome, err = s.saveStagedConfigChange(r, staged, func(revision int64) string {

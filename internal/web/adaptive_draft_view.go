@@ -43,8 +43,7 @@ func adaptiveDraftViewToken(draft configdraft.Draft, hasDraft bool, filesHash st
 	return strconv.FormatInt(revision, 10) + "." + hex.EncodeToString(hash.Sum(nil)[:8]), nil
 }
 
-// withoutStagedPasswords copies the peer list with each staged password blanked
-// and keeps whether one was staged.
+// Raw peer blocks can contain credentials outside the dedicated password field.
 func withoutStagedPasswords(changes configmap.Draft) configmap.Draft {
 	masked := changes
 	masked.Peers = append([]configmap.PeerDraft(nil), changes.Peers...)
@@ -52,6 +51,10 @@ func withoutStagedPasswords(changes configmap.Draft) configmap.Draft {
 		if masked.Peers[at].Password != nil {
 			blank := ""
 			masked.Peers[at].Password = &blank
+		}
+		if masked.Peers[at].RawBody != nil {
+			blank := ""
+			masked.Peers[at].RawBody = &blank
 		}
 	}
 	return masked

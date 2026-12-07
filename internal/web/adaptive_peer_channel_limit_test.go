@@ -114,7 +114,7 @@ protocol bgp AS702_SR3_V4 from verizon {
 
 func TestAdaptivePeerRouteLimitStaysReadOnlyWhereBirdyCannotWriteIt(t *testing.T) {
 	env := localPeerEnv(t)
-	writeAdaptiveFile(t, peerFile(env), strings.Replace(adaptivePeerConfImportLimit, "import limit 100 action restart;", "import limit CAP;", 1))
+	writeAdaptiveFile(t, peerFile(env), "define CAP = 100;\n"+strings.Replace(adaptivePeerConfImportLimit, "import limit 100 action restart;", "import limit CAP;", 1))
 	adoptValidAdaptiveConfig(t, env)
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()

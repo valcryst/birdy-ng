@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-func decodePreview(t *testing.T, body string) previewResp {
+func decodePreview[T any](t *testing.T, body string) T {
 	t.Helper()
-	var pr previewResp
+	var pr T
 	if err := json.Unmarshal([]byte(body), &pr); err != nil {
 		t.Fatalf("preview response not JSON: %v (%s)", err, body)
 	}
@@ -22,7 +22,7 @@ func TestPeerPreviewLive(t *testing.T) {
 
 	form := peerForm() // a valid eBGP peer
 	rec := env.do(t, "POST", "/peers/preview", form)
-	pr := decodePreview(t, rec.Body.String())
+	pr := decodePreview[previewResp](t, rec.Body.String())
 	if pr.Err != "" {
 		t.Fatalf("valid peer should preview: err=%q", pr.Err)
 	}
@@ -38,7 +38,7 @@ func TestPeerPreviewReflectsEdits(t *testing.T) {
 
 	form := peerForm()
 	form.Set("neighborIp", "203.0.113.77")
-	pr := decodePreview(t, env.do(t, "POST", "/peers/preview", form).Body.String())
+	pr := decodePreview[previewResp](t, env.do(t, "POST", "/peers/preview", form).Body.String())
 	if !strings.Contains(pr.Preview, "neighbor 203.0.113.77") {
 		t.Errorf("preview should reflect the unsaved neighbor address:\n%s", pr.Preview)
 	}
@@ -51,7 +51,7 @@ func TestPeerPreviewReturnsWarnings(t *testing.T) {
 
 	form := peerForm()
 	form.Set("drained", "on") // a drained peer is surfaced by lint
-	pr := decodePreview(t, env.do(t, "POST", "/peers/preview", form).Body.String())
+	pr := decodePreview[previewResp](t, env.do(t, "POST", "/peers/preview", form).Body.String())
 	var found bool
 	for _, w := range pr.Warnings {
 		if strings.Contains(w.Message, "draining") {
@@ -79,7 +79,7 @@ func TestOtherPreviewEndpoints(t *testing.T) {
 			"familyV4": {"on"}, "familyV6": {"on"}}, "function IMP"},
 	}
 	for _, c := range cases {
-		pr := decodePreview(t, env.do(t, "POST", c.path, c.form).Body.String())
+		pr := decodePreview[previewResp](t, env.do(t, "POST", c.path, c.form).Body.String())
 		if pr.Err != "" {
 			t.Errorf("%s: unexpected err %q", c.path, pr.Err)
 			continue

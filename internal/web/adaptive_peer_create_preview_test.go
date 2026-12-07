@@ -8,12 +8,12 @@ import (
 
 // postNewPeerPreview posts the create form to the pane's endpoint from a page opened
 // just now, unless the test set draftView itself.
-func postNewPeerPreview(t *testing.T, env *testEnv, form url.Values) previewResp {
+func postNewPeerPreview(t *testing.T, env *testEnv, form url.Values) adaptivePeerPreviewResp {
 	t.Helper()
 	if _, set := form["draftView"]; !set {
 		form.Set("draftView", shownDraftView(t, env, "/peers/new"))
 	}
-	return decodePreview(t, env.do(t, "POST", "/peers/new/preview", form).Body.String())
+	return decodePreview[adaptivePeerPreviewResp](t, env.do(t, "POST", "/peers/new/preview", form).Body.String())
 }
 
 func newPeerPreviewForm() url.Values {
@@ -50,6 +50,12 @@ func TestAdaptivePeerCreatePreviewShowsTheBlockWithoutStaging(t *testing.T) {
 		}
 	}
 	assertMaskedSecret(t, "the preview", pr.Preview, password)
+	if pr.Body == nil {
+		t.Fatalf("preview = %+v, want the body a raw editor seeds from", pr)
+	}
+	if want := "  neighbor 10.77.9.2 as 64500;\n  password \"********\";\n  ipv4;"; *pr.Body != want {
+		t.Errorf("body = %q, want the statements the block stands on: %q", *pr.Body, want)
+	}
 	assertNoPeerDraft(t, env, "a preview")
 	assertPeerFileUnchanged(t, env, adaptivePeerConf)
 }

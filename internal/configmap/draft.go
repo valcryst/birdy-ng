@@ -43,6 +43,12 @@ type PeerDraft struct {
 	// neighbor.
 	CloneSource *string
 
+	// RawBody is the statements between the block's braces as the operator wrote them,
+	// and the whole of what a create or an update writes: a draft that carries one
+	// beside a field, a clone source or a head change is refused instead of dropping
+	// one of the two. A nil value leaves the body alone.
+	RawBody *string
+
 	Template    string
 	SetTemplate *string
 	LocalAS     *int64

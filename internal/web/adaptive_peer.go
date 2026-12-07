@@ -196,6 +196,9 @@ type adaptivePeerFormView struct {
 	ChannelOptions      []adaptiveChannelOptions
 	DraftView           string
 	policyMarkers       map[string]configmap.FilterChannelMarker
+	// Raw is the block editor: the head and body the files, or the pending draft, leave
+	// for this peer.
+	Raw peerRawBody
 	// PasswordOrigin says where the block's password comes from. Its value never
 	// enters the page: it is the session secret and the page goes to a browser.
 	PasswordOrigin string
@@ -282,9 +285,14 @@ func (s *Server) saveAdaptivePeerEdit(w http.ResponseWriter, r *http.Request, sh
 		s.flashRedirect(w, r, "/peers", "The form changed nothing on "+name+"; nothing was saved.", false)
 		return
 	}
-	outcome, err := s.saveAdaptivePeerChange(r, change, &shown)
+	outcome, refusal, err := s.saveAdaptivePeerChange(r, change, &shown)
 	if err != nil {
 		s.serverError(w, "save the config draft", err)
+		return
+	}
+	if refusal != "" {
+		v.Err = refusal
+		render(w, s.log, "adaptive_peer_form.html", v)
 		return
 	}
 	if outcome.Revision == 0 {
@@ -300,144 +308,6 @@ func (s *Server) saveAdaptivePeerEdit(w http.ResponseWriter, r *http.Request, sh
 	s.flashRedirect(w, r, "/peers", fmt.Sprintf(
 		"Saved a pending change to %s (draft revision %d). Review it under Changes and apply it there.",
 		subject, outcome.Revision), false)
-}
-
-func adaptivePeerFormChangesNothing(change configmap.PeerDraft) bool {
-	return change.SetName == nil && change.SetTemplate == nil && change.Neighbor == nil && change.RemoteAS == nil && change.SourceAddress == nil &&
-		change.Multihop == nil && adaptivePeerSwitchesUnchanged(change) && adaptivePeerSessionUnchanged(change) &&
-		change.Password == nil && len(change.Channels) == 0
-}
-
-func adaptivePeerSessionUnchanged(change configmap.PeerDraft) bool {
-	return change.Role == nil && change.RequireRoles == nil && change.EnforceFirstAS == nil &&
-		change.GracefulRestart == nil && change.HoldTime == nil && change.KeepaliveTime == nil
-}
-
-// adaptivePeerChangeFromForm reads the fields one edit may write into the change
-// the updater gets. A disabled input posts nothing, so a hand-built request cannot
-// rewrite a field the page showed as read-only.
-func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (configmap.PeerDraft, bool) {
-	change := configmap.PeerDraft{Name: v.Name, Kind: configmap.ChangeUpdate}
-	if r.PostForm.Has("name") {
-		name := strings.TrimSpace(r.PostFormValue("name"))
-		switch {
-		case name == "":
-			v.Errs["name"] = "A peer needs a name."
-		case name != v.SetName:
-			change.SetName = &name
-			v.SetName = name
-		}
-		if v.Errs["name"] != "" {
-			return change, false
-		}
-	}
-	if r.PostForm.Has("template") {
-		name := r.PostFormValue("template")
-		if name != v.Template {
-			change.SetTemplate = &name
-			v.Template = name
-		}
-	}
-	if v.NeighborEditable {
-		neighbor := strings.TrimSpace(r.FormValue("neighbor"))
-		switch {
-		case neighbor == "":
-			v.Errs["neighbor"] = "A neighbor address is required."
-		case !isAddress(neighbor):
-			v.Errs["neighbor"] = "A neighbor must be a single IPv4 or IPv6 address."
-		case neighbor != v.Neighbor:
-			change.Neighbor = &neighbor
-		}
-		if v.Errs["neighbor"] != "" {
-			return change, false
-		}
-	}
-	if v.RemoteASEditable {
-		remoteAS, problem := adaptiveRemoteASDraft(v.RemoteAS, r.FormValue("remoteAS"))
-		if problem != "" {
-			v.Errs["remoteAS"] = problem
-			return change, false
-		}
-		change.RemoteAS = remoteAS
-	}
-	if v.SourceAddressEditable {
-		address, problem := adaptiveSourceAddressDraft(v.SourceAddress, r.FormValue("sourceAddress"))
-		if problem != "" {
-			v.Errs["sourceAddress"] = problem
-			return change, false
-		}
-		change.SourceAddress = address
-	}
-	if v.MultihopEditable {
-		multihop, problem := adaptiveMultihopDraft(v.Multihop, r.FormValue("multihop"))
-		if problem != "" {
-			v.Errs["multihop"] = problem
-			return change, false
-		}
-		change.Multihop = multihop
-	}
-	switched, switchesValid := adaptiveSwitchValues(r, v.Errs)
-	if !switchesValid {
-		return change, false
-	}
-	adaptivePeerSwitchChanges(switched, v.Switches, &change)
-	if !adaptivePeerSessionChanges(r, v, &change) {
-		return change, false
-	}
-	channels, valid := adaptiveChannelFilterChanges(r, v)
-	if !valid {
-		return change, false
-	}
-	if channels, valid = adaptiveChannelLimitChanges(r, v, channels); !valid {
-		return change, false
-	}
-	if channels, valid = adaptiveNextHopSelfChanges(r, v, channels); !valid {
-		return change, false
-	}
-	channels = adaptiveKeepFilteredChanges(r, v, channels)
-	change.Channels = adaptiveChannelToggleChanges(r, v.ChannelToggles, channels)
-	if password := r.FormValue("password"); password != "" {
-		change.Password = &password
-	}
-	return change, true
-}
-
-// adaptivePeerSaveAudit names what a save staged without repeating a value it
-// writes: a password never belongs in an audit row.
-func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
-	message := fmt.Sprintf("saved pending config draft revision %d: peer %s", revision, change.Name)
-	if change.Kind == configmap.ChangeDelete {
-		return message + " removed"
-	}
-	if change.SetName != nil {
-		message += " renamed to " + *change.SetName
-	}
-	if change.Neighbor != nil {
-		message += " neighbor " + *change.Neighbor
-	}
-	if change.RemoteAS != nil {
-		message += fmt.Sprintf(" remote as %d", *change.RemoteAS)
-	}
-	if change.SourceAddress != nil {
-		message += " source address " + *change.SourceAddress
-	}
-	if change.Multihop != nil {
-		message += fmt.Sprintf(" multihop %d", *change.Multihop)
-	}
-	if change.SetTemplate != nil {
-		if *change.SetTemplate == "" {
-			message += " template removed"
-		} else {
-			message += " template " + *change.SetTemplate
-		}
-	}
-	message += adaptiveSwitchAudit(change)
-	message += adaptivePeerSessionAudit(change)
-	message += adaptiveChannelAudit(change.Channels)
-	if change.CloneSource != nil {
-		message += " cloned from " + *change.CloneSource
-	}
-	return message
 }
 
 // adaptivePeerForm reads the files once and builds the page of one peer. A peer
@@ -492,6 +362,12 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	sourceAddress := adaptivePeerSourceAddressValue(&v, peer.SourceAddress, active.SourceAddress)
 	adaptivePeerLocalASValue(&v, peer)
 	multihop := adaptivePeerMultihopValue(&v, peer.Multihop, active.Multihop, peer.Unsupported)
+	if head, body, ok := s.adaptivePeerBlockForEdit(source, held.Pending, active, name); ok {
+		v.Raw = peerRawBody{Mode: adaptivePeerModeFields, Head: head, Body: birdconf.MaskPasswords(body)}
+		if active.Password != nil || active.RawBody != nil {
+			v.Raw.pendingBody = &body
+		}
+	}
 	if v.Why == "" {
 		v.Why = adaptiveObjectRefusal(v.Draft)
 	}
@@ -570,6 +446,15 @@ func mergePeerChange(staged, change configmap.PeerDraft) configmap.PeerDraft {
 		return change
 	}
 	merged := change
+	if change.RawBody != nil {
+		// The body is the whole block, and the page seeded it from the block this draft
+		// leaves, so the staged fields stand in that text. A staged head change does not:
+		// the name and the from clause sit outside the braces, and keeping one makes the
+		// updater refuse instead of dropping the rename without a word.
+		merged.SetName, merged.SetTemplate = staged.SetName, staged.SetTemplate
+		return merged
+	}
+	merged.RawBody = staged.RawBody
 	merged.SetName = keepStagedValue(staged.SetName, change.SetName)
 	merged.SetTemplate = keepStagedValue(staged.SetTemplate, change.SetTemplate)
 	merged.Neighbor = keepStagedValue(staged.Neighbor, change.Neighbor)

@@ -20,6 +20,10 @@ func (u *draftBuilder) createPeer(draft PeerDraft) {
 		u.clonePeer(draft)
 		return
 	}
+	if draft.RawBody != nil {
+		u.createPeerBody(draft)
+		return
+	}
 	object := "peer " + draft.Name
 	if !u.claim("peer:"+draft.Name, object, "") {
 		return
@@ -100,8 +104,8 @@ func (u *draftBuilder) newPeerSessionStatements(draft PeerDraft) ([]string, bool
 }
 
 // peerSessionOptions lists the session options a create writes and an edit may rewrite,
-// in the order the block writes them. An option's allowed words keep one spelling in the
-// config, and bare is what BIRD reads when the key stands alone.
+// in the order the block writes them. Each word set is one BIRD accepts for that option,
+// so the one choice keeps one spelling in the config.
 func peerSessionOptions(draft PeerDraft) []valueOption {
 	return []valueOption{
 		{field: "role", key: []string{"local", "role"}, kind: valueWord, value: draft.Role, allowed: peerSessionRoles},
@@ -122,8 +126,8 @@ var (
 	peerSessionOnOff           = []string{"on", "off"}
 )
 
-// peerSessionStated reports a session option in a draft, so a delete that also states
-// one is refused instead of dropping it.
+// peerSessionStated reports a draft that carries a session option, so a delete or a raw
+// body that also states one is refused instead of dropping it.
 func peerSessionStated(draft PeerDraft) bool {
 	return draft.Role != nil || draft.RequireRoles != nil || draft.EnforceFirstAS != nil ||
 		draft.GracefulRestart != nil || draft.HoldTime != nil || draft.KeepaliveTime != nil
