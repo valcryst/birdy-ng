@@ -46,8 +46,7 @@ func TestAdaptivePoliciesListShowsCustomFiltersAndTheirActions(t *testing.T) {
 	for _, want := range []string{
 		"Filters in your config files",
 		`href="/policies/new"`,
-		`href="/peers/AS702_SR3_V4/edit#policies"`,
-		`Assign policies`,
+		`href="/policies?tab=functions"`,
 		`href="/policies/orphan_export/edit"`,
 		`action="/policies/orphan_export/delete"`,
 		`<span class="badge">CUSTOM</span>`,
@@ -62,11 +61,156 @@ func TestAdaptivePoliciesListShowsCustomFiltersAndTheirActions(t *testing.T) {
 		"A filter body is code",
 		"Filter code",
 		"MODEL_IMPORT",
+		"Assign policies",
 		"<textarea",
 	} {
 		if strings.Contains(page, unwanted) {
 			t.Errorf("the policies page must not contain %q", unwanted)
 		}
+	}
+}
+
+const adaptiveSectionConf = `filter in_used { accept; }
+filter out_used { accept; }
+filter both_used { accept; }
+filter marked_in {
+  # birdy-channel: ipv4 import
+  accept;
+}
+filter marked_out {
+  # birdy-channel: ipv4 export
+  accept;
+}
+filter broken_marker {
+  # birdy-channel: ipv9 import
+  accept;
+}
+filter imp_lookalike { accept; }
+
+template bgp verizon {
+  local as 65547;
+  multihop 2;
+  ipv4 {
+    import filter in_used;
+    export filter out_used;
+  };
+}
+
+protocol bgp AS702_SR3_V4 from verizon {
+  source address 10.77.3.1;
+  neighbor 10.77.3.3 as 702;
+}
+
+protocol bgp AS702_BOTH from verizon {
+  source address 10.77.3.1;
+  neighbor 10.77.3.4 as 702;
+  ipv4 {
+    import filter both_used;
+    export filter both_used;
+  };
+}
+
+protocol bgp AS702_MARKED from verizon {
+  source address 10.77.3.1;
+  neighbor 10.77.3.5 as 702;
+  ipv4 {
+    import filter marked_out;
+    export none;
+  };
+}
+
+protocol bgp AS702_BROKEN from verizon {
+  source address 10.77.3.1;
+  neighbor 10.77.3.6 as 702;
+  ipv4 {
+    import filter broken_marker;
+    export none;
+  };
+}
+`
+
+// sectionTitleOf names the table heading above the row that holds a filter's delete form.
+func sectionTitleOf(t *testing.T, page, name string) string {
+	t.Helper()
+	at := strings.Index(page, `action="/policies/`+name+`/delete"`)
+	if at < 0 {
+		t.Fatalf("no row deletes filter %s", name)
+	}
+	const open = `<h2 class="card-title">`
+	start := strings.LastIndex(page[:at], open)
+	if start < 0 {
+		t.Fatalf("no section heading above filter %s", name)
+	}
+	start += len(open)
+	return page[start : start+strings.Index(page[start:], "</h2>")]
+}
+
+func TestAdaptivePoliciesListSortsFiltersByMarkerThenByAssignment(t *testing.T) {
+	env := policyEnv(t)
+	writeAdaptiveFile(t, peerFile(env), adaptiveSectionConf)
+	adoptValidAdaptiveConfig(t, env)
+
+	page := env.do(t, "GET", "/policies", nil).Body.String()
+	for name, want := range map[string]string{
+		"marked_in":     "Import filters",
+		"in_used":       "Import filters",
+		"marked_out":    "Export filters",
+		"out_used":      "Export filters",
+		"both_used":     "Uncategorized",
+		"broken_marker": "Uncategorized",
+		"imp_lookalike": "Uncategorized",
+		"orphan_export": "Uncategorized",
+	} {
+		if got := sectionTitleOf(t, page, name); got != want {
+			t.Errorf("filter %s sits under %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestAdaptivePolicyFunctionsTabListsDeclarationsWithRealCallers(t *testing.T) {
+	env := policyEnv(t)
+	writeAdaptiveFile(t, env.confPath, `router id 10.99.0.1;
+function helper_used() -> bool { return true; }
+function helper_caller() -> bool { return helper_used(); }
+function helper_idle() -> bool { return false; }
+function helper_commented() -> bool { return true; }
+filter user_filter {
+  # helper_commented()
+  if helper_caller() then accept;
+  reject;
+}
+include "bgp.d/*.conf";
+cli "/run/birdy/bird.ctl";
+`)
+	adoptValidAdaptiveConfig(t, env)
+
+	page := env.do(t, "GET", "/policies?tab=functions", nil).Body.String()
+	for _, want := range []string{
+		`href="/policies/functions/new"`,
+		`href="/policies/functions/helper_idle/edit"`,
+		`action="/policies/functions/helper_idle/delete"`,
+		`name="draftView"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the functions tab should contain %q", want)
+		}
+	}
+	for _, tc := range []struct{ function, want string }{
+		{"helper_used", "function helper_caller"},
+		{"helper_caller", "filter user_filter"},
+		{"helper_idle", "Not called"},
+		{"helper_commented", "Not called"},
+	} {
+		row := tableRowNaming(t, page, `action="/policies/functions/`+tc.function+`/delete"`)
+		if !strings.Contains(row, tc.want) {
+			t.Errorf("function %s should show %q under Used by: %s", tc.function, tc.want, row)
+		}
+	}
+	if strings.Contains(page, `action="/policies/user_filter/delete"`) {
+		t.Error("the functions tab must not list filters")
+	}
+	if filters := env.do(t, "GET", "/policies?tab=nonsense", nil).Body.String(); !strings.Contains(filters, `action="/policies/user_filter/delete"`) {
+		t.Error("an unknown tab must fall back to the filters")
 	}
 }
 

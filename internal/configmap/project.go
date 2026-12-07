@@ -37,7 +37,9 @@ func (p *Projection) projectTopLevel(src string, node *birdcfg.Node) {
 		p.projectRouterID(src, node)
 	case "define", "protocol", "template", "filter":
 		p.projectDeclaration(src, node)
-	case "log", "cli", "function":
+	case "function":
+		p.projectFunction(src, node)
+	case "log", "cli":
 		p.Unsupported = append(p.Unsupported, unsupportedWhole(src, node, topLevelReason(key)))
 	case "table", "ipv4", "ipv6", "roa4", "roa6":
 		p.Unsupported = append(p.Unsupported, unsupportedWhole(src, node, reasonNoTableModel))
@@ -50,10 +52,8 @@ func topLevelReason(key string) string {
 	switch key {
 	case "log":
 		return reasonNoLogModel
-	case "cli":
-		return reasonNoCLIModel
 	}
-	return reasonFilterCode
+	return reasonNoCLIModel
 }
 
 func (p *Projection) projectDeclaration(src string, node *birdcfg.Node) {

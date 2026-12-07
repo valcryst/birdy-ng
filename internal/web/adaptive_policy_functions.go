@@ -2,6 +2,7 @@ package web
 
 import (
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 	birdconf "github.com/valcryst/birdy-ng/internal/render"
 )
 
@@ -12,24 +13,27 @@ type adaptivePolicyFunction struct {
 
 // CalledFunctions shows only declarations referenced by the body rendered with the form.
 func (v adaptivePolicyFormView) CalledFunctions() []adaptivePolicyFunction {
-	if len(v.functionSources) == 0 {
+	return calledFunctions(v.Body, v.functionSources)
+}
+
+// calledFunctions returns the declared functions a body calls, in call order, each
+// once. A name the config declares more than once has no source here, because the
+// page cannot tell which declaration BIRD would bind.
+func calledFunctions(body string, sources map[string]string) []adaptivePolicyFunction {
+	if len(sources) == 0 {
 		return nil
 	}
-	tokens, diags := birdcfg.LexConfigText("filter body", v.Body)
+	tokens, diags := birdcfg.LexConfigText("filter body", body)
 	if len(diags) != 0 {
 		return nil
 	}
 	seen := make(map[string]bool)
 	var functions []adaptivePolicyFunction
-	for at, token := range tokens[:len(tokens)-1] {
-		next := tokens[at+1]
-		if token.Kind != birdcfg.TokenIdentifier || next.Kind != birdcfg.TokenPunctuation || next.Text != "(" {
+	for at, token := range tokens {
+		if !configmap.FunctionCallAt(tokens, at) {
 			continue
 		}
-		if at > 0 && tokens[at-1].Text == "." {
-			continue
-		}
-		if code := v.functionSources[token.Text]; code != "" && !seen[token.Text] {
+		if code := sources[token.Text]; code != "" && !seen[token.Text] {
 			seen[token.Text] = true
 			functions = append(functions, adaptivePolicyFunction{Name: token.Text, Code: birdconf.MaskPasswords(code)})
 		}

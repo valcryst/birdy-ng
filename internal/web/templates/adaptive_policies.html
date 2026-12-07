@@ -15,15 +15,28 @@
 				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><span class="current">Policies</span></div>
 			</div>
 
+			<div class="subnav">
+				<a href="/policies" class="{{if eq .Tab "filters"}}active{{end}}">Filters</a>
+				<a href="/policies?tab=functions" class="{{if eq .Tab "functions"}}active{{end}}">Functions</a>
+			</div>
+
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 
 			<div class="card">
 				<div class="card-header">
+					{{if eq .Tab "functions"}}
+					<h1 class="card-title">{{template "icon-terminal"}}Functions in your config files</h1>
+					<div class="card-header-actions">
+						{{if .CanEdit}}<a class="btn btn-success" href="/policies/functions/new">{{template "icon-plus"}}Add function</a>{{end}}
+						<a class="btn" href="/changes">{{template "icon-changes"}}Changes</a>
+					</div>
+					{{else}}
 					<h1 class="card-title">{{template "icon-filter"}}Filters in your config files</h1>
 					<div class="card-header-actions">
 						{{if .CanEdit}}<a class="btn btn-success" href="/policies/new">{{template "icon-plus"}}Add policy</a>{{end}}
 						<a class="btn" href="/changes">{{template "icon-changes"}}Changes</a>
 					</div>
+					{{end}}
 				</div>
 
 				{{if .Err}}<div class="card-body error-text">{{.Err}}</div>{{end}}
@@ -38,12 +51,56 @@
 				{{end}}
 				{{if .DraftErr}}<div class="card-body error-text">{{.DraftErr}}</div>{{end}}
 
-				{{if not .Err}}
+				{{if and (not .Err) (eq .Tab "functions")}}
+				<div class="table-scroll">
+				<table>
+					<thead><tr><th>Name</th><th>Used by</th><th class="num">Actions</th></tr></thead>
+					<tbody data-search-target>
+						{{range .Functions}}
+						<tr>
+							<td class="mono">
+								{{if and $.CanEdit (not .ReadOnlyReason) (not .PendingRemoval)}}<a href="/policies/functions/{{.Name}}/edit">{{.Name}}</a>{{else}}{{.Name}}{{end}}
+								{{if .PendingCreate}}<div><span class="badge badge-info" title="Only the pending draft declares this function">pending new</span></div>
+								{{else if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this function">pending removal</span></div>
+								{{else if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this function">pending edit</span></div>{{end}}
+								{{if .ReadOnlyReason}}<div><span class="badge badge-warning" title="{{.ReadOnlyReason}}">read-only</span></div>{{end}}
+							</td>
+							<td>
+								{{range .Users}}{{if .Href}}<a class="chip mono" href="{{.Href}}">{{.Label}}</a>{{else}}<span class="chip mono">{{.Label}}</span>{{end}} {{else}}<span class="text-muted">Not called</span>{{end}}
+							</td>
+							<td class="row-actions">
+								{{if and $.CanEdit (not .ReadOnlyReason) (not .PendingRemoval)}}
+								<a class="icon-action a-primary" href="/policies/functions/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
+								{{if not .PendingCreate}}<form method="post" action="/policies/functions/{{.Name}}/delete" data-confirm="Stage the removal of function {{.Name}}?">
+									<input type="hidden" name="draftView" value="{{$.DraftView}}">
+									<button type="submit" class="icon-action a-danger" title="Stage the removal of {{.Name}}" aria-label="Remove {{.Name}}">{{template "icon-trash"}}</button>
+								</form>{{end}}
+								{{else if .PendingRemoval}}<span class="badge badge-danger" title="A pending draft removes this function">pending removal</span>
+								{{else}}<span class="badge" title="{{if .ReadOnlyReason}}{{.ReadOnlyReason}}{{else}}birdy may not save to these files here, so the page stays read-only.{{end}}">read-only</span>{{end}}
+							</td>
+						</tr>
+						{{else}}
+						<tr><td colspan="3" class="empty">The config files declare no <span class="mono">function</span>.</td></tr>
+						{{end}}
+					</tbody>
+				</table>
+				</div>
+				{{template "pager" .Pager}}
+				{{end}}
+			</div>
+
+			{{if and (not .Err) (ne .Tab "functions")}}
+			{{if not .HasFilters}}
+			<div class="card"><div class="empty card-body">The config files declare no <span class="mono">filter</span>.</div></div>
+			{{end}}
+			{{range .Sections}}{{if .Rows}}
+			<div class="card">
+				<div class="card-header"><h2 class="card-title">{{.Title}}</h2></div>
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Name</th><th>Kind</th><th>Used by</th><th class="num">Actions</th></tr></thead>
 					<tbody data-search-target>
-						{{range .Policies}}
+						{{range .Rows}}
 						<tr>
 							<td class="mono">
 								{{if and $.CanEdit (not .ReadOnlyReason)}}<a href="/policies/{{.Name}}/edit">{{.Name}}</a>{{else}}{{.Name}}{{end}}
@@ -65,22 +122,13 @@
 								{{else}}<span class="badge" title="{{if .ReadOnlyReason}}{{.ReadOnlyReason}}{{else}}birdy may not save to these files here, so the page stays read-only.{{end}}">read-only</span>{{end}}
 							</td>
 						</tr>
-						{{else}}
-						<tr><td colspan="4" class="empty">The config files declare no <span class="mono">filter</span>.</td></tr>
 						{{end}}
 					</tbody>
 				</table>
 				</div>
 				{{template "pager" .Pager}}
-				{{end}}
 			</div>
-			{{with .PeerLinks}}
-			<div class="card">
-				<div class="card-header"><h2 class="card-title">Assign policies</h2></div>
-				<div class="card-body">
-					<div class="attr-chips">{{range .}}<a class="btn btn-sm mono" href="{{.Href}}">{{.Name}}</a>{{end}}</div>
-				</div>
-			</div>
+			{{end}}{{end}}
 			{{end}}
 		</div>
 	</div>

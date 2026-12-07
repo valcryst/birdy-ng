@@ -18,6 +18,7 @@ type Draft struct {
 	Peers        []PeerDraft
 	BGPTemplates []BGPTemplateDraft
 	Policies     []PolicyDraft
+	Functions    []FunctionDraft
 	PrefixSets   []SetDraft
 	ASSets       []SetDraft
 	Communities  []CommunityDraft

@@ -15,6 +15,7 @@ const (
 	declareTemplate
 	declareFilter
 	declareDefine
+	declareFunction
 	// declareTable indexes a top-level table declaration by name alone: BIRD keeps
 	// every network type in one namespace, so a caller binding a table has to see a
 	// same-named declaration of another type too.
@@ -22,7 +23,7 @@ const (
 )
 
 // declaration identifies one named object of a config: a protocol or template of
-// one type, a filter, or a define. An unnamed block carries an empty name, which
+// one type, a filter, a function, or a define. An unnamed block carries an empty name, which
 // is the name ProjectConfig reports for it.
 type declaration struct {
 	kind  declarationKind
@@ -170,6 +171,8 @@ func (i *configIndex) collectDeclaration(file *birdcfg.File, node *birdcfg.Node)
 		i.collectBlockDeclaration(ref)
 	case birdcfg.NodeFilter:
 		i.add(declareFilter, "", secondWord(node), ref)
+	case birdcfg.NodeFunction:
+		i.add(declareFunction, "", secondWord(node), ref)
 	case birdcfg.NodeDefine:
 		i.add(declareDefine, "", secondWord(node), ref)
 	case birdcfg.NodeTable:

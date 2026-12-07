@@ -574,6 +574,12 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /policies/{name}/edit", s.requireAuth(s.handlePolicyEdit))
 	s.mux.Handle("POST /policies/{name}/edit", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePolicySave)))
 	s.mux.Handle("POST /policies/{name}/delete", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePolicyDelete)))
+	// Functions exist only in the operator's config files, so these answer Adaptive mode alone.
+	s.mux.Handle("GET /policies/functions/new", s.requireAuth(s.handleAdaptiveFunctionForm))
+	s.mux.Handle("POST /policies/functions/new", s.requireAuth(s.guardAdaptiveObjectPost(s.handleAdaptiveFunctionSave)))
+	s.mux.Handle("GET /policies/functions/{name}/edit", s.requireAuth(s.handleAdaptiveFunctionForm))
+	s.mux.Handle("POST /policies/functions/{name}/edit", s.requireAuth(s.guardAdaptiveObjectPost(s.handleAdaptiveFunctionSave)))
+	s.mux.Handle("POST /policies/functions/{name}/delete", s.requireAuth(s.guardAdaptiveObjectPost(s.handleAdaptiveFunctionDelete)))
 
 	// Library
 	s.mux.Handle("GET /library/prefix-sets", s.requireAuth(s.handlePrefixSetsList))

@@ -300,3 +300,21 @@ func exprShapes(exprs []birdcfg.Expr) []string {
 	}
 	return out
 }
+
+func TestParseFunctionKeepsParametersAndLocalVariablesInOneStatement(t *testing.T) {
+	src := "function pick(int a; prefix p) -> bool\nint seen;\n{\n  seen = a;\n  return true;\n}\nfilter after { accept; }\n"
+	file, diags := birdcfg.ParseFile("bird.conf", src)
+	if len(diags) != 0 {
+		t.Fatalf("ParseFile reported %v", diags)
+	}
+	if len(file.Nodes) != 2 {
+		t.Fatalf("nodes = %d, want the function and the filter", len(file.Nodes))
+	}
+	function := file.Nodes[0]
+	if function.Kind != birdcfg.NodeFunction || len(function.Body) != 2 {
+		t.Fatalf("function = kind %v with %d body statements, want NodeFunction with 2", function.Kind, len(function.Body))
+	}
+	if got, want := src[function.Span.Start.Offset:function.Span.End.Offset], src[:strings.Index(src, "filter after")-1]; got != want {
+		t.Errorf("function span = %q, want %q", got, want)
+	}
+}

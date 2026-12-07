@@ -121,6 +121,19 @@ func pageModelRowsNamed[T any](r *http.Request, param string, rows []T, pager *P
 	return page
 }
 
+// pageModelRowsRecovering is pageModelRowsNamed for a table whose rows a staged
+// change can remove: an offset behind the last row, from a link or tab that went
+// stale, shows the last page instead of an empty table.
+func pageModelRowsRecovering[T any](r *http.Request, param string, rows []T, pager *Pager) []T {
+	offset, limit := parsePageParamsNamed(r, param)
+	if offset >= len(rows) && offset > 0 {
+		offset = max(len(rows)-1, 0) / limit * limit
+	}
+	page := pageSlice(rows, offset, limit)
+	*pager = pagerForNamed(r, param, offset, limit, len(page), len(rows))
+	return page
+}
+
 // Show reports whether the pager is worth drawing at all. A table that fits on one
 // page gets no controls — pagination you cannot use is furniture.
 func (p Pager) Show() bool {

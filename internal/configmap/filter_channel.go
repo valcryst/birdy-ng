@@ -54,7 +54,11 @@ func FilterChannelMarkers(parsed *birdcfg.ParsedConfig) map[string]FilterChannel
 // text. A body whose first text is anything else states none, so a comment deeper in
 // the body cannot claim a channel.
 func filterChannelMarker(ref blockRef) FilterChannelMarker {
-	for _, line := range strings.Split(filterBodyText(ref.source(), ref.node), "\n") {
+	return bodyChannelMarker(filterBodyText(ref.source(), ref.node))
+}
+
+func bodyChannelMarker(body string) FilterChannelMarker {
+	for _, line := range strings.Split(body, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			return parseFilterChannelMarker(line)
 		}

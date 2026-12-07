@@ -146,6 +146,9 @@ func (p *configParser) parseWordStatement(ctx blockContext) *Node {
 			if next := p.peek(); isSymbol(next, ";") {
 				p.next()
 			}
+		case isSymbol(t, ";") && separatesFunctionHead(head, sawBlock):
+			head = append(head, p.next())
+			continue
 		case isSymbol(t, ";"):
 			p.next()
 		case t.Kind == TokenEOF || isSymbol(t, "}"):
@@ -160,6 +163,13 @@ func (p *configParser) parseWordStatement(ctx blockContext) *Node {
 			return p.finishStatement(node, head, body, sawBlock, ctx)
 		}
 	}
+}
+
+// BIRD separates the parameters of a function, and the local variables declared
+// between its signature and its body, with ';' in front of the opening brace, so the
+// statement only ends at the block.
+func separatesFunctionHead(head []Token, sawBlock bool) bool {
+	return !sawBlock && len(head) > 0 && head[0].Text == "function"
 }
 
 func (p *configParser) finishStatement(node *Node, head []Token, body []*Node, sawBlock bool, ctx blockContext) *Node {

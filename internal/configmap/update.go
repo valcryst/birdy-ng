@@ -24,12 +24,13 @@ func ApplyDraft(parsed *birdcfg.ParsedConfig, draft Draft) ([]birdcfg.Edit, erro
 		index:      index,
 		projection: ProjectConfig(parsed),
 		claimed:    make(map[string]bool),
-		appends:    make(map[*birdcfg.File][]string),
+		appends:    make(map[*birdcfg.File]*insertPlan),
 		inserts:    make(map[insertAnchor]*insertPlan),
 	}
 	builder.applyRouterID(draft.RouterID)
 	builder.applyBGPTemplates(draft.BGPTemplates)
 	builder.applyPeers(draft.Peers)
+	builder.applyFunctions(draft.Functions, draft.Policies)
 	builder.applyPolicies(draft.Policies)
 	builder.applySets(draft.PrefixSets, setPrefixes)
 	builder.applySets(draft.ASSets, setASNs)
@@ -37,10 +38,12 @@ func ApplyDraft(parsed *birdcfg.ParsedConfig, draft Draft) ([]birdcfg.Edit, erro
 	builder.applyStaticRoutes(draft.StaticRoutes)
 	builder.applyRPKIServers(draft.RPKIServers)
 	builder.applyBMPStations(draft.BMPStations)
+	edits := builder.finish()
+	builder.refuseSurvivingFunctionReferences(edits)
 	if len(builder.blocked) != 0 {
 		return nil, &UpdateError{Blocked: builder.blocked}
 	}
-	return builder.finish(), nil
+	return edits, nil
 }
 
 // draftBuilder collects the edits and the refusals of one draft, so no rubric has
@@ -54,9 +57,11 @@ type draftBuilder struct {
 
 	claimed map[string]bool
 	edits   []birdcfg.Edit
-	blocked []DraftBlocker
 
-	appends map[*birdcfg.File][]string
+	deletedFunctions []string
+	blocked          []DraftBlocker
+
+	appends map[*birdcfg.File]*insertPlan
 	inserts map[insertAnchor]*insertPlan
 }
 
@@ -112,7 +117,18 @@ func (u *draftBuilder) resolve(decl declaration, object, field, missing string) 
 }
 
 func (u *draftBuilder) appendBlock(file *birdcfg.File, block string) {
-	u.appends[file] = append(u.appends[file], block)
+	u.appendPlan(file).addStatement(block)
+}
+
+// appendPlan returns what a file's end receives, ordered like an anchor's plan so a
+// function or filter appended there still precedes the sessions appended with it.
+func (u *draftBuilder) appendPlan(file *birdcfg.File) *insertPlan {
+	plan, ok := u.appends[file]
+	if !ok {
+		plan = &insertPlan{}
+		u.appends[file] = plan
+	}
+	return plan
 }
 
 func (u *draftBuilder) insert(anchor insertAnchor, statement string) {
@@ -154,8 +170,8 @@ func (u *draftBuilder) finish() []birdcfg.Edit {
 	for anchor, plan := range u.inserts {
 		edits = append(edits, anchor.edit(plan.ordered()))
 	}
-	for file, blocks := range u.appends {
-		edits = append(edits, appendAtEnd(file, blocks))
+	for file, plan := range u.appends {
+		edits = append(edits, appendAtEnd(file, plan.ordered()))
 	}
 	slices.SortStableFunc(edits, func(a, b birdcfg.Edit) int {
 		if byFile := cmp.Compare(a.Span.File, b.Span.File); byFile != 0 {

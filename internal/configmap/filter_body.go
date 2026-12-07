@@ -32,17 +32,24 @@ func filterBodyText(src string, node *birdcfg.Node) string {
 }
 
 // blockBodyOffsets returns the byte of the opening brace and the offset of the
-// closing one. The head of a block holds no brace, so the first one in its span
-// opens the body.
+// closing one. The head of a block holds no brace token, so the first one the lexer
+// reads in its span opens the body; a brace inside a head comment is not one.
 func blockBodyOffsets(src string, node *birdcfg.Node) (int, int, bool) {
 	start, end := node.Span.Start.Offset, node.Span.End.Offset
 	if start < 0 || end > len(src) || end < start {
 		return 0, 0, false
 	}
-	open := strings.IndexByte(src[start:end], '{')
+	tokens, _ := birdcfg.LexConfigText(node.Span.File, src[start:end])
+	open := -1
+	for _, token := range tokens {
+		if token.Kind == birdcfg.TokenPunctuation && token.Text == "{" {
+			open = start + token.Span.Start.Offset
+			break
+		}
+	}
 	closeAt := closingBraceOffset(src, node)
-	if open < 0 || closeAt < 0 || closeAt < start+open {
+	if open < 0 || closeAt < 0 || closeAt < open {
 		return 0, 0, false
 	}
-	return start + open, closeAt, true
+	return open, closeAt, true
 }

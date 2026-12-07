@@ -108,3 +108,18 @@ func TestPagerNamedParamsAreIndependent(t *testing.T) {
 		t.Errorf("paging imports must preserve the exports' offset, got %q", next)
 	}
 }
+
+func TestPageModelRowsRecoveringShowsTheLastPageForAStaleOffset(t *testing.T) {
+	rows := make([]int, 7)
+	r := httptest.NewRequest("GET", "/policies?tab=filters&offset=100&limit=5", nil)
+	var pager Pager
+
+	page := pageModelRowsRecovering(r, "offset", rows, &pager)
+
+	if len(page) != 2 || pager.FirstRow() != 6 || pager.LastRow() != 7 {
+		t.Errorf("page = %d rows, %d..%d; want the last two rows 6..7", len(page), pager.FirstRow(), pager.LastRow())
+	}
+	if !strings.Contains(pager.PrevLink(), "offset=0") {
+		t.Errorf("prev link = %q, want a link back to the first page", pager.PrevLink())
+	}
+}

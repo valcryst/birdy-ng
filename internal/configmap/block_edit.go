@@ -26,11 +26,23 @@ func (a insertAnchor) edit(statements []string) birdcfg.Edit {
 	return birdcfg.Edit{Span: editSpan(a.file.Source.Path, a.offset, a.offset), Text: text}
 }
 
-// insertPlan holds the statements one anchor writes, definitions first: BIRD binds
-// the names of a filter body where the block stands, so a define read after it would
-// not exist.
+// blockTier ranks the blocks one insertion point receives: BIRD binds a name where
+// the statement stands, so a function precedes the filters that call it and a
+// filter precedes the sessions and templates that name it.
+type blockTier int
+
+const (
+	tierFunction blockTier = iota
+	tierFilter
+)
+
+// insertPlan holds the statements one anchor writes: definitions, then functions,
+// then filters, then everything else. A filter body binds the names it uses where
+// the block stands, so a define read after it would not exist.
 type insertPlan struct {
 	definitions []string
+	functions   []string
+	filters     []string
 	statements  []string
 }
 
@@ -38,12 +50,20 @@ func (p *insertPlan) addDefinition(statement string) {
 	p.definitions = append(p.definitions, statement)
 }
 
+func (p *insertPlan) addBlock(tier blockTier, block string) {
+	if tier == tierFunction {
+		p.functions = append(p.functions, block)
+		return
+	}
+	p.filters = append(p.filters, block)
+}
+
 func (p *insertPlan) addStatement(statement string) {
 	p.statements = append(p.statements, statement)
 }
 
 func (p insertPlan) ordered() []string {
-	return slices.Concat(p.definitions, p.statements)
+	return slices.Concat(p.definitions, p.functions, p.filters, p.statements)
 }
 
 func editSpan(path string, start, end int) birdcfg.Span {

@@ -200,17 +200,20 @@ func unmodeledStructures(parsed *birdcfg.ParsedConfig, configDir string) []unmod
 }
 
 // unmodeledAnchors lists the spans the projection cannot carry: the constructs
-// it reports unsupported, the body of a named filter, and a static route's
-// table. The last two are values stamped OriginUnsupported, so Unsupported alone
-// would drop them. The static table carries its rubric, because the statement on
+// it reports unsupported, the body of a named filter or function, and a static
+// route's table. Those bodies and that table are values stamped OriginUnsupported,
+// so Unsupported alone would drop them. The static table carries its rubric, because the statement on
 // its own reads as a top-level table.
 func unmodeledAnchors(projection *configmap.Projection) []structureAnchor {
-	anchors := make([]structureAnchor, 0, len(projection.Unsupported)+len(projection.Policies)+len(projection.StaticRoutes))
+	anchors := make([]structureAnchor, 0, len(projection.Unsupported)+len(projection.Policies)+len(projection.Functions)+len(projection.StaticRoutes))
 	for _, entry := range projection.Unsupported {
 		anchors = append(anchors, structureAnchor{Span: entry.Span})
 	}
 	for _, policy := range projection.Policies {
 		anchors = append(anchors, structureAnchor{Span: policy.Body.Span})
+	}
+	for _, function := range projection.Functions {
+		anchors = append(anchors, structureAnchor{Span: function.Body.Span})
 	}
 	for _, route := range projection.StaticRoutes {
 		if route.Table.Origin == configmap.OriginUnsupported {

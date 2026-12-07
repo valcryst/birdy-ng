@@ -17,7 +17,7 @@ func (u *draftBuilder) applyPolicies(policies []PolicyDraft) {
 		case ChangeUpdate:
 			u.updateFilter(draft, object)
 		case ChangeDelete:
-			u.deleteFilter(draft, object)
+			u.deleteNamedBlock(declaration{kind: declareFilter, name: draft.Name}, object, reasonFilterInUse)
 		default:
 			u.block(object, "", reasonKindUnknown, birdcfg.Span{})
 		}
@@ -46,7 +46,7 @@ func (u *draftBuilder) createFilter(draft PolicyDraft, object string) {
 		u.writeStructuredFilter(file, draft.Name, body)
 		return
 	}
-	u.insert(beforeFirstStatement(file), FilterBlockText(draft.Name, body)+"\n")
+	u.planAt(beforeFirstStatement(file)).addBlock(tierFilter, FilterBlockText(draft.Name, body)+"\n")
 }
 
 // writeStructuredFilter puts a filter in front of the file's first BGP protocol or
@@ -54,11 +54,17 @@ func (u *draftBuilder) createFilter(draft PolicyDraft, object string) {
 // names the config's sets and ROA tables, so the block has to follow those
 // declarations and stay in front of the sessions that name it.
 func (u *draftBuilder) writeStructuredFilter(file *birdcfg.File, name, body string) {
+	u.insertBeforeSessions(file, tierFilter, FilterBlockText(name, body))
+}
+
+// insertBeforeSessions writes a block in front of the file's first BGP session, or
+// behind its last statement when it holds none.
+func (u *draftBuilder) insertBeforeSessions(file *birdcfg.File, tier blockTier, block string) {
 	if anchor, ok := beforeFirstBGPSession(file); ok {
-		u.insert(anchor, FilterBlockText(name, body)+"\n")
+		u.planAt(anchor).addBlock(tier, block+"\n")
 		return
 	}
-	u.appendBlock(file, FilterBlockText(name, body))
+	u.appendPlan(file).addBlock(tier, block)
 }
 
 // updateFilter replaces the body of a block where it stands and leaves the head
@@ -74,6 +80,12 @@ func (u *draftBuilder) updateFilter(draft PolicyDraft, object string) {
 	if !ok {
 		return
 	}
+	u.replaceBlockBody(ref, body, object)
+}
+
+// replaceBlockBody rewrites what stands between the braces of a block and nothing
+// else of it.
+func (u *draftBuilder) replaceBlockBody(ref blockRef, body, object string) {
 	open, closeAt, ok := blockBodyOffsets(ref.source(), ref.node)
 	if !ok {
 		u.block(object, "", reasonBlockNoBody, ref.node.Span)
@@ -86,16 +98,16 @@ func (u *draftBuilder) updateFilter(draft PolicyDraft, object string) {
 	u.edits = append(u.edits, birdcfg.Edit{Span: editSpan(ref.file.Source.Path, open+1, closeAt), Text: text})
 }
 
-// deleteFilter removes a block no other statement names. BIRD resolves a filter
-// name where it stands, so a channel or a pipe that still refers to it would stop
-// the config from parsing.
-func (u *draftBuilder) deleteFilter(draft PolicyDraft, object string) {
-	ref, ok := u.resolve(declaration{kind: declareFilter, name: draft.Name}, object, "", reasonObjectMissing)
+// deleteNamedBlock removes a filter or function block no other statement names.
+// BIRD resolves such a name where it stands, so a channel, a pipe or a call that
+// still refers to it would stop the config from parsing.
+func (u *draftBuilder) deleteNamedBlock(decl declaration, object, inUse string) {
+	ref, ok := u.resolve(decl, object, "", reasonObjectMissing)
 	if !ok {
 		return
 	}
-	if u.index.usedByAnother(draft.Name) {
-		u.block(object, "", reasonFilterInUse, ref.node.Span)
+	if u.index.usedByAnother(decl.name) {
+		u.block(object, "", inUse, ref.node.Span)
 		return
 	}
 	u.edits = append(u.edits, deleteStatement(ref))
@@ -118,6 +130,15 @@ func (u *draftBuilder) filterBodyFor(draft PolicyDraft, object string) (string, 
 }
 
 func (u *draftBuilder) filterTargetFile(path, object string) (*birdcfg.File, bool) {
+	file, ok := u.fileAt(path)
+	if !ok {
+		u.block(object, "file", reasonFilterFile, birdcfg.Span{})
+	}
+	return file, ok
+}
+
+// fileAt returns the config file at path, or the entry file for an empty path.
+func (u *draftBuilder) fileAt(path string) (*birdcfg.File, bool) {
 	if path == "" {
 		return u.index.entry(), true
 	}
@@ -126,7 +147,6 @@ func (u *draftBuilder) filterTargetFile(path, object string) (*birdcfg.File, boo
 			return file, true
 		}
 	}
-	u.block(object, "file", reasonFilterFile, birdcfg.Span{})
 	return nil, false
 }
 

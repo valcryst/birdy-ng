@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -17,42 +18,9 @@ import (
 
 const adaptivePoliciesPath = "/policies"
 
-// adaptiveFilterKind classifies a filter the config files declare. birdy did not
-// generate it, so the page calls it custom; the native library's rows are a
-// separate model and do not appear on this page.
-const adaptiveFilterKind = "CUSTOM"
-
 // errAdaptivePolicyMissing is a filter name the config files do not declare; the
 // page answers 404 like it does for a name the native model does not hold.
 var errAdaptivePolicyMissing = errors.New("adaptive filter not found")
-
-type adaptivePolicyRow struct {
-	Name  string
-	Kind  string
-	Users []adaptivePolicyPeerUse
-	// ReadOnlyReason names why no draft can address this row; empty when the name
-	// is declared exactly once.
-	ReadOnlyReason string
-	// PendingEdit and PendingRemoval mark what a pending draft stages; the files
-	// still declare the filter as it stands.
-	PendingEdit    bool
-	PendingRemoval bool
-}
-
-type adaptivePoliciesView struct {
-	Active    string
-	ReadOnly  bool
-	Flash     string
-	Err       string
-	Ownership string
-	CanEdit   bool
-	Policies  []adaptivePolicyRow
-	PeerLinks []adaptivePolicyPeerLink
-	Pager     Pager
-	Draft     *adaptiveDraftStatus
-	DraftErr  string
-	DraftView string
-}
 
 // adaptivePolicyFile is one file a new filter can be written to. Path is what the
 // form posts and the updater matches against the parsed config; Label is the
@@ -90,33 +58,6 @@ type adaptivePolicyFormView struct {
 	// staged is what the pending draft already does to a filter, keyed by name;
 	// the template has no use for it.
 	staged map[string]configmap.PolicyDraft
-}
-
-func (s *Server) handleAdaptivePoliciesList(w http.ResponseWriter, r *http.Request) {
-	v := adaptivePoliciesView{Active: "policies/all", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
-	source, err := s.readAdaptiveConfig()
-	if err != nil {
-		v.Err = err.Error()
-		render(w, s.log, "adaptive_policies.html", v)
-		return
-	}
-	state := adaptiveAuthorship(source)
-	v.Ownership = state.String()
-	held, err := s.readAdaptiveObjectDraft(source)
-	if err != nil {
-		v.DraftErr = err.Error()
-	}
-	if held.Present {
-		v.Draft = &held.Status
-	}
-	v.DraftView = held.Status.ViewToken
-	v.CanEdit = err == nil && adaptiveObjectRefusal(v.Draft) == ""
-	projection := configmap.ProjectConfig(source.parsed)
-	v.Policies = pageModelRows(r, adaptivePolicyRows(projection, held.Pending), &v.Pager)
-	if v.CanEdit && !v.ReadOnly {
-		v.PeerLinks = adaptivePolicyPeerLinks(projection.Peers, held.Pending)
-	}
-	render(w, s.log, "adaptive_policies.html", v)
 }
 
 // handleAdaptivePolicyForm renders the create form for an empty name and the edit
@@ -215,6 +156,22 @@ func (s *Server) saveCheckedPolicyDraft(w http.ResponseWriter, r *http.Request, 
 		message = fmt.Sprintf("Staged a new policy %s (draft revision %d).", change.Name, outcome.Revision)
 	}
 	s.flashRedirect(w, r, adaptivePoliciesPath, message, false)
+}
+
+// requiredCandidateCheck refuses to store code BIRD has not read: a missing or
+// failing bird -p is a refusal, because a function body or a structured policy is
+// code the parser of birdy cannot judge. The check and its line report run on the
+// masked candidate, so a password near the refused statement never reaches a page.
+func (s *Server) requiredCandidateCheck(ctx context.Context, staged adaptiveStagedChange, subject string) string {
+	masked := birdconf.MaskPasswords(staged.candidate.parsed.Logical)
+	res := birdconf.Check(ctx, s.birdBinary, masked)
+	if res.Skipped != "" {
+		return "Cannot verify " + subject + " with bird -p: " + res.Skipped
+	}
+	if !res.OK {
+		return policyCheckFailure(res, masked)
+	}
+	return ""
 }
 
 // policyCheckFailure reports what bird -p refused and the candidate line it named,
@@ -480,32 +437,6 @@ func adaptiveFirstBGPFile(parsed *birdcfg.ParsedConfig) string {
 		}
 	}
 	return ""
-}
-
-// adaptivePolicyRows lists every named filter the files declare. A name declared
-// twice stays one row per declaration and carries the reason no draft can address
-// it, because a removal names a filter and the updater refuses the double.
-func adaptivePolicyRows(projection *configmap.Projection, pending configmap.Draft) []adaptivePolicyRow {
-	policies := projection.Policies
-	users := adaptivePolicyUsers(projection, pending, adaptiveFilterDirections...)
-	declared := make(map[string]int, len(policies))
-	for _, policy := range policies {
-		declared[policy.Name]++
-	}
-	staged := stagedPolicies(pending)
-	rows := make([]adaptivePolicyRow, 0, len(policies))
-	for _, policy := range policies {
-		row := adaptivePolicyRow{Name: policy.Name, Kind: adaptiveFilterKind, Users: users[policy.Name]}
-		if declared[policy.Name] > 1 {
-			row.ReadOnlyReason = adaptivePolicyDuplicateProblem(policy.Name)
-		}
-		if change, changed := staged[policy.Name]; changed {
-			row.PendingEdit = change.Kind == configmap.ChangeUpdate
-			row.PendingRemoval = change.Kind == configmap.ChangeDelete
-		}
-		rows = append(rows, row)
-	}
-	return rows
 }
 
 // adaptivePolicyIn finds one filter in the projection. A name the config declares

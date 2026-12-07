@@ -1,0 +1,271 @@
+package web
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/valcryst/birdy-ng/internal/configmap"
+)
+
+const adaptiveFunctionConf = `router id 10.99.0.1;
+function pick(int a; prefix p) -> bool
+int seen;
+{
+  seen = a;
+  return true;
+}
+function unused() -> bool { return false; }
+filter orphan_export {
+  if pick(1, net) then accept;
+  reject;
+}
+include "bgp.d/*.conf";
+cli "/run/birdy/bird.ctl";
+`
+
+func functionEnv(t *testing.T) *testEnv {
+	t.Helper()
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, env.confPath, adaptiveFunctionConf)
+	adoptValidAdaptiveConfig(t, env)
+	return env
+}
+
+// deleteStagedFunction posts a removal with the draft view the function's edit page renders.
+func deleteStagedFunction(t *testing.T, env *testEnv, name string) *httptest.ResponseRecorder {
+	t.Helper()
+	return env.do(t, "POST", "/policies/functions/"+name+"/delete",
+		url.Values{"draftView": {shownDraftView(t, env, "/policies/functions/"+name+"/edit")}})
+}
+
+func TestAdaptiveFunctionEditFormKeepsTheHeadAndShowsCalledFunctions(t *testing.T) {
+	env := functionEnv(t)
+
+	page := env.do(t, "GET", "/policies/functions/pick/edit", nil).Body.String()
+	for _, want := range []string{
+		"function pick(int a; prefix p) -&gt; bool\nint seen; {",
+		"seen = a;",
+		`action="/policies/functions/pick/edit"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the edit form should contain %q", want)
+		}
+	}
+	if strings.Contains(page, `name="signature"`) {
+		t.Error("an edit must not offer to change the signature callers were written against")
+	}
+
+	writeAdaptiveFile(t, env.confPath, strings.Replace(adaptiveFunctionConf,
+		"function unused() -> bool { return false; }", "function unused() -> bool { return pick(2, net); }", 1))
+	adoptValidAdaptiveConfig(t, env)
+	page = env.do(t, "GET", "/policies/functions/unused/edit", nil).Body.String()
+	if !strings.Contains(page, "<summary") || !strings.Contains(page, "function pick(int a; prefix p) -&gt; bool") {
+		t.Error("the edit form should show the definition of a function the body calls")
+	}
+}
+
+func TestAdaptiveFunctionCreateEditAndDeleteStageDrafts(t *testing.T) {
+	env := functionEnv(t)
+	before := readAdaptiveFile(t, env.confPath)
+
+	create := url.Values{"name": {"fresh"}, "signature": {"(int a; bool b) -> int"}, "file": {peerFile(env)}, "body": {"  return a;"}}
+	rec := postAdaptiveForm(t, env, "/policies/functions/new", create)
+	assertSeeOther(t, rec, "create a function")
+	if flash := flashOf(rec); !strings.Contains(flash, "Staged a new function fresh (draft revision 1).") {
+		t.Errorf("flash = %q, want the staged create", flash)
+	}
+	draft := storedDraft(t, env)
+	if len(draft.Changes.Functions) != 1 {
+		t.Fatalf("staged functions = %+v, want one", draft.Changes.Functions)
+	}
+	created := draft.Changes.Functions[0]
+	if created.Name != "fresh" || created.Kind != configmap.ChangeCreate || created.Signature == nil ||
+		*created.Signature != "(int a; bool b) -> int" || created.Body == nil || *created.Body != "  return a;" {
+		t.Fatalf("staged create = %+v, want the typed signature and the body with its indentation", created)
+	}
+	assertAdaptiveCandidateExact(t, env, draft.Changes, "bgp.d/verizon.conf",
+		strings.Replace(adaptivePeerConf, "template bgp verizon {",
+			"function fresh(int a; bool b) -> int {\n  return a;\n}\n\ntemplate bgp verizon {", 1))
+
+	rec = postAdaptiveForm(t, env, "/policies/functions/pick/edit", url.Values{"body": {"  seen = 2;\n  return false;"}})
+	assertSeeOther(t, rec, "edit a function")
+	draft = storedDraft(t, env)
+	if len(draft.Changes.Functions) != 2 || draft.Changes.Functions[1].Signature != nil {
+		t.Fatalf("staged functions = %+v, want the create and a body-only update", draft.Changes.Functions)
+	}
+	assertAdaptiveCandidateExact(t, env, draft.Changes, "bird.conf",
+		strings.Replace(adaptiveFunctionConf, "  seen = a;\n  return true;", "  seen = 2;\n  return false;", 1))
+
+	rec = deleteStagedFunction(t, env, "unused")
+	assertSeeOther(t, rec, "delete an unused function")
+	if flash := flashOf(rec); !strings.Contains(flash, "Staged the removal of function unused (draft revision 3).") {
+		t.Errorf("flash = %q, want the staged removal", flash)
+	}
+	if got := readAdaptiveFile(t, env.confPath); got != before {
+		t.Errorf("staging wrote the entry file:\n%s", got)
+	}
+}
+
+func TestAdaptiveFunctionRefusalsStageNothing(t *testing.T) {
+	env := functionEnv(t)
+
+	inUse := deleteStagedFunction(t, env, "pick")
+	assertSeeOther(t, inUse, "delete a called function")
+	if flash := flashOf(inUse); !strings.Contains(flash, "another statement of the config still names this function") {
+		t.Errorf("flash = %q, want the in-use refusal", flash)
+	}
+
+	escape := postAdaptiveForm(t, env, "/policies/functions/unused/edit", url.Values{
+		"body": {"return true;\n}\nfilter evil { accept; }\nfunction tail() -> bool {"},
+	})
+	if escape.Code != http.StatusOK || !strings.Contains(escape.Body.String(), "the body closes the function block and writes outside it") {
+		t.Errorf("a body that closes the block: code=%d body=%s", escape.Code, escape.Body.String())
+	}
+
+	noSignature := postAdaptiveForm(t, env, "/policies/functions/new", url.Values{
+		"name": {"fresh"}, "file": {peerFile(env)}, "body": {"return;"},
+	})
+	if noSignature.Code != http.StatusOK || !strings.Contains(noSignature.Body.String(), "A function needs its parameter list") {
+		t.Errorf("a create without a signature: code=%d", noSignature.Code)
+	}
+
+	env.srv.birdBinary = failingBirdBinary(t, "bird: bird.conf:7:6 syntax error, unexpected CF_SYM_UNDEFINED")
+	gate := postAdaptiveForm(t, env, "/policies/functions/unused/edit", url.Values{"body": {"return missing_helper();"}})
+	if gate.Code != http.StatusOK || !strings.Contains(gate.Body.String(), "CF_SYM_UNDEFINED") {
+		t.Errorf("a body bird -p rejects: code=%d body=%s", gate.Code, gate.Body.String())
+	}
+
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Errorf("a refusal stored a draft (found=%v, err=%v)", ok, err)
+	}
+}
+
+func TestAdaptiveFunctionRoutesAreAdaptiveOnly(t *testing.T) {
+	env := newTestEnv(t, false)
+
+	for _, path := range []string{"/policies/functions/new", "/policies/functions/pick/edit"} {
+		if rec := env.do(t, "GET", path, nil); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s outside Adaptive mode: code=%d, want 404", path, rec.Code)
+		}
+	}
+	if rec := env.do(t, "POST", "/policies/functions/pick/delete", url.Values{"draftView": {""}}); rec.Code != http.StatusConflict {
+		t.Errorf("POST delete outside Adaptive mode: code=%d, want 409", rec.Code)
+	}
+}
+
+func realBirdBinary(t *testing.T) string {
+	t.Helper()
+	bin := os.Getenv("BIRDY_TEST_BIRD_BINARY")
+	if bin == "" {
+		t.Skip("BIRDY_TEST_BIRD_BINARY names no bird checker")
+	}
+	return bin
+}
+
+func TestAdaptiveFunctionDeleteChecksTheMergedCandidate(t *testing.T) {
+	env := functionEnv(t)
+	env.srv.birdBinary = realBirdBinary(t)
+
+	rec := postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{
+		"body": {"  if unused() then accept;\n  reject;"},
+	})
+	assertSeeOther(t, rec, "stage a filter that calls the function")
+
+	rec = deleteStagedFunction(t, env, "unused")
+
+	assertSeeOther(t, rec, "delete a function a pending edit calls")
+	if flash := flashOf(rec); !strings.Contains(flash, "The removal of function unused was not staged: function unused: another statement of the config still names this function") {
+		t.Errorf("flash = %q, want the in-use refusal", flash)
+	}
+	if draft := storedDraft(t, env); draft.Revision != 1 || len(draft.Changes.Functions) != 0 {
+		t.Errorf("draft = revision %d, functions %+v; want the filter edit alone", draft.Revision, draft.Changes.Functions)
+	}
+}
+
+func TestAdaptiveFunctionDeleteFollowsAPendingEditThatDropsTheCall(t *testing.T) {
+	env := functionEnv(t)
+	env.srv.birdBinary = realBirdBinary(t)
+
+	rec := postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{"body": {"  reject;"}})
+	assertSeeOther(t, rec, "stage a filter that stops calling the function")
+
+	rec = deleteStagedFunction(t, env, "pick")
+
+	assertSeeOther(t, rec, "delete the function the pending edit no longer calls")
+	if flash := flashOf(rec); !strings.Contains(flash, "Staged the removal of function pick (draft revision 2).") {
+		t.Errorf("flash = %q, want the staged removal", flash)
+	}
+}
+
+func TestAdaptiveFunctionSaveNeedsBIRDToCheckTheCandidate(t *testing.T) {
+	env := functionEnv(t)
+	env.srv.birdBinary = "definitely-not-a-real-bird-binary"
+
+	rec := postAdaptiveForm(t, env, "/policies/functions/unused/edit", url.Values{"body": {"return true;"}})
+
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Cannot verify the function with bird -p") {
+		t.Errorf("a save without a checker: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Errorf("an unchecked save stored a draft (found=%v, err=%v)", ok, err)
+	}
+}
+
+func TestAdaptiveFunctionActionsReturnToTheFunctionsTab(t *testing.T) {
+	env := functionEnv(t)
+
+	for name, rec := range map[string]*httptest.ResponseRecorder{
+		"edit":      postAdaptiveForm(t, env, "/policies/functions/pick/edit", url.Values{"body": {"  return false;"}}),
+		"no change": postAdaptiveForm(t, env, "/policies/functions/unused/edit", url.Values{"body": {" return false;"}}),
+	} {
+		if got := rec.Header().Get("Location"); got != "/policies?tab=functions" {
+			t.Errorf("%s redirects to %q, want the functions tab", name, got)
+		}
+	}
+	if got := deleteStagedFunction(t, env, "unused").Header().Get("Location"); got != "/policies?tab=functions" {
+		t.Errorf("delete redirects to %q, want the functions tab", got)
+	}
+}
+
+func TestAdaptiveFunctionsTabShowsPendingChangesAndAmendsAPendingCreate(t *testing.T) {
+	env := functionEnv(t)
+	postAdaptiveForm(t, env, "/policies/functions/new", url.Values{
+		"name": {"fresh"}, "signature": {"(int a) -> int"}, "file": {peerFile(env)}, "body": {"  return a;"},
+	})
+	postAdaptiveForm(t, env, "/policies/functions/pick/edit", url.Values{"body": {"  return false;"}})
+	deleteStagedFunction(t, env, "unused")
+
+	tab := env.do(t, "GET", "/policies?tab=functions", nil).Body.String()
+	for _, want := range []string{"pending new", "pending edit", "pending removal", `href="/policies/functions/fresh/edit"`} {
+		if !strings.Contains(tab, want) {
+			t.Errorf("the functions tab should contain %q", want)
+		}
+	}
+	if strings.Contains(tab, `action="/policies/functions/fresh/delete"`) {
+		t.Error("a function only the draft creates must not offer a removal the updater would refuse")
+	}
+
+	page := env.do(t, "GET", "/policies/functions/fresh/edit", nil).Body.String()
+	for _, want := range []string{"pending new function", "function fresh(int a) -&gt; int {", "return a;"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the reopened create should contain %q", want)
+		}
+	}
+	rec := postAdaptiveForm(t, env, "/policies/functions/fresh/edit", url.Values{"body": {"  return a + 1;"}})
+	assertSeeOther(t, rec, "amend a pending create")
+
+	var created []configmap.FunctionDraft
+	for _, change := range storedDraft(t, env).Changes.Functions {
+		if change.Name == "fresh" {
+			created = append(created, change)
+		}
+	}
+	if len(created) != 1 || created[0].Kind != configmap.ChangeCreate || *created[0].Body != "  return a + 1;" ||
+		*created[0].Signature != "(int a) -> int" || created[0].File != peerFile(env) {
+		t.Errorf("staged fresh = %+v, want one create with the new body and the original signature and file", created)
+	}
+}

@@ -43,6 +43,7 @@ type Projection struct {
 	PeerTemplates []BGPSession
 
 	Policies    []Policy
+	Functions   []Function
 	PrefixSets  []PrefixSet
 	ASSets      []ASSet
 	Communities []Community
@@ -176,6 +177,18 @@ type Policy struct {
 	// Text is the body between the braces as the file writes it, so the page that
 	// edits a filter shows the code it will replace rather than a rendering of it.
 	Text string
+}
+
+// Function is one named function block. Signature is everything between the name
+// and the opening brace (parameters, return type, local variable declarations), as
+// written; Text is the body between the braces. Neither is translated, so a typed or
+// parameterized function reads like any other.
+type Function struct {
+	Name      string
+	Span      birdcfg.Span
+	Signature string
+	Text      string
+	Body      UnsupportedConstruct
 }
 
 // SetEntry is one element of a prefix or AS set, exactly as written.
