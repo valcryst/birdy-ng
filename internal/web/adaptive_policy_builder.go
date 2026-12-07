@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/valcryst/birdy-ng/internal/configmap"
-	birdconf "github.com/valcryst/birdy-ng/internal/render"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
 
@@ -110,6 +109,7 @@ func (s *Server) handleAdaptivePolicyBuilderSave(w http.ResponseWriter, r *http.
 func (s *Server) stageAdaptivePolicyBuilder(w http.ResponseWriter, r *http.Request, v adaptivePolicyBuilderView, change configmap.Draft, shown string) {
 	staged, outcome, err := s.stagedConfigChange(change, func(pending configmap.Draft) configmap.Draft {
 		pending.Policies = append(pending.Policies, change.Policies...)
+		pending.Functions = append(pending.Functions, change.Functions...)
 		pending.Communities = append(pending.Communities, change.Communities...)
 		return pending
 	}, &shown)
@@ -122,24 +122,12 @@ func (s *Server) stageAdaptivePolicyBuilder(w http.ResponseWriter, r *http.Reque
 		render(w, s.log, adaptivePolicyBuilderTemplate, v)
 		return
 	}
-	if problem := s.checkAdaptivePolicyBuilder(r, staged); problem != "" {
+	if problem := s.requiredCandidateCheck(r.Context(), staged, "the structured policy"); problem != "" {
 		v.Err = problem
 		render(w, s.log, adaptivePolicyBuilderTemplate, v)
 		return
 	}
 	s.saveAdaptivePolicyBuilder(w, r, v, staged)
-}
-
-func (s *Server) checkAdaptivePolicyBuilder(r *http.Request, staged adaptiveStagedChange) string {
-	masked := birdconf.MaskPasswords(staged.candidate.parsed.Logical)
-	res := birdconf.Check(r.Context(), s.birdBinary, masked)
-	if res.Skipped != "" {
-		return "Cannot verify the structured policy with bird -p: " + res.Skipped
-	}
-	if !res.OK {
-		return policyCheckFailure(res, masked)
-	}
-	return ""
 }
 
 func (s *Server) saveAdaptivePolicyBuilder(w http.ResponseWriter, r *http.Request, v adaptivePolicyBuilderView, staged adaptiveStagedChange) {
@@ -155,5 +143,9 @@ func (s *Server) saveAdaptivePolicyBuilder(w http.ResponseWriter, r *http.Reques
 		render(w, s.log, adaptivePolicyBuilderTemplate, v)
 		return
 	}
-	s.flashRedirect(w, r, adaptivePoliciesPath, fmt.Sprintf("Staged policy %s (draft revision %d).", v.Name, outcome.Revision), false)
+	path := adaptivePoliciesPath
+	if v.Callable {
+		path = adaptiveFunctionsPath
+	}
+	s.flashRedirect(w, r, path, fmt.Sprintf("Staged policy %s (draft revision %d).", v.Name, outcome.Revision), false)
 }

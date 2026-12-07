@@ -846,6 +846,7 @@ func blackholeForms(peers []store.Peer) map[string]bool {
 // maxLength that would cover it), so ROV would refuse the very requests RTBH
 // exists for. The allow-list coverage is what authorises the request instead.
 func writeImportBody(b *strings.Builder, in Input, pol store.Policy, fam family, sets map[int64]store.PrefixSet, asSets map[int64]store.ASSet, blackhole bool) error {
+	out := filterDecisionOutput(b)
 	// An accept-only set names the entire universe this policy permits. If it
 	// belongs to the other address family, then for this family the policy
 	// permits nothing — rejecting is the only safe reading. Silently emitting
@@ -878,16 +879,16 @@ func writeImportBody(b *strings.Builder, in Input, pol store.Policy, fam family,
 	// catch-all can match most of a full table on every session start and
 	// every UPDATE. Only vetoes — one specific thing wrong with a route — say
 	// why in the log.
-	writeDefaultRouteCheck(b, fam, pol.DefaultRoute)
+	writeDefaultRouteCheck(out, fam, pol.DefaultRoute)
 
 	minLen, maxLen := pol.MinLenV4, pol.MaxLenV4
 	if fam.suffix == "v6" {
 		minLen, maxLen = pol.MinLenV6, pol.MaxLenV6
 	}
-	writePrefixLengthBounds(b, fam, pol.DefaultRoute, minLen, maxLen, blackhole)
+	writePrefixLengthBounds(out, fam, pol.DefaultRoute, minLen, maxLen, blackhole)
 
 	if pol.RejectBogonPrefixes {
-		writeBogonPrefixVeto(b, fam.bogonSet)
+		writeBogonPrefixVeto(out, fam.bogonSet)
 	}
 	// An import policy rejects routes carrying the matched community — a blocklist
 	// signal, e.g. a peer or customer tagging routes you agreed not to accept.
@@ -926,7 +927,7 @@ func writeImportBody(b *strings.Builder, in Input, pol store.Policy, fam family,
 		if len(as.Entries) == 0 {
 			return fmt.Errorf("origin AS set %q is empty", as.Name)
 		}
-		writeOriginASVeto(b, as.Name)
+		writeOriginASVeto(out, as.Name)
 	}
 	// RPKI route-origin validation. roa_check compares the route's origin AS
 	// against the ROAs its prefix holder published. Invalid means the origin is
@@ -936,21 +937,21 @@ func writeImportBody(b *strings.Builder, in Input, pol store.Policy, fam family,
 	case blackhole && pol.ROV != store.ROVOff && pol.ROV != "":
 		b.WriteString("\t# RPKI is not consulted: a ROA rarely covers a host route\n")
 	case pol.ROV == store.ROVReject:
-		writeROARejectVeto(b, fam)
+		writeROARejectVeto(out, fam)
 	case pol.ROV == store.ROVLog:
 		writeROALogTag(b, fam, "bgp_large_community", "RPKI_INVALID")
 	}
 	if pol.MaxASPathLen > 0 {
-		writeASPathLenVeto(b, pol.MaxASPathLen)
+		writeASPathLenVeto(out, pol.MaxASPathLen)
 	}
 	if pol.RejectOwnASN {
-		writeOwnASNVeto(b, in.LocalASN)
+		writeOwnASNVeto(out, in.LocalASN)
 	}
 	switch pol.BogonASNs {
 	case store.BogonASNsAll:
-		writeReservedASVeto(b, "BOGON_ASNS")
+		writeReservedASVeto(out, "BOGON_ASNS")
 	case store.BogonASNsExceptPrivate:
-		writeReservedASVeto(b, "BOGON_ASNS_EXCEPT_PRIVATE")
+		writeReservedASVeto(out, "BOGON_ASNS_EXCEPT_PRIVATE")
 	}
 	if pol.SetLocalPref > 0 {
 		writeLocalPref(b, pol.SetLocalPref)
@@ -961,8 +962,9 @@ func writeImportBody(b *strings.Builder, in Input, pol store.Policy, fam family,
 // writeExportBody emits only accepts (plus an optional bogon veto). Falling off
 // the end means "not permitted by this policy"; the caller rejects.
 func writeExportBody(b *strings.Builder, in Input, pol store.Policy, fam family, sets map[int64]store.PrefixSet) error {
+	out := filterDecisionOutput(b)
 	if pol.RejectBogonPrefixes {
-		writeBogonPrefixVeto(b, fam.bogonSet)
+		writeBogonPrefixVeto(out, fam.bogonSet)
 	}
 	if pol.AnnounceEverything {
 		b.WriteString("\taccept;\n")

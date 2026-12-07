@@ -29,6 +29,8 @@ type adaptivePolicyBuilderView struct {
 	FamilyV4 bool
 	FamilyV6 bool
 
+	Callable bool
+
 	// A list is empty when the config declares nothing the matching control could
 	// bind, which keeps a preset from naming a symbol that does not exist.
 	PrefixV4     []adaptivePolicyOption
@@ -286,6 +288,9 @@ func adaptiveBuilderSymbols(projection *configmap.Projection, parsed *birdcfg.Pa
 	for _, policy := range projection.Policies {
 		symbols[policy.Name] = adaptivePolicySymbol{Kind: "a filter"}
 	}
+	for _, function := range projection.Functions {
+		symbols[function.Name] = adaptivePolicySymbol{Kind: "a function"}
+	}
 	for _, community := range projection.Communities {
 		symbols[community.Name] = adaptivePolicySymbol{Kind: "a community"}
 	}
@@ -311,6 +316,9 @@ func adaptiveBuilderSymbols(projection *configmap.Projection, parsed *birdcfg.Pa
 func adaptiveBuilderPendingSymbols(symbols map[string]adaptivePolicySymbol, pending configmap.Draft) {
 	for _, change := range pending.Policies {
 		symbols[change.Name] = adaptivePolicySymbol{Kind: "a filter", Pending: true}
+	}
+	for _, change := range pending.Functions {
+		symbols[change.Name] = adaptivePolicySymbol{Kind: "a function", Pending: true}
 	}
 	for _, change := range pending.Communities {
 		symbols[change.Name] = adaptivePolicySymbol{Kind: "a community", Pending: true}

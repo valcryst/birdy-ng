@@ -2,7 +2,6 @@ package web
 
 import (
 	"errors"
-	"fmt"
 	"net/url"
 	"slices"
 	"strconv"
@@ -61,6 +60,7 @@ func (v *adaptivePolicyBuilderView) readStructuredPolicy(form url.Values, stagin
 	v.Errs = map[string]string{}
 	v.problems = nil
 	v.readBuilderIdentity(form)
+	v.Callable = form.Get("callable") == "on"
 	// The define is read first because the filters may name it: the updater writes it
 	// ahead of them in the same pass.
 	definition := v.readBuilderDefinition(form)
@@ -75,21 +75,21 @@ func (v *adaptivePolicyBuilderView) readStructuredPolicy(form url.Values, stagin
 		v.builderProblem("name", adaptiveBuilderEmptyProblem)
 		return configmap.Draft{}, v.builderRefusal()
 	}
-	filters, err := v.renderBuilderFilters(policy)
+	blocks, err := v.renderBuilderBlocks(policy)
 	if err != nil {
 		return configmap.Draft{}, err
 	}
-	v.checkBuilderFilterNames(filters)
-	v.checkBuilderDefineFilterName(filters)
-	v.checkBuilderFamilyFilters(filters)
+	v.checkBuilderBlockNames(blocks)
+	v.checkBuilderDefineBlockName(blocks)
+	v.checkBuilderFamilyBlocks(blocks)
 	if err := v.builderRefusal(); err != nil {
 		return configmap.Draft{}, err
 	}
-	draft, err := adaptiveBuilderDraft(v.File, filters, definition)
+	draft, err := adaptiveBuilderDraft(v.File, blocks, definition)
 	if err != nil {
 		return configmap.Draft{}, err
 	}
-	v.Preview = adaptiveBuilderPreview(filters, definition)
+	v.Preview = adaptiveBuilderPreview(blocks, definition)
 	return draft, nil
 }
 
@@ -617,10 +617,8 @@ func adaptiveBuilderChangesCommunities(spec birdconf.StructuredPolicy) bool {
 		spec.ClearStandardCommunities || spec.ClearLargeCommunities
 }
 
-// renderBuilderFilters renders one filter per family. A family without a list of its
-// own is rendered with the other family's set, which the renderer turns into a reject:
-// an allow-list must not lapse into "anything" on the channel it does not name.
-func (v *adaptivePolicyBuilderView) renderBuilderFilters(policy adaptiveBuilderPolicy) ([]birdconf.PolicyFilter, error) {
+// An allow-list must not lapse into "anything" on the channel it does not name.
+func (v *adaptivePolicyBuilderView) renderBuilderBlocks(policy adaptiveBuilderPolicy) ([]adaptiveBuilderBlock, error) {
 	families := []struct {
 		channel string
 		own     *store.PrefixSet
@@ -629,24 +627,24 @@ func (v *adaptivePolicyBuilderView) renderBuilderFilters(policy adaptiveBuilderP
 		{store.FamilyV4, policy.allowV4, policy.allowV6},
 		{store.FamilyV6, policy.allowV6, policy.allowV4},
 	}
-	filters := make([]birdconf.PolicyFilter, 0, len(families))
+	blocks := make([]adaptiveBuilderBlock, 0, len(families))
 	for _, family := range families {
 		if len(policy.spec.Families) > 0 && !slices.Contains(policy.spec.Families, family.channel) {
 			continue
 		}
 		perFamily := policy.spec
 		perFamily.AcceptOnlySet = adaptiveBuilderFamilyAllowList(family.own, family.other)
-		rendered, err := birdconf.RenderStructuredPolicy(perFamily)
+		rendered, err := v.renderBuilderFamily(perFamily)
 		if err != nil {
-			return nil, fmt.Errorf("render the structured filter: %w", err)
+			return nil, err
 		}
-		for _, filter := range rendered {
-			if filter.Family == family.channel {
-				filters = append(filters, filter)
+		for _, block := range rendered {
+			if block.Family == family.channel {
+				blocks = append(blocks, block)
 			}
 		}
 	}
-	return filters, nil
+	return blocks, nil
 }
 
 func adaptiveBuilderFamilyAllowList(own, other *store.PrefixSet) *store.PrefixSet {
@@ -656,10 +654,8 @@ func adaptiveBuilderFamilyAllowList(own, other *store.PrefixSet) *store.PrefixSe
 	return other
 }
 
-// checkBuilderFamilyFilters refuses a policy that renders nothing for a family the
-// operator checked. A checkbox that silently covers no filter is the surprise this
-// switch exists to remove.
-func (v *adaptivePolicyBuilderView) checkBuilderFamilyFilters(filters []birdconf.PolicyFilter) {
+// A checked family without an applicable rule must not disappear from the draft.
+func (v *adaptivePolicyBuilderView) checkBuilderFamilyBlocks(blocks []adaptiveBuilderBlock) {
 	for _, family := range []struct {
 		on            bool
 		channel, name string
@@ -671,16 +667,16 @@ func (v *adaptivePolicyBuilderView) checkBuilderFamilyFilters(filters []birdconf
 		if !family.on {
 			continue
 		}
-		if !slices.ContainsFunc(filters, func(filter birdconf.PolicyFilter) bool { return filter.Family == family.channel }) {
+		if !slices.ContainsFunc(blocks, func(block adaptiveBuilderBlock) bool { return block.Family == family.channel }) {
 			v.builderProblem(family.field, family.name+" is checked, but no rule of this policy applies to it.")
 		}
 	}
 }
 
-func (v *adaptivePolicyBuilderView) checkBuilderFilterNames(filters []birdconf.PolicyFilter) {
-	for _, filter := range filters {
-		if symbol, taken := v.bindings.symbols[filter.Name]; taken {
-			v.reportBuilderSymbolTaken("name", symbol, filter.Name)
+func (v *adaptivePolicyBuilderView) checkBuilderBlockNames(blocks []adaptiveBuilderBlock) {
+	for _, block := range blocks {
+		if symbol, taken := v.bindings.symbols[block.Name]; taken {
+			v.reportBuilderSymbolTaken("name", symbol, block.Name)
 		}
 	}
 }
@@ -746,72 +742,16 @@ func (v *adaptivePolicyBuilderView) checkBuilderDefineName() {
 	}
 }
 
-// checkBuilderDefineFilterName runs after the render: only a rendered filter can carry
-// the name of a define that no config symbol claims yet.
-func (v *adaptivePolicyBuilderView) checkBuilderDefineFilterName(filters []birdconf.PolicyFilter) {
+func (v *adaptivePolicyBuilderView) checkBuilderDefineBlockName(blocks []adaptiveBuilderBlock) {
 	if v.DefinitionName == "" || v.Errs["definitionName"] != "" {
 		return
 	}
-	for _, filter := range filters {
-		if filter.Name == v.DefinitionName {
-			v.builderProblem("definitionName", "The policy's own filter is called "+v.DefinitionName+".")
+	for _, block := range blocks {
+		if block.Name == v.DefinitionName {
+			v.builderProblem("definitionName", "The policy's own "+block.kind()+" is called "+v.DefinitionName+".")
 			return
 		}
 	}
-}
-
-// adaptiveBuilderDraft turns the rendered filters into the draft the form stages. The
-// updater stores what stands between the braces, so the body is cut from the block the
-// renderer wrote; a shape that does not match is a refused render, not a guessed body.
-func adaptiveBuilderDraft(file string, filters []birdconf.PolicyFilter,
-	definition *store.CommunityDef) (configmap.Draft, error) {
-	draft := configmap.Draft{}
-	if definition != nil {
-		draft.Communities = []configmap.CommunityDraft{{
-			Name:  definition.Name,
-			Kind:  configmap.ChangeCreate,
-			Value: definition.Value().BIRD(),
-		}}
-	}
-	for _, filter := range filters {
-		body, err := adaptiveStructuredFilterBody(filter)
-		if err != nil {
-			return configmap.Draft{}, err
-		}
-		draft.Policies = append(draft.Policies, configmap.PolicyDraft{
-			Name:       filter.Name,
-			Kind:       configmap.ChangeCreate,
-			File:       file,
-			Body:       &body,
-			Structured: true,
-		})
-	}
-	return draft, nil
-}
-
-func adaptiveStructuredFilterBody(filter birdconf.PolicyFilter) (string, error) {
-	rest, ok := strings.CutPrefix(filter.Source, "filter "+filter.Name+"\n{\n")
-	if !ok {
-		return "", fmt.Errorf("split the rendered filter %s: the block header is missing", filter.Name)
-	}
-	body, ok := strings.CutSuffix(rest, "}\n\n")
-	if !ok {
-		return "", fmt.Errorf("split the rendered filter %s: the block is not closed", filter.Name)
-	}
-	return configmap.TrimFilterBody(body), nil
-}
-
-// The define opens the entry file and the filters follow in the chosen one; the preview
-// keeps that order so a reader checks a symbol before the block naming it.
-func adaptiveBuilderPreview(filters []birdconf.PolicyFilter, definition *store.CommunityDef) string {
-	var preview strings.Builder
-	if definition != nil {
-		fmt.Fprintf(&preview, "define %s = %s;\n\n", definition.Name, definition.Value().BIRD())
-	}
-	for _, filter := range filters {
-		preview.WriteString(filter.Source)
-	}
-	return strings.TrimRight(preview.String(), "\n") + "\n"
 }
 
 // A number out of range still comes back, so the control shows what the operator typed

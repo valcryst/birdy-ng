@@ -32,6 +32,10 @@
 			{{with index .Errs "familyV4"}}<div class="field-error">{{.}}</div>{{end}}
 			{{with index .Errs "familyV6"}}<div class="field-error">{{.}}</div>{{end}}
 		</div>
+		<div class="field">
+			<label class="check"><input type="checkbox" name="callable" {{if .Callable}}checked{{end}}> Chainable functions</label>
+			<div class="hint">Generate <code>() -&gt; bool</code> functions instead of standalone filters.</div>
+		</div>
 	</div>
 </details>
 

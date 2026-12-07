@@ -13,7 +13,8 @@ import (
 // StructuredPolicy is one Adaptive policy written as options instead of BIRD
 // source. RenderStructuredPolicy turns it into one standalone filter per address
 // family, which a channel attaches as it is; a Native policy instead renders as a
-// function that a peer's own filter calls.
+// function that a peer's own filter calls. RenderStructuredPolicyFunctions writes
+// the same rules as bool functions for a chain to call.
 //
 // It runs the checks a Native policy runs, but every symbol it needs is an
 // explicit binding: a structured policy reads BOGONS_V4, rpki4 or BOGON_ASNS only
@@ -176,6 +177,19 @@ type PolicyFilter struct {
 	Source string
 }
 
+// PolicyFunction describes the callable variant of one policy family. Body starts
+// with the channel marker used by the template picker.
+type PolicyFunction struct {
+	Family    string
+	Name      string
+	Signature string
+	Body      string
+	Source    string
+}
+
+// StructuredFunctionSignature lets the template picker call the policy without arguments.
+const StructuredFunctionSignature = "() -> bool"
+
 // RenderStructuredPolicy renders spec as one standalone BIRD filter per address
 // family in Families that has a rule of its own, IPv4 first.
 //
@@ -186,24 +200,66 @@ type PolicyFilter struct {
 // look like a policy while checking nothing; a spec with no rule in either family
 // is an error.
 func RenderStructuredPolicy(spec StructuredPolicy) ([]PolicyFilter, error) {
+	bodies, err := renderStructuredBodies(spec, false)
+	if err != nil {
+		return nil, err
+	}
+	filters := make([]PolicyFilter, len(bodies))
+	for i, body := range bodies {
+		filters[i] = PolicyFilter{
+			Family: body.channel, Name: body.name,
+			Source: "filter " + body.name + "\n{\n" + body.text + "}\n\n",
+		}
+	}
+	return filters, nil
+}
+
+// RenderStructuredPolicyFunctions emits predicates for use in a policy chain.
+// A false export result lets the next entry decide, unlike a filter's reject.
+func RenderStructuredPolicyFunctions(spec StructuredPolicy) ([]PolicyFunction, error) {
+	bodies, err := renderStructuredBodies(spec, true)
+	if err != nil {
+		return nil, err
+	}
+	functions := make([]PolicyFunction, len(bodies))
+	for i, body := range bodies {
+		text := configmap.TrimFilterBody(body.text)
+		functions[i] = PolicyFunction{
+			Family: body.channel, Name: body.name, Signature: StructuredFunctionSignature, Body: text,
+			Source: configmap.FunctionBlockText(body.name, StructuredFunctionSignature, text) + "\n\n",
+		}
+	}
+	return functions, nil
+}
+
+type structuredBody struct {
+	channel string
+	name    string
+	text    string
+}
+
+func renderStructuredBodies(spec StructuredPolicy, callable bool) ([]structuredBody, error) {
 	spec = normalizeStructuredPolicy(spec)
 	if err := validateStructuredPolicy(spec); err != nil {
 		return nil, fmt.Errorf("structured policy %q: %w", spec.Name, err)
 	}
-	var filters []PolicyFilter
+	var bodies []structuredBody
 	for _, fam := range structuredFamilies(spec) {
 		if !structuredPolicyHasRule(spec, fam) {
 			continue
 		}
-		name := spec.Name + "_" + fam.suffix
 		var b strings.Builder
-		writeStructuredFilter(&b, spec, fam, name)
-		filters = append(filters, PolicyFilter{Family: fam.channel, Name: name, Source: b.String()})
+		out := filterDecisionOutput(&b)
+		if callable {
+			out = callableDecisionOutput(&b)
+		}
+		writeStructuredBody(out, spec, fam)
+		bodies = append(bodies, structuredBody{channel: fam.channel, name: spec.Name + "_" + fam.suffix, text: b.String()})
 	}
-	if len(filters) == 0 {
+	if len(bodies) == 0 {
 		return nil, fmt.Errorf("structured policy %q: no rule for either address family", spec.Name)
 	}
-	return filters, nil
+	return bodies, nil
 }
 
 func normalizeStructuredPolicy(spec StructuredPolicy) StructuredPolicy {
@@ -321,14 +377,13 @@ func StructuredROATablesMissing(spec StructuredPolicy) []string {
 	return missing
 }
 
-func writeStructuredFilter(b *strings.Builder, spec StructuredPolicy, fam family, name string) {
-	fmt.Fprintf(b, "filter %s\n{\n\t%s\n", name, configmap.FilterChannelComment(fam.channel, spec.Direction))
+func writeStructuredBody(d decisionOutput, spec StructuredPolicy, fam family) {
+	fmt.Fprintf(d, "\t%s\n", configmap.FilterChannelComment(fam.channel, spec.Direction))
 	if spec.Direction == store.DirImport {
-		writeStructuredImportBody(b, spec, fam)
+		writeStructuredImportBody(d, spec, fam)
 	} else {
-		writeStructuredExportBody(b, spec, fam)
+		writeStructuredExportBody(d, spec, fam)
 	}
-	b.WriteString("}\n\n")
 }
 
 // writeStructuredImportBody writes a filter that only vetoes and ends in accept,
@@ -339,51 +394,51 @@ func writeStructuredFilter(b *strings.Builder, spec StructuredPolicy, fam family
 // verdict, not a veto: a clear must not strip it and the copy a route already
 // carries must not pass for it, so that copy is deleted right before the stamp.
 // roa_check reads only net and bgp_path, which the actions do not change.
-func writeStructuredImportBody(b *strings.Builder, spec StructuredPolicy, fam family) {
-	if spec.AcceptOnlySet != nil && writeStructuredAllowListRejection(b, spec.AcceptOnlySet, fam) {
+func writeStructuredImportBody(d decisionOutput, spec StructuredPolicy, fam family) {
+	if spec.AcceptOnlySet != nil && writeStructuredAllowListRejection(d, spec.AcceptOnlySet, fam) {
 		return
 	}
-	writeDefaultRouteCheck(b, fam, spec.DefaultRoute)
+	writeDefaultRouteCheck(d, fam, spec.DefaultRoute)
 	if fam.bogonSet != "" {
-		writeBogonPrefixVeto(b, fam.bogonSet)
+		writeBogonPrefixVeto(d, fam.bogonSet)
 	}
-	writeStructuredCommunityVetoes(b, spec)
+	writeStructuredCommunityVetoes(d, spec)
 	if spec.AcceptOnlySet != nil {
-		fmt.Fprintf(b, "\tif ! (net ~ %s) then reject;\t# not in %s\n", spec.AcceptOnlySet.Name, spec.AcceptOnlySet.Name)
+		fmt.Fprintf(d, "\tif ! (net ~ %s) then %s\t# not in %s\n", spec.AcceptOnlySet.Name, d.reject(""), spec.AcceptOnlySet.Name)
 	}
 	if spec.OriginASSet != "" {
-		writeOriginASVeto(b, spec.OriginASSet)
+		writeOriginASVeto(d, spec.OriginASSet)
 	}
 	if spec.MaxASPathLen > 0 {
-		writeASPathLenVeto(b, spec.MaxASPathLen)
+		writeASPathLenVeto(d, spec.MaxASPathLen)
 	}
 	if spec.RejectOwnASN {
-		writeOwnASNVeto(b, spec.LocalASN)
+		writeOwnASNVeto(d, spec.LocalASN)
 	}
 	if spec.BogonASSet != "" {
-		writeReservedASVeto(b, spec.BogonASSet)
+		writeReservedASVeto(d, spec.BogonASSet)
 	}
 	// Every rule a blackhole request must still satisfy has run; the branch sits
 	// above the two it cannot satisfy, so a tagged host route never falls back into
 	// the ordinary path and never passes for a normal unicast route.
-	writeStructuredBlackholeBranch(b, spec, fam)
+	writeStructuredBlackholeBranch(d, spec, fam)
 	if spec.ROV == store.ROVReject {
-		writeROARejectVeto(b, fam)
+		writeROARejectVeto(d, fam)
 	}
-	writePrefixLengthBounds(b, fam, spec.DefaultRoute, structuredMinLen(spec, fam), structuredMaxLen(spec, fam), false)
+	writePrefixLengthBounds(d, fam, spec.DefaultRoute, structuredMinLen(spec, fam), structuredMaxLen(spec, fam), false)
 	if spec.SetLocalPref > 0 {
-		writeLocalPref(b, spec.SetLocalPref)
+		writeLocalPref(d.Builder, spec.SetLocalPref)
 	}
-	writeStructuredCommunityActions(b, "\t", spec)
-	writeStructuredRoleTags(b, spec.RoleTags)
+	writeStructuredCommunityActions(d.Builder, "\t", spec)
+	writeStructuredRoleTags(d.Builder, spec.RoleTags)
 	if spec.ROV == store.ROVLog {
 		// A copy from the peer or an operator action would pass for this policy's
 		// verdict.
 		attr, expr := structuredCommunityVar(*spec.ROVLogTag), structuredCommunityExpr(*spec.ROVLogTag)
-		fmt.Fprintf(b, "\t%s.delete(%s);\n", attr, expr)
-		writeROALogTag(b, fam, attr, expr)
+		fmt.Fprintf(d, "\t%s.delete(%s);\n", attr, expr)
+		writeROALogTag(d.Builder, fam, attr, expr)
 	}
-	b.WriteString("\taccept;\n")
+	fmt.Fprintf(d, "\t%s\n", d.accept())
 }
 
 // writeStructuredBlackholeBranch diverts an RFC 7999 request after the checks the
@@ -391,63 +446,63 @@ func writeStructuredImportBody(b *strings.Builder, spec StructuredPolicy, fam fa
 // covering /24 has a ROA, and the length window rejects every host route. The
 // allow-list above is what authorizes the request (RFC 7999 §3.3), so a set that does
 // not cover hosts admits none.
-func writeStructuredBlackholeBranch(b *strings.Builder, spec StructuredPolicy, fam family) {
+func writeStructuredBlackholeBranch(d decisionOutput, spec StructuredPolicy, fam family) {
 	if !spec.AcceptBlackhole {
 		return
 	}
-	b.WriteString("\tif (65535, 666) ~ bgp_community then {\n")
-	fmt.Fprintf(b, "\t\tif net.len != %d then reject \"blackhole request is not a host route\";\n", fam.bits)
-	b.WriteString("\t\tdest = RTD_BLACKHOLE;\n\t\taccept;\n\t}\n")
+	d.WriteString("\tif (65535, 666) ~ bgp_community then {\n")
+	fmt.Fprintf(d, "\t\tif net.len != %d then %s\n", fam.bits, d.reject("blackhole request is not a host route"))
+	fmt.Fprintf(d, "\t\tdest = RTD_BLACKHOLE;\n\t\t%s\n\t}\n", d.accept())
 }
 
 // writeStructuredAllowListRejection fails closed for the whole family. The route
 // must not fall through to the rest of the chain, which would permit exactly what
 // the list forbids.
-func writeStructuredAllowListRejection(b *strings.Builder, ps *store.PrefixSet, fam family) bool {
+func writeStructuredAllowListRejection(d decisionOutput, ps *store.PrefixSet, fam family) bool {
 	switch {
 	case ps.Disabled:
-		fmt.Fprintf(b, "\t# %s is disabled, so this policy permits nothing here.\n", ps.Name)
-		b.WriteString("\treject;\n")
+		fmt.Fprintf(d, "\t# %s is disabled, so this policy permits nothing here.\n", ps.Name)
+		fmt.Fprintf(d, "\t%s\n", d.reject(""))
 		return true
 	case familyOf(*ps) != fam.suffix:
-		fmt.Fprintf(b, "\t# %s is %s, so this policy permits nothing here.\n", ps.Name, ps.Family)
-		b.WriteString("\treject;\n")
+		fmt.Fprintf(d, "\t# %s is %s, so this policy permits nothing here.\n", ps.Name, ps.Family)
+		fmt.Fprintf(d, "\t%s\n", d.reject(""))
 		return true
 	}
 	return false
 }
 
-func writeStructuredCommunityVetoes(b *strings.Builder, spec StructuredPolicy) {
+func writeStructuredCommunityVetoes(d decisionOutput, spec StructuredPolicy) {
 	for _, c := range spec.MatchCommunities {
 		expr := structuredCommunityExpr(c)
-		fmt.Fprintf(b, "\tif %s ~ %s then reject \"matched community %s\";\n", expr, structuredCommunityVar(c), expr)
+		fmt.Fprintf(d, "\tif %s ~ %s then %s\n", expr, structuredCommunityVar(c), d.reject("matched community "+expr))
 	}
 }
 
 // writeStructuredExportBody writes a filter that only permits. A route is
 // accepted only where one of the permit conditions matched, and the actions run
 // inside that branch: they must not decide whether the condition holds.
-func writeStructuredExportBody(b *strings.Builder, spec StructuredPolicy, fam family) {
+func writeStructuredExportBody(d decisionOutput, spec StructuredPolicy, fam family) {
 	if fam.bogonSet != "" {
-		writeBogonPrefixVeto(b, fam.bogonSet)
+		writeBogonPrefixVeto(d, fam.bogonSet)
 	}
 	if spec.AnnounceEverything {
-		writeStructuredCommunityActions(b, "\t", spec)
-		b.WriteString("\taccept;\n")
+		writeStructuredCommunityActions(d.Builder, "\t", spec)
+		fmt.Fprintf(d, "\t%s\n", d.accept())
 		return
 	}
 	permits, notes := structuredExportPermits(spec, fam)
 	for _, note := range notes {
-		b.WriteString(note)
+		d.WriteString(note)
 	}
 	if len(permits) == 0 {
-		b.WriteString("\treject;\t# this policy names no route to announce\n")
+		fmt.Fprintf(d, "\t%s\t# this policy names no route to announce\n", d.reject(""))
 		return
 	}
-	fmt.Fprintf(b, "\tif %s then {\n", joinPermitConditions(permits))
-	writeStructuredCommunityActions(b, "\t\t", spec)
-	b.WriteString("\t\taccept;\n\t}\n")
-	b.WriteString("\treject;\t# not permitted by this policy\n")
+	fmt.Fprintf(d, "\tif %s then {\n", joinPermitConditions(permits))
+	writeStructuredCommunityActions(d.Builder, "\t\t", spec)
+	fmt.Fprintf(d, "\t\t%s\n\t}\n", d.accept())
+	fmt.Fprintf(d, "\t%s\t# not permitted by this policy\n", d.reject(""))
 }
 
 // structuredExportPermits also returns the comments for selected sets that

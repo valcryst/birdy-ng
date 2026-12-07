@@ -200,3 +200,35 @@ func TestIntegrationStructuredPolicyParsesInBird(t *testing.T) {
 		t.Errorf("the community refusal is not the undefined symbol: %s", res.Output)
 	}
 }
+
+func TestIntegrationStructuredPolicyFunctionsParseInBird(t *testing.T) {
+	bin := os.Getenv("BIRDY_TEST_BIRD_BINARY")
+	if bin == "" {
+		bin = "bird"
+	}
+	var b strings.Builder
+	b.WriteString(structuredPrelude)
+	for _, spec := range []StructuredPolicy{structuredImportSpec(), structuredExportSpec()} {
+		functions, err := RenderStructuredPolicyFunctions(spec)
+		if err != nil {
+			t.Fatalf("render %s: %v", spec.Name, err)
+		}
+		for _, f := range functions {
+			b.WriteString(f.Source)
+		}
+	}
+	for _, suffix := range []string{"v4", "v6"} {
+		table := "check" + suffix[1:]
+		fmt.Fprintf(&b, "protocol pipe p%s { table %s; peer table master%s; import filter { if !CUSTOMER_IN_%s() then reject; accept; }; export filter { if CUSTOMER_OUT_%s() then accept; reject; }; }\n",
+			suffix[1:], table, suffix[1:], suffix, suffix)
+	}
+	b.WriteString("protocol device {}\n")
+	cfg := b.String()
+	res := Check(context.Background(), bin, cfg)
+	if res.Skipped != "" {
+		t.Skipf("bird not available: %s", res.Skipped)
+	}
+	if !res.OK {
+		t.Fatalf("bird -p rejected the structured policy functions:\n%s\n\n--- config ---\n%s", res.Output, cfg)
+	}
+}
