@@ -62,7 +62,7 @@ var channelOptionKeys = []string{
 	"import", "import filter", "import keep filtered", "import limit",
 	"interpret communities", "link local next hop format", "next hop address",
 	"next hop keep", "next hop prefer global", "next hop self", "optional",
-	"preference", "rpki reload", "secondary", "strict bind", "table",
+	"preference", "receive limit", "rpki reload", "secondary", "strict bind", "table",
 }
 
 var protocolOptionKeys = map[protocolType][]string{

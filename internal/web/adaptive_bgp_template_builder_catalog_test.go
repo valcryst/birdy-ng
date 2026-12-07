@@ -187,6 +187,20 @@ func TestBGPTemplateBuilderPreviewAndSaveShareTheDestinationFile(t *testing.T) {
 	}
 }
 
+func TestBGPTemplateBuilderPreviewsReceiveLimit(t *testing.T) {
+	env := builderEnv(t)
+	form := builderForm("name", "edge_receive", "file", peerFile(env),
+		"ipv4_keep_filtered", "on", "ipv4_receive_limit", "1000", "ipv4_receive_limit_action", "warn")
+	form.Set("draftView", shownDraftView(t, env, "/peers/templates/new"))
+	var resp bgpTemplatePreviewResp
+	if err := json.Unmarshal(env.do(t, "POST", "/peers/templates/new/preview", form).Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Err != "" || !strings.Contains(resp.Preview, "    receive limit 1000 action warn;") {
+		t.Fatalf("preview = %+v, want the generated receive limit without an error", resp)
+	}
+}
+
 func TestBGPTemplateBuilderKeepsTheGeneratedCodeWhenBIRDRefuses(t *testing.T) {
 	env := builderEnv(t)
 	env.srv.birdBinary = failingBirdBinary(t, "bird: syntax error")
