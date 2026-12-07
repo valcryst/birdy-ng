@@ -58,10 +58,8 @@ func filterChannelMarker(ref blockRef) FilterChannelMarker {
 }
 
 func bodyChannelMarker(body string) FilterChannelMarker {
-	for _, line := range strings.Split(body, "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			return parseFilterChannelMarker(line)
-		}
+	if line := firstTextLine(body); line != "" {
+		return parseFilterChannelMarker(line)
 	}
 	return FilterChannelMarker{}
 }

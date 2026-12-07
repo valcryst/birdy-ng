@@ -196,6 +196,9 @@ type adaptivePeerFormView struct {
 	ChannelOptions      []adaptiveChannelOptions
 	DraftView           string
 	policyMarkers       map[string]configmap.FilterChannelMarker
+	// chains reads and writes the inline chains behind the channel rows: the catalog
+	// they are validated against, and the local AS an empty prepend falls back to.
+	chains peerChainPage
 	// Raw is the block editor: the head and body the files, or the pending draft, leave
 	// for this peer.
 	Raw peerRawBody
@@ -378,7 +381,11 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.MultihopEditable = v.CanSave && multihop
 	v.Switches = adaptivePeerSwitchFields(peer, active, v.CanSave)
 	v.Session = adaptivePeerSessionFormOf(peer, active, v.CanSave)
-	v.ChannelFilters = adaptiveChannelFilterFields(peer, active.Channels, v.CanSave)
+	v.chains = peerChainPage{
+		reader: peerChainReader{catalog: s.peerChainCatalog(source.parsed, held.Pending), localAS: v.LocalAS, file: peer.Span.File},
+		parsed: source.parsed,
+	}
+	v.ChannelFilters = adaptiveChannelFilterFields(peer, active.Channels, v.CanSave, &v.chains)
 	v.policyMarkers = configmap.FilterChannelMarkers(source.parsed)
 	v.PolicyChoices = adaptivePolicyChoices(configmap.PeerFilterNames(source.parsed, name), v.policyMarkers, held.Pending)
 	v.ChannelLimits = adaptiveChannelLimitFields(peer, active.Channels, v.CanSave)
@@ -490,6 +497,14 @@ func mergeChannelDrafts(staged, change []configmap.ChannelDraft) []configmap.Cha
 		held.Present = keepStagedValue(held.Present, draft.Present)
 		held.Import, held.RemoveImport = keepStagedOption(held.Import, held.RemoveImport, draft.Import, draft.RemoveImport)
 		held.Export, held.RemoveExport = keepStagedOption(held.Export, held.RemoveExport, draft.Export, draft.RemoveExport)
+		if draft.ImportChain != nil {
+			held.Import, held.RemoveImport = nil, false
+		}
+		if draft.ExportChain != nil {
+			held.Export, held.RemoveExport = nil, false
+		}
+		held.ImportChain = keepStagedChain(held.ImportChain, draft.ImportChain, draft.Import != nil || draft.RemoveImport)
+		held.ExportChain = keepStagedChain(held.ExportChain, draft.ExportChain, draft.Export != nil || draft.RemoveExport)
 		for _, direction := range adaptiveLimitDirections {
 			if limit := draft.LimitDraft(direction); !limit.Empty() || draft.LimitRemoved(direction) {
 				held.SetLimitDraft(direction, limit)

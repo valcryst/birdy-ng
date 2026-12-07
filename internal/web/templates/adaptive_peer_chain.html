@@ -1,0 +1,29 @@
+{{define "peer-chain"}}
+<fieldset class="chain peer-chain" id="{{.Prefix}}_chain_box" name="{{.Prefix}}_chain_box" data-chain-panel="{{.Prefix}}" data-peer-channel="{{.Family}}"{{if .Hidden}} hidden{{end}}{{if .Disabled}} disabled{{end}}{{if .Locked}} data-chain-locked{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
+	<div class="hint" style="margin-bottom:8px">{{if .Exports}}The first entry that permits a route announces it; a route no entry permits is rejected.{{else}}A route must pass every entry, in order.{{end}}</div>
+	<div class="chain-rows">
+		{{range .Rows}}{{template "builder-chain-row" .}}{{end}}
+	</div>
+	<div class="chain-empty{{if .Entries}} is-hidden{{end}}">No entry yet.</div>
+	<button type="button" class="btn btn-sm" data-add>{{template "icon-plus"}}Add entry</button>
+	<template>{{template "builder-chain-row" .BlankRow}}</template>
+	<div class="field" style="margin-top:12px">
+		<label for="{{.Prefix}}_tags">{{if .Exports}}Tag announced routes{{else}}Tag accepted routes{{end}}</label>
+		<textarea id="{{.Prefix}}_tags" name="{{.Prefix}}_tags" rows="3" class="mono" spellcheck="false" placeholder="a named community&#10;65000:120&#10;65000:20:1">{{.Tags}}</textarea>
+		<div class="hint">One per line: a defined community, <span class="mono">a:b</span> or <span class="mono">a:b:c</span>.{{if .Communities}} Defined: {{range .Communities}}<span class="chip mono">{{.Label}}</span> {{end}}{{end}}</div>
+	</div>
+	{{if .Exports}}
+	<div class="field-row">
+		<div class="field">
+			<label for="{{.Prefix}}_prepend">AS path prepend</label>
+			<input type="text" id="{{.Prefix}}_prepend" name="{{.Prefix}}_prepend" class="mono" inputmode="numeric" value="{{.Prepend}}" autocomplete="off">
+			<div class="hint">Copies on top of the AS BIRD adds on an eBGP export.</div>
+		</div>
+		<div class="field">
+			<label for="{{.Prefix}}_prepend_as">AS to prepend</label>
+			<input type="text" id="{{.Prefix}}_prepend_as" name="{{.Prefix}}_prepend_as" class="mono" value="{{.PrependAS}}" autocomplete="off" placeholder="the local AS">
+		</div>
+	</div>
+	{{end}}
+</fieldset>
+{{end}}

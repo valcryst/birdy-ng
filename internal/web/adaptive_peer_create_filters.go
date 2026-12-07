@@ -16,6 +16,8 @@ type adaptiveNewPeerFilterInput struct {
 	Value   string
 	Err     string
 	Choices []adaptivePolicyChoice
+	// Chain is the rows behind this option, hidden until the option names a chain.
+	Chain adaptivePeerChainView
 	// EmptyLabel says what the empty choice does, which the selected template decides.
 	EmptyLabel string
 	// Custom keeps a posted value selectable that the config no longer offers.
@@ -152,6 +154,7 @@ func (v adaptivePeerNewView) filterInput(templates []configmap.BGPSession, famil
 			return choice.Value == value
 		}),
 		Template: v.Template,
+		Chain:    v.chainCard(family, direction),
 	}
 	if len(templates) != 1 {
 		return field
@@ -164,11 +167,21 @@ func (v adaptivePeerNewView) filterInput(templates []configmap.BGPSession, famil
 	case !inherited.Editable:
 		field.Locked = true
 		field.EmptyLabel = "Set by the template"
-	case inherited.Value != "":
+		field.Chain.Locked = true
+	case inherited.Value != "" || inherited.Inline:
 		field.Inherited = true
 		field.EmptyLabel = "Use template " + v.Template
 	}
 	return field
+}
+
+// chainCard is the chain panel behind one direction's select. The rows are the ones the
+// form posted, and the panel stays hidden until the option names a chain.
+func (v adaptivePeerNewView) chainCard(family, direction string) adaptivePeerChainView {
+	reader := v.chains.reader
+	reader.localAS = v.chainLocalAS()
+	input := builderChannelInput(family, direction)
+	return reader.chainCard(family, direction, v.Chains[input], v.Filters[input] != directionModeChain, !v.CanSave)
 }
 
 // adaptiveNewPeerTemplateStates classifies every template's channel fields once, so the
@@ -185,7 +198,7 @@ func adaptiveNewPeerTemplateStates(templates []configmap.BGPSession) map[string]
 				case !ok:
 				case !field.Editable:
 					state.Locked = append(state.Locked, input)
-				case field.Value != "":
+				case field.Value != "" || field.Inline:
 					state.Inherit = append(state.Inherit, input)
 				}
 			}
@@ -209,7 +222,7 @@ func adaptiveNewPeerTemplateField(template configmap.BGPSession, family, directi
 		filter = channel.Export
 	}
 	field := adaptiveChannelFilterField{Family: family, Direction: direction}
-	adaptiveChannelFilterValue(&field, channel, filter, nil, template.InheritanceProblem)
+	adaptiveChannelFilterValue(&field, channel, filter, nil, nil, template.InheritanceProblem)
 	return field, true
 }
 
@@ -273,9 +286,11 @@ func adaptiveNewPeerChannels(v *adaptivePeerNewView) []configmap.ChannelDraft {
 		}
 		selected = append(selected, family)
 		draft := configmap.ChannelDraft{
-			Family: family,
-			Import: adaptiveNewPeerFilter(v, family, "import"),
-			Export: adaptiveNewPeerFilter(v, family, "export"),
+			Family:      family,
+			Import:      adaptiveNewPeerFilter(v, family, "import"),
+			Export:      adaptiveNewPeerFilter(v, family, "export"),
+			ImportChain: adaptiveNewPeerChain(v, family, "import"),
+			ExportChain: adaptiveNewPeerChain(v, family, "export"),
 		}
 		draft.SetImportKeepFiltered = adaptiveNewPeerOption(v, adaptiveNewPeerKeepFilteredInput(family), adaptiveKeepFilteredDraft)
 		draft.NextHopSelf = adaptiveNewPeerOption(v, adaptiveNewPeerNextHopSelfInput(family), adaptiveNextHopSelfDraft)
@@ -338,6 +353,11 @@ func adaptiveNewPeerLimits(v *adaptivePeerNewView, draft *configmap.ChannelDraft
 // whose body states another channel direction is refused before it reaches the writer.
 func adaptiveNewPeerFilter(v *adaptivePeerNewView, family, direction string) *configmap.ChannelFilterRef {
 	input := family + "_" + direction
+	if v.Filters[input] == directionModeChain {
+		// The rows state the direction; a filter reference beside them would write the
+		// same statement twice.
+		return nil
+	}
 	ref, problem := adaptiveChannelFilterDraft(adaptiveNewPeerTemplateFilter(v, family, direction), v.Filters[input])
 	if problem == "" && ref != nil && ref.Mode == configmap.FilterNamed {
 		problem = adaptiveFilterChannelProblem(v.policyMarkers[ref.Name], family, direction)
@@ -346,6 +366,22 @@ func adaptiveNewPeerFilter(v *adaptivePeerNewView, family, direction string) *co
 		v.Errs[input] = problem
 	}
 	return ref
+}
+
+// adaptiveNewPeerChain stages the chain one direction states. Rows that render to no
+// chain leave the draft empty, and a refused entry lands in errs beside its control.
+func adaptiveNewPeerChain(v *adaptivePeerNewView, family, direction string) *configmap.ChannelChainDraft {
+	input := builderChannelInput(family, direction)
+	if v.Filters[input] != directionModeChain {
+		return nil
+	}
+	reader := v.chains.reader
+	reader.localAS = v.chainLocalAS()
+	body, ok := reader.chainBody(family, direction, v.Chains[input], v.Errs)
+	if !ok {
+		return nil
+	}
+	return &configmap.ChannelChainDraft{Body: body, Functions: chainFunctions(v.Chains[input])}
 }
 
 // adaptiveNewPeerTemplateFilter is the filter text the selected template applies to

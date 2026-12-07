@@ -151,6 +151,46 @@ func (u *draftBuilder) planAt(anchor insertAnchor) *insertPlan {
 	return plan
 }
 
+// resolveChainFunction reports whether the config declares the one function a chain
+// calls from the reading position limit, and records why a call cannot be written
+// otherwise. BIRD resolves a function name where the statement calls it, and a chain
+// call passes no arguments, so only a function with a bool result fits.
+func (u *draftBuilder) resolveChainFunction(object, field, name, family, direction string, limit int) bool {
+	refs := u.index.blocks(declaration{kind: declareFunction, name: name})
+	switch len(refs) {
+	case 1:
+		if !u.index.readsBefore(refs[0].node, limit) {
+			u.block(object, field, reasonFunctionForward, refs[0].node.Span)
+			return false
+		}
+		function, ok := u.projectedFunction(name)
+		if !ok || !function.CallableBool() {
+			u.block(object, field, reasonChainFunction, refs[0].node.Span)
+			return false
+		}
+		if reason := filterChannelRefusal(function.ChannelMarker(), family, direction); reason != "" {
+			u.block(object, field, reason, refs[0].node.Span)
+			return false
+		}
+		return true
+	case 0:
+		u.block(object, field, reasonFunctionMissing, birdcfg.Span{})
+	default:
+		u.block(object, field, reasonNameDuplicate, refs[0].node.Span)
+	}
+	return false
+}
+
+// projectedFunction returns the projection of one function by name.
+func (u *draftBuilder) projectedFunction(name string) (Function, bool) {
+	for _, function := range u.projection.Functions {
+		if function.Name == name {
+			return function, true
+		}
+	}
+	return Function{}, false
+}
+
 // insertStatement schedules a new statement inside a block, next to the block's
 // own statements, and reports a block whose braces leave no room for one.
 func (u *draftBuilder) insertStatement(ref blockRef, statement, object, field string) bool {

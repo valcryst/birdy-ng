@@ -83,6 +83,7 @@ const bgpTemplateBuilderGolden = `  local as OWNAS;
     import keep filtered on;
     import limit 1000 action restart;
     import filter {
+      # birdy-chain: ipv4 import
       if !ok_v4() then reject;
       if !(takes_asn(65001) || net ~ [ 10.0.0.0/8+ ]) then reject;
       bgp_large_community.add(EDGE_TAG);
@@ -91,6 +92,7 @@ const bgpTemplateBuilderGolden = `  local as OWNAS;
       accept;
     };
     export filter {
+      # birdy-chain: ipv4 export
       if ok_v4() || (takes_asn(1)) then {
         bgp_path.prepend(OWNAS);
         bgp_path.prepend(OWNAS);

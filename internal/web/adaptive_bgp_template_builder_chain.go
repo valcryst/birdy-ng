@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 func (d bgpTemplateDirection) hasChainInput() bool {
@@ -58,6 +59,21 @@ func (r *builderRender) filterDirection(family, direction string, d bgpTemplateD
 // entry that fails, so every entry has to pass; an export chain accepts at the first
 // entry that passes, and rejects when none does.
 func (r *builderRender) chainDirection(family, direction string, d bgpTemplateDirection) []string {
+	body := r.chainBody(family, direction, d)
+	if body == nil {
+		return nil
+	}
+	lines := []string{builderIndentChannel + direction + " filter {"}
+	for _, line := range body {
+		lines = append(lines, builderIndentFilter+line)
+	}
+	return append(lines, builderIndentChannel+"};")
+}
+
+// chainBody writes the statements between an inline filter's braces, so a template's
+// channel and a peer's channel apply one reading of the entries, tags and prepend.
+// Every problem lands on the field family_direction_* and yields nil.
+func (r *builderRender) chainBody(family, direction string, d bgpTemplateDirection) []string {
 	prefix := builderChannelInput(family, direction)
 	before := len(r.problems)
 	if len(d.Entries) == 0 {
@@ -80,11 +96,9 @@ func (r *builderRender) chainDirection(family, direction string, d bgpTemplateDi
 	if direction == "export" {
 		body = exportFilterBody(conditions, transforms)
 	}
-	lines := []string{builderIndentChannel + direction + " filter {"}
-	for _, line := range body {
-		lines = append(lines, builderIndentFilter+line)
-	}
-	return append(lines, builderIndentChannel+"};")
+	// The marker is what makes the chain birdy's own: a form reads the rows back from a
+	// body that says so, and never from code an operator wrote by hand.
+	return append([]string{configmap.InlineChainComment(family, direction)}, body...)
 }
 
 func importFilterBody(conditions, transforms []string) []string {

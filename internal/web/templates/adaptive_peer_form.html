@@ -184,8 +184,13 @@
 								{{else}}
 								<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" disabled>
 								{{end}}
+								{{template "peer-chain" .Chain}}
 								{{if .Removable}}<label class="check"><input type="checkbox" name="{{.RemoveInput}}" value="1" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}{{if .Removed}} checked{{end}}> Remove this statement</label>{{end}}
 								{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
+								{{with index $.Errs (printf "%s_chain_box" .Input)}}<div class="field-error">{{.}}</div>{{end}}
+								{{with index $.Errs (printf "%s_tags" .Input)}}<div class="field-error">{{.}}</div>{{end}}
+								{{with index $.Errs (printf "%s_prepend" .Input)}}<div class="field-error">{{.}}</div>{{end}}
+								{{with index $.Errs (printf "%s_prepend_as" .Input)}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							{{end}}
 							</div>
@@ -308,6 +313,8 @@
 		</div>
 	</div>
 </div>
+<script src="/static/policy-chain.js?v=dev-ui13"></script>
+<script src="/static/peer-chain.js?v=chain1"></script>
 <script src="/static/peer-form-accordion.js?v=dev-ui1"></script>
 <script src="/static/peer-raw-body.js?v=raw1"></script>
 <script src="/static/live-preview.js?v=dev-ui4"></script>

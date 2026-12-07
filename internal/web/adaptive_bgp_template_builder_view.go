@@ -257,19 +257,24 @@ type builderRowView struct {
 // Rows keeps an entry whose function the config no longer offers selectable, so a
 // refused post is shown back as sent.
 func (c builderDirectionCard) Rows() []builderRowView {
-	rows := make([]builderRowView, 0, len(c.Entries))
-	for _, entry := range c.Entries {
-		choices := c.EntryChoices
-		if !slices.ContainsFunc(choices, func(choice builderChoiceView) bool { return choice.Value == entry.Choice }) {
-			choices = append(slices.Clone(choices), builderChoiceView{Value: entry.Choice, Label: strings.TrimPrefix(entry.Choice, chainChoiceFunction)})
-		}
-		rows = append(rows, builderRowView{Prefix: c.Prefix, Choices: choices, Choice: entry.Choice, Expr: entry.Expr, Disabled: c.Disabled})
-	}
-	return rows
+	return chainRows(c.Prefix, c.Entries, c.EntryChoices, c.Disabled)
 }
 
 func (c builderDirectionCard) BlankRow() builderRowView {
 	return builderRowView{Prefix: c.Prefix, Choices: c.EntryChoices}
+}
+
+// chainRows lists one chain's entries as the rows a form edits; the peer channel and
+// the template channel show a chain through the same rows.
+func chainRows(prefix string, entries []builderEntryView, choices []builderChoiceView, disabled bool) []builderRowView {
+	rows := make([]builderRowView, 0, len(entries))
+	for _, entry := range entries {
+		if !slices.ContainsFunc(choices, func(choice builderChoiceView) bool { return choice.Value == entry.Choice }) {
+			choices = append(slices.Clone(choices), builderChoiceView{Value: entry.Choice, Label: strings.TrimPrefix(entry.Choice, chainChoiceFunction)})
+		}
+		rows = append(rows, builderRowView{Prefix: prefix, Choices: choices, Choice: entry.Choice, Expr: entry.Expr, Disabled: disabled})
+	}
+	return rows
 }
 
 func directionModeChoices(direction string) []builderChoiceView {

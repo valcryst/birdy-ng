@@ -74,11 +74,15 @@ func limitLabel(direction string) string {
 	return "Limit"
 }
 
-// adaptiveFilterValue shows a named or all/none filter as a value. An inline
-// filter is left to the Unsupported list, which carries its text.
+// adaptiveFilterValue shows a named or all/none filter as a value. A hand-written
+// inline filter is left to the Unsupported list, which carries its text; a chain birdy
+// wrote has no such entry, so the card names it here and the form shows its rows.
 func adaptiveFilterValue(filter configmap.ChannelFilter) configmap.ModelValue {
-	if filter.Mode == configmap.FilterUnset || filter.Mode == configmap.FilterInline {
+	if filter.Mode == configmap.FilterUnset || (filter.Mode == configmap.FilterInline && filter.Origin == configmap.OriginUnsupported) {
 		return configmap.ModelValue{}
+	}
+	if filter.Mode == configmap.FilterInline {
+		return configmap.ModelValue{Value: "inline chain", Origin: filter.Origin, Span: filter.Span, InheritedFrom: filter.InheritedFrom}
 	}
 	return configmap.ModelValue{
 		Value:         configmap.ChannelFilterRef{Mode: filter.Mode, Name: filter.Name}.CanonicalText(),

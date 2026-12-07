@@ -114,6 +114,13 @@ type ChannelDraft struct {
 
 	NextHopSelf *string
 
+	// ImportChain and ExportChain state an inline chain birdy writes for one
+	// direction, replacing whatever the channel states there. A draft that carries
+	// one beside a filter reference, or beside the removal of the same direction, is
+	// refused: the two would write one statement twice.
+	ImportChain *ChannelChainDraft
+	ExportChain *ChannelChainDraft
+
 	RemoveImport       bool
 	RemoveExport       bool
 	RemoveImportLimit  bool

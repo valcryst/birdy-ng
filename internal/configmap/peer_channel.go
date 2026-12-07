@@ -69,6 +69,7 @@ func (p *peerUpdate) applyChannel(draft ChannelDraft) {
 		return
 	}
 	if !channel.setFilter("import", draft.Import) || !channel.setFilter("export", draft.Export) ||
+		!channel.setChain("import", draft.ImportChain) || !channel.setChain("export", draft.ExportChain) ||
 		!channel.setLimits(draft) || !channel.setNextHopSelf(draft.NextHopSelf) || !channel.setKeepFiltered(draft.SetImportKeepFiltered) ||
 		!channel.removeOptions(draft) {
 		return
@@ -105,8 +106,12 @@ func (p *peerUpdate) inheritsChannel(family string) bool {
 }
 
 func (d ChannelDraft) conflictsWithRemoval() bool {
-	if (d.RemoveImport && d.Import != nil) || (d.RemoveExport && d.Export != nil) ||
+	if (d.RemoveImport && (d.Import != nil || d.ImportChain != nil)) ||
+		(d.RemoveExport && (d.Export != nil || d.ExportChain != nil)) ||
 		(d.RemoveNextHopSelf && d.NextHopSelf != nil) {
+		return true
+	}
+	if (d.Import != nil && d.ImportChain != nil) || (d.Export != nil && d.ExportChain != nil) {
 		return true
 	}
 	for _, direction := range limitDirections {
@@ -166,21 +171,39 @@ func (c *channelEdit) write() {
 		return
 	}
 	for _, statement := range c.added {
-		c.peer.builder.insertStatement(c.block, statement, c.peer.object, "channel "+c.family)
+		c.peer.builder.insertStatement(c.block, indentContinuation(statement, bodyIndent(c.block)), c.peer.object, "channel "+c.family)
 	}
 }
 
 // channelBlockText renders a channel block whose first line the caller indents. The
 // statement lines and the closing brace carry the channel's own indentation
-// themselves, which keeps a caller that only indents the first line correct.
+// themselves, which keeps a caller that only indents the first line correct. A
+// statement of several lines indents its continuation lines the same way, so an
+// inline filter reads as code and not as one long line.
 func channelBlockText(family string, statements []string, indent string) string {
+	inner := indent + "  "
 	var out strings.Builder
 	out.WriteString(family + " {\n")
 	for _, statement := range statements {
-		out.WriteString(indent + "  " + statement + "\n")
+		out.WriteString(indentLines(statement, inner) + "\n")
 	}
 	out.WriteString(indent + "};")
 	return out.String()
+}
+
+// indentLines writes the first line of a statement with its indent and every further
+// line behind the same one.
+func indentLines(statement, prefix string) string {
+	return prefix + indentContinuation(statement, prefix)
+}
+
+// indentContinuation leaves the first line alone and gives every further line of a
+// statement the indent the statement's own line carries.
+func indentContinuation(statement, prefix string) string {
+	if prefix == "" {
+		return statement
+	}
+	return strings.ReplaceAll(statement, "\n", "\n"+prefix)
 }
 
 // setFilter writes one direction of a channel: the option that names a filter, not
@@ -200,12 +223,40 @@ func (c *channelEdit) setFilter(direction string, ref *ChannelFilterRef) bool {
 	}) {
 		return false
 	}
-	statement := direction + " " + text + ";"
-	if nodes := c.policyStatements(direction); len(nodes) != 0 {
-		c.peer.rewrite(nodes[0], statement, field)
+	return c.writePolicy(direction, direction+" "+text+";", field)
+}
+
+// setChain writes one direction of a channel from an inline chain: the statement the
+// draft rendered replaces the one the channel states, or is added when it states none.
+func (c *channelEdit) setChain(direction string, chain *ChannelChainDraft) bool {
+	if chain == nil {
 		return true
 	}
-	c.added = append(c.added, statement)
+	field := c.family + " " + direction
+	if problem := channelChainProblem(c.family, direction, *chain); problem != "" {
+		c.peer.builder.block(c.peer.object, field, problem, birdcfg.Span{})
+		return false
+	}
+	for _, name := range chain.Functions {
+		if !c.peer.builder.resolveChainFunction(c.peer.object, field, name, c.family, direction, c.readLimit) {
+			return false
+		}
+	}
+	return c.writePolicy(direction, channelChainText(direction, *chain), field)
+}
+
+// writePolicy writes one direction's option: over the statement the channel states
+// itself, or as a statement the channel block gains.
+func (c *channelEdit) writePolicy(direction, statement, field string) bool {
+	nodes := c.policyStatements(direction)
+	if len(nodes) == 0 {
+		c.added = append(c.added, statement)
+		return true
+	}
+	if classifyDirectionStatement(c.block.source(), c.family, nodes[0]).form == formInlineChain {
+		return c.replaceChain(nodes[0], statement, InlineChainComment(c.family, direction), field)
+	}
+	c.peer.rewrite(nodes[0], statement, field)
 	return true
 }
 
@@ -217,10 +268,10 @@ func (c *channelEdit) setFilter(direction string, ref *ChannelFilterRef) bool {
 // the new one.
 func (u *draftBuilder) directionsWritable(object string, node *birdcfg.Node, family string, draft ChannelDraft) bool {
 	writable := true
-	if draft.Import != nil || draft.RemoveImport {
+	if draft.Import != nil || draft.ImportChain != nil || draft.RemoveImport {
 		writable = u.policyWritable(object, node, family, "import") && writable
 	}
-	if draft.Export != nil || draft.RemoveExport {
+	if draft.Export != nil || draft.ExportChain != nil || draft.RemoveExport {
 		writable = u.policyWritable(object, node, family, "export") && writable
 	}
 	return writable
@@ -256,7 +307,7 @@ func (c *channelEdit) policyStatements(direction string) []*birdcfg.Node {
 	}
 	var nodes []*birdcfg.Node
 	for _, child := range c.block.node.Body {
-		if statement := classifyDirectionStatement(child); statement.direction == direction && statement.form != formNotPolicy {
+		if statement := classifyDirectionStatement(c.block.source(), c.family, child); statement.direction == direction && statement.form != formNotPolicy {
 			nodes = append(nodes, child)
 		}
 	}
@@ -294,12 +345,16 @@ func (c *channelEdit) removeFilter(direction string) bool {
 	if !c.ebgpPolicyRemains(direction) {
 		return false
 	}
-	return c.removeStatement(nodes[0], field)
+	return c.removeStatement(nodes[0], field, InlineChainComment(c.family, direction))
 }
 
-func (c *channelEdit) removeStatement(node *birdcfg.Node, field string) bool {
+// removeStatement deletes one statement of the channel's own block. marker names the one
+// comment that may stand in it: an inline chain birdy wrote carries its own marker line,
+// which is no comment an operator added, so a chain the form shows as rows can be taken
+// out again.
+func (c *channelEdit) removeStatement(node *birdcfg.Node, field, marker string) bool {
 	ref := blockRef{file: c.peer.ref.file, node: node}
-	if carriesComment(ref.source(), node.Span) {
+	if !chainCommentsOnly(ref.source(), node.Span, marker) && carriesComment(ref.source(), node.Span) {
 		c.peer.builder.block(c.peer.object, field, reasonCommentInSpan, node.Span)
 		return false
 	}

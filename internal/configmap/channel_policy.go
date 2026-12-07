@@ -49,6 +49,9 @@ const (
 	formNotPolicy directionForm = iota
 	formModeled
 	formInline
+	// formInlineChain is an inline filter birdy generated, which the updater may
+	// replace: the marker and the body it read are birdy's own code.
+	formInlineChain
 	formUnmodeled
 )
 
@@ -79,8 +82,9 @@ func (c Channel) PolicyBlockFor(direction string) PolicyBlock {
 
 // classifyDirectionStatement tells the statements that set a direction's policy
 // from the ones that only sit beside it. The words after the key decide, never
-// the source text, which may carry comments.
-func classifyDirectionStatement(node *birdcfg.Node) directionStatement {
+// the source text, which may carry comments. src and family are read for an inline
+// filter alone, which is birdy's own only when its body says so.
+func classifyDirectionStatement(src, family string, node *birdcfg.Node) directionStatement {
 	words := statementWords(node)
 	if len(words) == 0 || (words[0] != "import" && words[0] != "export") {
 		return directionStatement{}
@@ -99,15 +103,19 @@ func classifyDirectionStatement(node *birdcfg.Node) directionStatement {
 	case "none":
 		statement.modeledWhen(node, len(words) == 2, FilterNone, "")
 	case "filter":
-		statement.classifyFilterWords(node, words)
+		statement.classifyFilterWords(src, family, node, words)
 	}
 	return statement
 }
 
-func (s *directionStatement) classifyFilterWords(node *birdcfg.Node, words []string) {
+func (s *directionStatement) classifyFilterWords(src, family string, node *birdcfg.Node, words []string) {
 	if len(words) == 2 && node.Braced {
 		s.form = formInline
 		s.filter = ChannelFilter{Mode: FilterInline, Origin: OriginUnsupported, Reason: reasonInlineFilter, Span: node.Span}
+		if body, ok := InlineChainBody(src, node); ok && InlineChainStated(body, family, s.direction) {
+			s.form = formInlineChain
+			s.filter = ChannelFilter{Mode: FilterInline, Origin: OriginLocal, Span: node.Span}
+		}
 		return
 	}
 	if len(words) == 3 {
@@ -129,7 +137,7 @@ func (c *Channel) notePolicy(src string, node *birdcfg.Node) {
 		c.hidePolicy(unsupportedOption(src, node, reasonPolicyInclude))
 		return
 	}
-	statement := classifyDirectionStatement(node)
+	statement := classifyDirectionStatement(src, c.Family, node)
 	if statement.form == formNotPolicy {
 		return
 	}

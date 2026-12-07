@@ -28,6 +28,15 @@ type adaptiveChannelFilterField struct {
 	Removable   bool
 	RemoveInput string
 	Removed     bool
+
+	// Chain is the rows behind this direction's option, and ChainBody the inline body
+	// they stand for: the rows a form stages are compared with it, so an untouched
+	// chain stages nothing.
+	Chain     adaptivePeerChainView
+	ChainBody string
+	// Inline reports an option that is a filter body written inside the channel, which
+	// no option value can state.
+	Inline bool
 }
 
 type adaptivePolicyChoice struct {
@@ -37,7 +46,11 @@ type adaptivePolicyChoice struct {
 }
 
 func adaptivePolicyChoices(names []string, markers map[string]configmap.FilterChannelMarker, pending configmap.Draft) []adaptivePolicyChoice {
-	choices := []adaptivePolicyChoice{{Value: "all", Label: "all"}, {Value: "none", Label: "none"}}
+	choices := []adaptivePolicyChoice{
+		{Value: "all", Label: "all"},
+		{Value: "none", Label: "none"},
+		{Value: directionModeChain, Label: "Numbered chain"},
+	}
 	staged := stagedPolicies(pending)
 	for _, name := range names {
 		if staged[name].Kind != configmap.ChangeDelete {
@@ -89,7 +102,7 @@ var adaptiveFilterDirections = []string{"import", "export"}
 
 // adaptiveChannelFilterFields lists the options in a locked state before it reads
 // the staged draft, so a pending draft can never make a blocked option editable.
-func adaptiveChannelFilterFields(peer configmap.BGPSession, staged []configmap.ChannelDraft, canSave bool) []adaptiveChannelFilterField {
+func adaptiveChannelFilterFields(peer configmap.BGPSession, staged []configmap.ChannelDraft, canSave bool, chains *peerChainPage) []adaptiveChannelFilterField {
 	var fields []adaptiveChannelFilterField
 	for _, channel := range adaptivePeerFormChannels(peer) {
 		if channel.Family != "ipv4" && channel.Family != "ipv6" {
@@ -99,14 +112,16 @@ func adaptiveChannelFilterFields(peer configmap.BGPSession, staged []configmap.C
 		off := !adaptiveChannelPresent(peer.Channels, channel.Family, stagedChannel)
 		for _, direction := range adaptiveFilterDirections {
 			filter, stagedRef, stagedRemoved := channel.Import, stagedChannel.Import, stagedChannel.RemoveImport
+			stagedChain := stagedChannel.ImportChain
 			if direction == "export" {
 				filter, stagedRef, stagedRemoved = channel.Export, stagedChannel.Export, stagedChannel.RemoveExport
+				stagedChain = stagedChannel.ExportChain
 			}
 			field := adaptiveChannelFilterField{
 				Family: channel.Family, Direction: direction, Input: channel.Family + "_" + direction,
 				RemoveInput: channel.Family + "_" + direction + "_remove", Removed: stagedRemoved, ChannelOff: off,
 			}
-			adaptiveChannelFilterValue(&field, channel, filter, stagedRef, peer.InheritanceProblem)
+			adaptiveChannelFilterValue(&field, channel, filter, stagedRef, stagedChain, peer.InheritanceProblem)
 			if off {
 				field.Origin = "The " + channel.Family + " channel is disabled, so this option applies nowhere. Enable the channel to set it."
 			}
@@ -118,6 +133,7 @@ func adaptiveChannelFilterFields(peer configmap.BGPSession, staged []configmap.C
 			}
 			field.Editable = field.Editable && canSave
 			field.Removable = field.Editable && filter.Origin == configmap.OriginLocal
+			chains.chainField(&field, filter, stagedChain)
 			fields = append(fields, field)
 		}
 	}
@@ -159,9 +175,10 @@ func stagedChannelDraft(staged []configmap.ChannelDraft, family string) configma
 	return staged[at]
 }
 
-func adaptiveChannelFilterValue(field *adaptiveChannelFilterField, channel configmap.Channel, filter configmap.ChannelFilter, staged *configmap.ChannelFilterRef, inheritanceProblem string) {
+func adaptiveChannelFilterValue(field *adaptiveChannelFilterField, channel configmap.Channel, filter configmap.ChannelFilter, staged *configmap.ChannelFilterRef, stagedChain *configmap.ChannelChainDraft, inheritanceProblem string) {
 	policy := channel.PolicyBlockFor(field.Direction)
-	filesText := configmap.ChannelFilterRef{Mode: filter.Mode, Name: filter.Name}.CanonicalText()
+	filesText := chainOptionValue(filter)
+	field.Inline = filter.Mode == configmap.FilterInline
 	switch {
 	case inheritanceProblem != "":
 		field.Value = filesText
@@ -180,6 +197,13 @@ func adaptiveChannelFilterValue(field *adaptiveChannelFilterField, channel confi
 		field.Editable = true
 		return
 	}
+	if stagedChain != nil {
+		field.Value = directionModeChain
+		field.ChainBody = stagedChain.Body
+		field.Origin = "Pending change."
+		field.Editable = true
+		return
+	}
 	if staged != nil {
 		field.Value = staged.CanonicalText()
 		field.Origin = "Pending change."
@@ -191,11 +215,24 @@ func adaptiveChannelFilterValue(field *adaptiveChannelFilterField, channel confi
 		field.Value = filesText
 		field.Where = filter.Span.String()
 	case configmap.OriginInherited:
-		field.Value = filesText
+		// The peer states nothing of its own here, so an inherited chain reads as the
+		// empty option: its rows belong to the template, which this form never writes.
+		if filter.Mode != configmap.FilterInline {
+			field.Value = filesText
+		}
 		field.Origin = "Comes from template " + filter.InheritedFrom + "."
 		field.Where = filter.Span.String()
 	}
 	field.Editable = true
+}
+
+// chainOptionValue is the option value a filter reads as: an inline filter birdy wrote
+// is the chain option, whose rows the form edits instead of the statement text.
+func chainOptionValue(filter configmap.ChannelFilter) string {
+	if filter.Mode == configmap.FilterInline {
+		return directionModeChain
+	}
+	return configmap.ChannelFilterRef{Mode: filter.Mode, Name: filter.Name}.CanonicalText()
 }
 
 // An empty field and the shown value yield no draft: saving an inherited filter
@@ -223,6 +260,16 @@ func adaptiveChannelFilterChanges(r *http.Request, v *adaptivePeerFormView) ([]c
 	var changes []configmap.ChannelDraft
 	valid := true
 	for _, field := range v.ChannelFilters {
+		if field.Editable && adaptiveChannelFormActive(r, v.ChannelToggles, field.Family) && r.FormValue(field.Input) == directionModeChain {
+			draft, ok := v.chains.reader.chainDraft(r.Form, field.Family, field.Direction, field.ChainBody, v.Errs)
+			if !ok {
+				valid = false
+			}
+			if draft != nil {
+				changes = addChannelChainDraft(changes, field, draft)
+			}
+			continue
+		}
 		if !field.Editable || !adaptiveChannelFormActive(r, v.ChannelToggles, field.Family) {
 			continue
 		}
@@ -243,6 +290,19 @@ func adaptiveChannelFilterChanges(r *http.Request, v *adaptivePeerFormView) ([]c
 		}
 	}
 	return changes, valid
+}
+
+// addChannelChainDraft writes one direction's chain into the draft of its channel. A
+// chain replaces whatever the direction states there, so the reference beside it stays
+// empty and the two never meet.
+func addChannelChainDraft(changes []configmap.ChannelDraft, field adaptiveChannelFilterField, chain *configmap.ChannelChainDraft) []configmap.ChannelDraft {
+	changes, draft := channelDraftFor(changes, field.Family)
+	if field.Direction == "import" {
+		draft.ImportChain = chain
+	} else {
+		draft.ExportChain = chain
+	}
+	return changes
 }
 
 func addChannelFilterDraft(changes []configmap.ChannelDraft, field adaptiveChannelFilterField, ref *configmap.ChannelFilterRef, remove bool) []configmap.ChannelDraft {
@@ -280,10 +340,14 @@ func adaptiveChannelAudit(drafts []configmap.ChannelDraft) string {
 		for _, option := range []struct {
 			direction string
 			ref       *configmap.ChannelFilterRef
+			chain     *configmap.ChannelChainDraft
 			removed   bool
-		}{{"import", draft.Import, draft.RemoveImport}, {"export", draft.Export, draft.RemoveExport}} {
+		}{{"import", draft.Import, draft.ImportChain, draft.RemoveImport}, {"export", draft.Export, draft.ExportChain, draft.RemoveExport}} {
 			if option.ref != nil {
 				message += " " + draft.Family + " " + option.direction + " " + option.ref.CanonicalText()
+			}
+			if option.chain != nil {
+				message += " " + draft.Family + " " + option.direction + " chain"
 			}
 			if option.removed {
 				message += " " + draft.Family + " " + option.direction + " removed"

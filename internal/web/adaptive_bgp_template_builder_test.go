@@ -64,7 +64,7 @@ func TestBGPTemplateBuilderStagesTheGeneratedBlock(t *testing.T) {
 		"ipv4_export_mode", "filter", "ipv4_export_filter", "verizon_in",
 	)), "stage")
 	staged := writtenCandidateContent(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf")
-	want := "template bgp edge_transit {\n  local role customer;\n  ipv4 {\n    import filter {\n      if !ok_v4() then reject;\n      accept;\n    };\n    export filter verizon_in;\n  };\n}"
+	want := "template bgp edge_transit {\n  local role customer;\n  ipv4 {\n    import filter {\n      # birdy-chain: ipv4 import\n      if !ok_v4() then reject;\n      accept;\n    };\n    export filter verizon_in;\n  };\n}"
 	if !strings.Contains(staged, want) {
 		t.Fatalf("candidate lacks the generated block:\n%s", staged)
 	}

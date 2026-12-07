@@ -214,6 +214,12 @@ func (u *draftBuilder) newPeerChannel(draft PeerDraft, channel ChannelDraft, rea
 	if !edit.setFilter("export", channel.Export) {
 		return "", false
 	}
+	if !edit.setChain("import", channel.ImportChain) {
+		return "", false
+	}
+	if !edit.setChain("export", channel.ExportChain) {
+		return "", false
+	}
 	if !edit.setLimits(channel) {
 		return "", false
 	}
@@ -270,9 +276,10 @@ func (u *draftBuilder) ebgpPolicyStated(draft PeerDraft, template *birdcfg.Node,
 	for _, side := range []struct {
 		direction string
 		draft     *ChannelFilterRef
-	}{{"import", channel.Import}, {"export", channel.Export}} {
+		chain     *ChannelChainDraft
+	}{{"import", channel.Import, channel.ImportChain}, {"export", channel.Export, channel.ExportChain}} {
 		policy := session.channelPolicy(channel.Family, side.direction)
-		if side.draft == nil && policy.Issue == PolicyIssueNone && !policy.stated {
+		if side.draft == nil && side.chain == nil && policy.Issue == PolicyIssueNone && !policy.stated {
 			u.block(object, channel.Family+" "+side.direction, reasonEBGPPolicyMissing, birdcfg.Span{})
 			stated = false
 		}

@@ -52,8 +52,8 @@ func projectChannelTable(src string, node *birdcfg.Node, channel *Channel) {
 }
 
 func projectImport(src string, node *birdcfg.Node, channel *Channel) {
-	if filter, ok := filterFromOption(node); ok {
-		if filter.Mode == FilterInline {
+	if filter, ok := filterFromOption(src, channel.Family, node); ok {
+		if filter.Mode == FilterInline && filter.Origin == OriginUnsupported {
 			channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, reasonInlineFilter))
 		}
 		takeFilter(&channel.Import, filter, &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
@@ -127,8 +127,8 @@ func takeLimit(dst *ChannelLimit, value ChannelLimit, duplicates *[]UnsupportedC
 }
 
 func projectExport(src string, node *birdcfg.Node, channel *Channel) {
-	if filter, ok := filterFromOption(node); ok {
-		if filter.Mode == FilterInline {
+	if filter, ok := filterFromOption(src, channel.Family, node); ok {
+		if filter.Mode == FilterInline && filter.Origin == OriginUnsupported {
 			channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, reasonInlineFilter))
 		}
 		takeFilter(&channel.Export, filter, &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
@@ -144,9 +144,9 @@ func projectExport(src string, node *birdcfg.Node, channel *Channel) {
 // filterFromOption reads the "all", "none", "filter NAME" and inline "filter
 // { ... }" shapes an import or export option can take, through the classifier the
 // updater uses.
-func filterFromOption(node *birdcfg.Node) (ChannelFilter, bool) {
-	statement := classifyDirectionStatement(node)
-	if statement.form != formModeled && statement.form != formInline {
+func filterFromOption(src, family string, node *birdcfg.Node) (ChannelFilter, bool) {
+	statement := classifyDirectionStatement(src, family, node)
+	if statement.form != formModeled && statement.form != formInline && statement.form != formInlineChain {
 		return ChannelFilter{}, false
 	}
 	return statement.filter, true

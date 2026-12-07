@@ -45,6 +45,9 @@ type adaptivePeerNewView struct {
 	Channels []string
 	// Filters are the typed filter fields keyed family_direction, as the edit form names them.
 	Filters map[string]string
+	// Chains are the chain rows the form posted, keyed family_direction, so a refused save
+	// shows the entries back as typed.
+	Chains map[string]bgpTemplateDirection
 	// Limits are the typed route limits keyed family_direction_limit, and their actions
 	// keyed family_direction_limit_action, as the edit form names them.
 	Limits map[string]string
@@ -67,6 +70,8 @@ type adaptivePeerNewView struct {
 	// what BIRD would inherit instead of the select's name alone.
 	templateSessions []configmap.BGPSession
 	policyMarkers    map[string]configmap.FilterChannelMarker
+	// chains reads and writes the inline chains behind the channel rows.
+	chains peerChainPage
 }
 
 // HasChannel reports whether the form declares an address family. A channel option
@@ -124,6 +129,7 @@ func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
 	}
 	v.DraftView = held.Status.ViewToken
 	v.PolicyChoices = adaptivePolicyChoices(sortedFilterNames(v.policyMarkers), v.policyMarkers, held.Pending)
+	v.chains = peerChainPage{reader: peerChainReader{catalog: s.peerChainCatalog(source.parsed, held.Pending)}, parsed: source.parsed}
 	v.TemplateStates = adaptiveNewPeerTemplateStates(v.templateSessions)
 	if v.Why == "" {
 		v.Why = adaptiveObjectRefusal(v.Draft)
@@ -183,12 +189,27 @@ func adaptiveNewPeerChangeFromForm(v *adaptivePeerNewView, r *http.Request) (con
 	v.Session = adaptivePeerSessionValues(r)
 	v.Channels = adaptiveChannelsFromForm(r)
 	v.Filters = adaptiveNewPeerFilterInputs(r)
+	v.Chains = peerChainInputs(r)
 	v.Limits = adaptiveNewPeerLimitInputs(r)
 	v.ChannelOptions = adaptiveNewPeerChannelOptionValues(r)
 	var posted string
 	v.Raw, posted = adaptivePeerRawBodyPosted(r, v.Raw)
 	change, valid := adaptivePeerCreateFromForm(v, r.FormValue("password"), posted)
 	return change, valid && switchesValid
+}
+
+// chainLocalAS is the AS a prepend would name: the one the form posts, or the one the
+// template the operator picked states.
+func (v adaptivePeerNewView) chainLocalAS() string {
+	if v.LocalAS != "" {
+		return v.LocalAS
+	}
+	for _, template := range v.templateSessions {
+		if template.Name == v.Template {
+			return template.LocalAS.Value
+		}
+	}
+	return ""
 }
 
 // adaptiveNewPeerFirstFieldError names the refusal of the field the form asks first.
@@ -203,7 +224,8 @@ func adaptiveNewPeerFirstFieldError(v adaptivePeerNewView) string {
 	}
 	for _, family := range adaptiveNewPeerFamilies {
 		for _, direction := range adaptiveFilterDirections {
-			fields = append(fields, family+"_"+direction)
+			input := family + "_" + direction
+			fields = append(fields, input, input+"_chain_box", input+"_tags", input+"_prepend", input+"_prepend_as")
 		}
 	}
 	fields = append(fields, "multihop")
