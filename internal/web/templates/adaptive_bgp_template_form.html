@@ -15,9 +15,10 @@
 			</div>
 			<div class="page-header"><h1>{{if .Clone}}Clone {{.Clone}}{{else if .IsNew}}New BGP template{{else}}Edit {{.Name}}{{end}}</h1></div>
 			{{if .Err}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}
-			<form method="post" action="{{if .IsNew}}/peers/templates/new{{else}}/peers/templates/{{.Name}}/edit{{end}}">
+			<form method="post" action="{{if .IsNew}}/peers/templates/new{{else}}/peers/templates/{{.Name}}/edit{{end}}"{{if .Builder}} data-preview-url="/peers/templates/new/preview" data-preview-initial data-bgp-template-builder{{end}}>
 				<input type="hidden" name="draftView" value="{{.DraftView}}">
 				{{if .Clone}}<input type="hidden" name="clone" value="{{.Clone}}">{{end}}
+				{{if .Builder}}{{template "bgp-template-builder" .}}{{else}}
 				<div class="card">
 					<div class="card-body">
 						{{if .IsNew}}
@@ -33,9 +34,15 @@
 					{{if and (not .ReadOnly) .DraftView}}<button type="submit" class="btn btn-primary">Stage template</button>{{end}}
 					<a class="btn" href="/peers/templates">Cancel</a>
 				</div>
+				{{end}}
 			</form>
 		</div>
 	</div>
 </div>
+{{if .Builder}}
+<script src="/static/policy-chain.js?v=dev-ui13"></script>
+<script src="/static/bgp-template-builder.js?v=tpl1"></script>
+<script src="/static/live-preview.js?v=tpl1"></script>
+{{end}}
 </body>
 </html>

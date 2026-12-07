@@ -1,0 +1,130 @@
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+const builderPageConf = `define EDGE_TAG = (64496, 7, 42);
+
+function ok_v4() -> bool { return true; }
+function takes_asn(int asn) -> bool { return bgp_path.last = asn; }
+function terminal_v4() { reject; }
+
+` + adaptivePeerConf
+
+func builderEnv(t *testing.T) *testEnv {
+	t.Helper()
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), builderPageConf)
+	adoptValidAdaptiveConfig(t, env)
+	return env
+}
+
+func TestBGPTemplateBuilderPageOffersConfigObjectsAndSeedsNothing(t *testing.T) {
+	env := builderEnv(t)
+	page := env.do(t, "GET", "/peers/templates/new", nil).Body.String()
+	for _, want := range []string{
+		`data-bgp-template-builder`, `value="fn:ok_v4"`, `value="verizon_in"`, `>EDGE_TAG</span>`,
+		`name="mode" value="builder" data-mode-radio checked`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("new template page lacks %q", want)
+		}
+	}
+	for _, unwanted := range []string{`value="fn:takes_asn"`, `value="fn:terminal_v4"`} {
+		if strings.Contains(page, unwanted) {
+			t.Errorf("new template page offers %q, which is not callable as a condition", unwanted)
+		}
+	}
+	if got := regexp.MustCompile(`data-channel-declare[^>]*checked`).FindString(page); got != "" {
+		t.Errorf("a channel is ticked before the operator chose it: %s", got)
+	}
+}
+
+func TestBGPTemplateBuilderLeavesEditAndCloneOnTheRawBlock(t *testing.T) {
+	env := builderEnv(t)
+	for _, path := range []string{"/peers/templates/verizon/edit", "/peers/templates/new?clone=verizon"} {
+		page := env.do(t, "GET", path, nil).Body.String()
+		if strings.Contains(page, "data-bgp-template-builder") || !strings.Contains(page, `<textarea id="body"`) {
+			t.Errorf("%s must keep the raw block as its only editor", path)
+		}
+	}
+}
+
+func TestBGPTemplateBuilderStagesTheGeneratedBlock(t *testing.T) {
+	env := builderEnv(t)
+	assertSeeOther(t, postAdaptiveForm(t, env, "/peers/templates/new", builderForm(
+		"name", "edge_transit", "file", peerFile(env),
+		"role", "customer", "ipv4_import_mode", "chain", "ipv4_import_chain", "fn:ok_v4", "ipv4_import_chain_expr", "",
+		"ipv4_export_mode", "filter", "ipv4_export_filter", "verizon_in",
+	)), "stage")
+	staged := writtenCandidateContent(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf")
+	want := "template bgp edge_transit {\n  local role customer;\n  ipv4 {\n    import filter {\n      if !ok_v4() then reject;\n      accept;\n    };\n    export filter verizon_in;\n  };\n}"
+	if !strings.Contains(staged, want) {
+		t.Fatalf("candidate lacks the generated block:\n%s", staged)
+	}
+}
+
+func TestBGPTemplateBuilderStagesOnlyTheActiveMode(t *testing.T) {
+	env := builderEnv(t)
+	assertSeeOther(t, postAdaptiveForm(t, env, "/peers/templates/new", url.Values{
+		"mode": {builderModeSource}, "name": {"edge_raw"}, "file": {peerFile(env)},
+		"body": {"  multihop 2;"}, "role": {"not-a-role"},
+	}), "stage")
+	staged := writtenCandidateContent(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf")
+	if !strings.Contains(staged, "template bgp edge_raw {\n  multihop 2;\n}") {
+		t.Fatalf("the BIRD block was not staged as typed:\n%s", staged)
+	}
+}
+
+func TestBGPTemplateBuilderRefusalKeepsTheFormAndStagesNothing(t *testing.T) {
+	env := builderEnv(t)
+	rec := postAdaptiveForm(t, env, "/peers/templates/new", builderForm(
+		"name", "edge_transit", "multihop", "999", "ipv4_import_mode", "chain",
+	))
+	page := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d, want the form again", rec.Code)
+	}
+	for _, want := range []string{`value="edge_transit"`, `value="999"`, "between 1 and 255", "Add at least one entry", "Fix the marked fields"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("refused form lacks %q", want)
+		}
+	}
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Fatalf("a refused form left a draft: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestBGPTemplateBuilderPreviewShowsTheBlockAndItsFile(t *testing.T) {
+	env := builderEnv(t)
+	const path = "/peers/templates/new/preview"
+	view := shownDraftView(t, env, "/peers/templates/new")
+	post := func(form url.Values) bgpTemplatePreviewResp {
+		t.Helper()
+		form.Set("draftView", view)
+		var resp bgpTemplatePreviewResp
+		if err := json.Unmarshal(env.do(t, "POST", path, form).Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+
+	ok := post(builderForm("name", "edge_transit", "file", peerFile(env), "multihop", "2"))
+	if !strings.Contains(ok.Preview, "template bgp edge_transit {\n  multihop 2;\n}") || ok.File != "bgp.d/verizon.conf" {
+		t.Errorf("preview = %q in %q", ok.Preview, ok.File)
+	}
+	if ok.Body == nil || *ok.Body != "  multihop 2;" {
+		t.Errorf("body = %v, want the generated body the BIRD block mode loads", ok.Body)
+	}
+
+	refused := post(builderForm("name", "edge_transit", "multihop", "999"))
+	if !strings.Contains(refused.Fields["multihop"], "between 1 and 255") || refused.Preview != "" {
+		t.Errorf("refused preview = %+v, want the multihop refusal under its field and no code", refused)
+	}
+}

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -19,8 +20,6 @@ type adaptiveBGPTemplateView struct {
 	IsNew    bool
 	Name     string
 
-	// Head is the declaration line the body textarea leaves out, so the page can
-	// show the block the file keeps around the body.
 	Head string
 
 	Body      string
@@ -30,6 +29,9 @@ type adaptiveBGPTemplateView struct {
 	Files     []adaptivePolicyFile
 	DraftView string
 	Err       string
+
+	// Builder is set for a blank new template only; edit and clone keep the raw block.
+	Builder *bgpTemplateBuilderView
 }
 
 func (s *Server) showAdaptiveBGPTemplateForm(w http.ResponseWriter, r *http.Request) bool {
@@ -42,6 +44,7 @@ func (s *Server) showAdaptiveBGPTemplateForm(w http.ResponseWriter, r *http.Requ
 		http.NotFound(w, r)
 		return true
 	}
+	s.loadBuilderCatalog(&v, "")
 	render(w, s.log, adaptiveBGPTemplateForm, v)
 	return true
 }
@@ -67,6 +70,7 @@ func (s *Server) adaptiveBGPTemplateFormView(name, clone string) (adaptiveBGPTem
 		name = clone
 	}
 	if name == "" {
+		v.Builder = newBGPTemplateBuilderView(source.parsed, held.Pending, v.Files, v.File, s.readOnly)
 		return v, true
 	}
 	return fillAdaptiveBGPTemplateView(v, source.parsed, name, held.Pending.BGPTemplates)
@@ -136,21 +140,29 @@ func (s *Server) saveAdaptiveBGPTemplate(w http.ResponseWriter, r *http.Request,
 	change := configmap.BGPTemplateDraft{Name: v.Name, Kind: configmap.ChangeUpdate}
 	if v.IsNew {
 		v.Name = strings.TrimSpace(r.PostFormValue("name"))
-		if file := r.PostFormValue("file"); file != "" {
-			v.File = file
-		}
+		v.chooseDestination(r)
+		s.loadBuilderCatalog(&v, v.File)
 		change.Name, change.File, change.Kind = v.Name, v.File, configmap.ChangeCreate
 		change.Parent = v.Parent
 	}
 	if remove {
 		change.Kind = configmap.ChangeDelete
 	} else {
-		change.Body = strings.ReplaceAll(r.PostFormValue("body"), "\r\n", "\n")
+		body, ok := v.postedBody(r)
+		if !ok {
+			render(w, s.log, adaptiveBGPTemplateForm, v)
+			return
+		}
+		change.Body = body
 		if !v.IsNew && v.Err == "" && change.Body == v.Body {
 			s.flashRedirect(w, r, adaptiveBGPTemplatesPath, "No template changes to stage.", false)
 			return
 		}
-		v.Body = birdconf.MaskPasswords(change.Body)
+		if v.Builder != nil && v.Builder.State.RawEdited {
+			v.Body = birdconf.MaskPasswords(r.PostFormValue("body"))
+		} else {
+			v.Body = birdconf.MaskPasswords(change.Body)
+		}
 	}
 	if v.Err == "" {
 		v.Err = s.stageAdaptiveBGPTemplate(r, change, shown)
@@ -166,14 +178,59 @@ func (s *Server) saveAdaptiveBGPTemplate(w http.ResponseWriter, r *http.Request,
 	s.flashRedirect(w, r, adaptiveBGPTemplatesPath, "Template change staged. Review it under Changes.", false)
 }
 
-func (s *Server) stageAdaptiveBGPTemplate(r *http.Request, change configmap.BGPTemplateDraft, shown string) string {
-	staged, outcome, err := s.stagedConfigChange(configmap.Draft{BGPTemplates: []configmap.BGPTemplateDraft{change}},
+// chooseDestination takes the posted file and falls back to the default the page
+// offered, so preview and save write to the same file.
+func (v *adaptiveBGPTemplateView) chooseDestination(r *http.Request) {
+	if file := r.PostFormValue("file"); file != "" {
+		v.File = file
+	}
+	if v.Builder != nil {
+		v.Builder.File = v.File
+	}
+}
+
+// postedBody returns the BIRD block as typed, or what the builder generates. A
+// refusal leaves its fields on the view so the page shows them back as entered.
+func (v *adaptiveBGPTemplateView) postedBody(r *http.Request) (string, bool) {
+	posted := strings.ReplaceAll(r.PostFormValue("body"), "\r\n", "\n")
+	if v.Builder == nil {
+		return posted, true
+	}
+	v.Builder.State = parseBGPTemplateBuilder(r.PostForm)
+	if v.Builder.State.Mode == builderModeSource {
+		return posted, true
+	}
+	body, problems := v.Builder.State.body(v.Builder.Catalog, v.File)
+	if len(problems) != 0 {
+		v.Builder.Errs = problems.byField()
+		v.Body = birdconf.MaskPasswords(posted)
+		v.Err = "Fix the marked fields, or switch to BIRD block."
+		return "", false
+	}
+	return body, true
+}
+
+func (s *Server) stagedBGPTemplateChange(change configmap.BGPTemplateDraft, shown string) (adaptiveStagedChange, adaptiveSaveOutcome, error) {
+	return s.stagedConfigChange(configmap.Draft{BGPTemplates: []configmap.BGPTemplateDraft{change}},
 		func(pending configmap.Draft) configmap.Draft {
 			pending.BGPTemplates = mergeNamedDraft(pending.BGPTemplates, change,
 				func(t configmap.BGPTemplateDraft) string { return t.Name },
 				func(_, next configmap.BGPTemplateDraft) configmap.BGPTemplateDraft { return next })
 			return pending
 		}, &shown)
+}
+
+// bgpTemplateCheckRefusal is empty when the candidate passed or no checker exists.
+func (s *Server) bgpTemplateCheckRefusal(ctx context.Context, staged adaptiveStagedChange) string {
+	masked := birdconf.MaskPasswords(staged.candidate.parsed.Logical)
+	if res := birdconf.Check(ctx, s.birdBinary, masked); !res.OK && res.Skipped == "" {
+		return "BIRD rejected the config: " + res.Output
+	}
+	return ""
+}
+
+func (s *Server) stageAdaptiveBGPTemplate(r *http.Request, change configmap.BGPTemplateDraft, shown string) string {
+	staged, outcome, err := s.stagedBGPTemplateChange(change, shown)
 	if err != nil {
 		s.log.Error("stage BGP template", "error", err)
 		return "Could not stage the template change."
@@ -181,9 +238,8 @@ func (s *Server) stageAdaptiveBGPTemplate(r *http.Request, change configmap.BGPT
 	if stagedConfigRefused(outcome) {
 		return adaptiveOutcomeText(outcome)
 	}
-	masked := birdconf.MaskPasswords(staged.candidate.parsed.Logical)
-	if res := birdconf.Check(r.Context(), s.birdBinary, masked); !res.OK && res.Skipped == "" {
-		return "BIRD rejected the config: " + res.Output
+	if refusal := s.bgpTemplateCheckRefusal(r.Context(), staged); refusal != "" {
+		return refusal
 	}
 	outcome, err = s.saveStagedConfigChange(r, staged, func(revision int64) string {
 		return fmt.Sprintf("saved pending config draft revision %d: template %s", revision, change.Name)

@@ -1,0 +1,213 @@
+{{define "builder-control"}}
+<div class="field">
+	<label for="{{.Input}}">{{.Label}}</label>
+	{{if .Choices}}
+	<select id="{{.Input}}" name="{{.Input}}" class="mono"{{if .Disabled}} disabled{{end}}>
+		<option value=""{{if not .Value}} selected{{end}}>{{.EmptyLabel}}</option>
+		{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
+	</select>
+	{{else if .Rows}}
+	<textarea id="{{.Input}}" name="{{.Input}}" rows="{{.Rows}}" class="mono" spellcheck="false"{{if .Disabled}} disabled{{end}}>{{.Value}}</textarea>
+	{{else}}
+	<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" inputmode="{{.InputMode}}" value="{{.Value}}" autocomplete="off"{{if .Disabled}} disabled{{end}}>
+	{{end}}
+	{{with .Hint}}<div class="hint">{{.}}</div>{{end}}
+	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
+</div>
+{{end}}
+
+{{define "builder-chain-row"}}
+<div class="chain-row">
+	<span class="chain-pos"></span>
+	<select name="{{.Prefix}}_chain" data-entry-choice{{if .Disabled}} disabled{{end}}>
+		{{$row := .}}
+		{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $row.Choice}} selected{{end}}>{{.Label}}</option>{{end}}
+	</select>
+	<input type="text" name="{{.Prefix}}_chain_expr" class="mono" value="{{.Expr}}" placeholder="BIRD condition, e.g. bgp_path.len &lt; 50" data-entry-expr autocomplete="off" style="flex:1;min-width:0"{{if ne .Choice "raw"}} hidden{{end}}{{if .Disabled}} disabled{{end}}>
+	<button type="button" class="icon-action" data-move="up" title="Move up" aria-label="Move up">&uarr;</button>
+	<button type="button" class="icon-action" data-move="down" title="Move down" aria-label="Move down">&darr;</button>
+	<button type="button" class="icon-action a-danger" data-remove title="Remove" aria-label="Remove">&times;</button>
+</div>
+{{end}}
+
+{{define "builder-direction"}}
+<div class="field" data-direction-card>
+	<label for="{{.Prefix}}_mode">{{if .Exports}}Export: what we announce{{else}}Import: what we accept{{end}}</label>
+	<select id="{{.Prefix}}_mode" name="{{.Prefix}}_mode" class="mono" data-direction-mode{{if .Disabled}} disabled{{end}}>
+		<option value=""{{if not .Mode}} selected{{end}}>Not set: the peer or BIRD decides</option>
+		{{$card := .}}
+		{{range .ModeChoices}}<option value="{{.Value}}"{{if eq .Value $card.Mode}} selected{{end}}>{{.Label}}</option>{{end}}
+	</select>
+	{{with .ModeErr}}<div class="field-error">{{.}}</div>{{end}}
+	<fieldset class="bare-fieldset" data-mode-panel="filter"{{if ne .Mode "filter"}} hidden disabled{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
+		<label class="sr-only" for="{{.Prefix}}_filter">Existing filter</label>
+		<select id="{{.Prefix}}_filter" name="{{.Prefix}}_filter" class="mono">
+			<option value=""{{if not .Filter}} selected{{end}}>Choose a filter</option>
+			{{range .FilterChoices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $card.Filter}} selected{{end}}>{{.Label}}</option>{{end}}
+		</select>
+		{{with .FilterErr}}<div class="field-error">{{.}}</div>{{end}}
+	</fieldset>
+	<fieldset class="bare-fieldset" data-mode-panel="chain"{{if ne .Mode "chain"}} hidden disabled{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
+		<div class="hint" style="margin-bottom:8px">{{if .Exports}}The first entry that permits a route announces it; a route no entry permits is rejected.{{else}}A route must pass every entry, in order.{{end}}</div>
+		<fieldset class="chain field" id="{{.Prefix}}_chain_box" data-name="{{.Prefix}}_chain" style="border:0;padding:0;margin:0;min-width:0">
+			<div class="chain-rows">
+				{{range .Rows}}{{template "builder-chain-row" .}}{{end}}
+			</div>
+			<div class="chain-empty{{if .Entries}} is-hidden{{end}}">No entry yet.</div>
+			<button type="button" class="btn btn-sm" data-add>{{template "icon-plus"}}Add entry</button>
+			<template>{{template "builder-chain-row" .BlankRow}}</template>
+			{{with .ChainErr}}<div class="field-error">{{.}}</div>{{end}}
+		</fieldset>
+		<div class="field" style="margin-top:12px">
+			<label for="{{.Prefix}}_tags">{{if .Exports}}Tag announced routes{{else}}Tag accepted routes{{end}}</label>
+			<textarea id="{{.Prefix}}_tags" name="{{.Prefix}}_tags" rows="3" class="mono" spellcheck="false" placeholder="a named community&#10;65000:120&#10;65000:20:1">{{.Tags}}</textarea>
+			<div class="hint">One per line: a defined community, <span class="mono">a:b</span> or <span class="mono">a:b:c</span>.{{if .Communities}} Defined: {{range .Communities}}<span class="chip mono"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}>{{.Label}}</span> {{end}}{{end}}</div>
+			{{with .TagsErr}}<div class="field-error">{{.}}</div>{{end}}
+		</div>
+		{{if .Exports}}
+		<div class="field-row">
+			<div class="field">
+				<label for="{{.Prefix}}_prepend">AS path prepend</label>
+				<input type="text" id="{{.Prefix}}_prepend" name="{{.Prefix}}_prepend" class="mono" inputmode="numeric" value="{{.Prepend}}" autocomplete="off">
+				<div class="hint">Copies on top of the AS BIRD adds on an eBGP export.</div>
+				{{with .PrependErr}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+			<div class="field">
+				<label for="{{.Prefix}}_prepend_as">AS to prepend</label>
+				<input type="text" id="{{.Prefix}}_prepend_as" name="{{.Prefix}}_prepend_as" class="mono" value="{{.PrependAS}}" autocomplete="off" placeholder="the local AS">
+				{{with .PrependASErr}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+		</div>
+		{{end}}
+	</fieldset>
+</div>
+{{end}}
+
+{{define "bgp-template-builder"}}
+{{with .Builder}}
+<div class="mode-grid" role="radiogroup" aria-label="Editing mode" style="margin:0 0 var(--space-3)">
+	<label class="mode-choice"><input type="radio" name="mode" value="builder" data-mode-radio{{if not .SourceMode}} checked{{end}}{{if .ReadOnly}} disabled{{end}}> Builder</label>
+	<label class="mode-choice"><input type="radio" name="mode" value="source" data-mode-radio{{if .SourceMode}} checked{{end}}{{if .ReadOnly}} disabled{{end}}> BIRD block</label>
+</div>
+{{end}}
+<div class="split">
+	<div>
+		<div class="card">
+			<div class="card-header"><span class="card-title">{{template "icon-activity"}}Template</span></div>
+			<div class="card-body">
+				<div class="field-row">
+					<div class="field"><label for="name">Name</label><input type="text" id="name" name="name" class="mono" value="{{.Name}}" required autocomplete="off"{{if .ReadOnly}} disabled{{end}}><div class="hint">Letters, digits, underscore.</div></div>
+					<div class="field"><label for="file">Config file</label><select id="file" name="file"{{if .ReadOnly}} disabled{{end}}>{{range .Files}}<option value="{{.Path}}"{{if eq .Path $.File}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{with .Builder.Notice}}<div class="hint">{{.}}</div>{{end}}</div>
+				</div>
+			</div>
+		</div>
+
+		<div data-builder-panel="builder"{{if .Builder.SourceMode}} hidden{{end}}>
+			<div class="setup-assistant">
+				<div>
+					<span class="setup-kicker">Setup assistant</span>
+					<strong>Start from a session profile</strong>
+					<small>Fills role and first-AS check when applied.</small>
+				</div>
+				<div class="preset-control">
+					<label class="sr-only" for="template-preset">Session profile</label>
+					<select id="template-preset" data-profile-select>
+						<option value="">Choose a profile...</option>
+						{{range .Builder.Profiles}}<option value="{{.Key}}">{{.Label}}</option>{{end}}
+					</select>
+					<button type="button" class="btn btn-primary" data-profile-apply{{if .ReadOnly}} disabled{{end}}>Apply profile</button>
+				</div>
+			</div>
+
+			<details class="card collapse-card" name="template-setup" open>
+				<summary class="card-header"><span class="card-title">{{template "icon-shield"}}Session</span></summary>
+				<div class="card-body">
+					{{range .Builder.SessionControls "session"}}{{template "builder-control" .}}{{end}}
+				</div>
+			</details>
+
+			<details class="card collapse-card" name="template-setup">
+				<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Transport &amp; timers</span></summary>
+				<div class="card-body">
+					{{range .Builder.SessionControls "transport"}}{{template "builder-control" .}}{{end}}
+				</div>
+			</details>
+
+			{{range .Builder.ChannelCards}}
+			<details class="card collapse-card" name="template-setup" data-channel-card="{{.Family}}"{{if .Declared}} open{{end}}>
+				<summary class="card-header"><span class="card-title">{{template "icon-filter"}}{{.Family}} channel</span></summary>
+				<div class="card-body">
+					<div class="checks">
+						<label class="check"><input type="checkbox" name="{{.Family}}_channel" value="1" data-channel-declare{{if .Declared}} checked{{end}}{{if .Disabled}} disabled{{end}}> Declare the {{.Family}} channel in this template</label>
+					</div>
+					{{range .Controls}}{{template "builder-control" .}}{{end}}
+					{{range .Limits}}
+					<div class="field-row">
+						<div class="field">
+							<label for="{{.ValueInput}}">{{.Label}}</label>
+							<input type="text" id="{{.ValueInput}}" name="{{.ValueInput}}" class="mono" inputmode="numeric" value="{{.Value}}" autocomplete="off" placeholder="routes, or off" data-limit-value{{if .Disabled}} disabled{{end}}>
+							{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
+						</div>
+						<div class="field">
+							<label for="{{.ActionInput}}">When exceeded</label>
+							{{$limit := .}}
+							<select id="{{.ActionInput}}" name="{{.ActionInput}}" data-limit-action{{if .Disabled}} disabled{{end}}>
+								<option value=""{{if not .Action}} selected{{end}}>Choose an action</option>
+								{{range .Actions}}<option value="{{.Value}}"{{if eq .Value $limit.Action}} selected{{end}}>{{.Label}}</option>{{end}}
+							</select>
+							{{with .ActionErr}}<div class="field-error">{{.}}</div>{{end}}
+						</div>
+					</div>
+					{{end}}
+					{{template "builder-direction" .Import}}
+					{{template "builder-direction" .Export}}
+					{{template "builder-control" .Extra}}
+				</div>
+			</details>
+			{{end}}
+
+			<details class="card collapse-card" name="template-setup">
+				<summary class="card-header"><span class="card-title">{{template "icon-library"}}Extra statements</span></summary>
+				<div class="card-body">
+					<div class="field">
+						<label for="extra">BIRD statements for the template body</label>
+						<textarea id="extra" name="extra" rows="5" class="mono" spellcheck="false"{{if .ReadOnly}} disabled{{end}}>{{.Builder.State.Extra}}</textarea>
+						<div class="hint">Written after the options above as typed.</div>
+						{{with index .Builder.Errs "extra"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+				</div>
+			</details>
+		</div>
+
+		<div class="card" data-builder-panel="source"{{if not .Builder.SourceMode}} hidden{{end}}>
+			<div class="card-header"><span class="card-title">{{template "icon-library"}}BIRD block</span></div>
+			<div class="card-body">
+				<div class="field">
+					<label for="body">BIRD options</label>
+					<div class="source-head mono">template bgp <span data-source-name>{{or .Name "NAME"}}</span> {</div>
+					<textarea id="body" name="body" class="mono" rows="18" spellcheck="false"{{if .Builder.State.RawEdited}} data-raw-edited{{end}}{{if .ReadOnly}} disabled{{end}}>{{.Body}}</textarea>
+					<input type="hidden" name="rawEdited" value="{{if .Builder.State.RawEdited}}1{{end}}">
+					<div class="source-tail mono">}</div>
+					<div class="hint" data-source-status aria-live="polite"></div>
+				</div>
+			</div>
+		</div>
+
+		<div class="form-actions">
+			{{if and (not .ReadOnly) .DraftView}}<button type="submit" class="btn btn-primary" data-stage-template>Stage template</button>{{end}}
+			<a class="btn" href="/peers/templates">Cancel</a>
+		</div>
+	</div>
+
+	<div>
+		<div class="card sticky-preview">
+			<div class="card-header"><span class="card-title">{{template "icon-changes"}}Generated BIRD code</span><span class="live-badge">live</span></div>
+			<div data-preview-body>
+				<div class="card-body text-muted">The template block and its destination file appear here.</div>
+			</div>
+			<div class="card-body preview-note">Review the draft under <a href="/changes">Changes</a> before applying it.</div>
+		</div>
+	</div>
+</div>
+<script type="application/json" id="bgp-template-profiles">{{.Builder.Profiles}}</script>
+{{end}}

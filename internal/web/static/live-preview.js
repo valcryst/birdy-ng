@@ -32,14 +32,15 @@
 			body.innerHTML = '<div class="card-body text-muted">Not rendered yet. Fix the marked fields.</div>';
 			return;
 		}
-		if (data.err) {
-			body.innerHTML = '<div class="card-body text-muted">' + esc(data.err) + "</div>";
+		var error = data.err ? '<div class="card-body error-text">' + esc(data.err) + "</div>" : "";
+		if (data.err && !data.preview) {
+			body.innerHTML = error;
 			return;
 		}
 		var file = data.file
 			? '<div class="card-body"><span class="file-path mono">' + esc(data.file) + "</span></div>"
 			: "";
-		body.innerHTML = file + '<pre class="code-block">' + esc(data.preview) + "</pre>";
+		body.innerHTML = error + file + '<pre class="code-block">' + esc(data.preview) + "</pre>";
 	}
 
 	// A refusal that knows its control belongs under that control, not in the code
