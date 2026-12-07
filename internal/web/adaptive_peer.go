@@ -180,11 +180,14 @@ type adaptivePeerFormView struct {
 	LocalASOrigin string
 	LocalASWhere  string
 
-	Multihop            string
-	MultihopOrigin      string
-	MultihopWhere       string
-	MultihopEditable    bool
-	Switches            []adaptivePeerSwitch
+	Multihop         string
+	MultihopOrigin   string
+	MultihopWhere    string
+	MultihopEditable bool
+	Switches         []adaptivePeerSwitch
+	// Session is the role and timer part of the form: the value each control shows and
+	// where that value stands.
+	Session             adaptivePeerSessionForm
 	ChannelFilters      []adaptiveChannelFilterField
 	PolicyChoices       []adaptivePolicyChoice
 	ChannelLimits       []adaptiveChannelLimitField
@@ -300,7 +303,13 @@ func (s *Server) saveAdaptivePeerEdit(w http.ResponseWriter, r *http.Request, sh
 
 func adaptivePeerFormChangesNothing(change configmap.PeerDraft) bool {
 	return change.SetName == nil && change.SetTemplate == nil && change.Neighbor == nil && change.RemoteAS == nil && change.SourceAddress == nil &&
-		change.Multihop == nil && adaptivePeerSwitchesUnchanged(change) && change.Password == nil && len(change.Channels) == 0
+		change.Multihop == nil && adaptivePeerSwitchesUnchanged(change) && adaptivePeerSessionUnchanged(change) &&
+		change.Password == nil && len(change.Channels) == 0
+}
+
+func adaptivePeerSessionUnchanged(change configmap.PeerDraft) bool {
+	return change.Role == nil && change.RequireRoles == nil && change.EnforceFirstAS == nil &&
+		change.GracefulRestart == nil && change.HoldTime == nil && change.KeepaliveTime == nil
 }
 
 // adaptivePeerChangeFromForm reads the fields one edit may write into the change
@@ -371,6 +380,9 @@ func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (confi
 		return change, false
 	}
 	adaptivePeerSwitchChanges(switched, v.Switches, &change)
+	if !adaptivePeerSessionChanges(r, v, &change) {
+		return change, false
+	}
 	channels, valid := adaptiveChannelFilterChanges(r, v)
 	if !valid {
 		return change, false
@@ -416,6 +428,7 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 		}
 	}
 	message += adaptiveSwitchAudit(change)
+	message += adaptivePeerSessionAudit(change)
 	message += adaptiveChannelAudit(change.Channels)
 	if change.CloneSource != nil {
 		message += " cloned from " + *change.CloneSource
@@ -484,6 +497,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.SourceAddressEditable = v.CanSave && sourceAddress
 	v.MultihopEditable = v.CanSave && multihop
 	v.Switches = adaptivePeerSwitchFields(peer, active, v.CanSave)
+	v.Session = adaptivePeerSessionFormOf(peer, active, v.CanSave)
 	v.ChannelFilters = adaptiveChannelFilterFields(peer, active.Channels, v.CanSave)
 	v.policyMarkers = configmap.FilterChannelMarkers(source.parsed)
 	v.PolicyChoices = adaptivePolicyChoices(configmap.PeerFilterNames(source.parsed, name), v.policyMarkers, held.Pending)
@@ -558,6 +572,12 @@ func mergePeerChange(staged, change configmap.PeerDraft) configmap.PeerDraft {
 	merged.SourceAddress = keepStagedValue(staged.SourceAddress, change.SourceAddress)
 	merged.Password = keepStagedValue(staged.Password, change.Password)
 	merged.Multihop = keepStagedValue(staged.Multihop, change.Multihop)
+	merged.Role = keepStagedValue(staged.Role, change.Role)
+	merged.RequireRoles = keepStagedValue(staged.RequireRoles, change.RequireRoles)
+	merged.EnforceFirstAS = keepStagedValue(staged.EnforceFirstAS, change.EnforceFirstAS)
+	merged.GracefulRestart = keepStagedValue(staged.GracefulRestart, change.GracefulRestart)
+	merged.HoldTime = keepStagedValue(staged.HoldTime, change.HoldTime)
+	merged.KeepaliveTime = keepStagedValue(staged.KeepaliveTime, change.KeepaliveTime)
 	merged.Passive = keepStagedValue(staged.Passive, change.Passive)
 	merged.BFD = keepStagedValue(staged.BFD, change.BFD)
 	merged.RRClient = keepStagedValue(staged.RRClient, change.RRClient)

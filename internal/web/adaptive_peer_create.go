@@ -32,6 +32,9 @@ type adaptivePeerNewView struct {
 	SourceAddress string
 	Multihop      string
 	KeepFiltered  map[string]bool
+	// Session holds the session options the create form posts, keyed by the input the
+	// template builder names them, so a refused save shows the same choice again.
+	Session map[string]string
 	// Switched holds the switch inputs the body posted; the decoder refuses any
 	// value other than the checkbox's own "1".
 	Switched map[string]bool
@@ -154,6 +157,7 @@ func adaptiveNewPeerChangeFromForm(v *adaptivePeerNewView, r *http.Request) (con
 	v.Multihop = strings.TrimSpace(r.FormValue("multihop"))
 	switched, switchesValid := adaptiveSwitchValues(r, v.Errs)
 	v.Switched = switched
+	v.Session = adaptivePeerSessionValues(r)
 	v.Channels = adaptiveChannelsFromForm(r)
 	v.Filters = adaptiveNewPeerFilterInputs(r)
 	v.Limits = adaptiveNewPeerLimitInputs(r)
@@ -166,6 +170,9 @@ func adaptiveNewPeerChangeFromForm(v *adaptivePeerNewView, r *http.Request) (con
 // The pane shows one sentence, so the order here has to be the form's, not a map's.
 func adaptiveNewPeerFirstFieldError(v adaptivePeerNewView) string {
 	fields := []string{"name", "template", "sourceAddress", "localAS", "neighbor", "remoteAS"}
+	for _, option := range adaptivePeerSessionOptions() {
+		fields = append(fields, option.Input)
+	}
 	for _, spec := range adaptiveSwitchSpecs {
 		fields = append(fields, spec.input)
 	}
@@ -207,6 +214,8 @@ func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password string) (config
 	for _, spec := range adaptiveSwitchSpecs {
 		*spec.draft(&change) = adaptiveNewPeerSwitch(v, spec)
 	}
+	adaptiveNewPeerSessionDraft(v, &change)
+	adaptiveNewPeerSessionContext(v, change)
 	if password != "" {
 		change.Password = &password
 	}
@@ -259,4 +268,51 @@ func adaptiveChannelsFromForm(r *http.Request) []string {
 		}
 	}
 	return families
+}
+
+// SessionControls are the session options a new peer may state, rendered by the
+// peer-session-controls partial.
+func (v adaptivePeerNewView) SessionControls() []builderControl {
+	controls := make([]builderControl, 0, len(adaptivePeerSessionInputs))
+	for _, option := range adaptivePeerSessionOptions() {
+		controls = append(controls, builderControlFor(option, option.Input, v.Session[option.Input],
+			v.Errs[option.Input], !v.CanSave))
+	}
+	return controls
+}
+
+// An empty control writes no statement, so the template's value or BIRD's default stays
+// in force.
+func adaptiveNewPeerSessionDraft(v *adaptivePeerNewView, change *configmap.PeerDraft) {
+	for _, option := range adaptivePeerSessionOptions() {
+		value := v.Session[option.Input]
+		if value == "" {
+			continue
+		}
+		if problem := option.problem(value); problem != "" {
+			v.Errs[option.Input] = problem
+			continue
+		}
+		if problem := adaptivePeerSessionField(change, option.Input, value); problem != "" {
+			v.Errs[option.Input] = problem
+		}
+	}
+}
+
+// A value the template supplies is not read, so a pair birdy cannot see is left to the
+// check BIRD runs on the candidate.
+func adaptiveNewPeerSessionContext(v *adaptivePeerNewView, change configmap.PeerDraft) {
+	facts := adaptivePeerSessionFacts{
+		LocalAS:        adaptiveSessionNumber(change.LocalAS),
+		RemoteAS:       adaptiveSessionNumber(change.RemoteAS),
+		Role:           adaptiveSessionWord(change.Role),
+		RoleKnown:      v.Template == "",
+		RequireRoles:   change.RequireRoles != nil && *change.RequireRoles,
+		EnforceFirstAS: change.EnforceFirstAS != nil && *change.EnforceFirstAS,
+		HoldTime:       adaptiveSessionNumber(change.HoldTime),
+		KeepaliveTime:  adaptiveSessionNumber(change.KeepaliveTime),
+	}
+	for input, problem := range adaptivePeerSessionProblems(facts) {
+		v.Errs[input] = problem
+	}
 }

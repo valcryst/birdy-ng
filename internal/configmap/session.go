@@ -19,6 +19,10 @@ var sessionOptions = map[string]func(string, *birdcfg.Node, *BGPSession){
 	"passive":     projectPassive,
 	"password":    projectPassword,
 	"graceful":    projectGracefulRestart,
+	"require":     projectRequireRoles,
+	"enforce":     projectEnforceFirstAS,
+	"hold":        projectHoldTime,
+	"keepalive":   projectKeepaliveTime,
 	"bfd":         projectBFD,
 	"ttl":         projectTTLSecurity,
 	"rr":          projectRRClient,
@@ -165,7 +169,11 @@ func projectSourceAddress(src string, node *birdcfg.Node, session *BGPSession) {
 func projectLocal(src string, node *birdcfg.Node, session *BGPSession) {
 	tokens := statementTokens(node)
 	words := tokenTexts(tokens)
-	if len(words) < 2 || words[1] == "role" {
+	if len(words) >= 2 && words[1] == "role" {
+		projectLocalRole(src, node, session)
+		return
+	}
+	if len(words) < 2 {
 		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
 		return
 	}
@@ -286,13 +294,83 @@ func projectMultihop(src string, node *birdcfg.Node, session *BGPSession) {
 }
 
 func projectGracefulRestart(src string, node *birdcfg.Node, session *BGPSession) {
+	projectSessionSwitch(src, node, []string{"graceful", "restart"}, &session.GracefulRestart, session)
+}
+
+func projectRequireRoles(src string, node *birdcfg.Node, session *BGPSession) {
+	projectSessionSwitch(src, node, []string{"require", "roles"}, &session.RequireRoles, session)
+}
+
+func projectEnforceFirstAS(src string, node *birdcfg.Node, session *BGPSession) {
+	projectSessionSwitch(src, node, []string{"enforce", "first", "as"}, &session.EnforceFirstAS, session)
+}
+
+func projectHoldTime(src string, node *birdcfg.Node, session *BGPSession) {
+	projectSessionTime(src, node, []string{"hold", "time"}, &session.HoldTime, session)
+}
+
+func projectKeepaliveTime(src string, node *birdcfg.Node, session *BGPSession) {
+	projectSessionTime(src, node, []string{"keepalive", "time"}, &session.KeepaliveTime, session)
+}
+
+// A role birdy does not write stays unread, so the form never rewrites the statement to
+// another name.
+func projectLocalRole(src string, node *birdcfg.Node, session *BGPSession) {
 	tokens := statementTokens(node)
 	words := tokenTexts(tokens)
-	if len(words) < 2 || words[1] != "restart" {
-		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
+	value := ModelValue{Origin: OriginUnsupported, Reason: reasonRoleForm}
+	if !isBlock(src, node) && len(tokens) == 3 && slices.Contains(peerSessionRoles, words[2]) {
+		value = ModelValue{Value: words[2], Origin: OriginLocal, Span: tokens[2].Span}
+	} else {
+		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonRoleForm))
+	}
+	takeValue(&session.Role, value, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+}
+
+// The bare key is BIRD's own spelling of on, so it reads as that value instead of being
+// rewritten as a second statement.
+func projectSessionSwitch(src string, node *birdcfg.Node, key []string, target *ModelValue, session *BGPSession) {
+	value, ok := sessionSwitchValue(src, node, key)
+	if !ok {
+		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonSwitchForm))
+		takeValue(target, ModelValue{Origin: OriginUnsupported, Reason: reasonSwitchForm}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 		return
 	}
-	takeValue(&session.GracefulRestart, argumentValue(src, tokens, 2), &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeValue(target, ModelValue{Value: value, Origin: OriginLocal, Span: node.Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+}
+
+// The bare key means on; its other true and false spellings fold into the two words
+// birdy writes.
+func sessionSwitchValue(src string, node *birdcfg.Node, key []string) (string, bool) {
+	if isBlock(src, node) {
+		return "", false
+	}
+	words := statementWords(node)
+	switch {
+	case len(words) == len(key):
+		return "on", true
+	case len(words) != len(key)+1:
+		return "", false
+	}
+	switch words[len(key)] {
+	case "on", "yes", "true":
+		return "on", true
+	case "off", "no", "false":
+		return "off", true
+	}
+	return "", false
+}
+
+// BIRD takes an expression there; birdy rewrites only the plain number.
+func projectSessionTime(src string, node *birdcfg.Node, key []string, target *ModelValue, session *BGPSession) {
+	tokens := statementTokens(node)
+	value := ModelValue{Origin: OriginUnsupported, Reason: reasonTimeForm}
+	if !isBlock(src, node) && len(tokens) == len(key)+1 && tokens[len(key)].Kind == birdcfg.TokenNumber {
+		value = ModelValue{Value: tokens[len(key)].Text, Origin: OriginLocal, Span: tokens[len(key)].Span}
+	} else {
+		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonTimeForm))
+	}
+	takeValue(target, value, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
 func projectTTLSecurity(src string, node *birdcfg.Node, session *BGPSession) {
@@ -342,7 +420,12 @@ func mergePeerWithTemplate(peer, template BGPSession) BGPSession {
 	merged.Multihop = inheritValue(peer.Multihop, template.Multihop, name)
 	merged.Passive = inheritValue(peer.Passive, template.Passive, name)
 	merged.Password = inheritValue(peer.Password, template.Password, name)
+	merged.Role = inheritValue(peer.Role, template.Role, name)
+	merged.RequireRoles = inheritValue(peer.RequireRoles, template.RequireRoles, name)
+	merged.EnforceFirstAS = inheritValue(peer.EnforceFirstAS, template.EnforceFirstAS, name)
 	merged.GracefulRestart = inheritValue(peer.GracefulRestart, template.GracefulRestart, name)
+	merged.HoldTime = inheritValue(peer.HoldTime, template.HoldTime, name)
+	merged.KeepaliveTime = inheritValue(peer.KeepaliveTime, template.KeepaliveTime, name)
 	merged.BFD = inheritValue(peer.BFD, template.BFD, name)
 	merged.GTSM = inheritValue(peer.GTSM, template.GTSM, name)
 	merged.RRClient = inheritValue(peer.RRClient, template.RRClient, name)

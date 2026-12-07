@@ -83,6 +83,7 @@ const (
 	reasonDeleteField         = "a delete carries no field values"
 	reasonValueAddress        = "the value is not a single IPv4 or IPv6 address"
 	reasonValueNumber         = "the value is not a number"
+	reasonValueChoice         = "the value is not one of the values BIRD takes for this option"
 	reasonValueWord           = "the value is not a single word"
 	reasonValueQuoted         = "the value cannot stand in a quoted string"
 	reasonValuePrefix         = "the value is not a single prefix"

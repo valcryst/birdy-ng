@@ -59,6 +59,11 @@ func (u *draftBuilder) newPeerStatements(draft PeerDraft) ([]string, bool) {
 	if draft.LocalAS != nil {
 		statements = append(statements, "local as "+strconv.FormatInt(*draft.LocalAS, 10)+";")
 	}
+	session, ok := u.newPeerSessionStatements(draft)
+	if !ok {
+		return nil, false
+	}
+	statements = append(statements, session...)
 	for _, option := range peerValueOptions(draft) {
 		if option.value == nil {
 			continue
@@ -76,6 +81,65 @@ func (u *draftBuilder) newPeerStatements(draft PeerDraft) ([]string, bool) {
 		}
 	}
 	return statements, true
+}
+
+func (u *draftBuilder) newPeerSessionStatements(draft PeerDraft) ([]string, bool) {
+	var statements []string
+	for _, option := range peerSessionOptions(draft) {
+		if option.value == nil {
+			continue
+		}
+		text, problem := option.optionText()
+		if problem != "" {
+			u.block("peer "+draft.Name, option.field, problem, birdcfg.Span{})
+			return nil, false
+		}
+		statements = append(statements, text)
+	}
+	return statements, true
+}
+
+// peerSessionOptions lists the session options a create writes and an edit may rewrite,
+// in the order the block writes them. An option's allowed words keep one spelling in the
+// config, and bare is what BIRD reads when the key stands alone.
+func peerSessionOptions(draft PeerDraft) []valueOption {
+	return []valueOption{
+		{field: "role", key: []string{"local", "role"}, kind: valueWord, value: draft.Role, allowed: peerSessionRoles},
+		{field: "require roles", key: []string{"require", "roles"}, kind: valueWord, value: sessionSwitchText(draft.RequireRoles), allowed: peerSessionOnOff, bare: "on"},
+		{field: "enforce first as", key: []string{"enforce", "first", "as"}, kind: valueWord, value: sessionSwitchText(draft.EnforceFirstAS), allowed: peerSessionOnOff, bare: "on"},
+		{field: "graceful restart", key: []string{"graceful", "restart"}, kind: valueWord, value: draft.GracefulRestart, allowed: peerSessionGracefulRestart, bare: "on"},
+		{field: "hold time", key: []string{"hold", "time"}, kind: valueNumber, value: numberText(draft.HoldTime)},
+		{field: "keepalive time", key: []string{"keepalive", "time"}, kind: valueNumber, value: numberText(draft.KeepaliveTime)},
+	}
+}
+
+// peerSessionRoles are the BGP roles RFC 9234 defines, peerSessionGracefulRestart the
+// states BIRD takes for graceful restart and peerSessionOnOff the valued form of a
+// switch.
+var (
+	peerSessionRoles           = []string{"provider", "rs_server", "rs_client", "customer", "peer"}
+	peerSessionGracefulRestart = []string{"on", "off", "aware"}
+	peerSessionOnOff           = []string{"on", "off"}
+)
+
+// peerSessionStated reports a session option in a draft, so a delete that also states
+// one is refused instead of dropping it.
+func peerSessionStated(draft PeerDraft) bool {
+	return draft.Role != nil || draft.RequireRoles != nil || draft.EnforceFirstAS != nil ||
+		draft.GracefulRestart != nil || draft.HoldTime != nil || draft.KeepaliveTime != nil
+}
+
+// sessionSwitchText spells a switch as the valued form, so the one a block turns off
+// differs from the one it leaves unsaid.
+func sessionSwitchText(value *bool) *string {
+	if value == nil {
+		return nil
+	}
+	text := "off"
+	if *value {
+		text = "on"
+	}
+	return &text
 }
 
 // neighborStatement renders the one statement a neighbor address and its AS share.

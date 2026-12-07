@@ -1,6 +1,7 @@
 package configmap
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
@@ -8,12 +9,17 @@ import (
 
 const sourceAddressField = "source address"
 
-// valueOption is one peer or channel option birdy writes as "key value;".
+// valueOption is one peer or channel option birdy writes as "key value;". allowed lists
+// the words BIRD takes for an option whose value is one of a fixed set; empty leaves the
+// kind's own shape check alone. bare is what BIRD reads when the key stands without a
+// value, empty for an option that needs one.
 type valueOption struct {
-	field string
-	key   []string
-	kind  valueKind
-	value *string
+	field   string
+	key     []string
+	kind    valueKind
+	value   *string
+	allowed []string
+	bare    string
 }
 
 // switchOption is one peer option birdy writes as "key;" and turns off by removing
@@ -136,12 +142,17 @@ func peerDraftHasFields(draft PeerDraft) bool {
 	return draft.SetName != nil || draft.CloneSource != nil || draft.SetTemplate != nil || draft.Neighbor != nil || draft.LocalAS != nil || draft.RemoteAS != nil ||
 		draft.SourceAddress != nil || draft.Password != nil || draft.Multihop != nil ||
 		draft.Passive != nil || draft.BFD != nil || draft.RRClient != nil ||
-		draft.TTLSecurity != nil || len(draft.Channels) != 0
+		draft.TTLSecurity != nil || peerSessionStated(draft) || len(draft.Channels) != 0
 }
 
 func (p *peerUpdate) applyOptions(draft PeerDraft) {
 	if draft.Password != nil && !p.passwordWritable() {
 		return
+	}
+	for _, option := range peerSessionOptions(draft) {
+		if option.value != nil {
+			p.setValueOption(option)
+		}
 	}
 	for _, option := range peerValueOptions(draft) {
 		switch {
@@ -294,10 +305,23 @@ func numberText(value *int64) *string {
 // optionText renders one value option as a statement, or names why the draft value
 // cannot stand in the config.
 func (o valueOption) optionText() (string, string) {
-	if problem := validateDraftValue(o.kind, *o.value); problem != "" {
+	if problem := o.valueProblem(); problem != "" {
 		return "", problem
 	}
 	return statementFromWords(o.key...) + " " + renderedValue(o.kind, *o.value) + ";", ""
+}
+
+// valueProblem names why the draft value cannot stand in the config as this option: the
+// shape its kind demands, and the words BIRD takes for an option that accepts only a
+// fixed set.
+func (o valueOption) valueProblem() string {
+	if problem := validateDraftValue(o.kind, *o.value); problem != "" {
+		return problem
+	}
+	if len(o.allowed) != 0 && !slices.Contains(o.allowed, *o.value) {
+		return reasonValueChoice
+	}
+	return ""
 }
 
 func statementFromWords(words ...string) string {
@@ -322,7 +346,7 @@ func (p *peerUpdate) setValueOption(option valueOption) {
 	case 0:
 		p.builder.insertStatement(p.ref, statement, p.object, option.field)
 	case 1:
-		if !statementHasShape(statements[0], len(option.key)+1) {
+		if !option.statementShape(statements[0]) {
 			p.builder.block(p.object, option.field, reasonOptionShape, statements[0].Span)
 			return
 		}
@@ -330,6 +354,16 @@ func (p *peerUpdate) setValueOption(option valueOption) {
 	default:
 		p.builder.block(p.object, option.field, reasonDuplicateOption, statements[1].Span)
 	}
+}
+
+// statementShape accepts the statement birdy writes back, and for a switch the bare key
+// BIRD reads as on, so changing it rewrites that one statement instead of adding a
+// second one beside it.
+func (o valueOption) statementShape(node *birdcfg.Node) bool {
+	if statementHasShape(node, len(o.key)+1) {
+		return true
+	}
+	return o.bare != "" && statementHasShape(node, len(o.key))
 }
 
 // setSourceAddress edits the address of a "local IP ..." statement in place, because

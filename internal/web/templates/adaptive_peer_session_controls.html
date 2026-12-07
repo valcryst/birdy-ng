@@ -1,0 +1,4 @@
+{{define "peer-session-controls"}}
+<div class="hint">{{.SessionHint}}</div>
+{{range .SessionControls}}{{template "builder-control" .}}{{end}}
+{{end}}

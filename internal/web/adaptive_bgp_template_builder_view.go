@@ -154,9 +154,15 @@ func (v bgpTemplateBuilderView) SessionControls(group string) []builderControl {
 }
 
 func (v bgpTemplateBuilderView) control(option builderOption, input, value string) builderControl {
+	return builderControlFor(option, input, value, v.Errs[input], v.ReadOnly)
+}
+
+// builderControlFor renders one builder option as a form control, so a second view that
+// offers the same option presents it the same way.
+func builderControlFor(option builderOption, input, value, err string, disabled bool) builderControl {
 	control := builderControl{
 		Input: input, Label: option.Label, Hint: option.Hint, Value: value,
-		Err: v.Errs[input], EmptyLabel: "Not set", InputMode: "text", Disabled: v.ReadOnly,
+		Err: err, EmptyLabel: "Not set", InputMode: "text", Disabled: disabled,
 	}
 	switch option.Kind {
 	case builderSwitch:

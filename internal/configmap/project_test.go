@@ -175,8 +175,8 @@ func assertInheritedSessionOptions(t *testing.T, peer configmap.BGPSession, root
 	assertEqual(t, "multihop template", peer.Multihop.InheritedFrom, "verizon")
 	assertEqual(t, "multihop file", peer.Multihop.Span.File, filepath.Join(root, "bgp.d/verizon.conf"))
 	assertEqual(t, "multihop line", peer.Multihop.Span.Start.Line, 13)
-	if peer.GracefulRestart.Origin != configmap.OriginInherited || peer.GracefulRestart.Value != "" {
-		t.Errorf("graceful restart = %q (%v), want an inherited bare switch", peer.GracefulRestart.Value, peer.GracefulRestart.Origin)
+	if peer.GracefulRestart.Origin != configmap.OriginInherited || peer.GracefulRestart.Value != "on" {
+		t.Errorf("graceful restart = %q (%v), want an inherited bare switch read as on", peer.GracefulRestart.Value, peer.GracefulRestart.Origin)
 	}
 }
 

@@ -156,6 +156,12 @@ protocol bgp P from T {
 			draft:  configmap.Draft{Peers: []configmap.PeerDraft{{Name: "AS702 SR3", Kind: configmap.ChangeCreate, Neighbor: pointer("10.0.0.2"), RemoteAS: pointer(int64(65000))}}},
 			reason: "the value is not a single word",
 		},
+		{
+			name:   "delete carrying a session option",
+			files:  map[string]string{"bird.conf": "protocol bgp P {\n  neighbor 10.0.0.2 as 65000;\n}\n"},
+			draft:  configmap.Draft{Peers: []configmap.PeerDraft{{Name: "P", Kind: configmap.ChangeDelete, Role: pointer("customer")}}},
+			reason: "a delete carries no field values",
+		},
 	}
 }
 

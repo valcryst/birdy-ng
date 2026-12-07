@@ -79,7 +79,12 @@ type BGPSession struct {
 	Multihop        ModelValue
 	Passive         ModelValue
 	Password        ModelValue
+	Role            ModelValue
+	RequireRoles    ModelValue
+	EnforceFirstAS  ModelValue
 	GracefulRestart ModelValue
+	HoldTime        ModelValue
+	KeepaliveTime   ModelValue
 	BFD             ModelValue
 	GTSM            ModelValue
 	RRClient        ModelValue
