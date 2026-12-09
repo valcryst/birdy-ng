@@ -66,8 +66,11 @@ const (
 type chainConditionKind string
 
 const (
-	chainConditionFunction   chainConditionKind = "function"
-	chainConditionExpression chainConditionKind = "expression"
+	chainConditionFunction     chainConditionKind = "function"
+	chainConditionPrefixSet    chainConditionKind = "prefix-set"
+	chainConditionPrefixLength chainConditionKind = "prefix-length"
+	chainConditionPathLength   chainConditionKind = "path-length"
+	chainConditionExpression   chainConditionKind = "expression"
 )
 
 type chainActionKind string
@@ -82,6 +85,7 @@ const (
 type chainCondition struct {
 	Kind chainConditionKind
 	Not  bool
+	Op   string
 	Text string
 }
 
@@ -107,7 +111,33 @@ func (s chainSpec) empty() bool {
 }
 
 func chainConditionKindChoices() []chainConditionKind {
-	return []chainConditionKind{chainConditionFunction, chainConditionExpression}
+	return []chainConditionKind{
+		chainConditionFunction,
+		chainConditionPrefixSet,
+		chainConditionPrefixLength,
+		chainConditionPathLength,
+		chainConditionExpression,
+	}
+}
+
+func chainConditionOpChoices() []string {
+	return []string{">", ">=", "<", "<=", "=", "!="}
+}
+
+// The prefix bounds are editor limits; BIRD also accepts comparisons beyond them.
+func chainConditionLengthLimit(kind chainConditionKind, family string) (int64, bool) {
+	switch kind {
+	case chainConditionPrefixLength:
+		switch family {
+		case "ipv4":
+			return 32, true
+		case "ipv6":
+			return 128, true
+		}
+	case chainConditionPathLength:
+		return 65535, true
+	}
+	return 0, false
 }
 
 // chainActionKindChoices lists the actions a direction takes, in the order the editor

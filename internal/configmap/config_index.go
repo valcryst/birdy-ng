@@ -166,34 +166,56 @@ func (i *configIndex) collectNameUses(file *birdcfg.File) {
 
 func (i *configIndex) collectDeclaration(file *birdcfg.File, node *birdcfg.Node) {
 	ref := blockRef{file: file, node: node}
-	switch node.Kind {
-	case birdcfg.NodeProtocol, birdcfg.NodeTemplate:
-		i.collectBlockDeclaration(ref)
-	case birdcfg.NodeFilter:
-		i.add(declareFilter, "", secondWord(node), ref)
-	case birdcfg.NodeFunction:
-		i.add(declareFunction, "", secondWord(node), ref)
-	case birdcfg.NodeDefine:
-		i.add(declareDefine, "", secondWord(node), ref)
-	case birdcfg.NodeTable:
-		if _, name := tableDeclaration(node); name != "" {
-			i.add(declareTable, "", name, ref)
-		}
-	case birdcfg.NodeRouterID:
+	if node.Kind == birdcfg.NodeRouterID {
 		i.routerID = append(i.routerID, ref)
+		return
+	}
+	if key := configDeclaration(node); key.kind != 0 {
+		i.add(key.kind, key.proto, key.name, ref)
 	}
 }
 
-func (i *configIndex) collectBlockDeclaration(ref blockRef) {
-	words := statementWords(ref.node)
+// ConfigDeclarationCounts counts top-level names, including defines not modeled by the projection.
+func ConfigDeclarationCounts(files []*birdcfg.File) map[string]int {
+	counts := make(map[string]int)
+	for _, file := range files {
+		for _, node := range file.Nodes {
+			if name := configDeclaration(node).name; name != "" {
+				counts[name]++
+			}
+		}
+	}
+	return counts
+}
+
+func configDeclaration(node *birdcfg.Node) declaration {
+	switch node.Kind {
+	case birdcfg.NodeProtocol, birdcfg.NodeTemplate:
+		return blockDeclaration(node)
+	case birdcfg.NodeFilter:
+		return declaration{kind: declareFilter, name: secondWord(node)}
+	case birdcfg.NodeFunction:
+		return declaration{kind: declareFunction, name: secondWord(node)}
+	case birdcfg.NodeDefine:
+		return declaration{kind: declareDefine, name: secondWord(node)}
+	case birdcfg.NodeTable:
+		if _, name := tableDeclaration(node); name != "" {
+			return declaration{kind: declareTable, name: name}
+		}
+	}
+	return declaration{}
+}
+
+func blockDeclaration(node *birdcfg.Node) declaration {
+	words := statementWords(node)
 	if len(words) < 2 {
-		return
+		return declaration{}
 	}
 	kind := declareProtocol
-	if ref.node.Kind == birdcfg.NodeTemplate {
+	if node.Kind == birdcfg.NodeTemplate {
 		kind = declareTemplate
 	}
-	i.add(kind, words[1], protocolName(ref.node), ref)
+	return declaration{kind: kind, proto: words[1], name: protocolName(node)}
 }
 
 // add appends a declaration under the name it is addressed by; protocolName

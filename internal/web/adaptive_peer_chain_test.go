@@ -51,7 +51,9 @@ func TestAdaptivePeerChannelRulesStageExactBody(t *testing.T) {
 		`<option value="ok_v4" selected>ok_v4()</option>`,
 		`name="ipv4_import_rule_1_cond_0_not" value="1" checked`,
 		`name="ipv4_import_rule_1_cond_0_text"`,
-		`value="bgp_path.len &gt; 32"`,
+		`<option value="path-length" selected>AS path length</option>`,
+		`<option value="&gt;" selected>&gt;</option>`,
+		`value="32"`,
 		`name="ipv4_import_default_act_0_text"`,
 		`value="EDGE_TAG"`,
 	} {
@@ -69,9 +71,10 @@ func TestAdaptivePeerChannelRulesStageExactBody(t *testing.T) {
 		"ipv4_import_rule_0_cond_0_text":   {"ok_v4"},
 		"ipv4_import_rule_1_action":        {"reject"},
 		"ipv4_import_rule_1_match":         {"all"},
-		"ipv4_import_rule_1_cond_0_kind":   {"expression"},
+		"ipv4_import_rule_1_cond_0_kind":   {"path-length"},
 		"ipv4_import_rule_1_cond_0_not":    {"1"},
-		"ipv4_import_rule_1_cond_0_text":   {"bgp_path.len > 32"},
+		"ipv4_import_rule_1_cond_0_op":     {">"},
+		"ipv4_import_rule_1_cond_0_text":   {"32"},
 		"ipv4_import_default_action":       {"accept"},
 		"ipv4_import_default_act_0_kind":   {"add-community"},
 		"ipv4_import_default_act_0_text":   {"EDGE_TAG"},
@@ -82,7 +85,7 @@ func TestAdaptivePeerChannelRulesStageExactBody(t *testing.T) {
 		t.Errorf("flash = %q, want the untouched rules to stage nothing", flashOf(unchanged))
 	}
 
-	form.Set("ipv4_import_rule_1_cond_0_text", "bgp_path.len > 64")
+	form.Set("ipv4_import_rule_1_cond_0_text", "64")
 	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", form)
 	assertSeeOther(t, rec, "rule edit")
 

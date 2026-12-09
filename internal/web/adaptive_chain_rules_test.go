@@ -33,7 +33,7 @@ func chainRulesImportSpec() chainSpec {
 		Rules: []chainRule{
 			{Match: chainMatchAll, Decision: chainReject, Conditions: []chainCondition{{Kind: chainConditionFunction, Text: "is_v4_rpki_invalid"}}},
 			{Match: chainMatchAll, Decision: chainReject, Conditions: []chainCondition{{Kind: chainConditionFunction, Text: "is_ownas_net4"}}},
-			{Match: chainMatchAll, Decision: chainReject, Conditions: []chainCondition{{Kind: chainConditionExpression, Text: "bgp_path.len > 64"}}},
+			{Match: chainMatchAll, Decision: chainReject, Conditions: []chainCondition{{Kind: chainConditionPathLength, Op: ">", Text: "64"}}},
 		},
 		Default: chainDefault{Decision: chainAccept, Actions: []chainAction{{Kind: chainActionAddCommunity, Text: "(65000, 300)"}}},
 	}
@@ -62,6 +62,9 @@ func chainSpecText(spec chainSpec) string {
 		line := string(rule.Match) + "/" + string(rule.Decision)
 		for _, condition := range rule.Conditions {
 			text := string(condition.Kind) + ":" + condition.Text
+			if condition.Kind == chainConditionPrefixLength || condition.Kind == chainConditionPathLength {
+				text = string(condition.Kind) + ":" + condition.Op + " " + condition.Text
+			}
 			if condition.Not {
 				text = "!" + text
 			}
@@ -108,7 +111,7 @@ func TestChainRulesRenderCanonicalBody(t *testing.T) {
 		{"not and any", "import", chainSpec{
 			Rules: []chainRule{{Match: chainMatchAny, Decision: chainReject, Conditions: []chainCondition{
 				{Kind: chainConditionFunction, Text: "ok_v4", Not: true},
-				{Kind: chainConditionExpression, Text: "bgp_path.len > 64"},
+				{Kind: chainConditionPathLength, Op: ">", Text: "64"},
 			}}},
 			Default: chainDefault{Decision: chainReject},
 		}, "# birdy-chain: ipv4 import\nif !(ok_v4()) || (bgp_path.len > 64) then reject;\nreject;"},
@@ -140,7 +143,7 @@ func TestChainRulesReadBack(t *testing.T) {
 		{"one condition that matches any of two", "import", chainSpec{
 			Rules: []chainRule{{Match: chainMatchAny, Decision: chainReject, Conditions: []chainCondition{
 				{Kind: chainConditionFunction, Text: "ok_v4", Not: true},
-				{Kind: chainConditionExpression, Text: "bgp_path.len > 64"},
+				{Kind: chainConditionPathLength, Op: ">", Text: "64"},
 			}}},
 			Default: chainDefault{Decision: chainReject},
 		}, "# birdy-chain: ipv4 import\nif !(ok_v4()) || (bgp_path.len > 64) then reject;\nreject;"},
@@ -567,6 +570,10 @@ func TestChainRulesPagesPostTheRuleFieldNames(t *testing.T) {
 			`name="ipv4_import_rule_0_action"`,
 			`name="ipv4_import_rule_0_cond_0_kind"`,
 			`name="ipv4_import_rule_0_cond_0_not"`,
+			`name="ipv4_import_rule_0_cond_0_op"`,
+			`<option value="prefix-set">Prefix set</option>`,
+			`<option value="prefix-length">Prefix length</option>`,
+			`<option value="path-length">AS path length</option>`,
 			`name="ipv4_import_rule_0_cond_0_text"`,
 			`name="ipv4_import_default_action"`,
 			`name="ipv4_import_rule_0_act_0_kind"`,

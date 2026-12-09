@@ -213,7 +213,8 @@ func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direct
 		Chain: newChainRulesView(chainRulesRequest{
 			Prefix: prefix, Family: channel.Family, Direction: direction, Spec: d.Rules,
 			Functions: v.functionChoices(channel.Family, direction), Communities: v.communityChoices(),
-			Locked: v.ReadOnly,
+			PrefixSets: v.prefixSetChoices(channel.Family),
+			Locked:     v.ReadOnly,
 		}),
 	}
 	for _, filter := range v.Catalog.filtersFor(channel.Family, direction) {
@@ -231,6 +232,16 @@ func (v bgpTemplateBuilderView) functionChoices(family, direction string) []buil
 	var choices []builderChoiceView
 	for _, function := range v.Catalog.functionsFor(family, direction) {
 		choices = append(choices, v.choice(function.Name, function.Name, function.Name+"()", ""))
+	}
+	return choices
+}
+
+func (v bgpTemplateBuilderView) prefixSetChoices(family string) []builderChoiceView {
+	var choices []builderChoiceView
+	for _, set := range v.Catalog.prefixSetsFor(family) {
+		choice := v.choice(set.Name, set.Name, set.Name, "")
+		choice.Hidden = !v.Catalog.prefixSetReadableFrom(v.File, set.Name)
+		choices = append(choices, choice)
 	}
 	return choices
 }

@@ -142,7 +142,7 @@ func (s *Server) saveAdaptiveBGPTemplate(w http.ResponseWriter, r *http.Request,
 	if v.IsNew {
 		v.Name = strings.TrimSpace(r.PostFormValue("name"))
 		v.chooseDestination(r)
-		s.loadBuilderCatalog(&v, v.File)
+		s.loadBuilderCatalog(&v, "")
 		change.Name, change.File, change.Kind = v.Name, v.File, configmap.ChangeCreate
 		change.Parent = v.Parent
 	}
@@ -163,6 +163,11 @@ func (s *Server) saveAdaptiveBGPTemplate(w http.ResponseWriter, r *http.Request,
 			v.Body = birdconf.MaskPasswords(r.PostFormValue("body"))
 		} else {
 			v.Body = birdconf.MaskPasswords(change.Body)
+		}
+	}
+	if v.Err == "" && v.Builder != nil {
+		if _, declared := v.Builder.Catalog.prefixSet(change.Name); declared {
+			v.Err = "A prefix set already uses this name."
 		}
 	}
 	if v.Err == "" {

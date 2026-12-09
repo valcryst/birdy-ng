@@ -56,9 +56,30 @@
 		<select data-rule-field="text" name="{{.Prefix}}_cond_{{.Index}}_text" aria-label="Function"{{if or .Disabled (ne .Kind "function")}} disabled{{end}}>
 			<option value="">Choose a function</option>
 			{{$condition := .}}
-			{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $condition.Text}} selected{{end}}>{{.Label}}</option>{{end}}
+			{{range .Functions}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $condition.Text}} selected{{end}}>{{.Label}}</option>{{end}}
 		</select>
 	</span>
+	<span data-condition-kind="prefix-set"{{if ne .Kind "prefix-set"}} hidden{{end}}>
+		<select data-rule-field="text" name="{{.Prefix}}_cond_{{.Index}}_text" aria-label="Prefix set"{{if or .Disabled (ne .Kind "prefix-set")}} disabled{{end}}>
+			<option value="">Choose a prefix set</option>
+			{{$selected := ""}}{{if eq .Kind "prefix-set"}}{{$selected = .Text}}{{end}}
+			{{range .PrefixSets}}
+			{{$chosen := eq .Value $selected}}
+			<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if and .Hidden (not $chosen)}} hidden disabled{{end}}{{if $chosen}} selected{{end}}>{{.Label}}</option>
+			{{end}}
+		</select>
+	</span>
+	{{$condition := .}}
+	{{range .LengthKinds}}
+	{{$active := eq $condition.Kind .}}
+	{{$name := printf "%s_cond_%d" $condition.Prefix $condition.Index}}
+	<span data-condition-kind="{{.}}"{{if not $active}} hidden{{end}}>
+		<select data-rule-field="op" name="{{$name}}_op" aria-label="Comparison operator"{{if or $condition.Disabled (not $active)}} disabled{{end}}>
+			{{range $condition.Operators}}<option value="{{.Value}}"{{if and $active (eq .Value $condition.Op)}} selected{{end}}>{{.Label}}</option>{{end}}
+		</select>
+		<input type="text" inputmode="numeric" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="Length" placeholder="Length" autocomplete="off" value="{{if $active}}{{$condition.Text}}{{end}}"{{if or $condition.Disabled (not $active)}} disabled{{end}}>
+	</span>
+	{{end}}
 	<span data-condition-kind="expression"{{if ne .Kind "expression"}} hidden{{end}}>
 		<input type="text" data-rule-field="text" name="{{.Prefix}}_cond_{{.Index}}_text" class="mono" aria-label="BIRD expression" placeholder="BIRD expression" autocomplete="off" value="{{if eq .Kind "expression"}}{{.Text}}{{end}}"{{if or .Disabled (ne .Kind "expression")}} disabled{{end}}>
 	</span>

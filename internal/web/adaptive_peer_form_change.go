@@ -42,6 +42,9 @@ func adaptivePeerHeadValues(r *http.Request, v *adaptivePeerFormView, change *co
 		case name == "":
 			v.Errs["name"] = "A peer needs a name."
 		case name != v.SetName:
+			if _, declared := v.chains.reader.catalog.prefixSet(name); declared {
+				v.Errs["name"] = "A prefix set already uses this name."
+			}
 			change.SetName = &name
 			v.SetName = name
 		}

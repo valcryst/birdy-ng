@@ -177,12 +177,12 @@ func (v adaptivePeerNewView) filterInput(templates []configmap.BGPSession, famil
 // chainCard is the chain panel behind one direction's select. The rows are the ones the
 // form posted, and the panel stays hidden until the option names a chain.
 func (v adaptivePeerNewView) chainCard(family, direction string) chainRulesView {
-	reader := v.chains.reader
-	reader.localAS = v.chainLocalAS()
+	reader := v.chains
 	input := builderChannelInput(family, direction)
 	return reader.chainRules(chainRulesRequest{
 		Prefix: input, Family: family, Direction: direction, Spec: v.Chains[input].Rules,
-		Hidden: v.Filters[input] != directionModeChain, Locked: !v.CanSave,
+		PrefixSets: v.peerCreatePrefixSetChoices(family),
+		Hidden:     v.Filters[input] != directionModeChain, Locked: !v.CanSave,
 	})
 }
 
@@ -377,8 +377,9 @@ func adaptiveNewPeerChain(v *adaptivePeerNewView, family, direction string) *con
 	if v.Filters[input] != directionModeChain {
 		return nil
 	}
-	reader := v.chains.reader
+	reader := v.chains
 	reader.localAS = v.chainLocalAS()
+	reader.prefixSets = v.chainTargets.forTemplate(v.Template)
 	spec := v.Chains[input]
 	body, ok := reader.chainBody(family, direction, spec, v.Errs)
 	if !ok {

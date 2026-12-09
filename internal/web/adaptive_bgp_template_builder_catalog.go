@@ -15,6 +15,7 @@ type bgpTemplateCatalog struct {
 	Functions   []bgpTemplateFunction
 	Filters     []bgpTemplateFilter
 	Communities []bgpTemplateCommunity
+	PrefixSets  []bgpTemplatePrefixSet
 
 	declaredBefore map[string]map[string]bool
 }
@@ -34,6 +35,12 @@ type bgpTemplateCommunity struct {
 	Attribute string
 }
 
+type bgpTemplatePrefixSet struct {
+	Name   string
+	Family string
+	span   birdcfg.Span
+}
+
 const (
 	communityAttribute      = "bgp_community"
 	communityLargeAttribute = "bgp_large_community"
@@ -45,7 +52,7 @@ const (
 func newBGPTemplateCatalog(files []*birdcfg.File) bgpTemplateCatalog {
 	parsed := &birdcfg.ParsedConfig{Files: files}
 	projection := configmap.ProjectConfig(parsed)
-	declared := symbolDeclarations(projection)
+	declared := configmap.ConfigDeclarationCounts(files)
 	var catalog bgpTemplateCatalog
 	for _, function := range projection.Functions {
 		if declared[function.Name] == 1 && function.CallableBool() {
@@ -63,27 +70,24 @@ func newBGPTemplateCatalog(files []*birdcfg.File) bgpTemplateCatalog {
 			catalog.Communities = append(catalog.Communities, bgpTemplateCommunity{Name: community.Name, Attribute: attribute})
 		}
 	}
+	for _, set := range projection.PrefixSets {
+		if family := adaptiveProjectedPrefixFamily(set.Entries); family != "" && declared[set.Name] == 1 && builderSymbolPattern.MatchString(set.Name) {
+			catalog.PrefixSets = append(catalog.PrefixSets, bgpTemplatePrefixSet{Name: set.Name, Family: family, span: set.Span})
+		}
+	}
 	return catalog
 }
 
-func symbolDeclarations(projection *configmap.Projection) map[string]int {
-	declared := make(map[string]int)
-	for _, function := range projection.Functions {
-		declared[function.Name]++
+func (c bgpTemplateCatalog) prefixSetsFor(family string) []bgpTemplatePrefixSet {
+	return slices.DeleteFunc(slices.Clone(c.PrefixSets), func(set bgpTemplatePrefixSet) bool { return set.Family != family })
+}
+
+func (c bgpTemplateCatalog) prefixSet(name string) (bgpTemplatePrefixSet, bool) {
+	at := slices.IndexFunc(c.PrefixSets, func(set bgpTemplatePrefixSet) bool { return set.Name == name })
+	if at < 0 {
+		return bgpTemplatePrefixSet{}, false
 	}
-	for _, policy := range projection.Policies {
-		declared[policy.Name]++
-	}
-	for _, community := range projection.Communities {
-		declared[community.Name]++
-	}
-	for _, set := range projection.PrefixSets {
-		declared[set.Name]++
-	}
-	for _, set := range projection.ASSets {
-		declared[set.Name]++
-	}
-	return declared
+	return c.PrefixSets[at], true
 }
 
 func communityAttributeOf(value string) string {
@@ -101,6 +105,10 @@ func communityAttributeOf(value string) string {
 func (c bgpTemplateCatalog) readableFrom(file, name string) bool {
 	names, known := c.declaredBefore[file]
 	return !known || names[name]
+}
+
+func (c bgpTemplateCatalog) prefixSetReadableFrom(file, name string) bool {
+	return c.declaredBefore == nil || c.declaredBefore[file][name]
 }
 
 func (c bgpTemplateCatalog) functionsFor(family, direction string) []bgpTemplateFunction {

@@ -71,7 +71,8 @@ type adaptivePeerNewView struct {
 	templateSessions []configmap.BGPSession
 	policyMarkers    map[string]configmap.FilterChannelMarker
 	// chains reads and writes the inline chains behind the channel rows.
-	chains peerChainPage
+	chains       peerChainReader
+	chainTargets peerCreateChainTargets
 }
 
 // HasChannel reports whether the form declares an address family. A channel option
@@ -129,7 +130,7 @@ func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
 	}
 	v.DraftView = held.Status.ViewToken
 	v.PolicyChoices = adaptivePolicyChoices(sortedFilterNames(v.policyMarkers), v.policyMarkers, held.Pending)
-	v.chains = peerChainPage{reader: peerChainReader{catalog: s.peerChainCatalog(source.parsed, held.Pending)}, parsed: source.parsed}
+	v.loadPeerCreateChainCatalog(s, source.parsed, held.Pending)
 	v.TemplateStates = adaptiveNewPeerTemplateStates(v.templateSessions)
 	if v.Why == "" {
 		v.Why = adaptiveObjectRefusal(v.Draft)
@@ -250,6 +251,8 @@ func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password, postedBody str
 	change := configmap.PeerDraft{Name: v.Name, Kind: configmap.ChangeCreate}
 	if v.Name == "" {
 		v.Errs["name"] = "A new peer needs a name."
+	} else if _, declared := v.chains.catalog.prefixSet(v.Name); declared {
+		v.Errs["name"] = "A prefix set already uses this name."
 	}
 	change.Template = adaptiveNewPeerTemplate(v)
 	if v.Raw.Source() {

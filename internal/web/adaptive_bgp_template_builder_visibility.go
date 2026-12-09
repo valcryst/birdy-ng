@@ -18,45 +18,25 @@ type readOrderKey struct {
 // alone cannot show that: an include is read where it stands, not after its file.
 type readOrder struct {
 	effective map[string]*birdcfg.File
-	includes  map[string][][]string
 	position  map[readOrderKey]int
+	fileEnd   map[string]int
 	open      map[string]bool
 }
 
-// newReadOrder takes include targets from the saved config, which still has them
-// resolved; a candidate's include nodes keep only the directive.
-func newReadOrder(saved *birdcfg.ParsedConfig, effective []*birdcfg.File) *readOrder {
+func newReadOrder(effective []*birdcfg.File) *readOrder {
 	order := &readOrder{
 		effective: make(map[string]*birdcfg.File, len(effective)),
-		includes:  make(map[string][][]string, len(saved.Files)),
 		position:  make(map[readOrderKey]int),
+		fileEnd:   make(map[string]int, len(effective)),
 		open:      make(map[string]bool),
 	}
 	for _, file := range effective {
 		order.effective[file.Source.Path] = file
 	}
-	for _, file := range saved.Files {
-		order.includes[file.Source.Path] = includeTargets(file.Nodes, nil)
-	}
 	if len(effective) > 0 {
 		order.visit(effective[0].Source.Path)
 	}
 	return order
-}
-
-func includeTargets(nodes []*birdcfg.Node, found [][]string) [][]string {
-	for _, node := range nodes {
-		if node.Kind == birdcfg.NodeInclude {
-			paths := make([]string, 0, len(node.Include))
-			for _, target := range node.Include {
-				paths = append(paths, target.Source.Path)
-			}
-			found = append(found, paths)
-			continue
-		}
-		found = includeTargets(node.Body, found)
-	}
-	return found
 }
 
 func (o *readOrder) visit(path string) {
@@ -66,18 +46,14 @@ func (o *readOrder) visit(path string) {
 	}
 	o.open[path] = true
 	defer delete(o.open, path)
-	nextInclude := 0
 	var walk func(nodes []*birdcfg.Node, topLevel bool)
 	walk = func(nodes []*birdcfg.Node, topLevel bool) {
 		for _, node := range nodes {
 			switch {
 			case node.Kind == birdcfg.NodeInclude:
-				if nextInclude < len(o.includes[path]) {
-					for _, target := range o.includes[path][nextInclude] {
-						o.visit(target)
-					}
+				for _, target := range node.Include {
+					o.visit(target.Source.Path)
 				}
-				nextInclude++
 			case topLevel:
 				o.position[readOrderKey{path, node.Span.Start.Offset}] = len(o.position)
 				fallthrough
@@ -87,11 +63,17 @@ func (o *readOrder) visit(path string) {
 		}
 	}
 	walk(file.Nodes, true)
+	o.fileEnd[path] = len(o.position)
 }
 
 func (o *readOrder) at(span birdcfg.Span) (int, bool) {
 	at, ok := o.position[readOrderKey{span.File, span.Start.Offset}]
 	return at, ok
+}
+
+func (o *readOrder) before(span birdcfg.Span, target int) bool {
+	at, ok := o.at(span)
+	return ok && at < target
 }
 
 // loadBuilderCatalog fills the pickers from the saved config with the staged draft
@@ -131,21 +113,22 @@ func (s *Server) declaredBeforeTemplate(builder *bgpTemplateBuilderView, file st
 	if err != nil || len(blockers) != 0 {
 		return nil, false
 	}
-	order := newReadOrder(builder.saved, candidate.parsed.Files)
+	order := newReadOrder(candidate.parsed.Files)
 	projection := configmap.ProjectConfig(&birdcfg.ParsedConfig{Files: candidate.parsed.Files})
-	var probeAt int
-	var placed bool
 	for _, template := range projection.PeerTemplates {
 		if template.Name == bgpTemplateProbeName {
-			probeAt, placed = order.at(template.Span)
+			if at, ok := order.at(template.Span); ok {
+				return declaredBeforePosition(projection, order, at), true
+			}
 		}
 	}
-	if !placed {
-		return nil, false
-	}
+	return nil, false
+}
+
+func declaredBeforePosition(projection *configmap.Projection, order *readOrder, target int) map[string]bool {
 	names := make(map[string]bool)
 	note := func(name string, span birdcfg.Span) {
-		if at, ok := order.at(span); ok && at < probeAt {
+		if order.before(span, target) {
 			names[name] = true
 		}
 	}
@@ -158,5 +141,11 @@ func (s *Server) declaredBeforeTemplate(builder *bgpTemplateBuilderView, file st
 	for _, community := range projection.Communities {
 		note(community.Name, community.Span)
 	}
-	return names, true
+	for _, set := range projection.PrefixSets {
+		note(set.Name, set.Span)
+	}
+	for _, set := range projection.ASSets {
+		note(set.Name, set.Span)
+	}
+	return names
 }

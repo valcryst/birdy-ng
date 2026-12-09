@@ -36,7 +36,7 @@ type chainFieldKey struct {
 }
 
 // splitChainFieldKey reads the rules wire format: P_rule_<i>_action, P_rule_<i>_match,
-// P_rule_<i>_cond_<j>_kind|not|text, P_rule_<i>_act_<k>_kind|text|number,
+// P_rule_<i>_cond_<j>_kind|not|op|text, P_rule_<i>_act_<k>_kind|text|number,
 // P_default_action and P_default_act_<k>_kind|text|number.
 func splitChainFieldKey(key, prefix string) (chainFieldKey, bool) {
 	rest, found := strings.CutPrefix(key, prefix+"_")
@@ -68,7 +68,7 @@ func splitChainFieldKey(key, prefix string) (chainFieldKey, bool) {
 func chainPlaceFieldKey(rule int, known bool, number, name string, condition bool) (chainFieldKey, bool) {
 	allowed := []string{"kind", "text", "number"}
 	if condition {
-		allowed = []string{"kind", "not", "text"}
+		allowed = []string{"kind", "not", "op", "text"}
 	}
 	if !known || !slices.Contains(allowed, name) {
 		return chainFieldKey{}, false
@@ -139,6 +139,8 @@ func (b *chainFieldBuilder) readCondition(key chainFieldKey, value string) {
 		condition.Kind = chainConditionKind(value)
 	case "not":
 		condition.Not = value == "1"
+	case "op":
+		condition.Op = value
 	case "text":
 		condition.Text = value
 	default:
@@ -225,7 +227,11 @@ func (b *chainFieldBuilder) spec() chainSpec {
 func chainConditionValues(posted map[int]chainCondition) []chainCondition {
 	conditions := make([]chainCondition, 0, len(posted))
 	for _, index := range sortedChainIndexes(posted) {
-		conditions = append(conditions, posted[index])
+		condition := posted[index]
+		if condition.Kind != chainConditionPrefixLength && condition.Kind != chainConditionPathLength {
+			condition.Op = ""
+		}
+		conditions = append(conditions, condition)
 	}
 	return conditions
 }

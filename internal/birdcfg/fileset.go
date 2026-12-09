@@ -246,6 +246,9 @@ func (e *candidateExpander) expandInclude(file *File, node *Node) {
 		return
 	}
 	for _, target := range targets {
+		if included, ok := e.sources[target]; ok {
+			node.Include = append(node.Include, included)
+		}
 		e.expandFile(target)
 	}
 }

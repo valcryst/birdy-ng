@@ -125,13 +125,21 @@ func renderChainBody(codec *chainRulesCodec, spec chainSpec) ([]string, bool) {
 }
 
 type chainRulesCodec struct {
-	catalog   bgpTemplateCatalog
-	file      string
-	localAS   string
-	family    string
-	direction string
-	field     string
-	problems  builderProblems
+	catalog        bgpTemplateCatalog
+	file           string
+	localAS        string
+	family         string
+	direction      string
+	field          string
+	problems       builderProblems
+	peerPrefixSets map[string]bool
+}
+
+func (c chainRulesCodec) prefixSetReadable(name string) bool {
+	if c.peerPrefixSets != nil {
+		return c.peerPrefixSets[name]
+	}
+	return c.catalog.prefixSetReadableFrom(c.file, name)
 }
 
 func (c *chainRulesCodec) refuse(at, message string) {
@@ -231,14 +239,23 @@ func (c *chainRulesCodec) renderCondition(condition chainCondition) (string, str
 	var term string
 	switch condition.Kind {
 	case chainConditionFunction:
-		function, declared := c.catalog.function(condition.Text)
-		if !declared || !function.Marker.Fits(c.family, c.direction) {
-			return "", condition.Text + " is not a function declared once with no parameters and a bool result for this channel direction."
-		}
-		if message := c.readable(function.Name); message != "" {
+		written, message := c.functionCondition(condition.Text)
+		if message != "" {
 			return "", message
 		}
-		term = function.Name + "()"
+		term = written
+	case chainConditionPrefixSet:
+		written, message := c.prefixSetCondition(condition.Text)
+		if message != "" {
+			return "", message
+		}
+		term = written
+	case chainConditionPrefixLength, chainConditionPathLength:
+		written, message := c.lengthCondition(condition)
+		if message != "" {
+			return "", message
+		}
+		term = written
 	case chainConditionExpression:
 		if message := builderExpressionProblem(condition.Text); message != "" {
 			return "", message
@@ -251,6 +268,46 @@ func (c *chainRulesCodec) renderCondition(condition chainCondition) (string, str
 		return "!(" + term + ")", ""
 	}
 	return "(" + term + ")", ""
+}
+
+func (c *chainRulesCodec) functionCondition(name string) (string, string) {
+	function, declared := c.catalog.function(name)
+	if !declared || !function.Marker.Fits(c.family, c.direction) {
+		return "", name + " is not a function declared once with no parameters and a bool result for this channel direction."
+	}
+	if message := c.readable(function.Name); message != "" {
+		return "", message
+	}
+	return function.Name + "()", ""
+}
+
+func (c *chainRulesCodec) prefixSetCondition(name string) (string, string) {
+	set, declared := c.catalog.prefixSet(name)
+	if !declared || set.Family != c.family {
+		return "", "choose a prefix set of the " + c.family + " family."
+	}
+	if !c.prefixSetReadable(set.Name) {
+		return "", set.Name + " is not declared before this block."
+	}
+	return "net ~ " + set.Name, ""
+}
+
+func (c *chainRulesCodec) lengthCondition(condition chainCondition) (string, string) {
+	limit, ok := chainConditionLengthLimit(condition.Kind, c.family)
+	if !ok {
+		return "", "choose a condition kind this channel direction takes."
+	}
+	if !slices.Contains(chainConditionOpChoices(), condition.Op) {
+		return "", "choose one of the offered operators."
+	}
+	if message := builderNumberProblem(condition.Text, 0, limit, true); message != "" {
+		return "", message
+	}
+	attribute := "net.len "
+	if condition.Kind == chainConditionPathLength {
+		attribute = "bgp_path.len "
+	}
+	return attribute + condition.Op + " " + condition.Text, ""
 }
 
 func (c *chainRulesCodec) renderDefault(d chainDefault) chainRulePlan {

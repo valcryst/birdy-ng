@@ -11,6 +11,7 @@ type chainRulesRequest struct {
 	Direction   string
 	Spec        chainSpec
 	Functions   []builderChoiceView
+	PrefixSets  []builderChoiceView
 	Communities []builderChoiceView
 	Hidden      bool
 	Locked      bool
@@ -28,6 +29,7 @@ type chainRulesView struct {
 	ConditionKinds []builderChoiceView
 	ActionKinds    []builderChoiceView
 	Functions      []builderChoiceView
+	PrefixSets     []builderChoiceView
 	Communities    []builderChoiceView
 
 	// Hidden reports an option that does not name a chain and Locked a chain the page may
@@ -53,9 +55,11 @@ func newChainRulesView(req chainRulesRequest) chainRulesView {
 		Locked:         req.Locked,
 		ConditionKinds: chainConditionKindChoicesView(),
 		ActionKinds:    chainActionKindChoicesView(req.Direction),
+		PrefixSets:     req.PrefixSets,
 	}
+	choices := chainRuleChoices{functions: req.Functions, prefixSets: req.PrefixSets, actionKinds: view.ActionKinds}
 	for at, rule := range req.Spec.Rules {
-		view.Rules = append(view.Rules, chainRuleViewOf(req.Prefix, at, rule, req.Functions, view.ActionKinds, req.Locked))
+		view.Rules = append(view.Rules, chainRuleViewOf(req.Prefix, at, rule, choices, req.Locked))
 	}
 	view.Default = chainDefaultViewOf(req.Prefix, req.Spec.Default, view.ActionKinds, req.Locked)
 	return view
@@ -80,15 +84,22 @@ func (r chainRuleView) MatchVisible() bool {
 }
 
 type chainConditionView struct {
-	Prefix    string
-	Index     int
-	Kind      string
-	Not       bool
-	Text      string
-	Kinds     []builderChoiceView
-	Choices   []builderChoiceView
-	CanRemove bool
-	Disabled  bool
+	Prefix     string
+	Index      int
+	Kind       string
+	Not        bool
+	Op         string
+	Text       string
+	Kinds      []builderChoiceView
+	Operators  []builderChoiceView
+	Functions  []builderChoiceView
+	PrefixSets []builderChoiceView
+	CanRemove  bool
+	Disabled   bool
+}
+
+func (v chainConditionView) LengthKinds() []string {
+	return []string{string(chainConditionPrefixLength), string(chainConditionPathLength)}
 }
 
 type chainActionView struct {
@@ -114,7 +125,7 @@ func chainRulePrefix(prefix string, at int) string {
 	return prefix + "_rule_" + strconv.Itoa(at)
 }
 
-func chainRuleViewOf(prefix string, at int, rule chainRule, functions, actionKinds []builderChoiceView, disabled bool) chainRuleView {
+func chainRuleViewOf(prefix string, at int, rule chainRule, choices chainRuleChoices, disabled bool) chainRuleView {
 	row := chainRulePrefix(prefix, at)
 	view := chainRuleView{
 		Prefix: row, Number: at + 1,
@@ -122,34 +133,57 @@ func chainRuleViewOf(prefix string, at int, rule chainRule, functions, actionKin
 		Decisions: chainDecisionChoices(), Matches: chainMatchChoices(), Disabled: disabled,
 	}
 	for index, condition := range rule.Conditions {
-		view.Conditions = append(view.Conditions, chainConditionViewOf(row, index, condition, functions, len(rule.Conditions) > 1, disabled))
+		view.Conditions = append(view.Conditions, chainConditionViewOf(chainConditionViewRequest{
+			RulePrefix: row, Index: index, Condition: condition,
+			Functions: choices.functions, PrefixSets: choices.prefixSets,
+			CanRemove: len(rule.Conditions) > 1, Disabled: disabled,
+		}))
 	}
 	for index, action := range rule.Actions {
-		view.Actions = append(view.Actions, chainActionViewOf(row, index, action, actionKinds, disabled))
+		view.Actions = append(view.Actions, chainActionViewOf(row, index, action, choices.actionKinds, disabled))
 	}
 	return view
 }
 
-func chainConditionViewOf(rulePrefix string, index int, condition chainCondition, functions []builderChoiceView, canRemove, disabled bool) chainConditionView {
+type chainRuleChoices struct {
+	functions   []builderChoiceView
+	prefixSets  []builderChoiceView
+	actionKinds []builderChoiceView
+}
+
+type chainConditionViewRequest struct {
+	RulePrefix string
+	Index      int
+	Condition  chainCondition
+	Functions  []builderChoiceView
+	PrefixSets []builderChoiceView
+	CanRemove  bool
+	Disabled   bool
+}
+
+func chainConditionViewOf(request chainConditionViewRequest) chainConditionView {
+	condition := request.Condition
 	return chainConditionView{
-		Prefix: rulePrefix, Index: index,
-		Kind: string(condition.Kind), Not: condition.Not, Text: condition.Text,
-		Kinds:     chainConditionKindChoicesView(),
-		Choices:   chainFunctionChoices(functions, condition),
-		CanRemove: canRemove, Disabled: disabled,
+		Prefix: request.RulePrefix, Index: request.Index,
+		Kind: string(condition.Kind), Not: condition.Not, Op: condition.Op, Text: condition.Text,
+		Kinds:      chainConditionKindChoicesView(),
+		Operators:  choiceViews(chainConditionOpChoices()),
+		Functions:  chainPostedChoice(request.Functions, condition, chainConditionFunction, condition.Text+"()"),
+		PrefixSets: chainPostedChoice(request.PrefixSets, condition, chainConditionPrefixSet, condition.Text),
+		CanRemove:  request.CanRemove, Disabled: request.Disabled,
 	}
 }
 
-// chainFunctionChoices keeps a posted function selectable that the config no longer
-// offers, so a refused save shows back what was sent instead of switching the value.
-func chainFunctionChoices(functions []builderChoiceView, condition chainCondition) []builderChoiceView {
-	if condition.Kind != chainConditionFunction || condition.Text == "" {
-		return functions
+// chainPostedChoice keeps a posted value selectable that the config no longer offers,
+// so a refused save shows back what was sent instead of switching the value.
+func chainPostedChoice(choices []builderChoiceView, condition chainCondition, kind chainConditionKind, label string) []builderChoiceView {
+	if condition.Kind != kind || condition.Text == "" {
+		return choices
 	}
-	if slices.ContainsFunc(functions, func(choice builderChoiceView) bool { return choice.Value == condition.Text }) {
-		return functions
+	if slices.ContainsFunc(choices, func(choice builderChoiceView) bool { return choice.Value == condition.Text }) {
+		return choices
 	}
-	return append(slices.Clone(functions), builderChoiceView{Value: condition.Text, Label: condition.Text + "()"})
+	return append(slices.Clone(choices), builderChoiceView{Value: condition.Text, Label: label})
 }
 
 func chainActionViewOf(prefix string, index int, action chainAction, kinds []builderChoiceView, disabled bool) chainActionView {
@@ -198,8 +232,9 @@ func (v chainRulesView) BlankRule() chainRuleView {
 func (v chainRulesView) BlankCondition() chainConditionView {
 	return chainConditionView{
 		Prefix: chainRulePrefix(v.Prefix, 0), Index: 0,
-		Kind:  string(chainConditionExpression),
-		Kinds: v.ConditionKinds, Choices: v.Functions, Disabled: v.Locked,
+		Kind: string(chainConditionExpression), Kinds: v.ConditionKinds,
+		Operators: choiceViews(chainConditionOpChoices()),
+		Functions: v.Functions, PrefixSets: v.PrefixSets, Disabled: v.Locked,
 	}
 }
 
@@ -246,6 +281,12 @@ func chainConditionKindLabel(kind chainConditionKind) string {
 	switch kind {
 	case chainConditionFunction:
 		return "Function"
+	case chainConditionPrefixSet:
+		return "Prefix set"
+	case chainConditionPrefixLength:
+		return "Prefix length"
+	case chainConditionPathLength:
+		return "AS path length"
 	case chainConditionExpression:
 		return "BIRD expression"
 	}

@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
@@ -10,9 +11,10 @@ import (
 )
 
 type peerChainReader struct {
-	catalog bgpTemplateCatalog
-	localAS string
-	file    string
+	catalog    bgpTemplateCatalog
+	localAS    string
+	file       string
+	prefixSets map[string]bool
 }
 
 type peerChainPage struct {
@@ -22,7 +24,7 @@ type peerChainPage struct {
 
 func (r peerChainReader) codec(family, direction string) chainRulesCodec {
 	return chainRulesCodec{
-		catalog: r.catalog, localAS: r.localAS, file: r.file,
+		catalog: r.catalog, localAS: r.localAS, file: r.file, peerPrefixSets: r.prefixSets,
 		family: family, direction: direction,
 		field: builderChannelInput(family, direction) + "_chain_box",
 	}
@@ -58,6 +60,13 @@ func (r peerChainReader) chainRules(req chainRulesRequest) chainRulesView {
 	req.Communities = make([]builderChoiceView, 0, len(r.catalog.Communities))
 	for _, community := range r.catalog.Communities {
 		req.Communities = append(req.Communities, builderChoiceView{Value: community.Name, Label: community.Name})
+	}
+	if req.PrefixSets == nil {
+		for _, set := range r.catalog.prefixSetsFor(req.Family) {
+			if r.prefixSets[set.Name] {
+				req.PrefixSets = append(req.PrefixSets, builderChoiceView{Value: set.Name, Label: set.Name})
+			}
+		}
 	}
 	return newChainRulesView(req)
 }
@@ -303,10 +312,41 @@ func (c chainRulesCodec) parseCondition(text string) (chainCondition, bool) {
 			return chainCondition{Kind: chainConditionFunction, Text: name}, true
 		}
 	}
+	if match := chainPrefixSetPattern.FindStringSubmatch(text); match != nil {
+		if set, declared := c.catalog.prefixSet(match[1]); declared && set.Family == c.family && c.prefixSetReadable(set.Name) {
+			return chainCondition{Kind: chainConditionPrefixSet, Text: set.Name}, true
+		}
+	}
+	if condition, ok := c.readLengthCondition(chainConditionPrefixLength, chainPrefixLengthPattern, text); ok {
+		return condition, true
+	}
+	if condition, ok := c.readLengthCondition(chainConditionPathLength, chainPathLengthPattern, text); ok {
+		return condition, true
+	}
 	if builderExpressionProblem(text) != "" {
 		return chainCondition{}, false
 	}
 	return chainCondition{Kind: chainConditionExpression, Text: text}, true
+}
+
+var (
+	chainPrefixSetPattern    = regexp.MustCompile(`^net ~ ([A-Za-z_][A-Za-z0-9_]*)$`)
+	chainPrefixLengthPattern = regexp.MustCompile(`^net[.]len (>=|<=|>|<|=|!=) ([0-9]+)$`)
+	chainPathLengthPattern   = regexp.MustCompile(`^bgp_path[.]len (>=|<=|>|<|=|!=) ([0-9]+)$`)
+)
+
+// readLengthCondition types a length comparison only inside the family's editor range;
+// a larger number BIRD accepts stays the plain expression it then is.
+func (c chainRulesCodec) readLengthCondition(kind chainConditionKind, pattern *regexp.Regexp, text string) (chainCondition, bool) {
+	match := pattern.FindStringSubmatch(text)
+	if match == nil {
+		return chainCondition{}, false
+	}
+	limit, ok := chainConditionLengthLimit(kind, c.family)
+	if !ok || builderNumberProblem(match[2], 0, limit, true) != "" {
+		return chainCondition{}, false
+	}
+	return chainCondition{Kind: kind, Op: match[1], Text: match[2]}, true
 }
 
 func (c chainRulesCodec) readDefault(lines []string) (chainDefault, bool) {
@@ -387,11 +427,8 @@ func readActionLine(line string) (chainAction, bool) {
 // read, so an order, layout, duplicate or spelling the renderer would change stays
 // read-only.
 func (c chainRulesCodec) rendersBack(spec chainSpec, body string) bool {
-	fresh := chainRulesCodec{
-		catalog: c.catalog, file: c.file, localAS: c.localAS,
-		family: c.family, direction: c.direction, field: c.field,
-	}
-	rendered, ok := fresh.render(spec)
+	c.problems = nil
+	rendered, ok := c.render(spec)
 	if !ok {
 		return false
 	}
@@ -527,15 +564,16 @@ func nodeWithSpan(nodes []*birdcfg.Node, span birdcfg.Span) *birdcfg.Node {
 	return nil
 }
 
-func (s *Server) peerChainCatalog(saved *birdcfg.ParsedConfig, pending configmap.Draft) bgpTemplateCatalog {
-	files := saved.Files
+func (s *Server) peerChainCatalog(saved *birdcfg.ParsedConfig, pending configmap.Draft) (bgpTemplateCatalog, *readOrder) {
 	if draftStagesNothing(pending) {
-		return newBGPTemplateCatalog(files)
+		return newBGPTemplateCatalog(saved.Files), newReadOrder(saved.Files)
 	}
-	if candidate, blockers, err := s.adaptiveEdits(saved, pending); err == nil && len(blockers) == 0 {
-		files = candidate.parsed.Files
+	candidate, blockers, err := s.adaptiveEdits(saved, pending)
+	if err != nil || len(blockers) != 0 {
+		return newBGPTemplateCatalog(saved.Files), newReadOrder(nil)
 	}
-	return newBGPTemplateCatalog(files)
+	files := candidate.parsed.Files
+	return newBGPTemplateCatalog(files), newReadOrder(files)
 }
 
 func draftStagesNothing(draft configmap.Draft) bool {

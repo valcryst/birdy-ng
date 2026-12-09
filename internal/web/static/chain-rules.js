@@ -55,6 +55,17 @@
     syncActions(row, prefix);
   }
 
+  function syncPeerPrefixSets(root) {
+    const template = root.closest('form[data-peer-create]')?.elements.namedItem('template');
+    if (!template || template.selectedIndex < 0) return;
+    const position = `,${template.selectedIndex},`;
+    root.querySelectorAll('[data-condition-kind="prefix-set"] option[data-visible-in]')
+      .forEach((option) => {
+        option.hidden = !option.dataset.visibleIn.includes(position) && !option.selected;
+        option.disabled = option.hidden;
+      });
+  }
+
   function renumber(root) {
     const prefix = root.dataset.rulesPrefix;
     const rows = root.querySelector('[data-rule-list]').children;
@@ -62,6 +73,7 @@
     const fallback = root.querySelector('[data-default-rule]');
     setNames(fallback.querySelector('.rule-row-head'), `${prefix}_default`);
     syncActions(fallback, `${prefix}_default`);
+    syncPeerPrefixSets(root);
   }
 
   function clone(root, name) {
@@ -125,7 +137,10 @@
         event.target.closest(ownerSelector).querySelector('[data-action-list]').replaceChildren();
       }
       if (field === 'action' || field === 'kind') renumber(root);
+      if (field === 'text') syncPeerPrefixSets(root);
     });
+    root.closest('form[data-peer-create]')?.elements.namedItem('template')
+      ?.addEventListener('change', () => syncPeerPrefixSets(root));
     root.addEventListener('rules:clear', () => clearRules(root));
     renumber(root);
   });
