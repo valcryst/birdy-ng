@@ -303,10 +303,19 @@ func (c chainRulesCodec) readCondition(text string) (chainCondition, bool) {
 	return condition, true
 }
 
-// parseCondition recognizes the typed condition a text states, ending with the plain
-// expression: a name this config does not declare stays editable as the expression it
-// then is.
 func (c chainRulesCodec) parseCondition(text string) (chainCondition, bool) {
+	if match := chainRouteSourcePattern.FindStringSubmatch(text); match != nil {
+		return readRouteSourceCondition(text, match[1])
+	}
+	for _, attribute := range []string{communityAttribute, communityLargeAttribute} {
+		if operand, ok := strings.CutSuffix(text, " ~ "+attribute); ok {
+			return c.readCommunityCondition(text, operand, attribute)
+		}
+	}
+	return c.parseOtherCondition(text)
+}
+
+func (c chainRulesCodec) parseOtherCondition(text string) (chainCondition, bool) {
 	if name, ok := strings.CutSuffix(text, "()"); ok && builderSymbolPattern.MatchString(name) {
 		if function, declared := c.catalog.function(name); declared && function.Marker.Fits(c.family, c.direction) {
 			return chainCondition{Kind: chainConditionFunction, Text: name}, true

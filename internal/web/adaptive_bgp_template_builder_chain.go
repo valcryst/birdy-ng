@@ -236,38 +236,33 @@ func (c *chainRulesCodec) renderConditions(number int, conditions []chainConditi
 }
 
 func (c *chainRulesCodec) renderCondition(condition chainCondition) (string, string) {
-	var term string
-	switch condition.Kind {
-	case chainConditionFunction:
-		written, message := c.functionCondition(condition.Text)
-		if message != "" {
-			return "", message
-		}
-		term = written
-	case chainConditionPrefixSet:
-		written, message := c.prefixSetCondition(condition.Text)
-		if message != "" {
-			return "", message
-		}
-		term = written
-	case chainConditionPrefixLength, chainConditionPathLength:
-		written, message := c.lengthCondition(condition)
-		if message != "" {
-			return "", message
-		}
-		term = written
-	case chainConditionExpression:
-		if message := builderExpressionProblem(condition.Text); message != "" {
-			return "", message
-		}
-		term = condition.Text
-	default:
-		return "", "choose a condition kind this channel direction takes."
+	term, message := c.conditionTerm(condition)
+	if message != "" {
+		return "", message
 	}
 	if condition.Not {
 		return "!(" + term + ")", ""
 	}
 	return "(" + term + ")", ""
+}
+
+func (c *chainRulesCodec) conditionTerm(condition chainCondition) (string, string) {
+	switch condition.Kind {
+	case chainConditionFunction:
+		return c.functionCondition(condition.Text)
+	case chainConditionPrefixSet:
+		return c.prefixSetCondition(condition.Text)
+	case chainConditionPrefixLength, chainConditionPathLength:
+		return c.lengthCondition(condition)
+	case chainConditionCommunity:
+		return c.communityCondition(condition.Text)
+	case chainConditionSource:
+		return routeSourceCondition(condition.Sources)
+	case chainConditionExpression:
+		return condition.Text, builderExpressionProblem(condition.Text)
+	default:
+		return "", "choose a condition kind this channel direction takes."
+	}
 }
 
 func (c *chainRulesCodec) functionCondition(name string) (string, string) {

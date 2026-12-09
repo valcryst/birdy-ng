@@ -105,6 +105,84 @@ func TestAdaptivePeerChannelRulesStageExactBody(t *testing.T) {
 		"      if (ok_v4()) then reject;\n      if !(bgp_path.len > 64) then reject;")
 }
 
+const chainCommunitySourceGolden = `# birdy-chain: ipv4 import
+if ((65000, 300) ~ bgp_community) then reject;
+if (EDGE_TAG ~ bgp_large_community) && (source ~ [ RTS_OSPF, RTS_BGP ]) then reject;
+accept;`
+
+func TestAdaptivePeerCommunityAndSourceConditions(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), chainCommunityFixture+adaptivePeerConfPlainFilters)
+	adoptValidAdaptiveConfig(t, env)
+	assertChainMatchFields(t, env)
+
+	form := builderForm(
+		"neighbor", "10.77.3.3", "ipv4_import", "chain",
+		"ipv4_import_rule_0_action", "reject", "ipv4_import_default_action", "accept",
+		"ipv4_import_rule_0_cond_0_kind", "community", "ipv4_import_rule_0_cond_0_text", "MISSING_TAG",
+		"ipv4_import_rule_1_action", "reject", "ipv4_import_rule_1_match", "all",
+		"ipv4_import_rule_1_cond_0_kind", "community", "ipv4_import_rule_1_cond_0_text", "EDGE_TAG",
+		"ipv4_import_rule_1_cond_1_kind", "source",
+	)
+	const sources = "ipv4_import_rule_1_cond_1_text"
+	const community = "ipv4_import_rule_0_cond_0_text"
+	form[sources] = []string{"RTS_BGP", "RTS_OSPF"}
+	assertPrefixSetPostRefused(t, env, prefixSetPeerEdit, form, "The config has no community named MISSING_TAG.")
+	form.Set(community, "(65000, 300, 1, 2)")
+	assertPrefixSetPostRefused(t, env, prefixSetPeerEdit, form, "A community is a tuple like")
+	form.Set(community, "65000:300")
+	form.Add(sources, "RTS_PERF")
+	assertPrefixSetPostRefused(t, env, prefixSetPeerEdit, form, "Unknown route source RTS_PERF.")
+	assertNoPeerDraft(t, env, "refused community and route source conditions")
+
+	form[sources] = []string{"RTS_BGP", "RTS_OSPF"}
+	assertSeeOther(t, postAdaptiveForm(t, env, prefixSetPeerEdit, form), "stage the typed matches")
+	channels := onlyPeerChange(t, storedDraft(t, env)).Channels
+	if len(channels) != 1 || channels[0].ImportChain == nil {
+		t.Fatalf("channels = %+v, want one import chain", channels)
+	}
+	body := channels[0].ImportChain.Body
+	if body != chainCommunitySourceGolden {
+		t.Fatalf("chain body =\n%s\nwant\n%s", body, chainCommunitySourceGolden)
+	}
+	assertChainCommunitySourceBIRD(t, body, strings.Replace(body, "ipv4 import", "ipv4 export", 1))
+	assertStagedChainMatchFields(t, env)
+}
+
+func assertStagedChainMatchFields(t *testing.T, env *testEnv) {
+	t.Helper()
+	page := env.do(t, "GET", prefixSetPeerEdit, nil).Body.String()
+	for _, want := range []string{
+		`list="ipv4_import-community-names" value="EDGE_TAG">`,
+		`name="ipv4_import_rule_1_cond_1_text" value="RTS_OSPF" checked>`,
+		`name="ipv4_import_rule_1_cond_1_text" value="RTS_BGP" checked>`,
+		`name="ipv4_import_rule_1_cond_1_text" value="RTS_STATIC">`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the staged rules page should contain %q", want)
+		}
+	}
+}
+
+func assertChainMatchFields(t *testing.T, env *testEnv) {
+	t.Helper()
+	for _, path := range []string{prefixSetPeerEdit, "/peers/new", "/peers/templates/new"} {
+		page := env.do(t, "GET", path, nil).Body.String()
+		for _, want := range []string{
+			`<datalist id="ipv4_import-community-names">`,
+			`<option value="EDGE_TAG"`,
+			`placeholder="Name or 65000:666" autocomplete="off" list="ipv4_import-community-names"`,
+			`<option value="community">Community match</option>`,
+			`<option value="source">Route source</option>`,
+			`type="checkbox" data-rule-field="text" name="ipv4_import_rule_0_cond_0_text" value="RTS_OSPF_EXT2" disabled`,
+		} {
+			if !strings.Contains(page, want) {
+				t.Errorf("GET %s should contain %q", path, want)
+			}
+		}
+	}
+}
+
 const adaptivePeerConfPlainFilters = `template bgp verizon {
   local as 65547;
   ipv4 {

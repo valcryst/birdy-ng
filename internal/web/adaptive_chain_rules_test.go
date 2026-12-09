@@ -65,6 +65,9 @@ func chainSpecText(spec chainSpec) string {
 			if condition.Kind == chainConditionPrefixLength || condition.Kind == chainConditionPathLength {
 				text = string(condition.Kind) + ":" + condition.Op + " " + condition.Text
 			}
+			if condition.Kind == chainConditionSource {
+				text = "source:" + strings.Join(condition.Sources, ", ")
+			}
 			if condition.Not {
 				text = "!" + text
 			}

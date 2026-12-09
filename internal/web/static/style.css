@@ -1174,6 +1174,7 @@ textarea {
 }
 .rules .rule-row-head select, .rules .rule-cond > select, .rules .rule-act > select { width: auto; }
 .rules .rule-cond > span, .rules .rule-act > span { flex: 1 1 10rem; min-width: 0; }
+.rule-source-options:not([hidden]) { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .rules [data-rule-actions] { margin-top: var(--space-2); }
 .rules .rule-number { font-weight: 600; }
 .rules .icon-action[disabled] { opacity: 0.35; cursor: default; }

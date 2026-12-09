@@ -16,9 +16,13 @@ func parseChainFields(form url.Values, prefix string) chainSpec {
 		conditions: make(map[int]map[int]chainCondition),
 		actions:    make(map[int]map[int]chainPostedAction),
 	}
-	for key := range form {
+	for key, values := range form {
 		split, ok := splitChainFieldKey(key, prefix)
 		if !ok {
+			continue
+		}
+		if split.condition >= 0 {
+			posted.readCondition(split, values)
 			continue
 		}
 		posted.read(split, strings.TrimSpace(form.Get(key)))
@@ -114,8 +118,6 @@ type chainFieldBuilder struct {
 
 func (b *chainFieldBuilder) read(key chainFieldKey, value string) {
 	switch {
-	case key.condition >= 0:
-		b.readCondition(key, value)
 	case key.action >= 0:
 		b.readAction(key, value)
 	case key.name == "match":
@@ -127,7 +129,11 @@ func (b *chainFieldBuilder) read(key chainFieldKey, value string) {
 	}
 }
 
-func (b *chainFieldBuilder) readCondition(key chainFieldKey, value string) {
+func (b *chainFieldBuilder) readCondition(key chainFieldKey, values []string) {
+	if len(values) == 0 {
+		return
+	}
+	value := strings.TrimSpace(values[0])
 	posted := b.conditions[key.rule]
 	if posted == nil {
 		posted = make(map[int]chainCondition)
@@ -143,6 +149,7 @@ func (b *chainFieldBuilder) readCondition(key chainFieldKey, value string) {
 		condition.Op = value
 	case "text":
 		condition.Text = value
+		condition.Sources = values
 	default:
 		return
 	}
@@ -230,6 +237,11 @@ func chainConditionValues(posted map[int]chainCondition) []chainCondition {
 		condition := posted[index]
 		if condition.Kind != chainConditionPrefixLength && condition.Kind != chainConditionPathLength {
 			condition.Op = ""
+		}
+		if condition.Kind == chainConditionSource {
+			condition.Text = ""
+		} else {
+			condition.Sources = nil
 		}
 		conditions = append(conditions, condition)
 	}

@@ -3,6 +3,7 @@ package web
 import (
 	"slices"
 	"strconv"
+	"strings"
 )
 
 type chainRulesRequest struct {
@@ -90,12 +91,33 @@ type chainConditionView struct {
 	Not        bool
 	Op         string
 	Text       string
+	Sources    []string
 	Kinds      []builderChoiceView
 	Operators  []builderChoiceView
 	Functions  []builderChoiceView
 	PrefixSets []builderChoiceView
 	CanRemove  bool
 	Disabled   bool
+}
+
+// CommunityListID stays tied to the channel when its rule rows are renumbered.
+func (v chainConditionView) CommunityListID() string {
+	prefix, _, _ := strings.Cut(v.Prefix, "_rule_")
+	return prefix + "-community-names"
+}
+
+type chainRouteSourceChoice struct {
+	Name    string
+	Checked bool
+}
+
+// RouteSourceChoices keeps the checkbox order independent of the submitted order.
+func (v chainConditionView) RouteSourceChoices() []chainRouteSourceChoice {
+	choices := make([]chainRouteSourceChoice, 0, len(chainRouteSources))
+	for _, source := range chainRouteSources {
+		choices = append(choices, chainRouteSourceChoice{Name: source, Checked: slices.Contains(v.Sources, source)})
+	}
+	return choices
 }
 
 func (v chainConditionView) LengthKinds() []string {
@@ -165,7 +187,7 @@ func chainConditionViewOf(request chainConditionViewRequest) chainConditionView 
 	condition := request.Condition
 	return chainConditionView{
 		Prefix: request.RulePrefix, Index: request.Index,
-		Kind: string(condition.Kind), Not: condition.Not, Op: condition.Op, Text: condition.Text,
+		Kind: string(condition.Kind), Not: condition.Not, Op: condition.Op, Text: condition.Text, Sources: condition.Sources,
 		Kinds:      chainConditionKindChoicesView(),
 		Operators:  choiceViews(chainConditionOpChoices()),
 		Functions:  chainPostedChoice(request.Functions, condition, chainConditionFunction, condition.Text+"()"),
@@ -287,6 +309,10 @@ func chainConditionKindLabel(kind chainConditionKind) string {
 		return "Prefix length"
 	case chainConditionPathLength:
 		return "AS path length"
+	case chainConditionCommunity:
+		return "Community match"
+	case chainConditionSource:
+		return "Route source"
 	case chainConditionExpression:
 		return "BIRD expression"
 	}

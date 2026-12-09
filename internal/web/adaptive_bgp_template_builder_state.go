@@ -70,6 +70,8 @@ const (
 	chainConditionPrefixSet    chainConditionKind = "prefix-set"
 	chainConditionPrefixLength chainConditionKind = "prefix-length"
 	chainConditionPathLength   chainConditionKind = "path-length"
+	chainConditionCommunity    chainConditionKind = "community"
+	chainConditionSource       chainConditionKind = "source"
 	chainConditionExpression   chainConditionKind = "expression"
 )
 
@@ -83,10 +85,11 @@ const (
 )
 
 type chainCondition struct {
-	Kind chainConditionKind
-	Not  bool
-	Op   string
-	Text string
+	Kind    chainConditionKind
+	Not     bool
+	Op      string
+	Text    string
+	Sources []string
 }
 
 type chainAction struct {
@@ -116,6 +119,8 @@ func chainConditionKindChoices() []chainConditionKind {
 		chainConditionPrefixSet,
 		chainConditionPrefixLength,
 		chainConditionPathLength,
+		chainConditionCommunity,
+		chainConditionSource,
 		chainConditionExpression,
 	}
 }

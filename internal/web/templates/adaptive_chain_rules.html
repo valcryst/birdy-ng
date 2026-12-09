@@ -8,6 +8,9 @@
 	{{template "chain-rule-default" .Default}}
 	{{if .Communities}}<div class="hint">Defined: {{range .Communities}}<span class="chip mono"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}>{{.Label}}</span> {{end}}</div>{{end}}
 	<template data-rule-template="rule">{{template "chain-rule" .BlankRule}}</template>
+	<datalist id="{{.Prefix}}-community-names">
+		{{range .Communities}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}></option>{{end}}
+	</datalist>
 	<template data-rule-template="condition">{{template "chain-condition" .BlankCondition}}</template>
 	<template data-rule-template="action">{{template "chain-action" .BlankAction}}</template>
 </fieldset>
@@ -80,6 +83,14 @@
 		<input type="text" inputmode="numeric" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="Length" placeholder="Length" autocomplete="off" value="{{if $active}}{{$condition.Text}}{{end}}"{{if or $condition.Disabled (not $active)}} disabled{{end}}>
 	</span>
 	{{end}}
+	<span data-condition-kind="community"{{if ne .Kind "community"}} hidden{{end}}>
+		<input type="text" data-rule-field="text" name="{{.Prefix}}_cond_{{.Index}}_text" class="mono" aria-label="Community name or literal" placeholder="Name or 65000:666" autocomplete="off" list="{{.CommunityListID}}" value="{{if eq .Kind "community"}}{{.Text}}{{end}}"{{if or .Disabled (ne .Kind "community")}} disabled{{end}}>
+	</span>
+	<span class="rule-source-options" role="group" aria-label="Route sources" data-condition-kind="source"{{if ne .Kind "source"}} hidden{{end}}>
+		{{range .RouteSourceChoices}}
+		<label class="check mono"><input type="checkbox" data-rule-field="text" name="{{$condition.Prefix}}_cond_{{$condition.Index}}_text" value="{{.Name}}"{{if .Checked}} checked{{end}}{{if or $condition.Disabled (ne $condition.Kind "source")}} disabled{{end}}> {{.Name}}</label>
+		{{end}}
+	</span>
 	<span data-condition-kind="expression"{{if ne .Kind "expression"}} hidden{{end}}>
 		<input type="text" data-rule-field="text" name="{{.Prefix}}_cond_{{.Index}}_text" class="mono" aria-label="BIRD expression" placeholder="BIRD expression" autocomplete="off" value="{{if eq .Kind "expression"}}{{.Text}}{{end}}"{{if or .Disabled (ne .Kind "expression")}} disabled{{end}}>
 	</span>
