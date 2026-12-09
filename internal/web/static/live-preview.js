@@ -56,6 +56,7 @@
 			control.setAttribute("aria-invalid", "true");
 			var message = document.createElement("div");
 			message.className = "field-error";
+			if (control.matches("[data-rules-prefix]")) message.style.whiteSpace = "pre-line";
 			message.textContent = fields[name];
 			holder.appendChild(message);
 		});
@@ -125,7 +126,7 @@
 	}
 
 	function syncPeerChannels() {
-		form.querySelectorAll("[data-peer-channel]").forEach(function (el) {
+		form.querySelectorAll("[data-peer-channel]:not([data-chain-panel])").forEach(function (el) {
 			var toggle = document.getElementById("channel_" + el.getAttribute("data-peer-channel"));
 			if (toggle) el.disabled = toggle.value !== "on";
 		});

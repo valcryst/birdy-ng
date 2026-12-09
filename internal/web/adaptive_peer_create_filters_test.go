@@ -87,6 +87,36 @@ func TestAdaptivePeerCreateAFilledFilterSelectsItsChannel(t *testing.T) {
 }`)
 }
 
+func TestAdaptivePeerCreateStagesIPv6ChannelRules(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), newPeerFilterTemplate("    import all;\n"))
+	adoptValidAdaptiveConfig(t, env)
+
+	rec := postAdaptiveForm(t, env, "/peers/new", url.Values{
+		"name": {"EDGE_V6"}, "localAS": {"65000"}, "neighbor": {"2001:db8::2"}, "remoteAS": {"65001"},
+		"ipv6_import": {"all"}, "ipv6_export": {"chain"}, "ipv6_export_default_action": {"reject"},
+		"ipv6_export_rule_10_action": {"accept"}, "ipv6_export_rule_10_cond_0_kind": {"expression"},
+		"ipv6_export_rule_10_cond_0_text": {"true"}, "ipv6_export_rule_10_act_0_kind": {"add-community"},
+		"ipv6_export_rule_10_act_0_text": {"65000:42"},
+		"ipv6_export_rule_2_action":      {"reject"}, "ipv6_export_rule_2_cond_0_kind": {"expression"},
+		"ipv6_export_rule_2_cond_0_text": {"bgp_path.len > 64"},
+	})
+	assertSeeOther(t, rec, "create with IPv6 rules")
+	draft := storedDraft(t, env)
+	channels := onlyPeerChange(t, draft).Channels
+	want := "# birdy-chain: ipv6 export\nif (bgp_path.len > 64) then reject;\n" +
+		"if (true) then {\n  bgp_community.add((65000, 42));\n  accept;\n}\nreject;"
+	if len(channels) != 1 || channels[0].ExportChain == nil || channels[0].ExportChain.Body != want {
+		t.Fatalf("channels = %+v, want the IPv6 export rules in numeric order:\n%s", channels, want)
+	}
+	assertAdaptiveCandidateFile(t, env, draft.Changes, "bird.conf", `      if (bgp_path.len > 64) then reject;
+      if (true) then {
+        bgp_community.add((65000, 42));
+        accept;
+      }
+      reject;`)
+}
+
 func TestAdaptivePeerCreateKeepsTheChannelWithoutAnOverride(t *testing.T) {
 	cases := []struct {
 		name  string

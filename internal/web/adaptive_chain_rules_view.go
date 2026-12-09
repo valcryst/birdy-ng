@@ -1,0 +1,267 @@
+package web
+
+import (
+	"slices"
+	"strconv"
+)
+
+type chainRulesRequest struct {
+	Prefix      string
+	Family      string
+	Direction   string
+	Spec        chainSpec
+	Functions   []builderChoiceView
+	Communities []builderChoiceView
+	Hidden      bool
+	Locked      bool
+}
+
+type chainRulesView struct {
+	Prefix    string
+	Family    string
+	Direction string
+	Exports   bool
+
+	Rules   []chainRuleView
+	Default chainDefaultView
+
+	ConditionKinds []builderChoiceView
+	ActionKinds    []builderChoiceView
+	Functions      []builderChoiceView
+	Communities    []builderChoiceView
+
+	// Hidden reports an option that does not name a chain and Locked a chain the page may
+	// not write; Off is a channel the family switch has turned off.
+	Hidden bool
+	Locked bool
+	Off    bool
+}
+
+// GateDisabled is the state of the fieldset that shows the panel for a chain only. The
+// lock sits on the rules fieldset inside, where the family switch cannot re-enable it.
+func (v chainRulesView) GateDisabled() bool {
+	return v.Hidden || v.Off
+}
+
+func newChainRulesView(req chainRulesRequest) chainRulesView {
+	view := chainRulesView{
+		Prefix: req.Prefix, Family: req.Family, Direction: req.Direction,
+		Exports:        req.Direction == "export",
+		Functions:      req.Functions,
+		Communities:    req.Communities,
+		Hidden:         req.Hidden,
+		Locked:         req.Locked,
+		ConditionKinds: chainConditionKindChoicesView(),
+		ActionKinds:    chainActionKindChoicesView(req.Direction),
+	}
+	for at, rule := range req.Spec.Rules {
+		view.Rules = append(view.Rules, chainRuleViewOf(req.Prefix, at, rule, req.Functions, view.ActionKinds, req.Locked))
+	}
+	view.Default = chainDefaultViewOf(req.Prefix, req.Spec.Default, view.ActionKinds, req.Locked)
+	return view
+}
+
+type chainRuleView struct {
+	Prefix     string
+	Number     int
+	Decision   string
+	Match      string
+	Conditions []chainConditionView
+	Actions    []chainActionView
+	Decisions  []builderChoiceView
+	Matches    []builderChoiceView
+	Disabled   bool
+}
+
+// MatchVisible hides the connector of a rule whose single condition makes it decide
+// nothing.
+func (r chainRuleView) MatchVisible() bool {
+	return len(r.Conditions) > 1
+}
+
+type chainConditionView struct {
+	Prefix    string
+	Index     int
+	Kind      string
+	Not       bool
+	Text      string
+	Kinds     []builderChoiceView
+	Choices   []builderChoiceView
+	CanRemove bool
+	Disabled  bool
+}
+
+type chainActionView struct {
+	Prefix   string
+	Index    int
+	Kind     string
+	Text     string
+	Count    string
+	Kinds    []builderChoiceView
+	Disabled bool
+}
+
+type chainDefaultView struct {
+	Prefix    string
+	Decision  string
+	Actions   []chainActionView
+	Decisions []builderChoiceView
+	Disabled  bool
+}
+
+// chainRulePrefix is the field prefix of rule at, which the wire format numbers from 0.
+func chainRulePrefix(prefix string, at int) string {
+	return prefix + "_rule_" + strconv.Itoa(at)
+}
+
+func chainRuleViewOf(prefix string, at int, rule chainRule, functions, actionKinds []builderChoiceView, disabled bool) chainRuleView {
+	row := chainRulePrefix(prefix, at)
+	view := chainRuleView{
+		Prefix: row, Number: at + 1,
+		Decision: string(rule.Decision), Match: string(rule.Match),
+		Decisions: chainDecisionChoices(), Matches: chainMatchChoices(), Disabled: disabled,
+	}
+	for index, condition := range rule.Conditions {
+		view.Conditions = append(view.Conditions, chainConditionViewOf(row, index, condition, functions, len(rule.Conditions) > 1, disabled))
+	}
+	for index, action := range rule.Actions {
+		view.Actions = append(view.Actions, chainActionViewOf(row, index, action, actionKinds, disabled))
+	}
+	return view
+}
+
+func chainConditionViewOf(rulePrefix string, index int, condition chainCondition, functions []builderChoiceView, canRemove, disabled bool) chainConditionView {
+	return chainConditionView{
+		Prefix: rulePrefix, Index: index,
+		Kind: string(condition.Kind), Not: condition.Not, Text: condition.Text,
+		Kinds:     chainConditionKindChoicesView(),
+		Choices:   chainFunctionChoices(functions, condition),
+		CanRemove: canRemove, Disabled: disabled,
+	}
+}
+
+// chainFunctionChoices keeps a posted function selectable that the config no longer
+// offers, so a refused save shows back what was sent instead of switching the value.
+func chainFunctionChoices(functions []builderChoiceView, condition chainCondition) []builderChoiceView {
+	if condition.Kind != chainConditionFunction || condition.Text == "" {
+		return functions
+	}
+	if slices.ContainsFunc(functions, func(choice builderChoiceView) bool { return choice.Value == condition.Text }) {
+		return functions
+	}
+	return append(slices.Clone(functions), builderChoiceView{Value: condition.Text, Label: condition.Text + "()"})
+}
+
+func chainActionViewOf(prefix string, index int, action chainAction, kinds []builderChoiceView, disabled bool) chainActionView {
+	return chainActionView{
+		Prefix: prefix, Index: index,
+		Kind: string(action.Kind), Text: action.Text, Count: chainActionCount(action),
+		Kinds: kinds, Disabled: disabled,
+	}
+}
+
+// chainActionCount is the copy count the number field shows; only a prepend has one.
+func chainActionCount(action chainAction) string {
+	if action.Kind != chainActionPrepend {
+		return ""
+	}
+	if action.Number < 0 {
+		return ""
+	}
+	return strconv.FormatInt(action.Number, 10)
+}
+
+func chainDefaultViewOf(prefix string, d chainDefault, actionKinds []builderChoiceView, disabled bool) chainDefaultView {
+	if d.Decision == "" {
+		d.Decision = chainReject
+	}
+	view := chainDefaultView{
+		Prefix: prefix + "_default", Decision: string(d.Decision),
+		Decisions: chainDecisionChoices(), Disabled: disabled,
+	}
+	for index, action := range d.Actions {
+		view.Actions = append(view.Actions, chainActionViewOf(view.Prefix, index, action, actionKinds, disabled))
+	}
+	return view
+}
+
+// BlankRule, BlankCondition and BlankAction are the rows the page clones when the
+// operator adds one. renumber overwrites the names they carry.
+func (v chainRulesView) BlankRule() chainRuleView {
+	return chainRuleView{
+		Prefix: chainRulePrefix(v.Prefix, 0), Number: 1,
+		Decision: string(chainReject), Match: string(chainMatchAll),
+		Decisions: chainDecisionChoices(), Matches: chainMatchChoices(), Disabled: v.Locked,
+	}
+}
+
+func (v chainRulesView) BlankCondition() chainConditionView {
+	return chainConditionView{
+		Prefix: chainRulePrefix(v.Prefix, 0), Index: 0,
+		Kind:  string(chainConditionExpression),
+		Kinds: v.ConditionKinds, Choices: v.Functions, Disabled: v.Locked,
+	}
+}
+
+func (v chainRulesView) BlankAction() chainActionView {
+	return chainActionView{
+		Prefix: chainRulePrefix(v.Prefix, 0), Index: 0,
+		Kind: string(chainActionAddCommunity), Kinds: v.ActionKinds, Disabled: v.Locked,
+	}
+}
+
+func chainDecisionChoices() []builderChoiceView {
+	return []builderChoiceView{
+		{Value: string(chainAccept), Label: "Accept"},
+		{Value: string(chainReject), Label: "Reject"},
+	}
+}
+
+func chainMatchChoices() []builderChoiceView {
+	return []builderChoiceView{
+		{Value: string(chainMatchAll), Label: "all"},
+		{Value: string(chainMatchAny), Label: "any"},
+	}
+}
+
+func chainConditionKindChoicesView() []builderChoiceView {
+	kinds := chainConditionKindChoices()
+	choices := make([]builderChoiceView, 0, len(kinds))
+	for _, kind := range kinds {
+		choices = append(choices, builderChoiceView{Value: string(kind), Label: chainConditionKindLabel(kind)})
+	}
+	return choices
+}
+
+func chainActionKindChoicesView(direction string) []builderChoiceView {
+	kinds := chainActionKindChoices(direction)
+	choices := make([]builderChoiceView, 0, len(kinds))
+	for _, kind := range kinds {
+		choices = append(choices, builderChoiceView{Value: string(kind), Label: chainActionKindLabel(kind)})
+	}
+	return choices
+}
+
+func chainConditionKindLabel(kind chainConditionKind) string {
+	switch kind {
+	case chainConditionFunction:
+		return "Function"
+	case chainConditionExpression:
+		return "BIRD expression"
+	}
+	return string(kind)
+}
+
+func chainActionKindLabel(kind chainActionKind) string {
+	switch kind {
+	case chainActionAddCommunity:
+		return "Add community"
+	case chainActionClearCommunity:
+		return "Clear all communities"
+	case chainActionClearLargeCommunity:
+		return "Clear all large communities"
+	case chainActionPrepend:
+		return "Prepend the AS path"
+	}
+	return string(kind)
+}

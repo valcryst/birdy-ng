@@ -81,6 +81,8 @@
 			select.value = "";
 			opened[input] = false;
 			apply(input);
+			const rules = form.querySelector(`[data-rules-prefix="${input}"]`);
+			if (rules) rules.dispatchEvent(new Event("rules:clear"));
 		});
 	}
 

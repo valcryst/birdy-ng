@@ -17,6 +17,8 @@ define EDGE_TAG = (64496, 7, 42);
 define EDGE_STD = (64496, 7);
 
 function ok_v4() -> bool { return true; }
+function is_v4_rpki_invalid() -> bool { return false; }
+function is_ownas_net4() -> bool { return false; }
 function export_only_v4() -> bool {
   # birdy-channel: ipv4 export
   return true;
@@ -59,10 +61,10 @@ func TestBGPTemplateBuilderCatalogOffersOnlyZeroArgumentBoolFunctions(t *testing
 	for _, function := range catalog.Functions {
 		names = append(names, function.Name)
 	}
-	if got := strings.Join(names, ","); got != "ok_v4,export_only_v4" {
-		t.Errorf("callable functions = %q, want ok_v4,export_only_v4 (a parameter or a missing bool return makes a function uncallable)", got)
+	if got := strings.Join(names, ","); got != "ok_v4,is_v4_rpki_invalid,is_ownas_net4,export_only_v4" {
+		t.Errorf("callable functions = %q, want ok_v4,is_v4_rpki_invalid,is_ownas_net4,export_only_v4 (a parameter or a missing bool return makes a function uncallable)", got)
 	}
-	if got := len(catalog.functionsFor("ipv4", "import")); got != 1 {
+	if got := len(catalog.functionsFor("ipv4", "import")); got != 3 {
 		t.Errorf("ipv4 import functions = %d, want 1: the channel marker keeps export_only_v4 out", got)
 	}
 	if got := len(catalog.filtersFor("ipv6", "import")); got != 1 {
@@ -84,8 +86,9 @@ const bgpTemplateBuilderGolden = `  local as OWNAS;
     import limit 1000 action restart;
     import filter {
       # birdy-chain: ipv4 import
-      if !ok_v4() then reject;
-      if !(takes_asn(65001) || net ~ [ 10.0.0.0/8+ ]) then reject;
+      if (ok_v4()) then reject;
+      if (is_v4_rpki_invalid()) then reject;
+      if !(takes_asn(65001)) && (net ~ [ 10.0.0.0/8+ ]) then reject;
       bgp_community.empty;
       bgp_large_community.empty;
       bgp_large_community.add(EDGE_TAG);
@@ -95,11 +98,11 @@ const bgpTemplateBuilderGolden = `  local as OWNAS;
     };
     export filter {
       # birdy-chain: ipv4 export
-      if ok_v4() || (takes_asn(1)) then {
-        bgp_path.prepend(OWNAS);
-        bgp_path.prepend(OWNAS);
+      if (ok_v4()) || (takes_asn(1)) then {
         bgp_community.add(EDGE_STD);
         bgp_community.add((65000, 999));
+        bgp_path.prepend(OWNAS);
+        bgp_path.prepend(OWNAS);
         accept;
       }
       reject;
@@ -111,20 +114,38 @@ const bgpTemplateBuilderGolden = `  local as OWNAS;
     export none;
   };`
 
-func TestBGPTemplateBuilderWritesTheBlockBody(t *testing.T) {
+func TestAdaptiveBGPTemplateRulesRenderAndParse(t *testing.T) {
 	catalog, entry := bgpTemplateBuilderCatalog(t)
 	form := builderForm(
 		"localAS", "OWNAS", "role", "customer", "requireRoles", "on", "multihop", "2", "passive", "off",
 		"enforceFirstAS", "on", "holdTime", "90", "extra", "interpret communities off;",
 		"ipv4_next_hop_self", "ebgp", "ipv4_keep_filtered", "on",
 		"ipv4_import_limit", "1000", "ipv4_import_limit_action", "restart",
-		"ipv4_import_mode", "chain", "ipv4_import_chain", "fn:ok_v4", "ipv4_import_chain_expr", "",
-		"ipv4_import_chain", "raw", "ipv4_import_chain_expr", "takes_asn(65001) || net ~ [ 10.0.0.0/8+ ]",
-		"ipv4_import_tags", "EDGE_TAG\n65000:120\r\n65000:20:1",
-		"ipv4_import_clear_communities", "1", "ipv4_import_clear_large_communities", "1",
-		"ipv4_export_mode", "chain", "ipv4_export_chain", "fn:ok_v4", "ipv4_export_chain_expr", "",
-		"ipv4_export_chain", "raw", "ipv4_export_chain_expr", "takes_asn(1)",
-		"ipv4_export_prepend", "2", "ipv4_export_tags", "EDGE_STD\n(65000, 999)", "ipv4_extra", "add paths tx;",
+		"ipv4_import_mode", "chain",
+		"ipv4_import_rule_0_action", "reject", "ipv4_import_rule_0_match", "all",
+		"ipv4_import_rule_0_cond_0_kind", "function", "ipv4_import_rule_0_cond_0_text", "ok_v4",
+		"ipv4_import_rule_1_action", "reject", "ipv4_import_rule_1_match", "all",
+		"ipv4_import_rule_1_cond_0_kind", "function", "ipv4_import_rule_1_cond_0_text", "is_v4_rpki_invalid",
+		"ipv4_import_rule_2_action", "reject", "ipv4_import_rule_2_match", "all",
+		"ipv4_import_rule_2_cond_0_kind", "expression", "ipv4_import_rule_2_cond_0_text", "takes_asn(65001)",
+		"ipv4_import_rule_2_cond_0_not", "1",
+		"ipv4_import_rule_2_cond_1_kind", "expression", "ipv4_import_rule_2_cond_1_text", "net ~ [ 10.0.0.0/8+ ]",
+		"ipv4_import_default_action", "accept",
+		"ipv4_import_default_act_0_kind", "clear-community",
+		"ipv4_import_default_act_1_kind", "clear-large-community",
+		"ipv4_import_default_act_2_kind", "add-community", "ipv4_import_default_act_2_text", "EDGE_TAG",
+		"ipv4_import_default_act_3_kind", "add-community", "ipv4_import_default_act_3_text", "65000:120",
+		"ipv4_import_default_act_4_kind", "add-community", "ipv4_import_default_act_4_text", "(65000, 20, 1)",
+		"ipv4_export_mode", "chain",
+		"ipv4_export_rule_0_action", "accept", "ipv4_export_rule_0_match", "any",
+		"ipv4_export_rule_0_cond_0_kind", "function", "ipv4_export_rule_0_cond_0_text", "ok_v4",
+		"ipv4_export_rule_0_cond_1_kind", "expression", "ipv4_export_rule_0_cond_1_text", "takes_asn(1)",
+		"ipv4_export_rule_0_act_0_kind", "add-community", "ipv4_export_rule_0_act_0_text", "EDGE_STD",
+		"ipv4_export_rule_0_act_1_kind", "add-community", "ipv4_export_rule_0_act_1_text", "(65000, 999)",
+		"ipv4_export_rule_0_act_2_kind", "prepend", "ipv4_export_rule_0_act_2_text", "OWNAS",
+		"ipv4_export_rule_0_act_2_number", "2",
+		"ipv4_export_default_action", "reject",
+		"ipv4_extra", "add paths tx;",
 		"ipv6_import_mode", "filter", "ipv6_import_filter", "named_in", "ipv6_export_mode", "none",
 	)
 	body, problems := parseBGPTemplateBuilder(form).body(catalog, entry)
@@ -165,11 +186,42 @@ func TestBGPTemplateBuilderWritesNothingForUnselectedOptions(t *testing.T) {
 	}
 }
 
+// chainForm states each field once, so a case names the field it refuses without the
+// first value of a repeated key winning.
+func chainForm(pairs ...string) url.Values {
+	form := url.Values{}
+	for at := 0; at+1 < len(pairs); at += 2 {
+		form.Set(pairs[at], pairs[at+1])
+	}
+	form.Set("mode", builderModeBuilder)
+	return form
+}
+
+func directionRuleForm(prefix, kind, text string) url.Values {
+	return chainForm(
+		prefix+"_mode", "chain", prefix+"_default_action", "accept",
+		prefix+"_rule_0_action", "accept", prefix+"_rule_0_cond_0_kind", kind,
+		prefix+"_rule_0_cond_0_text", text,
+	)
+}
+
+func directionActionForm(prefix, kind, text string) url.Values {
+	form := directionRuleForm(prefix, "expression", "true")
+	form.Set(prefix+"_rule_0_act_0_kind", kind)
+	form.Set(prefix+"_rule_0_act_0_text", text)
+	return form
+}
+
+func directionPrependForm(prefix, text, number string) url.Values {
+	form := directionActionForm(prefix, "prepend", text)
+	form.Set(prefix+"_rule_0_act_0_number", number)
+	return form
+}
+
 func TestBGPTemplateBuilderRefusesWhatBIRDWouldMisread(t *testing.T) {
 	catalog, entry := bgpTemplateBuilderCatalog(t)
-	chain := func(extra ...string) url.Values {
-		return builderForm(append([]string{"ipv4_import_mode", "chain"}, extra...)...)
-	}
+	clearTwice := directionActionForm("ipv4_import", "clear-community", "")
+	clearTwice.Set("ipv4_import_rule_0_act_1_kind", "clear-community")
 	cases := []struct {
 		name  string
 		form  url.Values
@@ -181,24 +233,28 @@ func TestBGPTemplateBuilderRefusesWhatBIRDWouldMisread(t *testing.T) {
 		{"unknown role", builderForm("role", "boss"), "role", "one of the offered values"},
 		{"limit without action", builderForm("ipv4_import_limit", "10"), "ipv4_import_limit_action", "what happens"},
 		{"action without limit", builderForm("ipv4_import_limit_action", "warn"), "ipv4_import_limit", "Enter a limit"},
-		{"entries without a mode", builderForm("ipv4_import_chain", "fn:ok_v4", "ipv4_import_chain_expr", ""), "ipv4_import_mode", "Choose how this direction filters"},
-		{"empty chain", chain(), "ipv4_import_chain_box", "at least one entry"},
-		{"function with a parameter", chain("ipv4_import_chain", "fn:takes_asn", "ipv4_import_chain_expr", ""), "ipv4_import_chain_box", "no parameters and a bool result"},
-		{"function without a bool result", chain("ipv4_import_chain", "fn:terminal_v4", "ipv4_import_chain_expr", ""), "ipv4_import_chain_box", "no parameters and a bool result"},
-		{"function of another direction", chain("ipv4_import_chain", "fn:export_only_v4", "ipv4_import_chain_expr", ""), "ipv4_import_chain_box", "no parameters and a bool result"},
-		{"expression with a statement", chain("ipv4_import_chain", "raw", "ipv4_import_chain_expr", "true; accept"), "ipv4_import_chain_box", "one condition"},
-		{"expression closing the condition", chain("ipv4_import_chain", "raw", "ipv4_import_chain_expr", "true) then accept; if (true"), "ipv4_import_chain_box", "parentheses"},
-		{"expression with a comment", chain("ipv4_import_chain", "raw", "ipv4_import_chain_expr", "true # )"), "ipv4_import_chain_box", "comment"},
-		{"expression with open parenthesis", chain("ipv4_import_chain", "raw", "ipv4_import_chain_expr", "(true"), "ipv4_import_chain_box", "parentheses"},
-		{"unknown tag", chain("ipv4_import_chain", "fn:ok_v4", "ipv4_import_chain_expr", "", "ipv4_import_tags", "NOT_DEFINED"), "ipv4_import_tags", "not a named community"},
-		{"standard community field too large", chain("ipv4_import_chain", "fn:ok_v4", "ipv4_import_chain_expr", "", "ipv4_import_tags", "70000:1"), "ipv4_import_tags", "from 0 to 65535"},
-		{"standard community tuple too large", chain("ipv4_import_chain", "fn:ok_v4", "ipv4_import_chain_expr", "", "ipv4_import_tags", "(65000, 70000)"), "ipv4_import_tags", "0..65535"},
-		{"tuple of one part", chain("ipv4_import_chain", "fn:ok_v4", "ipv4_import_chain_expr", "", "ipv4_import_tags", "(65000)"), "ipv4_import_tags", "tuple like (65000, 666)"},
-		{"prepend on import", chain("ipv4_import_chain", "fn:ok_v4", "ipv4_import_chain_expr", "", "ipv4_import_prepend", "1"), "ipv4_import_prepend", "what we announce"},
-		{"prepend without any AS", builderForm("ipv4_export_mode", "chain", "ipv4_export_chain", "fn:ok_v4", "ipv4_export_chain_expr", "", "ipv4_export_prepend", "1"), "ipv4_export_prepend_as", "AS to prepend"},
+		{"rules without a mode", builderForm("ipv4_import_rule_0_action", "accept"), "ipv4_import_mode", "Choose how this direction filters"},
+		{"rules under a named filter", builderForm("ipv4_import_mode", "filter", "ipv4_import_filter", "named_in", "ipv4_import_rule_0_action", "accept"), "ipv4_import_mode", "Rules belong to a chain"},
+		{"rules with a mode that states none", builderForm("ipv4_import_mode", "none", "ipv4_import_rule_0_action", "accept"), "ipv4_import_mode", "only apply to a chain"},
+		{"a rule without a condition", chainForm("ipv4_import_mode", "chain", "ipv4_import_default_action", "accept", "ipv4_import_rule_0_action", "accept"), "ipv4_import_chain_box", "needs at least one condition"},
+		{"a reject default with actions", chainForm("ipv4_import_mode", "chain", "ipv4_import_default_action", "reject", "ipv4_import_default_act_0_kind", "clear-community"), "ipv4_import_chain_box", "a reject default takes no actions"},
+		{"a function with a parameter", directionRuleForm("ipv4_import", "function", "takes_asn"), "ipv4_import_chain_box", "no parameters and a bool result"},
+		{"a function without a bool result", directionRuleForm("ipv4_import", "function", "terminal_v4"), "ipv4_import_chain_box", "no parameters and a bool result"},
+		{"a function of another direction", directionRuleForm("ipv4_import", "function", "export_only_v4"), "ipv4_import_chain_box", "no parameters and a bool result"},
+		{"an expression with a statement", directionRuleForm("ipv4_import", "expression", "true; accept"), "ipv4_import_chain_box", "one condition"},
+		{"an expression closing the condition", directionRuleForm("ipv4_import", "expression", "true) then accept; if (true"), "ipv4_import_chain_box", "parentheses"},
+		{"an expression with a comment", directionRuleForm("ipv4_import", "expression", "true # )"), "ipv4_import_chain_box", "comment"},
+		{"an expression with an open parenthesis", directionRuleForm("ipv4_import", "expression", "(true"), "ipv4_import_chain_box", "parentheses"},
+		{"an unknown community", directionActionForm("ipv4_import", "add-community", "NOT_DEFINED"), "ipv4_import_chain_box", "not a named community"},
+		{"a standard community field that is too large", directionActionForm("ipv4_import", "add-community", "70000:1"), "ipv4_import_chain_box", "from 0 to 65535"},
+		{"a standard community tuple that is too large", directionActionForm("ipv4_import", "add-community", "(65000, 70000)"), "ipv4_import_chain_box", "0..65535"},
+		{"a tuple of one part", directionActionForm("ipv4_import", "add-community", "(65000)"), "ipv4_import_chain_box", "tuple like (65000, 666)"},
+		{"a clear stated twice", clearTwice, "ipv4_import_chain_box", "stands at most once"},
+		{"a prepend on the receiving side", directionPrependForm("ipv4_import", "65000", "1"), "ipv4_import_chain_box", "what we announce"},
+		{"a copy count without a number", directionPrependForm("ipv4_export", "OWNAS", ""), "ipv4_export_chain_box", "how many copies"},
+		{"a copy count that is not a number", directionPrependForm("ipv4_export", "OWNAS", "many"), "ipv4_export_chain_box", "enter a whole number"},
+		{"a copy count past the size limit", directionPrependForm("ipv4_export", "OWNAS", "4294967295"), "ipv4_export_chain_box", "size limit"},
 		{"filter of another direction", builderForm("ipv6_import_mode", "filter", "ipv6_import_filter", "export_only_v6"), "ipv6_import_filter", "declares once for this channel direction"},
-		{"none with entries", builderForm("ipv4_export_mode", "none", "ipv4_export_tags", "EDGE_TAG"), "ipv4_export_mode", "only apply to a chain"},
-		{"clearing outside a chain", builderForm("ipv4_export_mode", "all", "ipv4_export_clear_communities", "1"), "ipv4_export_mode", "only apply to a chain"},
 		{"extra closing the block", builderForm("extra", "}\nprotocol device {"), "extra", "do not read as BIRD code"},
 	}
 	for _, test := range cases {

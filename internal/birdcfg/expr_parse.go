@@ -1,5 +1,7 @@
 package birdcfg
 
+import "strings"
+
 // expressionLevels mirrors BIRD's precedence, not C's: && and || share one level,
 // so "a || b && c" groups as "(a || b) && c".
 var expressionLevels = map[string]int{
@@ -86,6 +88,8 @@ func (p *configParser) parsePrimary() Expr {
 		return p.parseGroupOrTuple()
 	case isSymbol(t, "["):
 		return p.parseSet()
+	case isSymbol(t, "[="):
+		return p.parseBgpmask()
 	case isLiteralToken(t.Kind):
 		p.next()
 		return &ExprLiteral{exprBase: exprBase{Span: t.Span}, Kind: t.Kind, Text: t.Text}
@@ -172,6 +176,53 @@ func (p *configParser) parseSet() Expr {
 		return nil
 	}
 	return &ExprSet{exprBase: exprBase{Span: p.spanBetween(open.Span, closeSpan)}, Items: items}
+}
+
+// A path mask [= ... =] holds ASNs, ranges, sets and wildcards. birdy keeps the mask
+// opaque instead of modelling its grammar, so the elements never reach the
+// expression parser and "*" or the "+" loop marker stay mask text.
+func (p *configParser) parseBgpmask() Expr {
+	open := p.next()
+	tokens := []Token{open}
+	depth := 0
+	for {
+		t := p.peek()
+		switch {
+		case t.Kind == TokenEOF:
+			p.report(open.Span, `syntax error: unclosed bgpmask: expected "=]", found `+describeToken(t))
+			return nil
+		case depth == 0 && isSymbol(t, "=]"):
+			tokens = append(tokens, p.next())
+			// No literal token carries a mask, so Kind names the token that opens it.
+			return &ExprLiteral{
+				exprBase: exprBase{Span: p.spanBetween(open.Span, t.Span)},
+				Kind:     open.Kind,
+				Text:     tokenRangeText(tokens),
+			}
+		case isSymbol(t, "["), isSymbol(t, "("):
+			depth++
+		case isSymbol(t, "]"), isSymbol(t, ")"):
+			if depth > 0 {
+				depth--
+			}
+		}
+		tokens = append(tokens, p.next())
+	}
+}
+
+// Leading trivia holds every byte between two tokens, so a token range reproduces
+// the source text byte for byte.
+func tokenRangeText(tokens []Token) string {
+	var text strings.Builder
+	for i, token := range tokens {
+		if i > 0 {
+			for _, trivia := range token.Leading {
+				text.WriteString(trivia.Text)
+			}
+		}
+		text.WriteString(token.Text)
+	}
+	return text.String()
 }
 
 // The opening parenthesis must be the token at the cursor.

@@ -13,7 +13,7 @@ protocol bgp P {
   ipv4 {
     export filter {
       # birdy-chain: ipv4 export
-      if ok_v4() then {
+      if (ok_v4()) then {
         bgp_path.prepend(65000);
         accept;
       }
@@ -74,7 +74,7 @@ func chainDraftFor(peer string, direction string, body string, functions ...stri
 // keeps the indentation of the statement it stands in.
 func TestApplyDraftPeerChannel_ReplacesOnlyAChainBirdyWrote(t *testing.T) {
 	rewritten := "# birdy-chain: ipv4 export\n" +
-		"if ok_v4() || (bgp_path.len > 5) then {\n" +
+		"if (ok_v4()) || (bgp_path.len > 5) then {\n" +
 		"  bgp_path.prepend(65000);\n" +
 		"  bgp_path.prepend(65000);\n" +
 		"  accept;\n" +
@@ -85,21 +85,21 @@ func TestApplyDraftPeerChannel_ReplacesOnlyAChainBirdyWrote(t *testing.T) {
 			name: "the chain the channel states", files: birdConf(chainChannelConfig),
 			draft: chainDraftFor("P", "export", rewritten, "ok_v4"),
 			want: birdConf(with(chainChannelConfig,
-				"      # birdy-chain: ipv4 export\n      if ok_v4() then {\n        bgp_path.prepend(65000);\n        accept;\n      }\n      reject;",
-				"      # birdy-chain: ipv4 export\n      if ok_v4() || (bgp_path.len > 5) then {\n        bgp_path.prepend(65000);\n        bgp_path.prepend(65000);\n        accept;\n      }\n      reject;")),
+				"      # birdy-chain: ipv4 export\n      if (ok_v4()) then {\n        bgp_path.prepend(65000);\n        accept;\n      }\n      reject;",
+				"      # birdy-chain: ipv4 export\n      if (ok_v4()) || (bgp_path.len > 5) then {\n        bgp_path.prepend(65000);\n        bgp_path.prepend(65000);\n        accept;\n      }\n      reject;")),
 		},
 		{
 			name: "the chain taken out again", files: birdConf(chainChannelConfig),
 			draft: channelDraftFor("P", configmap.ChannelDraft{Family: "ipv4", RemoveExport: true}),
 			want: birdConf(with(chainChannelConfig,
-				"  ipv4 {\n    export filter {\n      # birdy-chain: ipv4 export\n      if ok_v4() then {\n        bgp_path.prepend(65000);\n        accept;\n      }\n      reject;\n    };\n  };\n}",
+				"  ipv4 {\n    export filter {\n      # birdy-chain: ipv4 export\n      if (ok_v4()) then {\n        bgp_path.prepend(65000);\n        accept;\n      }\n      reject;\n    };\n  };\n}",
 				"  ipv4 {\n  };\n}")),
 		},
 		{
 			name: "a plain option over the chain", files: birdConf(chainChannelConfig),
 			draft: channelDraftFor("P", configmap.ChannelDraft{Family: "ipv4", Export: &configmap.ChannelFilterRef{Mode: configmap.FilterAll}}),
 			want: birdConf(with(chainChannelConfig,
-				"    export filter {\n      # birdy-chain: ipv4 export\n      if ok_v4() then {\n        bgp_path.prepend(65000);\n        accept;\n      }\n      reject;\n    };",
+				"    export filter {\n      # birdy-chain: ipv4 export\n      if (ok_v4()) then {\n        bgp_path.prepend(65000);\n        accept;\n      }\n      reject;\n    };",
 				"    export all;")),
 		},
 	})

@@ -44,11 +44,6 @@ type builderLimitControl struct {
 	Disabled    bool
 }
 
-type builderEntryView struct {
-	Choice string
-	Expr   string
-}
-
 type builderDirectionCard struct {
 	Prefix        string
 	Direction     string
@@ -58,22 +53,10 @@ type builderDirectionCard struct {
 	Filter        string
 	FilterChoices []builderChoiceView
 	FilterErr     string
-	Entries       []builderEntryView
-	EntryChoices  []builderChoiceView
+	Chain         chainRulesView
 	ChainErr      string
-	Tags          string
-	TagsErr       string
-	Communities   []builderChoiceView
-	Prepend       string
-	PrependErr    string
-	PrependAS     string
-	PrependASErr  string
 	Exports       bool
 	Disabled      bool
-	RawChoice     string
-
-	ClearCommunities      bool
-	ClearLargeCommunities bool
 }
 
 type builderChannelCard struct {
@@ -224,12 +207,14 @@ func (v bgpTemplateBuilderView) limitControl(channel bgpTemplateChannel, limit b
 func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direction string, d bgpTemplateDirection) builderDirectionCard {
 	prefix := builderChannelInput(channel.Family, direction)
 	card := builderDirectionCard{
-		Prefix: prefix, Direction: direction, Mode: d.Mode, Filter: d.Filter, Tags: strings.Join(d.Tags, "\n"),
-		Prepend: d.Prepend, PrependAS: d.PrependAS, Exports: direction == "export", Disabled: v.ReadOnly,
-		ClearCommunities: d.ClearCommunities, ClearLargeCommunities: d.ClearLargeCommunities,
+		Prefix: prefix, Direction: direction, Mode: d.Mode, Filter: d.Filter, Exports: direction == "export", Disabled: v.ReadOnly,
 		ModeErr: v.Errs[prefix+"_mode"], FilterErr: v.Errs[prefix+"_filter"], ChainErr: v.Errs[prefix+"_chain_box"],
-		TagsErr: v.Errs[prefix+"_tags"], PrependErr: v.Errs[prefix+"_prepend"], PrependASErr: v.Errs[prefix+"_prepend_as"],
-		ModeChoices: directionModeChoices(direction), RawChoice: chainChoiceRaw,
+		ModeChoices: directionModeChoices(direction),
+		Chain: newChainRulesView(chainRulesRequest{
+			Prefix: prefix, Family: channel.Family, Direction: direction, Spec: d.Rules,
+			Functions: v.functionChoices(channel.Family, direction), Communities: v.communityChoices(),
+			Locked: v.ReadOnly,
+		}),
 	}
 	for _, filter := range v.Catalog.filtersFor(channel.Family, direction) {
 		card.FilterChoices = append(card.FilterChoices, v.choice(filter.Name, filter.Name, filter.Name, d.Filter))
@@ -237,48 +222,25 @@ func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direct
 	if d.Filter != "" && !slices.ContainsFunc(card.FilterChoices, func(choice builderChoiceView) bool { return choice.Value == d.Filter }) {
 		card.FilterChoices = append(card.FilterChoices, builderChoiceView{Value: d.Filter, Label: d.Filter})
 	}
-	for _, function := range v.Catalog.functionsFor(channel.Family, direction) {
-		card.EntryChoices = append(card.EntryChoices, v.choice(function.Name, chainChoiceFunction+function.Name, function.Name+"()", ""))
-	}
-	card.EntryChoices = append(card.EntryChoices, builderChoiceView{Value: chainChoiceRaw, Label: "BIRD expression"})
-	for _, entry := range d.Entries {
-		card.Entries = append(card.Entries, builderEntryView{Choice: entry.Choice, Expr: entry.Expr})
-	}
-	for _, community := range v.Catalog.Communities {
-		card.Communities = append(card.Communities, v.choice(community.Name, community.Name, community.Name, ""))
-	}
 	return card
 }
 
-type builderRowView struct {
-	Prefix   string
-	Choices  []builderChoiceView
-	Choice   string
-	Expr     string
-	Disabled bool
-}
-
-// Rows keeps an entry whose function the config no longer offers selectable, so a
-// refused post is shown back as sent.
-func (c builderDirectionCard) Rows() []builderRowView {
-	return chainRows(c.Prefix, c.Entries, c.EntryChoices, c.Disabled)
-}
-
-func (c builderDirectionCard) BlankRow() builderRowView {
-	return builderRowView{Prefix: c.Prefix, Choices: c.EntryChoices}
-}
-
-// chainRows lists one chain's entries as the rows a form edits; the peer channel and
-// the template channel show a chain through the same rows.
-func chainRows(prefix string, entries []builderEntryView, choices []builderChoiceView, disabled bool) []builderRowView {
-	rows := make([]builderRowView, 0, len(entries))
-	for _, entry := range entries {
-		if !slices.ContainsFunc(choices, func(choice builderChoiceView) bool { return choice.Value == entry.Choice }) {
-			choices = append(slices.Clone(choices), builderChoiceView{Value: entry.Choice, Label: strings.TrimPrefix(entry.Choice, chainChoiceFunction)})
-		}
-		rows = append(rows, builderRowView{Prefix: prefix, Choices: choices, Choice: entry.Choice, Expr: entry.Expr, Disabled: disabled})
+// functionChoices offers the zero-argument bool functions of one channel direction,
+// hidden while their declaration stands below the destination's template position.
+func (v bgpTemplateBuilderView) functionChoices(family, direction string) []builderChoiceView {
+	var choices []builderChoiceView
+	for _, function := range v.Catalog.functionsFor(family, direction) {
+		choices = append(choices, v.choice(function.Name, function.Name, function.Name+"()", ""))
 	}
-	return rows
+	return choices
+}
+
+func (v bgpTemplateBuilderView) communityChoices() []builderChoiceView {
+	var choices []builderChoiceView
+	for _, community := range v.Catalog.Communities {
+		choices = append(choices, v.choice(community.Name, community.Name, community.Name, ""))
+	}
+	return choices
 }
 
 func directionModeChoices(direction string) []builderChoiceView {

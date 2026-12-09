@@ -50,15 +50,18 @@ func TestBGPTemplateBuilderAcceptsSetLiteralsAndLimitOff(t *testing.T) {
 	catalog, entry := bgpTemplateBuilderCatalog(t)
 	body, problems := parseBGPTemplateBuilder(builderForm(
 		"ipv4_import_limit", "off", "ipv4_receive_limit", "off", "ipv4_export_mode", "none",
-		"ipv4_import_mode", "chain",
-		"ipv4_import_chain", "raw", "ipv4_import_chain_expr", "net ~ [192.0.2.0/24{24,28}]",
-		"ipv4_import_chain", "raw", "ipv4_import_chain_expr", "bgp_path ~ [= 65001 * =]",
-		"ipv4_import_chain", "raw", "ipv4_import_chain_expr", "net ~ [ 10.0.0.0/8+, 198.51.100.0/24{25,26} ]",
+		"ipv4_import_mode", "chain", "ipv4_import_default_action", "accept",
+		"ipv4_import_rule_0_action", "reject", "ipv4_import_rule_0_cond_0_kind", "expression",
+		"ipv4_import_rule_0_cond_0_text", "net ~ [192.0.2.0/24{24,28}]",
+		"ipv4_import_rule_1_action", "reject", "ipv4_import_rule_1_cond_0_kind", "expression",
+		"ipv4_import_rule_1_cond_0_text", "bgp_path ~ [= 65001 * =]",
+		"ipv4_import_rule_2_action", "reject", "ipv4_import_rule_2_cond_0_kind", "expression",
+		"ipv4_import_rule_2_cond_0_text", "net ~ [ 10.0.0.0/8+, 198.51.100.0/24{25,26} ]",
 	)).body(catalog, entry)
 	if len(problems) != 0 {
 		t.Fatalf("problems = %v", problems)
 	}
-	for _, want := range []string{"import limit off;", "receive limit off;", "if !(net ~ [192.0.2.0/24{24,28}]) then reject;"} {
+	for _, want := range []string{"import limit off;", "receive limit off;", "if (net ~ [192.0.2.0/24{24,28}]) then reject;", "if (bgp_path ~ [= 65001 * =]) then reject;"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %q:\n%s", want, body)
 		}
@@ -70,7 +73,9 @@ func TestBGPTemplateBuilderRefusesBracesOutsideASetLiteral(t *testing.T) {
 	catalog, entry := bgpTemplateBuilderCatalog(t)
 	for _, expression := range []string{"true } then accept; if { true", "net ~ [192.0.2.0/24{24,28]", "net ~ [ 10.0.0.0/8 ; ]", "{ true }", "net ~ [10.0.0.0/8]] "} {
 		_, problems := parseBGPTemplateBuilder(builderForm(
-			"ipv4_import_mode", "chain", "ipv4_import_chain", "raw", "ipv4_import_chain_expr", expression,
+			"ipv4_import_mode", "chain", "ipv4_import_default_action", "accept",
+			"ipv4_import_rule_0_action", "reject",
+			"ipv4_import_rule_0_cond_0_kind", "expression", "ipv4_import_rule_0_cond_0_text", expression,
 		)).body(catalog, entry)
 		if _, refused := problems.byField()["ipv4_import_chain_box"]; !refused {
 			t.Errorf("expression %q was accepted", expression)
@@ -92,8 +97,12 @@ func TestBGPTemplateBuilderWritesAnEmptyTemplateAndLongPrepends(t *testing.T) {
 
 	export := func(count string) (string, builderProblems) {
 		return parseBGPTemplateBuilder(builderForm(
-			"ipv4_import_mode", "none", "ipv4_export_mode", "chain", "ipv4_export_chain", "fn:ok_v4", "ipv4_export_chain_expr", "",
-			"ipv4_export_prepend", count, "ipv4_export_prepend_as", "65001",
+			"ipv4_import_mode", "none", "ipv4_export_mode", "chain",
+			"ipv4_export_default_action", "reject",
+			"ipv4_export_rule_0_action", "accept",
+			"ipv4_export_rule_0_cond_0_kind", "function", "ipv4_export_rule_0_cond_0_text", "ok_v4",
+			"ipv4_export_rule_0_act_0_kind", "prepend", "ipv4_export_rule_0_act_0_text", "65001",
+			"ipv4_export_rule_0_act_0_number", count,
 		)).body(catalog, entry)
 	}
 	for count, wantCount := range map[string]int{"20": 20, "256": 256} {
@@ -103,7 +112,7 @@ func TestBGPTemplateBuilderWritesAnEmptyTemplateAndLongPrepends(t *testing.T) {
 		}
 		assertBirdParsesTemplate(t, entry, generated)
 	}
-	if _, problems := export("99999999"); problems.byField()["ipv4_export_prepend"] == "" {
+	if _, problems := export("99999999"); problems.byField()["ipv4_export_chain_box"] == "" {
 		t.Error("an expansion beyond the editor budget must be refused")
 	}
 }
@@ -124,9 +133,9 @@ func TestBGPTemplateBuilderPickerFollowsTheDestinationFile(t *testing.T) {
 	env := orderEnv(t)
 	page := env.do(t, "GET", "/peers/templates/new", nil).Body.String()
 	visible := func(function string) string {
-		match := regexp.MustCompile(`value="fn:` + function + `"[^>]*data-visible-in="([^"]*)"`).FindStringSubmatch(page)
+		match := regexp.MustCompile(`value="` + function + `"[^>]*data-visible-in="([^"]*)"`).FindStringSubmatch(page)
 		if match == nil {
-			t.Fatalf("the page offers no fn:%s with a reading order", function)
+			t.Fatalf("the page offers no %s with a reading order", function)
 		}
 		return match[1]
 	}
@@ -139,14 +148,18 @@ func TestBGPTemplateBuilderPickerFollowsTheDestinationFile(t *testing.T) {
 
 	refused := postAdaptiveForm(t, env, "/peers/templates/new", builderForm(
 		"name", "edge_late", "file", peerFile(env),
-		"ipv4_import_mode", "chain", "ipv4_import_chain", "fn:late_v4", "ipv4_import_chain_expr", "",
+		"ipv4_import_mode", "chain", "ipv4_import_default_action", "accept",
+		"ipv4_import_rule_0_action", "reject",
+		"ipv4_import_rule_0_cond_0_kind", "function", "ipv4_import_rule_0_cond_0_text", "late_v4",
 	))
 	if refused.Code != 200 || !strings.Contains(refused.Body.String(), "late_v4 is declared below the place this template takes") {
 		t.Fatalf("code=%d, want the form with the declaration-order refusal", refused.Code)
 	}
 	assertSeeOther(t, postAdaptiveForm(t, env, "/peers/templates/new", builderForm(
 		"name", "edge_late", "file", env.confPath,
-		"ipv4_import_mode", "chain", "ipv4_import_chain", "fn:late_v4", "ipv4_import_chain_expr", "",
+		"ipv4_import_mode", "chain", "ipv4_import_default_action", "accept",
+		"ipv4_import_rule_0_action", "reject",
+		"ipv4_import_rule_0_cond_0_kind", "function", "ipv4_import_rule_0_cond_0_text", "late_v4",
 	)), "stage in the entry file")
 	writtenCandidateContent(t, env, storedDraft(t, env).Changes, "bird.conf")
 }
@@ -161,10 +174,10 @@ func TestBGPTemplateBuilderPickerIncludesStagedCreatesAndDropsStagedRemovals(t *
 		t.Fatal(err)
 	}
 	page := env.do(t, "GET", "/peers/templates/new", nil).Body.String()
-	if !strings.Contains(page, `value="fn:fresh_v4"`) {
+	if !strings.Contains(page, `value="fresh_v4"`) {
 		t.Error("a staged function create is not offered")
 	}
-	if strings.Contains(page, `value="fn:ok_v4"`) {
+	if strings.Contains(page, `value="ok_v4"`) {
 		t.Error("a staged function removal is still offered")
 	}
 }
@@ -242,7 +255,10 @@ func TestBGPTemplateBuilderStagesSetLiteralsAgainstRealBIRD(t *testing.T) {
 	env.srv.birdBinary = bin
 	assertSeeOther(t, postAdaptiveForm(t, env, "/peers/templates/new", builderForm(
 		"name", "edge_sets", "file", peerFile(env), "ipv4_import_limit", "off",
-		"ipv4_import_mode", "chain", "ipv4_import_chain", "raw", "ipv4_import_chain_expr", "net ~ [192.0.2.0/24{24,28}]",
+		"ipv4_import_mode", "chain", "ipv4_import_default_action", "accept",
+		"ipv4_import_rule_0_action", "reject",
+		"ipv4_import_rule_0_cond_0_kind", "expression",
+		"ipv4_import_rule_0_cond_0_text", "net ~ [192.0.2.0/24{24,28}]",
 	)), "stage a set literal")
 	rec := postAdaptiveForm(t, env, "/peers/templates/new", url.Values{"mode": {builderModeSource}, "name": {"edge_bad"}, "body": {"  multihop banana;"}})
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "BIRD rejected the config") {

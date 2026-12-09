@@ -225,7 +225,7 @@ func adaptiveNewPeerFirstFieldError(v adaptivePeerNewView) string {
 	for _, family := range adaptiveNewPeerFamilies {
 		for _, direction := range adaptiveFilterDirections {
 			input := family + "_" + direction
-			fields = append(fields, input, input+"_chain_box", input+"_tags", input+"_prepend", input+"_prepend_as")
+			fields = append(fields, input, input+"_chain_box")
 		}
 	}
 	fields = append(fields, "multihop")

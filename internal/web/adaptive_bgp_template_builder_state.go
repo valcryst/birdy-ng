@@ -29,20 +29,95 @@ type bgpTemplateChannel struct {
 }
 
 type bgpTemplateDirection struct {
-	Mode      string
-	Filter    string
-	Entries   []bgpTemplateChainEntry
-	Tags      []string
-	Prepend   string
-	PrependAS string
-
-	ClearCommunities      bool
-	ClearLargeCommunities bool
+	Mode   string
+	Filter string
+	Rules  chainSpec
 }
 
-type bgpTemplateChainEntry struct {
-	Choice string
-	Expr   string
+// chainSpec is one channel direction as an ordered list of rules and the default that
+// decides for everything no rule matches. The first matching rule wins.
+type chainSpec struct {
+	Rules   []chainRule
+	Default chainDefault
+}
+
+type chainRule struct {
+	Match      chainMatch
+	Decision   chainRuleDecision
+	Conditions []chainCondition
+	Actions    []chainAction
+}
+
+type chainMatch string
+
+// One connector per rule: mixing them would leave the reader guessing which one binds.
+const (
+	chainMatchAll chainMatch = "all"
+	chainMatchAny chainMatch = "any"
+)
+
+type chainRuleDecision string
+
+const (
+	chainAccept chainRuleDecision = "accept"
+	chainReject chainRuleDecision = "reject"
+)
+
+type chainConditionKind string
+
+const (
+	chainConditionFunction   chainConditionKind = "function"
+	chainConditionExpression chainConditionKind = "expression"
+)
+
+type chainActionKind string
+
+const (
+	chainActionAddCommunity        chainActionKind = "add-community"
+	chainActionClearCommunity      chainActionKind = "clear-community"
+	chainActionClearLargeCommunity chainActionKind = "clear-large-community"
+	chainActionPrepend             chainActionKind = "prepend"
+)
+
+type chainCondition struct {
+	Kind chainConditionKind
+	Not  bool
+	Text string
+}
+
+type chainAction struct {
+	Kind chainActionKind
+	Text string
+	// Number is a prepend's copy count. int64 holds the whole BIRD value range, and an
+	// empty number field is a refusal rather than a zero.
+	Number int64
+}
+
+type chainDefault struct {
+	Decision chainRuleDecision
+	Actions  []chainAction
+}
+
+func (d chainDefault) empty() bool {
+	return d.Decision == "" && len(d.Actions) == 0
+}
+
+func (s chainSpec) empty() bool {
+	return len(s.Rules) == 0 && s.Default.empty()
+}
+
+func chainConditionKindChoices() []chainConditionKind {
+	return []chainConditionKind{chainConditionFunction, chainConditionExpression}
+}
+
+// chainActionKindChoices lists the actions a direction takes, in the order the editor
+// offers them. Prepending changes what we announce, so only an export states it.
+func chainActionKindChoices(direction string) []chainActionKind {
+	kinds := []chainActionKind{chainActionAddCommunity, chainActionClearCommunity, chainActionClearLargeCommunity}
+	if direction == "export" {
+		return append(kinds, chainActionPrepend)
+	}
+	return kinds
 }
 
 func builderChannelInput(family string, parts ...string) string {
@@ -90,30 +165,17 @@ func parseBGPTemplateChannel(form url.Values, family string) bgpTemplateChannel 
 }
 
 func parseBGPTemplateDirection(form url.Values, family, direction string) bgpTemplateDirection {
-	choices := form[builderChannelInput(family, direction, "chain")]
-	expressions := form[builderChannelInput(family, direction, "chain_expr")]
-	parsed := bgpTemplateDirection{
-		Mode:                  strings.TrimSpace(form.Get(builderChannelInput(family, direction, "mode"))),
-		Filter:                strings.TrimSpace(form.Get(builderChannelInput(family, direction, "filter"))),
-		Tags:                  builderLines(form.Get(builderChannelInput(family, direction, "tags"))),
-		Prepend:               strings.TrimSpace(form.Get(builderChannelInput(family, direction, "prepend"))),
-		PrependAS:             strings.TrimSpace(form.Get(builderChannelInput(family, direction, "prepend_as"))),
-		ClearCommunities:      form.Get(builderChannelInput(family, direction, "clear_communities")) == "1",
-		ClearLargeCommunities: form.Get(builderChannelInput(family, direction, "clear_large_communities")) == "1",
+	prefix := builderChannelInput(family, direction)
+	rules := parseChainFields(form, prefix)
+	return bgpTemplateDirection{
+		Mode:   strings.TrimSpace(form.Get(prefix + "_mode")),
+		Filter: strings.TrimSpace(form.Get(prefix + "_filter")),
+		Rules:  rules,
 	}
-	for at, choice := range choices {
-		entry := bgpTemplateChainEntry{Choice: strings.TrimSpace(choice)}
-		if at < len(expressions) {
-			entry.Expr = strings.TrimSpace(expressions[at])
-		}
-		parsed.Entries = append(parsed.Entries, entry)
-	}
-	return parsed
 }
 
 func (d bgpTemplateDirection) empty() bool {
-	return d.Mode == "" && d.Filter == "" && len(d.Entries) == 0 && len(d.Tags) == 0 &&
-		d.Prepend == "" && d.PrependAS == "" && !d.ClearCommunities && !d.ClearLargeCommunities
+	return d.Mode == "" && d.Filter == "" && d.Rules.empty()
 }
 
 // hasValues is what declares a channel without its box: a channel option can only
@@ -134,16 +196,6 @@ func (b bgpTemplateBuilder) channel(family string) bgpTemplateChannel {
 		}
 	}
 	return bgpTemplateChannel{Family: family}
-}
-
-func builderLines(text string) []string {
-	var lines []string
-	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			lines = append(lines, line)
-		}
-	}
-	return lines
 }
 
 func builderTextarea(text string) string {

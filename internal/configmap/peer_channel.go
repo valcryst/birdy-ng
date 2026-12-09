@@ -256,7 +256,8 @@ func (c *channelEdit) writePolicy(direction, statement, field string) bool {
 	if classifyDirectionStatement(c.block.source(), c.family, nodes[0]).form == formInlineChain {
 		return c.replaceChain(nodes[0], statement, InlineChainComment(c.family, direction), field)
 	}
-	c.peer.rewrite(nodes[0], statement, field)
+	indent := lineIndent(c.block.source(), nodes[0].Span.Start.Offset)
+	c.peer.rewrite(nodes[0], indentContinuation(statement, indent), field)
 	return true
 }
 

@@ -1164,6 +1164,19 @@ textarea {
 .chain-row .icon-action { width: 30px; height: 30px; font-size: var(--fs-sm); line-height: 1; }
 .chain-row .icon-action[disabled] { opacity: 0.35; cursor: default; }
 .chain-empty { font-size: var(--fs-xs); color: var(--text-muted); margin-bottom: 10px; }
+.rules .rule-row, .rules .rule-default {
+	border: 1px solid var(--border); border-radius: var(--radius-control);
+	padding: var(--space-2); margin: var(--space-2) 0;
+}
+.rule-row-head, .rule-cond, .rule-act {
+	display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+	margin-bottom: var(--space-2);
+}
+.rules .rule-row-head select, .rules .rule-cond > select, .rules .rule-act > select { width: auto; }
+.rules .rule-cond > span, .rules .rule-act > span { flex: 1 1 10rem; min-width: 0; }
+.rules [data-rule-actions] { margin-top: var(--space-2); }
+.rules .rule-number { font-weight: 600; }
+.rules .icon-action[disabled] { opacity: 0.35; cursor: default; }
 .is-hidden { display: none; }
 /* Several chips per table cell, wrapping rather than stretching the column. */
 .chain-cell { display: flex; flex-wrap: wrap; gap: var(--space-1); max-width: 220px; }

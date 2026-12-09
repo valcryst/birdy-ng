@@ -37,15 +37,22 @@ func (p *builderProblems) add(field, message string) {
 	*p = append(*p, builderProblem{Field: field, Message: message})
 }
 
-// byField keeps the first refusal of a field, the one the form asks for first.
+// byField groups the refusals by field, one message per line, so a form can show the
+// whole list under the control instead of the first message only.
 func (p builderProblems) byField() map[string]string {
 	fields := make(map[string]string, len(p))
 	for _, problem := range p {
-		if _, seen := fields[problem.Field]; !seen {
-			fields[problem.Field] = problem.Message
-		}
+		addFieldError(fields, problem.Field, problem.Message)
 	}
 	return fields
+}
+
+func addFieldError(errs map[string]string, field, message string) {
+	if errs[field] == "" {
+		errs[field] = message
+		return
+	}
+	errs[field] += "\n" + message
 }
 
 type builderRender struct {
@@ -118,10 +125,14 @@ func builderNumberProblem(value string, low, high int64, allowZero bool) string 
 // readable explains a refusal when name is declared below the place the template
 // lands in the destination, where BIRD would not know it yet.
 func (r *builderRender) readable(name string) string {
-	if r.catalog.readableFrom(r.file, name) {
+	return builderReadableProblem(r.catalog, r.file, name)
+}
+
+func builderReadableProblem(catalog bgpTemplateCatalog, file, name string) string {
+	if catalog.readableFrom(file, name) {
 		return ""
 	}
-	return name + " is declared below the place this template takes in " + r.file + ". Choose another config file."
+	return name + " is declared below the place this template takes in " + file + ". Choose another config file."
 }
 
 func builderASProblem(value string) string {

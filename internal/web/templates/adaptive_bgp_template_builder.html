@@ -16,20 +16,6 @@
 </div>
 {{end}}
 
-{{define "builder-chain-row"}}
-<div class="chain-row">
-	<span class="chain-pos"></span>
-	<select name="{{.Prefix}}_chain" data-entry-choice{{if .Disabled}} disabled{{end}}>
-		{{$row := .}}
-		{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $row.Choice}} selected{{end}}>{{.Label}}</option>{{end}}
-	</select>
-	<input type="text" name="{{.Prefix}}_chain_expr" class="mono" value="{{.Expr}}" placeholder="BIRD condition, e.g. bgp_path.len &lt; 50" data-entry-expr autocomplete="off" style="flex:1;min-width:0"{{if ne .Choice "raw"}} hidden{{end}}{{if .Disabled}} disabled{{end}}>
-	<button type="button" class="icon-action" data-move="up" title="Move up" aria-label="Move up">&uarr;</button>
-	<button type="button" class="icon-action" data-move="down" title="Move down" aria-label="Move down">&darr;</button>
-	<button type="button" class="icon-action a-danger" data-remove title="Remove" aria-label="Remove">&times;</button>
-</div>
-{{end}}
-
 {{define "builder-direction"}}
 <div class="field" data-direction-card>
 	<label for="{{.Prefix}}_mode">{{if .Exports}}Export: what we announce{{else}}Import: what we accept{{end}}</label>
@@ -48,41 +34,8 @@
 		{{with .FilterErr}}<div class="field-error">{{.}}</div>{{end}}
 	</fieldset>
 	<fieldset class="bare-fieldset" data-mode-panel="chain"{{if ne .Mode "chain"}} hidden disabled{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
-		<div class="hint" style="margin-bottom:8px">{{if .Exports}}The first entry that permits a route announces it; a route no entry permits is rejected.{{else}}A route must pass every entry, in order.{{end}}</div>
-		<fieldset class="chain field" id="{{.Prefix}}_chain_box" data-name="{{.Prefix}}_chain" style="border:0;padding:0;margin:0;min-width:0">
-			<div class="chain-rows">
-				{{range .Rows}}{{template "builder-chain-row" .}}{{end}}
-			</div>
-			<div class="chain-empty{{if .Entries}} is-hidden{{end}}">No entry yet.</div>
-			<button type="button" class="btn btn-sm" data-add>{{template "icon-plus"}}Add entry</button>
-			<template>{{template "builder-chain-row" .BlankRow}}</template>
-			{{with .ChainErr}}<div class="field-error">{{.}}</div>{{end}}
-		</fieldset>
-		<div class="field" style="margin-top:12px">
-			<label for="{{.Prefix}}_tags">{{if .Exports}}Tag announced routes{{else}}Tag accepted routes{{end}}</label>
-			<textarea id="{{.Prefix}}_tags" name="{{.Prefix}}_tags" rows="3" class="mono" spellcheck="false" placeholder="a named community&#10;65000:120&#10;65000:20:1">{{.Tags}}</textarea>
-			<div class="hint">One per line: a defined community, <span class="mono">a:b</span>, <span class="mono">a:b:c</span> or a tuple like <span class="mono">(65000, 666)</span>.{{if .Communities}} Defined: {{range .Communities}}<span class="chip mono"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}>{{.Label}}</span> {{end}}{{end}}</div>
-			{{with .TagsErr}}<div class="field-error">{{.}}</div>{{end}}
-		</div>
-		<div class="checks">
-			<label class="check"><input type="checkbox" name="{{.Prefix}}_clear_communities" value="1"{{if .ClearCommunities}} checked{{end}}{{if .Disabled}} disabled{{end}}> Remove all standard communities</label>
-			<label class="check"><input type="checkbox" name="{{.Prefix}}_clear_large_communities" value="1"{{if .ClearLargeCommunities}} checked{{end}}{{if .Disabled}} disabled{{end}}> Remove all large communities</label>
-		</div>
-		{{if .Exports}}
-		<div class="field-row">
-			<div class="field">
-				<label for="{{.Prefix}}_prepend">AS path prepend</label>
-				<input type="text" id="{{.Prefix}}_prepend" name="{{.Prefix}}_prepend" class="mono" inputmode="numeric" value="{{.Prepend}}" autocomplete="off">
-				<div class="hint">Copies on top of the AS BIRD adds on an eBGP export.</div>
-				{{with .PrependErr}}<div class="field-error">{{.}}</div>{{end}}
-			</div>
-			<div class="field">
-				<label for="{{.Prefix}}_prepend_as">AS to prepend</label>
-				<input type="text" id="{{.Prefix}}_prepend_as" name="{{.Prefix}}_prepend_as" class="mono" value="{{.PrependAS}}" autocomplete="off" placeholder="the local AS">
-				{{with .PrependASErr}}<div class="field-error">{{.}}</div>{{end}}
-			</div>
-		</div>
-		{{end}}
+		{{template "chain-rules" .Chain}}
+		{{with .ChainErr}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
 	</fieldset>
 </div>
 {{end}}

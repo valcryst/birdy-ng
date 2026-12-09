@@ -280,6 +280,7 @@ func (s *Server) saveAdaptivePeerEdit(w http.ResponseWriter, r *http.Request, sh
 		return
 	}
 	change, valid := adaptivePeerChangeFromForm(r, &v)
+	adaptiveChannelPostedFields(r, &v)
 	if !valid {
 		render(w, s.log, "adaptive_peer_form.html", v)
 		return

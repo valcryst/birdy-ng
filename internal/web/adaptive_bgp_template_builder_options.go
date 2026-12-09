@@ -27,11 +27,6 @@ const (
 	directionModeChain  = "chain"
 )
 
-const (
-	chainChoiceRaw      = "raw"
-	chainChoiceFunction = "fn:"
-)
-
 // builderOption is one BIRD statement of the form "<Statement> <value>;". The
 // empty choice is always offered and writes nothing, so an untouched form never
 // states an option BIRD would otherwise default.

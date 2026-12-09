@@ -1,9 +1,5 @@
 // The new-template builder. The server decides what is valid and writes the code.
 //
-// A hidden mode panel is a disabled fieldset so its controls are not posted;
-// policy-chain.js re-enables chain-row selects itself, which a per-control flag
-// would not survive.
-//
 // A channel option only exists inside its channel: typing one declares the family,
 // and unticking "Declare" clears the family's fields.
 (function () {
@@ -19,14 +15,6 @@
 		var mode = card.querySelector("[data-direction-mode]").value;
 		card.querySelectorAll("[data-mode-panel]").forEach(function (panel) {
 			showPanel(panel, panel.getAttribute("data-mode-panel") === mode);
-		});
-	}
-
-	function syncEntries() {
-		form.querySelectorAll(".chain-row").forEach(function (row) {
-			var choice = row.querySelector("[data-entry-choice]");
-			var expr = row.querySelector("[data-entry-expr]");
-			if (choice && expr) expr.hidden = choice.value !== "raw";
 		});
 	}
 
@@ -55,12 +43,12 @@
 
 	function syncAll() {
 		form.querySelectorAll("[data-direction-card]").forEach(syncDirection);
-		syncEntries();
 		syncLimits();
 		syncVisibility();
 	}
 
 	function controlHasValue(control) {
+		if (control.closest(".rules")) return true;
 		if (control.type === "checkbox") return false;
 		return !!String(control.value || "").trim();
 	}
@@ -72,13 +60,11 @@
 
 	function clearCard(card) {
 		card.querySelectorAll("input, select, textarea").forEach(function (control) {
-			if (control.matches("[data-channel-declare]")) return;
+			if (control.matches("[data-channel-declare]") || control.closest(".rules")) return;
 			if (control.type === "checkbox") control.checked = false;
 			else control.value = "";
 		});
-		card.querySelectorAll(".chain-row").forEach(function (row) { row.remove(); });
-		var empty = card.querySelectorAll(".chain-empty");
-		empty.forEach(function (note) { note.classList.remove("is-hidden"); });
+		card.querySelectorAll(".rules").forEach((rules) => rules.dispatchEvent(new Event("rules:clear")));
 		syncAll();
 	}
 

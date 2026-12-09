@@ -17,7 +17,7 @@ type adaptiveNewPeerFilterInput struct {
 	Err     string
 	Choices []adaptivePolicyChoice
 	// Chain is the rows behind this option, hidden until the option names a chain.
-	Chain adaptivePeerChainView
+	Chain chainRulesView
 	// EmptyLabel says what the empty choice does, which the selected template decides.
 	EmptyLabel string
 	// Custom keeps a posted value selectable that the config no longer offers.
@@ -167,7 +167,6 @@ func (v adaptivePeerNewView) filterInput(templates []configmap.BGPSession, famil
 	case !inherited.Editable:
 		field.Locked = true
 		field.EmptyLabel = "Set by the template"
-		field.Chain.Locked = true
 	case inherited.Value != "" || inherited.Inline:
 		field.Inherited = true
 		field.EmptyLabel = "Use template " + v.Template
@@ -177,11 +176,14 @@ func (v adaptivePeerNewView) filterInput(templates []configmap.BGPSession, famil
 
 // chainCard is the chain panel behind one direction's select. The rows are the ones the
 // form posted, and the panel stays hidden until the option names a chain.
-func (v adaptivePeerNewView) chainCard(family, direction string) adaptivePeerChainView {
+func (v adaptivePeerNewView) chainCard(family, direction string) chainRulesView {
 	reader := v.chains.reader
 	reader.localAS = v.chainLocalAS()
 	input := builderChannelInput(family, direction)
-	return reader.chainCard(family, direction, v.Chains[input], v.Filters[input] != directionModeChain, !v.CanSave)
+	return reader.chainRules(chainRulesRequest{
+		Prefix: input, Family: family, Direction: direction, Spec: v.Chains[input].Rules,
+		Hidden: v.Filters[input] != directionModeChain, Locked: !v.CanSave,
+	})
 }
 
 // adaptiveNewPeerTemplateStates classifies every template's channel fields once, so the
@@ -377,11 +379,12 @@ func adaptiveNewPeerChain(v *adaptivePeerNewView, family, direction string) *con
 	}
 	reader := v.chains.reader
 	reader.localAS = v.chainLocalAS()
-	body, ok := reader.chainBody(family, direction, v.Chains[input], v.Errs)
+	spec := v.Chains[input]
+	body, ok := reader.chainBody(family, direction, spec, v.Errs)
 	if !ok {
 		return nil
 	}
-	return &configmap.ChannelChainDraft{Body: body, Functions: chainFunctions(v.Chains[input])}
+	return &configmap.ChannelChainDraft{Body: body, Functions: chainFunctions(spec.Rules)}
 }
 
 // adaptiveNewPeerTemplateFilter is the filter text the selected template applies to

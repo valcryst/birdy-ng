@@ -3,7 +3,6 @@ package web
 import (
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
@@ -21,305 +20,441 @@ type peerChainPage struct {
 	parsed *birdcfg.ParsedConfig
 }
 
+func (r peerChainReader) codec(family, direction string) chainRulesCodec {
+	return chainRulesCodec{
+		catalog: r.catalog, localAS: r.localAS, file: r.file,
+		family: family, direction: direction,
+		field: builderChannelInput(family, direction) + "_chain_box",
+	}
+}
+
 func (r peerChainReader) chainBody(family, direction string, d bgpTemplateDirection, errs map[string]string) (string, bool) {
-	render := &builderRender{catalog: r.catalog, localAS: r.localAS, file: r.file}
-	body := render.chainBody(family, direction, d)
-	if len(render.problems) != 0 {
-		for _, problem := range render.problems {
-			if _, seen := errs[problem.Field]; !seen {
-				errs[problem.Field] = problem.Message
-			}
-		}
+	codec := r.codec(family, direction)
+	body, ok := renderChainBody(&codec, d.Rules)
+	for _, problem := range codec.problems {
+		addFieldError(errs, problem.Field, problem.Message)
+	}
+	if !ok {
 		return "", false
 	}
 	return strings.Join(body, "\n"), true
 }
 
-// Re-render before offering the rows so a manual edit cannot be lost in the builder.
+// chainSpec reads a body back into the rules the form edits. A body birdy would not
+// write again stays read-only instead of being rewritten into a lossy chain.
 func (r peerChainReader) chainSpec(body, family, direction string) (bgpTemplateDirection, bool) {
-	if !configmap.InlineChainStated(body, family, direction) {
-		return bgpTemplateDirection{}, false
-	}
-	spec, ok := parsePeerChainBody(body, family, direction)
+	spec, ok := r.codec(family, direction).read(body)
 	if !ok {
 		return bgpTemplateDirection{}, false
 	}
-	rendered, ok := r.chainBody(family, direction, spec, map[string]string{})
-	if !ok || canonicalChainBody(rendered) != canonicalChainBody(body) {
-		return bgpTemplateDirection{}, false
-	}
-	return spec, true
+	return bgpTemplateDirection{Mode: directionModeChain, Rules: spec}, true
 }
 
-func canonicalChainBody(body string) string {
-	var lines []string
-	for _, line := range strings.Split(body, "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			lines = append(lines, line)
-		}
+func (r peerChainReader) chainRules(req chainRulesRequest) chainRulesView {
+	req.Functions = make([]builderChoiceView, 0, len(r.catalog.Functions))
+	for _, function := range r.catalog.functionsFor(req.Family, req.Direction) {
+		req.Functions = append(req.Functions, builderChoiceView{Value: function.Name, Label: function.Name + "()"})
 	}
-	return strings.Join(lines, "\n")
+	req.Communities = make([]builderChoiceView, 0, len(r.catalog.Communities))
+	for _, community := range r.catalog.Communities {
+		req.Communities = append(req.Communities, builderChoiceView{Value: community.Name, Label: community.Name})
+	}
+	return newChainRulesView(req)
 }
 
-func parsePeerChainBody(body, family, direction string) (bgpTemplateDirection, bool) {
-	if !configmap.InlineChainStated(body, family, direction) {
-		return bgpTemplateDirection{}, false
+// read builds the rules a canonical chain body states. Order, layout, duplicates and
+// spelling are the renderer's call: a body it would write differently is not a chain.
+func (c chainRulesCodec) read(body string) (chainSpec, bool) {
+	if !configmap.InlineChainStated(body, c.family, c.direction) {
+		return chainSpec{}, false
 	}
 	lines := strings.Split(canonicalChainBody(body), "\n")[1:]
-	spec := bgpTemplateDirection{Mode: directionModeChain}
-	if direction == "export" {
-		return parseExportChainBody(lines, spec)
-	}
-	return parseImportChainBody(lines, spec)
-}
-
-func parseImportChainBody(lines []string, spec bgpTemplateDirection) (bgpTemplateDirection, bool) {
-	if len(lines) == 0 || lines[len(lines)-1] != "accept;" {
-		return bgpTemplateDirection{}, false
-	}
-	statements := lines[:len(lines)-1]
+	spec := chainSpec{}
 	at := 0
-	for ; at < len(statements) && strings.HasPrefix(statements[at], "if !"); at++ {
-		entry, ok := chainEntryOf(strings.TrimSuffix(strings.TrimPrefix(statements[at], "if !"), " then reject;"))
+	for at < len(lines) && strings.HasPrefix(lines[at], "if ") {
+		rule, next, ok := c.readRule(lines, at)
 		if !ok {
-			return bgpTemplateDirection{}, false
+			return chainSpec{}, false
 		}
-		spec.Entries = append(spec.Entries, entry)
+		spec.Rules = append(spec.Rules, rule)
+		at = next
 	}
-	transforms, ok := parseChainTransforms(statements[at:])
-	if !ok || len(spec.Entries) == 0 || transforms.prepends != 0 {
-		return bgpTemplateDirection{}, false
+	defaultRule, ok := c.readDefault(lines[at:])
+	if !ok {
+		return chainSpec{}, false
 	}
-	return withChainTransforms(spec, transforms), true
+	spec.Default = defaultRule
+	return spec, c.rendersBack(spec, body)
 }
 
-func parseExportChainBody(lines []string, spec bgpTemplateDirection) (bgpTemplateDirection, bool) {
-	switch {
-	case len(lines) == 2 && lines[1] == "reject;" &&
-		strings.HasPrefix(lines[0], "if ") && strings.HasSuffix(lines[0], " then accept;"):
-		entries, ok := exportChainEntries(strings.TrimSuffix(strings.TrimPrefix(lines[0], "if "), " then accept;"))
-		if !ok {
-			return bgpTemplateDirection{}, false
-		}
-		spec.Entries = entries
-		return spec, true
-	case len(lines) >= 4 && lines[len(lines)-1] == "reject;" && lines[len(lines)-2] == "}" && lines[len(lines)-3] == "accept;" &&
-		strings.HasPrefix(lines[0], "if ") && strings.HasSuffix(lines[0], " then {"):
-		entries, ok := exportChainEntries(strings.TrimSuffix(strings.TrimPrefix(lines[0], "if "), " then {"))
-		if !ok {
-			return bgpTemplateDirection{}, false
-		}
-		transforms, ok := parseChainTransforms(lines[1 : len(lines)-3])
-		if !ok {
-			return bgpTemplateDirection{}, false
-		}
-		spec.Entries = entries
-		return withChainTransforms(spec, transforms), true
+// chainRuleClause splits a rule line at its first `then` outside every delimiter and
+// string, so quoted text does not end the condition.
+func chainRuleClause(line string) (string, string, bool) {
+	tokens, diagnostics := birdcfg.LexConfigText("chain rule", line)
+	if len(diagnostics) != 0 || len(tokens) < 4 || tokens[0].Text != "if" {
+		return "", "", false
 	}
-	return bgpTemplateDirection{}, false
+	tokens = tokens[:len(tokens)-1]
+	var open []string
+	for index, token := range tokens {
+		if index == 0 {
+			continue
+		}
+		var ok bool
+		open, ok = chainDelimiterStep(open, token.Text)
+		if !ok {
+			return "", "", false
+		}
+		if len(open) != 0 || token.Text != "then" {
+			continue
+		}
+		condition := strings.TrimSpace(line[tokens[1].Span.Start.Offset:token.Span.Start.Offset])
+		tail := strings.TrimSpace(line[token.Span.End.Offset:])
+		if condition == "" || tail == "" {
+			return "", "", false
+		}
+		return condition, tail, true
+	}
+	return "", "", false
 }
 
-func withChainTransforms(spec bgpTemplateDirection, transforms chainTransforms) bgpTemplateDirection {
-	spec.Tags = transforms.tags
-	spec.ClearCommunities, spec.ClearLargeCommunities = transforms.clearsCommunities, transforms.clearsLargeCommunities
-	if transforms.prepends != 0 {
-		spec.Prepend = strconv.Itoa(transforms.prepends)
-		spec.PrependAS = transforms.as
+func (c chainRulesCodec) readRule(lines []string, at int) (chainRule, int, bool) {
+	condition, tail, found := chainRuleClause(lines[at])
+	if !found {
+		return chainRule{}, 0, false
 	}
-	return spec
+	rule := chainRule{Match: chainMatchAll}
+	next := at + 1
+	switch tail {
+	case "{":
+		inner, after, ok := chainRuleBlock(lines, next)
+		if !ok || len(inner) < 2 {
+			return chainRule{}, 0, false
+		}
+		decision, ok := chainDecisionLine(inner[len(inner)-1])
+		if !ok {
+			return chainRule{}, 0, false
+		}
+		actions, ok := readActionLines(inner[:len(inner)-1])
+		if !ok {
+			return chainRule{}, 0, false
+		}
+		rule.Decision, rule.Actions, next = decision, actions, after
+	default:
+		decision, ok := chainDecisionLine(tail)
+		if !ok {
+			return chainRule{}, 0, false
+		}
+		rule.Decision = decision
+	}
+	conditions, match, ok := c.readConditionLines(condition)
+	if !ok {
+		return chainRule{}, 0, false
+	}
+	rule.Conditions, rule.Match = conditions, match
+	return rule, next, true
 }
 
-func exportChainEntries(condition string) ([]bgpTemplateChainEntry, bool) {
-	parts, ok := chainConditions(condition)
-	if !ok || len(parts) == 0 {
-		return nil, false
+func chainRuleBlock(lines []string, at int) ([]string, int, bool) {
+	for end := at; end < len(lines); end++ {
+		line := lines[end]
+		if line == "}" {
+			return withoutChainRuleIndent(lines[at:end]), end + 1, true
+		}
+		if strings.HasPrefix(line, "if ") || strings.HasSuffix(line, "{") {
+			return nil, 0, false
+		}
 	}
-	entries := make([]bgpTemplateChainEntry, 0, len(parts))
-	for _, part := range parts {
-		entry, ok := chainEntryOf(part)
+	return nil, 0, false
+}
+
+func withoutChainRuleIndent(lines []string) []string {
+	inner := make([]string, 0, len(lines))
+	for _, line := range lines {
+		if !strings.HasPrefix(line, chainRuleIndent) {
+			return nil
+		}
+		inner = append(inner, line[len(chainRuleIndent):])
+	}
+	return inner
+}
+
+func (c chainRulesCodec) readConditionLines(text string) ([]chainCondition, chainMatch, bool) {
+	terms, match, ok := splitChainConditions(text)
+	if !ok || len(terms) == 0 {
+		return nil, "", false
+	}
+	conditions := make([]chainCondition, 0, len(terms))
+	for _, term := range terms {
+		condition, ok := c.readCondition(term)
+		if !ok {
+			return nil, "", false
+		}
+		conditions = append(conditions, condition)
+	}
+	return conditions, match, true
+}
+
+// splitChainConditions cuts a rule's condition at the connectors outside every pair of
+// delimiters, so a mask, a quoted bracket or a nested expression protects its own
+// operators. A closer has to match the innermost opener.
+func splitChainConditions(text string) ([]string, chainMatch, bool) {
+	tokens, diagnostics := birdcfg.LexConfigText("chain conditions", text)
+	if len(diagnostics) != 0 || len(tokens) < 2 {
+		return nil, "", false
+	}
+	tokens = tokens[:len(tokens)-1]
+	match := chainMatchAll
+	var terms []string
+	var open []string
+	start := tokens[0].Span.Start.Offset
+	connected := false
+	for _, token := range tokens {
+		var ok bool
+		open, ok = chainDelimiterStep(open, token.Text)
+		if !ok {
+			return nil, "", false
+		}
+		if len(open) != 0 {
+			continue
+		}
+		connector, found := chainConnectorToken(token.Text)
+		if !found {
+			continue
+		}
+		if connected && connector != match {
+			return nil, "", false
+		}
+		terms = append(terms, strings.TrimSpace(text[start:token.Span.Start.Offset]))
+		match = connector
+		connected = true
+		start = token.Span.End.Offset
+	}
+	if len(open) != 0 {
+		return nil, "", false
+	}
+	return append(terms, strings.TrimSpace(text[start:])), match, true
+}
+
+func chainConnectorToken(text string) (chainMatch, bool) {
+	switch text {
+	case "&&":
+		return chainMatchAll, true
+	case "||":
+		return chainMatchAny, true
+	}
+	return "", false
+}
+
+func chainDelimiterStep(open []string, token string) ([]string, bool) {
+	switch token {
+	case "(":
+		return append(open, ")"), true
+	case "[":
+		return append(open, "]"), true
+	case "[=":
+		return append(open, "=]"), true
+	case "{":
+		return append(open, "}"), true
+	}
+	if len(open) == 0 {
+		return open, !chainDelimiterCloses(token)
+	}
+	if token == open[len(open)-1] {
+		return open[:len(open)-1], true
+	}
+	if chainDelimiterCloses(token) {
+		return open, false
+	}
+	return open, true
+}
+
+func chainDelimiterCloses(token string) bool {
+	switch token {
+	case ")", "]", "=]", "}":
+		return true
+	}
+	return false
+}
+
+func (c chainRulesCodec) readCondition(text string) (chainCondition, bool) {
+	negated := strings.HasPrefix(text, "!")
+	if negated {
+		text = strings.TrimSpace(text[1:])
+	}
+	inner, ok := chainParens(text)
+	if !ok {
+		return chainCondition{}, false
+	}
+	condition, ok := c.parseCondition(inner)
+	if !ok {
+		return chainCondition{}, false
+	}
+	condition.Not = negated
+	return condition, true
+}
+
+// parseCondition recognizes the typed condition a text states, ending with the plain
+// expression: a name this config does not declare stays editable as the expression it
+// then is.
+func (c chainRulesCodec) parseCondition(text string) (chainCondition, bool) {
+	if name, ok := strings.CutSuffix(text, "()"); ok && builderSymbolPattern.MatchString(name) {
+		if function, declared := c.catalog.function(name); declared && function.Marker.Fits(c.family, c.direction) {
+			return chainCondition{Kind: chainConditionFunction, Text: name}, true
+		}
+	}
+	if builderExpressionProblem(text) != "" {
+		return chainCondition{}, false
+	}
+	return chainCondition{Kind: chainConditionExpression, Text: text}, true
+}
+
+func (c chainRulesCodec) readDefault(lines []string) (chainDefault, bool) {
+	if len(lines) == 0 {
+		return chainDefault{}, false
+	}
+	decision, ok := chainDecisionLine(lines[len(lines)-1])
+	if !ok {
+		return chainDefault{}, false
+	}
+	actions, ok := readActionLines(lines[:len(lines)-1])
+	if !ok {
+		return chainDefault{}, false
+	}
+	return chainDefault{Decision: decision, Actions: actions}, true
+}
+
+func chainDecisionLine(line string) (chainRuleDecision, bool) {
+	switch line {
+	case "accept;":
+		return chainAccept, true
+	case "reject;":
+		return chainReject, true
+	}
+	return "", false
+}
+
+// readActionLines reads the actions of one rule or default. Consecutive prepend lines
+// are one action with the count they state.
+func readActionLines(lines []string) ([]chainAction, bool) {
+	actions := make([]chainAction, 0, len(lines))
+	for _, line := range lines {
+		action, ok := readActionLine(line)
 		if !ok {
 			return nil, false
 		}
-		entries = append(entries, entry)
-	}
-	return entries, true
-}
-
-func chainConditions(condition string) ([]string, bool) {
-	var parts []string
-	depth, start := 0, 0
-	for at := 0; at < len(condition); at++ {
-		switch condition[at] {
-		case '(', '[', '{':
-			depth++
-			continue
-		case ')', ']', '}':
-			depth--
-			continue
-		}
-		if depth == 0 && strings.HasPrefix(condition[at:], " || ") {
-			parts = append(parts, condition[start:at])
-			start = at + len(" || ")
-			at = start - 1
-		}
-	}
-	if depth != 0 {
-		return nil, false
-	}
-	return append(parts, condition[start:]), true
-}
-
-func chainEntryOf(condition string) (bgpTemplateChainEntry, bool) {
-	if expression, ok := chainParens(condition); ok {
-		return bgpTemplateChainEntry{Choice: chainChoiceRaw, Expr: expression}, true
-	}
-	if name, ok := strings.CutSuffix(condition, "()"); ok && builderSymbolPattern.MatchString(name) {
-		return bgpTemplateChainEntry{Choice: chainChoiceFunction + name}, true
-	}
-	return bgpTemplateChainEntry{}, false
-}
-
-func chainParens(condition string) (string, bool) {
-	if !strings.HasPrefix(condition, "(") || !strings.HasSuffix(condition, ")") {
-		return "", false
-	}
-	depth := 0
-	for at := 0; at < len(condition); at++ {
-		switch condition[at] {
-		case '(':
-			depth++
-		case ')':
-			depth--
-			if depth == 0 && at != len(condition)-1 {
-				return "", false
+		if action.Kind == chainActionPrepend && len(actions) != 0 && actions[len(actions)-1].Kind == chainActionPrepend {
+			if actions[len(actions)-1].Text != action.Text {
+				return nil, false
 			}
-		}
-	}
-	if depth != 0 {
-		return "", false
-	}
-	return condition[1 : len(condition)-1], true
-}
-
-type chainTransforms struct {
-	tags     []string
-	prepends int
-	as       string
-
-	clearsCommunities      bool
-	clearsLargeCommunities bool
-}
-
-func parseChainTransforms(lines []string) (chainTransforms, bool) {
-	var out chainTransforms
-	for _, line := range lines {
-		switch line {
-		case communityAttribute + ".empty;":
-			out.clearsCommunities = true
-			continue
-		case communityLargeAttribute + ".empty;":
-			out.clearsLargeCommunities = true
+			actions[len(actions)-1].Number++
 			continue
 		}
-		if argument, ok := strings.CutPrefix(line, "bgp_path.prepend("); ok {
-			as, closed := strings.CutSuffix(argument, ");")
-			if !closed || as == "" || (out.as != "" && out.as != as) {
-				return chainTransforms{}, false
-			}
-			out.prepends, out.as = out.prepends+1, as
-			continue
-		}
-		tag, ok := chainTagOf(line)
-		if !ok {
-			return chainTransforms{}, false
-		}
-		out.tags = append(out.tags, tag)
+		actions = append(actions, action)
 	}
-	return out, true
+	return actions, true
 }
 
-func chainTagOf(line string) (string, bool) {
+func readActionLine(line string) (chainAction, bool) {
+	switch line {
+	case communityAttribute + ".empty;":
+		return chainAction{Kind: chainActionClearCommunity}, true
+	case communityLargeAttribute + ".empty;":
+		return chainAction{Kind: chainActionClearLargeCommunity}, true
+	}
+	if as, ok := strings.CutPrefix(line, "bgp_path.prepend("); ok {
+		as, closed := strings.CutSuffix(as, ");")
+		if !closed || as == "" {
+			return chainAction{}, false
+		}
+		return chainAction{Kind: chainActionPrepend, Text: as, Number: 1}, true
+	}
 	for _, attribute := range []string{communityAttribute, communityLargeAttribute} {
 		argument, ok := strings.CutPrefix(line, attribute+".add(")
 		if !ok {
 			continue
 		}
-		argument, ok = strings.CutSuffix(argument, ");")
+		text, closed := strings.CutSuffix(argument, ");")
+		if !closed || text == "" {
+			return chainAction{}, false
+		}
+		return chainAction{Kind: chainActionAddCommunity, Text: text}, true
+	}
+	return chainAction{}, false
+}
+
+// rendersBack requires the canonical body of the parsed rules to be the body that was
+// read, so an order, layout, duplicate or spelling the renderer would change stays
+// read-only.
+func (c chainRulesCodec) rendersBack(spec chainSpec, body string) bool {
+	fresh := chainRulesCodec{
+		catalog: c.catalog, file: c.file, localAS: c.localAS,
+		family: c.family, direction: c.direction, field: c.field,
+	}
+	rendered, ok := fresh.render(spec)
+	if !ok {
+		return false
+	}
+	lines := append([]string{configmap.InlineChainComment(c.family, c.direction)}, rendered...)
+	return canonicalChainBody(strings.Join(lines, "\n")) == canonicalChainBody(body)
+}
+
+// canonicalChainBody removes the indentation the surrounding channel adds and the
+// line endings and blank lines at the body's edges. Every byte inside stays as it is,
+// so an extra blank line or a moved rule-block line is not normalized away.
+func canonicalChainBody(body string) string {
+	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
+	first, last := 0, len(lines)
+	for first < last && strings.TrimSpace(lines[first]) == "" {
+		first++
+	}
+	for last > first && strings.TrimSpace(lines[last-1]) == "" {
+		last--
+	}
+	lines = lines[first:last]
+	if len(lines) == 0 {
+		return ""
+	}
+	indent := lines[0][:len(lines[0])-len(strings.TrimLeft(lines[0], " \t"))]
+	for at, line := range lines {
+		if line == "" {
+			continue
+		}
+		if !strings.HasPrefix(line, indent) {
+			return strings.Join(lines, "\n")
+		}
+		lines[at] = line[len(indent):]
+	}
+	return strings.Join(lines, "\n")
+}
+
+// chainParens reports the text inside exactly one pair of outer parentheses, using the
+// lexer's tokens so a quoted bracket stays text and every delimiter pairs.
+func chainParens(text string) (string, bool) {
+	tokens, diagnostics := birdcfg.LexConfigText("chain condition", text)
+	if len(diagnostics) != 0 || len(tokens) < 3 || tokens[0].Text != "(" {
+		return "", false
+	}
+	tokens = tokens[:len(tokens)-1]
+	last := len(tokens) - 1
+	if tokens[last].Text != ")" {
+		return "", false
+	}
+	var open []string
+	for at, token := range tokens {
+		var ok bool
+		open, ok = chainDelimiterStep(open, token.Text)
 		if !ok {
 			return "", false
 		}
-		if fields, tuple := strings.CutPrefix(argument, "("); tuple {
-			fields, ok = strings.CutSuffix(fields, ")")
-			if !ok {
-				return "", false
-			}
-			return strings.Join(strings.Split(fields, ", "), ":"), true
-		}
-		if !builderSymbolPattern.MatchString(argument) {
+		if at != 0 && len(open) == 0 && at != last {
 			return "", false
 		}
-		return argument, true
 	}
-	return "", false
-}
-
-type adaptivePeerChainView struct {
-	Prefix       string
-	Family       string
-	Direction    string
-	Entries      []builderEntryView
-	EntryChoices []builderChoiceView
-	Tags         string
-	Communities  []builderChoiceView
-	Prepend      string
-	PrependAS    string
-	Exports      bool
-
-	ClearCommunities      bool
-	ClearLargeCommunities bool
-
-	// Hidden reports an option that does not name a chain, Locked a chain the page may
-	// not write, and Off a channel that is disabled. The panel counts as disabled for
-	// any of them, so its rows are never posted for a direction they do not state.
-	Hidden bool
-	Locked bool
-	Off    bool
-}
-
-func (c adaptivePeerChainView) Disabled() bool {
-	return c.Hidden || c.Locked || c.Off
-}
-
-func (c adaptivePeerChainView) Rows() []builderRowView {
-	return chainRows(c.Prefix, c.Entries, c.EntryChoices, false)
-}
-
-func (c adaptivePeerChainView) BlankRow() builderRowView {
-	return builderRowView{Prefix: c.Prefix, Choices: c.EntryChoices}
-}
-
-func (r peerChainReader) chainCard(family, direction string, spec bgpTemplateDirection, hidden, locked bool) adaptivePeerChainView {
-	prefix := builderChannelInput(family, direction)
-	card := adaptivePeerChainView{
-		Prefix: prefix, Family: family, Direction: direction,
-		Exports: direction == "export", Hidden: hidden, Locked: locked,
-		Tags: strings.Join(spec.Tags, "\n"), Prepend: spec.Prepend, PrependAS: spec.PrependAS,
-		ClearCommunities: spec.ClearCommunities, ClearLargeCommunities: spec.ClearLargeCommunities,
+	if len(open) != 0 {
+		return "", false
 	}
-	for _, function := range r.catalog.functionsFor(family, direction) {
-		card.EntryChoices = append(card.EntryChoices, builderChoiceView{Value: chainChoiceFunction + function.Name, Label: function.Name + "()"})
-	}
-	card.EntryChoices = append(card.EntryChoices, builderChoiceView{Value: chainChoiceRaw, Label: "BIRD expression"})
-	for _, community := range r.catalog.Communities {
-		card.Communities = append(card.Communities, builderChoiceView{Value: community.Name, Label: community.Name})
-	}
-	for _, entry := range spec.Entries {
-		card.Entries = append(card.Entries, builderEntryView{Choice: entry.Choice, Expr: entry.Expr})
-	}
-	if card.Exports && card.PrependAS == "" {
-		card.PrependAS = r.localAS
-	}
-	return card
+	return text[tokens[0].Span.End.Offset:tokens[last].Span.Start.Offset], true
 }
 
 func (p *peerChainPage) chainField(field *adaptiveChannelFilterField, filter configmap.ChannelFilter, staged *configmap.ChannelChainDraft) {
@@ -339,11 +474,14 @@ func (p *peerChainPage) chainField(field *adaptiveChannelFilterField, filter con
 	}
 	hidden := field.Value != directionModeChain
 	if field.Editable && field.Value == directionModeChain && field.ChainBody != "" && !p.reversible(field) {
-		field.Origin = "The inline chain states birdy's marker, but its body is not what the rows would write, so it stays read-only. Use the BIRD block to change it."
+		field.Origin = "The inline chain states birdy's marker, but its body is not what the rules would write, so it stays read-only. Use the BIRD block to change it."
 		field.Editable, field.Removable = false, false
 		hidden = false
 	}
-	field.Chain = p.reader.chainCard(field.Family, field.Direction, spec, hidden, !field.Editable)
+	field.Chain = p.reader.chainRules(chainRulesRequest{
+		Prefix: builderChannelInput(field.Family, field.Direction), Family: field.Family, Direction: field.Direction, Spec: spec.Rules,
+		Hidden: hidden, Locked: !field.Editable,
+	})
 	field.Chain.Off = field.ChannelOff
 }
 
@@ -419,7 +557,11 @@ func peerChainInputs(r *http.Request) map[string]bgpTemplateDirection {
 
 func peerChainFromForm(r *http.Request, family, direction string) bgpTemplateDirection {
 	if r.Form == nil {
-		_ = r.ParseForm()
+		// A body the framework already refused yields no rules; the form's other fields
+		// are read the same way, so the page still shows what it could decode.
+		if err := r.ParseForm(); err != nil {
+			return bgpTemplateDirection{Mode: directionModeChain}
+		}
 	}
 	spec := parseBGPTemplateDirection(r.Form, family, direction)
 	spec.Mode = directionModeChain
@@ -436,7 +578,7 @@ func (r peerChainReader) chainDraft(form url.Values, family, direction, stated s
 	if canonicalChainBody(body) == canonicalChainBody(stated) {
 		return nil, true
 	}
-	return &configmap.ChannelChainDraft{Body: body, Functions: chainFunctions(spec)}, true
+	return &configmap.ChannelChainDraft{Body: body, Functions: chainFunctions(spec.Rules)}, true
 }
 
 func keepStagedChain(staged, change *configmap.ChannelChainDraft, replaced bool) *configmap.ChannelChainDraft {
@@ -446,11 +588,13 @@ func keepStagedChain(staged, change *configmap.ChannelChainDraft, replaced bool)
 	return keepStagedValue(staged, change)
 }
 
-func chainFunctions(spec bgpTemplateDirection) []string {
+func chainFunctions(spec chainSpec) []string {
 	var functions []string
-	for _, entry := range spec.Entries {
-		if name, ok := strings.CutPrefix(entry.Choice, chainChoiceFunction); ok {
-			functions = append(functions, name)
+	for _, rule := range spec.Rules {
+		for _, condition := range rule.Conditions {
+			if condition.Kind == chainConditionFunction {
+				functions = append(functions, condition.Text)
+			}
 		}
 	}
 	return functions

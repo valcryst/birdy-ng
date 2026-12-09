@@ -82,6 +82,41 @@ func TestParseFilterBuildsExpressions(t *testing.T) {
 	}
 }
 
+// TestParseFilterReadsBgpmask guards the path mask as one opaque literal. A "*" or
+// the "+" loop marker inside [= ... =] is mask syntax, not an expression operator,
+// and a set or a parenthesized element must not end the mask early.
+func TestParseFilterReadsBgpmask(t *testing.T) {
+	tests := []struct {
+		name string
+		mask string
+	}{
+		{name: "single asn", mask: "[= 65000 =]"},
+		{name: "wildcards around one asn", mask: "[= * 65000 * =]"},
+		{name: "loop marker", mask: "[= 1 2+ 3 =]"},
+		{name: "nested set and parenthesized element", mask: "[= * 4 (1+2) [5, 7] =]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body := "if bgp_path ~ " + tt.mask + " then accept;"
+			condition := parseSingleCommand(t, body).Expr
+
+			comparison, ok := condition.(*birdcfg.ExprBinary)
+			if !ok {
+				t.Fatalf("condition = %T, want a comparison", condition)
+			}
+			if got, want := exprShape(comparison), "(bgp_path ~ "+tt.mask+")"; got != want {
+				t.Errorf("expression = %s, want %s", got, want)
+			}
+			if got, want := exprShape(comparison.Right), tt.mask; got != want {
+				t.Errorf("mask = %s, want %s", got, want)
+			}
+			if got, want := sliceSource(filterBodySource(body), comparison.Right.ExprSpan()), tt.mask; got != want {
+				t.Errorf("mask span = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 // TestParseFilterRefusesAChainedComparison guards the non-associative level: BIRD
 // reads "1 < 2 = true" as a syntax error.
 func TestParseFilterRefusesAChainedComparison(t *testing.T) {
@@ -228,7 +263,7 @@ func TestParseFilterBindsNestedElseToTheInnerIf(t *testing.T) {
 
 func parseCommands(t *testing.T, body string) []*birdcfg.Node {
 	t.Helper()
-	src := "filter f {\n" + body + "\n}\n"
+	src := filterBodySource(body)
 	file, diags := birdcfg.ParseFile("bird.conf", src)
 	if len(diags) != 0 {
 		t.Fatalf("ParseFile(%q) reported %v", body, diags)
@@ -237,6 +272,10 @@ func parseCommands(t *testing.T, body string) []*birdcfg.Node {
 		t.Fatalf("ParseFile(%q) did not produce one filter", body)
 	}
 	return file.Nodes[0].Body
+}
+
+func filterBodySource(body string) string {
+	return "filter f {\n" + body + "\n}\n"
 }
 
 func parseSingleCommand(t *testing.T, body string) *birdcfg.Node {

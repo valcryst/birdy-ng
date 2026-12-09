@@ -32,7 +32,7 @@ type adaptiveChannelFilterField struct {
 	// Chain is the rows behind this direction's option, and ChainBody the inline body
 	// they stand for: the rows a form stages are compared with it, so an untouched
 	// chain stages nothing.
-	Chain     adaptivePeerChainView
+	Chain     chainRulesView
 	ChainBody string
 	// Inline reports an option that is a filter body written inside the channel, which
 	// no option value can state.
@@ -324,6 +324,31 @@ func channelDraftFor(changes []configmap.ChannelDraft, family string) ([]configm
 		at = len(changes) - 1
 	}
 	return changes, &changes[at]
+}
+
+// adaptiveChannelPostedFields hands a refused save the options and rule rows that were
+// posted, so a page redrawn from the files does not drop what the operator entered. A
+// direction the page showed as read-only keeps the files' state, and ChainBody stays the
+// body on disk: the next save compares the rows against that one, not against the post.
+func adaptiveChannelPostedFields(r *http.Request, v *adaptivePeerFormView) {
+	for at := range v.ChannelFilters {
+		field := &v.ChannelFilters[at]
+		if !field.Editable || !r.Form.Has(field.Input) || !adaptiveChannelFormActive(r, v.ChannelToggles, field.Family) {
+			continue
+		}
+		field.Value = strings.TrimSpace(r.FormValue(field.Input))
+		// An option of the operator's own decides the select, not the statement the
+		// template still supplies beside it.
+		if field.Value != "" {
+			field.Inherited = ""
+		}
+		spec := parseChainFields(r.Form, field.Input)
+		field.Chain = v.chains.reader.chainRules(chainRulesRequest{
+			Prefix: field.Input, Family: field.Family, Direction: field.Direction,
+			Spec: spec, Hidden: field.Value != directionModeChain,
+		})
+		field.Chain.Off = field.ChannelOff
+	}
 }
 
 // Filter names are not secrets, so the audit row says which option was staged.
