@@ -79,8 +79,12 @@ type chainActionKind string
 
 const (
 	chainActionAddCommunity        chainActionKind = "add-community"
+	chainActionDeleteCommunity     chainActionKind = "delete-community"
 	chainActionClearCommunity      chainActionKind = "clear-community"
 	chainActionClearLargeCommunity chainActionKind = "clear-large-community"
+	chainActionLocalPref           chainActionKind = "local-pref"
+	chainActionPreference          chainActionKind = "preference"
+	chainActionMED                 chainActionKind = "med"
 	chainActionPrepend             chainActionKind = "prepend"
 )
 
@@ -95,8 +99,7 @@ type chainCondition struct {
 type chainAction struct {
 	Kind chainActionKind
 	Text string
-	// Number is a prepend's copy count. int64 holds the whole BIRD value range, and an
-	// empty number field is a refusal rather than a zero.
+	// The full unsigned BIRD range fits in int64, leaving negative values for invalid form input.
 	Number int64
 }
 
@@ -145,14 +148,37 @@ func chainConditionLengthLimit(kind chainConditionKind, family string) (int64, b
 	return 0, false
 }
 
-// chainActionKindChoices lists the actions a direction takes, in the order the editor
-// offers them. Prepending changes what we announce, so only an export states it.
 func chainActionKindChoices(direction string) []chainActionKind {
-	kinds := []chainActionKind{chainActionAddCommunity, chainActionClearCommunity, chainActionClearLargeCommunity}
-	if direction == "export" {
-		return append(kinds, chainActionPrepend)
+	kinds := []chainActionKind{chainActionAddCommunity, chainActionDeleteCommunity, chainActionClearCommunity, chainActionClearLargeCommunity}
+	switch direction {
+	case "import":
+		return append(kinds, chainActionLocalPref, chainActionPreference)
+	case "export":
+		return append(kinds, chainActionMED, chainActionPrepend)
 	}
 	return kinds
+}
+
+func (kind chainActionKind) scalarAttribute() string {
+	switch kind {
+	case chainActionLocalPref:
+		return "bgp_local_pref"
+	case chainActionPreference:
+		return "preference"
+	case chainActionMED:
+		return "bgp_med"
+	}
+	return ""
+}
+
+func (kind chainActionKind) communityMethod() string {
+	switch kind {
+	case chainActionAddCommunity:
+		return "add"
+	case chainActionDeleteCommunity:
+		return "delete"
+	}
+	return ""
 }
 
 func builderChannelInput(family string, parts ...string) string {

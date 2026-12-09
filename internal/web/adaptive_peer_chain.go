@@ -418,16 +418,39 @@ func readActionLine(line string) (chainAction, bool) {
 		}
 		return chainAction{Kind: chainActionPrepend, Text: as, Number: 1}, true
 	}
-	for _, attribute := range []string{communityAttribute, communityLargeAttribute} {
-		argument, ok := strings.CutPrefix(line, attribute+".add(")
-		if !ok {
-			continue
+	if attribute, argument, ok := strings.Cut(line, "."); ok {
+		return readCommunityAction(attribute, argument)
+	}
+	return readScalarAction(line)
+}
+
+func readCommunityAction(attribute, call string) (chainAction, bool) {
+	if attribute != communityAttribute && attribute != communityLargeAttribute {
+		return chainAction{}, false
+	}
+	method, argument, _ := strings.Cut(call, "(")
+	text, closed := strings.CutSuffix(argument, ");")
+	if !closed || text == "" {
+		return chainAction{}, false
+	}
+	for _, kind := range []chainActionKind{chainActionAddCommunity, chainActionDeleteCommunity} {
+		if method == kind.communityMethod() {
+			return chainAction{Kind: kind, Text: text}, true
 		}
-		text, closed := strings.CutSuffix(argument, ");")
-		if !closed || text == "" {
-			return chainAction{}, false
+	}
+	return chainAction{}, false
+}
+
+func readScalarAction(line string) (chainAction, bool) {
+	attribute, value, assigned := strings.Cut(line, " = ")
+	text, terminated := strings.CutSuffix(value, ";")
+	if !assigned || !terminated {
+		return chainAction{}, false
+	}
+	for _, kind := range []chainActionKind{chainActionLocalPref, chainActionPreference, chainActionMED} {
+		if attribute == kind.scalarAttribute() {
+			return chainAction{Kind: kind, Number: chainActionNumber(text)}, true
 		}
-		return chainAction{Kind: chainActionAddCommunity, Text: text}, true
 	}
 	return chainAction{}, false
 }

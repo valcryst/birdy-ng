@@ -7,25 +7,30 @@ import (
 )
 
 func (c chainRulesCodec) communityCondition(text string) (string, string) {
-	if builderSymbolPattern.MatchString(text) {
-		community, declared := c.catalog.community(text)
-		if !declared {
-			return "", "The config has no community named " + text + "."
-		}
-		if message := c.readable(text); message != "" {
-			return "", message
-		}
-		return text + " ~ " + community.Attribute, ""
-	}
-	value, problem := adaptiveCommunityLiteral(text)
+	attribute, operand, problem := c.communityOperand(text, "The config has no community named "+text+".")
 	if problem != "" {
 		return "", problem
 	}
-	attribute := communityAttribute
+	return operand + " ~ " + attribute, ""
+}
+
+func (c chainRulesCodec) communityOperand(text, unknownNameProblem string) (attribute, operand, problem string) {
+	if builderSymbolPattern.MatchString(text) {
+		community, declared := c.catalog.community(text)
+		if !declared {
+			return "", "", unknownNameProblem
+		}
+		return community.Attribute, text, c.readable(text)
+	}
+	value, problem := adaptiveCommunityLiteral(text)
+	if problem != "" {
+		return "", "", problem
+	}
+	attribute = communityAttribute
 	if value.Large {
 		attribute = communityLargeAttribute
 	}
-	return value.BIRD() + " ~ " + attribute, ""
+	return attribute, value.BIRD(), ""
 }
 
 func (c chainRulesCodec) readCommunityCondition(text, operand, attribute string) (chainCondition, bool) {

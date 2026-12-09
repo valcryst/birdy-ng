@@ -32,8 +32,9 @@
   function syncActions(owner, prefix) {
     const list = owner.querySelector('[data-action-list]');
     const reject = owner.querySelector('[data-rule-field="action"]').value === 'reject';
-    owner.querySelector('[data-rule-actions]').hidden = reject && !list.children.length;
-    owner.querySelector('[data-rule-command="add-action"]').disabled = reject;
+    const actions = owner.querySelector('[data-rule-actions]');
+    actions.hidden = reject;
+    actions.disabled = reject;
     syncRows(list, `${prefix}_act`, 'action-kind');
   }
 

@@ -28,7 +28,7 @@ type chainRulesView struct {
 	Default chainDefaultView
 
 	ConditionKinds []builderChoiceView
-	ActionKinds    []builderChoiceView
+	ActionKinds    []chainActionChoiceView
 	Functions      []builderChoiceView
 	PrefixSets     []builderChoiceView
 	Communities    []builderChoiceView
@@ -129,8 +129,8 @@ type chainActionView struct {
 	Index    int
 	Kind     string
 	Text     string
-	Count    string
-	Kinds    []builderChoiceView
+	Number   string
+	Kinds    []chainActionChoiceView
 	Disabled bool
 }
 
@@ -170,7 +170,7 @@ func chainRuleViewOf(prefix string, at int, rule chainRule, choices chainRuleCho
 type chainRuleChoices struct {
 	functions   []builderChoiceView
 	prefixSets  []builderChoiceView
-	actionKinds []builderChoiceView
+	actionKinds []chainActionChoiceView
 }
 
 type chainConditionViewRequest struct {
@@ -208,26 +208,22 @@ func chainPostedChoice(choices []builderChoiceView, condition chainCondition, ki
 	return append(slices.Clone(choices), builderChoiceView{Value: condition.Text, Label: label})
 }
 
-func chainActionViewOf(prefix string, index int, action chainAction, kinds []builderChoiceView, disabled bool) chainActionView {
+func chainActionViewOf(prefix string, index int, action chainAction, kinds []chainActionChoiceView, disabled bool) chainActionView {
 	return chainActionView{
 		Prefix: prefix, Index: index,
-		Kind: string(action.Kind), Text: action.Text, Count: chainActionCount(action),
+		Kind: string(action.Kind), Text: action.Text, Number: chainActionNumberText(action),
 		Kinds: kinds, Disabled: disabled,
 	}
 }
 
-// chainActionCount is the copy count the number field shows; only a prepend has one.
-func chainActionCount(action chainAction) string {
-	if action.Kind != chainActionPrepend {
-		return ""
-	}
-	if action.Number < 0 {
+func chainActionNumberText(action chainAction) string {
+	if action.Number < 0 || (action.Kind != chainActionPrepend && action.Kind.scalarAttribute() == "") {
 		return ""
 	}
 	return strconv.FormatInt(action.Number, 10)
 }
 
-func chainDefaultViewOf(prefix string, d chainDefault, actionKinds []builderChoiceView, disabled bool) chainDefaultView {
+func chainDefaultViewOf(prefix string, d chainDefault, actionKinds []chainActionChoiceView, disabled bool) chainDefaultView {
 	if d.Decision == "" {
 		d.Decision = chainReject
 	}
@@ -290,11 +286,19 @@ func chainConditionKindChoicesView() []builderChoiceView {
 	return choices
 }
 
-func chainActionKindChoicesView(direction string) []builderChoiceView {
+type chainActionChoiceView struct {
+	Value       string
+	Label       string
+	Community   bool
+	NumberLabel string
+	Hint        string
+}
+
+func chainActionKindChoicesView(direction string) []chainActionChoiceView {
 	kinds := chainActionKindChoices(direction)
-	choices := make([]builderChoiceView, 0, len(kinds))
+	choices := make([]chainActionChoiceView, 0, len(kinds))
 	for _, kind := range kinds {
-		choices = append(choices, builderChoiceView{Value: string(kind), Label: chainActionKindLabel(kind)})
+		choices = append(choices, chainActionChoice(kind))
 	}
 	return choices
 }
@@ -319,16 +323,31 @@ func chainConditionKindLabel(kind chainConditionKind) string {
 	return string(kind)
 }
 
-func chainActionKindLabel(kind chainActionKind) string {
+func chainActionChoice(kind chainActionKind) chainActionChoiceView {
+	choice := chainActionChoiceView{Value: string(kind), Community: kind.communityMethod() != ""}
 	switch kind {
 	case chainActionAddCommunity:
-		return "Add community"
+		choice.Label = "Add community"
+	case chainActionDeleteCommunity:
+		choice.Label = "Delete community"
 	case chainActionClearCommunity:
-		return "Clear all communities"
+		choice.Label = "Clear all communities"
 	case chainActionClearLargeCommunity:
-		return "Clear all large communities"
+		choice.Label = "Clear all large communities"
+	case chainActionLocalPref:
+		choice.Label = "Local preference"
+		choice.Hint = "Steers traffic inside your AS. BIRD does not send it to an eBGP peer by default."
+	case chainActionPreference:
+		choice.Label = "Preference"
+		choice.Hint = "BIRD's route preference, compared with OSPF and static routes."
+	case chainActionMED:
+		choice.Label = "MED"
+		choice.Hint = "Tells the peer which of our connections to prefer."
 	case chainActionPrepend:
-		return "Prepend the AS path"
+		choice.Label, choice.NumberLabel = "Prepend the AS path", "Prepend copies"
 	}
-	return string(kind)
+	if kind.scalarAttribute() != "" {
+		choice.NumberLabel = choice.Label
+	}
+	return choice
 }

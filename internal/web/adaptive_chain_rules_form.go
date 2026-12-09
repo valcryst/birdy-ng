@@ -183,8 +183,6 @@ func (b *chainFieldBuilder) readAction(key chainFieldKey, value string) {
 	posted[key.action] = action
 }
 
-// chainActionNumber reads a prepend's copy count. An empty field is a refusal, and zero
-// stays a count like any other.
 const chainMissingNumber = -1
 const chainInvalidNumber = -2
 
@@ -248,23 +246,19 @@ func chainConditionValues(posted map[int]chainCondition) []chainCondition {
 	return conditions
 }
 
-// chainPostedAction is one action as posted, with the copy count still unread: whether
-// the chosen kind takes a number is only known once the kind is there.
 type chainPostedAction struct {
 	chainAction
 	numberText string
 }
 
-// actionValues orders a rule's actions by their number and reads only the fields the
-// chosen kind takes, so a number or a text posted beside another kind stays ignored.
 func chainActionValues(posted map[int]chainPostedAction) []chainAction {
 	actions := make([]chainAction, 0, len(posted))
 	for _, index := range sortedChainIndexes(posted) {
 		action := posted[index]
-		if action.Kind == chainActionPrepend {
+		if action.Kind == chainActionPrepend || action.Kind.scalarAttribute() != "" {
 			action.Number = chainActionNumber(action.numberText)
 		}
-		if action.Kind == chainActionAddCommunity {
+		if action.Kind.communityMethod() != "" {
 			action.Text = canonicalCommunityText(action.Text)
 		}
 		actions = append(actions, action.chainAction)

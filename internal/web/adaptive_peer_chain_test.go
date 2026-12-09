@@ -105,6 +105,44 @@ func TestAdaptivePeerChannelRulesStageExactBody(t *testing.T) {
 		"      if (ok_v4()) then reject;\n      if !(bgp_path.len > 64) then reject;")
 }
 
+func TestChainRuleActionRefusals(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), chainRulesPeerConfig)
+	adoptValidAdaptiveConfig(t, env)
+	for _, tc := range []struct {
+		direction, kind, number, decision, at, want string
+		duplicate                                   bool
+	}{
+		{"export", "local-pref", "1000", "accept", "rule_0", "Rule 1, action 1: local preference applies to what we accept.", false},
+		{"export", "preference", "100", "accept", "rule_0", "Rule 1, action 1: route preference applies to what we accept.", false},
+		{"import", "med", "1", "accept", "rule_0", "Rule 1, action 1: MED applies to what we announce.", false},
+		{"import", "prepend", "1", "accept", "rule_0", "Rule 1, action 1: prepending applies to what we announce.", false},
+		{"import", "local-pref", "4294967296", "accept", "rule_0", "Rule 1, action 1: enter a number from 0 to 4294967295.", false},
+		{"import", "preference", "-1", "accept", "rule_0", "Rule 1, action 1: enter a number from 0 to 4294967295.", false},
+		{"export", "med", "", "accept", "rule_0", "Rule 1, action 1: enter a number from 0 to 4294967295.", false},
+		{"import", "local-pref", "0", "accept", "rule_0", "Rule 1, action 2: this action stands at most once in a rule.", true},
+		{"import", "local-pref", "1000", "reject", "rule_0", "Rule 1: a reject rule takes no actions.", false},
+		{"export", "med", "1", "reject", "default", "Default: a reject default takes no actions.", false},
+	} {
+		prefix := "ipv4_" + tc.direction
+		owner := prefix + "_" + tc.at
+		form := chainForm("neighbor", "10.77.3.3", prefix, "chain",
+			prefix+"_rule_0_cond_0_kind", "function", prefix+"_rule_0_cond_0_text", "ok_v4",
+			prefix+"_rule_0_action", "accept", prefix+"_default_action", "accept",
+			owner+"_act_0_kind", tc.kind, owner+"_act_0_number", tc.number)
+		form.Set(owner+"_action", tc.decision)
+		if tc.duplicate {
+			form.Set(owner+"_act_1_kind", tc.kind)
+			form.Set(owner+"_act_1_number", "5")
+		}
+		rec := postAdaptiveForm(t, env, prefixSetPeerEdit, form)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), tc.want) {
+			t.Errorf("POST %s %s (%q, %s) = status %d, want the form with %q", tc.direction, tc.kind, tc.number, tc.decision, rec.Code, tc.want)
+		}
+		assertNoPeerDraft(t, env, tc.want)
+	}
+}
+
 const chainCommunitySourceGolden = `# birdy-chain: ipv4 import
 if ((65000, 300) ~ bgp_community) then reject;
 if (EDGE_TAG ~ bgp_large_community) && (source ~ [ RTS_OSPF, RTS_BGP ]) then reject;

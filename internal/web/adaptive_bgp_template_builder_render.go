@@ -16,14 +16,11 @@ const (
 	builderIndentFilter  = "      "
 	builderMaxASN        = 1<<32 - 1
 	builderMaxLimit      = 1<<32 - 1
-	builderMaxStandard   = 65535
 )
 
 var (
-	builderSymbolPattern      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	builderStandardTagPattern = regexp.MustCompile(`^(\d+):(\d+)$`)
-	builderLargeTagPattern    = regexp.MustCompile(`^(\d+):(\d+):(\d+)$`)
-	builderNumberPattern      = regexp.MustCompile(`^[0-9]+$`)
+	builderSymbolPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	builderNumberPattern = regexp.MustCompile(`^[0-9]+$`)
 )
 
 type builderProblem struct {

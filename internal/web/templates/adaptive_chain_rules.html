@@ -39,12 +39,12 @@
 		{{range .Conditions}}{{template "chain-condition" .}}{{end}}
 	</div>
 	<button type="button" class="btn btn-sm" data-rule-command="add-condition"{{if .Disabled}} disabled{{end}}>{{template "icon-plus"}}Add condition</button>
-	<div data-rule-actions{{if and (eq .Decision "reject") (not .Actions)}} hidden{{end}}>
+	<fieldset data-rule-actions{{if eq .Decision "reject"}} hidden disabled{{end}}>
 		<div data-action-list>
 			{{range .Actions}}{{template "chain-action" .}}{{end}}
 		</div>
-		<button type="button" class="btn btn-sm" data-rule-command="add-action"{{if or .Disabled (eq .Decision "reject")}} disabled{{end}}>{{template "icon-plus"}}Add action</button>
-	</div>
+		<button type="button" class="btn btn-sm" data-rule-command="add-action">{{template "icon-plus"}}Add action</button>
+	</fieldset>
 </div>
 {{end}}
 
@@ -100,19 +100,29 @@
 
 {{define "chain-action"}}
 <div class="rule-act">
-	<select data-rule-field="kind" name="{{.Prefix}}_act_{{.Index}}_kind" aria-label="Action"{{if .Disabled}} disabled{{end}}>
-		{{$action := .}}
+	{{$action := .}}
+	{{$name := printf "%s_act_%d" .Prefix .Index}}
+	<select data-rule-field="kind" name="{{$name}}_kind" aria-label="Action"{{if .Disabled}} disabled{{end}}>
 		{{range .Kinds}}<option value="{{.Value}}"{{if eq .Value $action.Kind}} selected{{end}}>{{.Label}}</option>{{end}}
 	</select>
-	<span data-action-kind="add-community"{{if ne .Kind "add-community"}} hidden{{end}}>
-		<input type="text" data-rule-field="text" name="{{.Prefix}}_act_{{.Index}}_text" class="mono" aria-label="Community" placeholder="community name, a:b or (65000, 666)" autocomplete="off" value="{{if eq .Kind "add-community"}}{{.Text}}{{end}}"{{if or .Disabled (ne .Kind "add-community")}} disabled{{end}}>
+	{{range .Kinds}}
+	{{if or .Community .NumberLabel}}
+	{{$active := eq $action.Kind .Value}}
+	{{$disabled := or $action.Disabled (not $active)}}
+	<span data-action-kind="{{.Value}}"{{if not $active}} hidden{{end}}>
+		{{if .Community}}
+		<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="Community" placeholder="community name, a:b or (65000, 666)" autocomplete="off" value="{{if $active}}{{$action.Text}}{{end}}"{{if $disabled}} disabled{{end}}>
+		{{end}}
+		{{if eq .Value "prepend"}}
+		<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="AS to prepend" placeholder="the local AS" autocomplete="off" value="{{if $active}}{{$action.Text}}{{end}}"{{if $disabled}} disabled{{end}}>
+		{{end}}
+		{{if .NumberLabel}}
+		<input type="text" data-rule-field="number" name="{{$name}}_number" class="mono" inputmode="numeric" aria-label="{{.NumberLabel}}" placeholder="{{.NumberLabel}}" autocomplete="off" value="{{if $active}}{{$action.Number}}{{end}}"{{if $disabled}} disabled{{end}}>
+		{{end}}
+		{{if .Hint}}<span class="hint">{{.Hint}}</span>{{end}}
 	</span>
-	<span data-action-kind="prepend"{{if ne .Kind "prepend"}} hidden{{end}}>
-		<input type="text" data-rule-field="text" name="{{.Prefix}}_act_{{.Index}}_text" class="mono" aria-label="AS to prepend" placeholder="the local AS" autocomplete="off" value="{{if eq .Kind "prepend"}}{{.Text}}{{end}}"{{if or .Disabled (ne .Kind "prepend")}} disabled{{end}}>
-		<span data-rule-number>
-			<input type="text" data-rule-field="number" name="{{.Prefix}}_act_{{.Index}}_number" class="mono" inputmode="numeric" aria-label="Prepend copies" placeholder="copies" autocomplete="off" value="{{.Count}}"{{if or .Disabled (ne .Kind "prepend")}} disabled{{end}}>
-		</span>
-	</span>
+	{{end}}
+	{{end}}
 	<button type="button" class="icon-action a-danger" data-rule-command="remove-action" title="Remove action" aria-label="Remove action"{{if .Disabled}} disabled{{end}}>&times;</button>
 </div>
 {{end}}
@@ -126,11 +136,11 @@
 			{{range .Decisions}}<option value="{{.Value}}"{{if eq .Value $default.Decision}} selected{{end}}>{{.Label}}</option>{{end}}
 		</select>
 	</div>
-	<div data-rule-actions{{if and (eq .Decision "reject") (not .Actions)}} hidden{{end}}>
+	<fieldset data-rule-actions{{if eq .Decision "reject"}} hidden disabled{{end}}>
 		<div data-action-list>
 			{{range .Actions}}{{template "chain-action" .}}{{end}}
 		</div>
-		<button type="button" class="btn btn-sm" data-rule-command="add-action"{{if or .Disabled (eq .Decision "reject")}} disabled{{end}}>{{template "icon-plus"}}Add action</button>
-	</div>
+		<button type="button" class="btn btn-sm" data-rule-command="add-action">{{template "icon-plus"}}Add action</button>
+	</fieldset>
 </div>
 {{end}}

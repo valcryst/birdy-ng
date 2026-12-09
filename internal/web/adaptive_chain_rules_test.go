@@ -3,6 +3,7 @@ package web
 import (
 	"math"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -248,6 +249,48 @@ func TestChainRulesRefuseInvalidSpec(t *testing.T) {
 				t.Errorf("refusal = %q, want it to name %q", got, test.want)
 			}
 		})
+	}
+}
+
+func TestChainRuleActions(t *testing.T) {
+	reader := chainRulesReader(t)
+	for _, tc := range []struct {
+		direction, kind, input, line string
+		want                         chainAction
+	}{
+		{"import", "delete-community", "65000:300", "bgp_community.delete((65000, 300));", chainAction{Kind: "delete-community", Text: "(65000, 300)"}},
+		{"export", "delete-community", "EDGE_TAG", "bgp_large_community.delete(EDGE_TAG);", chainAction{Kind: "delete-community", Text: "EDGE_TAG"}},
+		{"import", "local-pref", "4294967295", "bgp_local_pref = 4294967295;", chainAction{Kind: "local-pref", Number: 4294967295}},
+		{"import", "preference", "0", "preference = 0;", chainAction{Kind: "preference", Number: 0}},
+		{"export", "med", "0", "bgp_med = 0;", chainAction{Kind: "med", Number: 0}},
+	} {
+		t.Run(tc.direction+"/"+tc.kind, func(t *testing.T) {
+			prefix := "ipv4_" + tc.direction
+			form := chainForm(prefix+"_default_action", "accept", prefix+"_default_act_0_kind", tc.kind,
+				prefix+"_default_act_0_text", tc.input, prefix+"_default_act_0_number", tc.input)
+			spec := parseChainFields(form, prefix)
+			problems := map[string]string{}
+			body, ok := reader.chainBody("ipv4", tc.direction, bgpTemplateDirection{Mode: directionModeChain, Rules: spec}, problems)
+			if want := "# birdy-chain: ipv4 " + tc.direction + "\n" + tc.line + "\naccept;"; !ok || body != want {
+				t.Fatalf("body = %q, want %q; problems = %v", body, want, problems)
+			}
+			read, ok := reader.chainSpec(body, "ipv4", tc.direction)
+			if got := read.Rules.Default.Actions; !ok || !slices.Equal(got, []chainAction{tc.want}) {
+				t.Errorf("read actions = %+v, want %+v; editable = %v", got, tc.want, ok)
+			}
+		})
+	}
+}
+
+func TestChainRuleActionOrder(t *testing.T) {
+	reader := chainRulesReader(t)
+	const canonical = "# birdy-chain: ipv4 import\nbgp_community.delete((65000, 300));\nbgp_local_pref = 1000;\npreference = 100;\naccept;"
+	const reversed = "# birdy-chain: ipv4 import\nbgp_community.delete((65000, 300));\npreference = 100;\nbgp_local_pref = 1000;\naccept;"
+	if _, ok := reader.chainSpec(canonical, "ipv4", "import"); !ok {
+		t.Fatal("the canonical filter should remain editable")
+	}
+	if _, ok := reader.chainSpec(reversed, "ipv4", "import"); ok {
+		t.Error("the reader made a noncanonical filter editable")
 	}
 }
 
@@ -600,7 +643,41 @@ func TestChainRulesPagesPostTheRuleFieldNames(t *testing.T) {
 			}
 		}
 	}
+	for name, page := range pages {
+		t.Run(name, func(t *testing.T) { assertChainActionChoices(t, page) })
+	}
 	if got := pages["peer edit"]; !strings.Contains(got, `name="ipv4_import_default_act_0_text"`) {
 		t.Error("the peer page should show the default's action fields")
+	}
+}
+
+func assertChainActionChoices(t *testing.T, page string) {
+	t.Helper()
+	for _, tc := range []struct {
+		direction    string
+		want, absent []string
+	}{
+		{"import", []string{"add-community", "delete-community", "clear-community", "clear-large-community", "local-pref", "preference"}, []string{"med", "prepend"}},
+		{"export", []string{"add-community", "delete-community", "clear-community", "clear-large-community", "med", "prepend"}, []string{"local-pref", "preference"}},
+	} {
+		_, panel, found := strings.Cut(page, `data-rules-prefix="ipv4_`+tc.direction+`"`)
+		_, action, hasAction := strings.Cut(panel, `<template data-rule-template="action">`)
+		if !found || !hasAction {
+			t.Fatalf("no action row template in %s", tc.direction)
+		}
+		action, _, _ = strings.Cut(action, "</template>")
+		for _, value := range tc.want {
+			if !strings.Contains(action, `<option value="`+value+`"`) {
+				t.Errorf("%s action menu lacks %s", tc.direction, value)
+			}
+		}
+		for _, value := range tc.absent {
+			if strings.Contains(action, `<option value="`+value+`"`) {
+				t.Errorf("%s action menu offers %s", tc.direction, value)
+			}
+		}
+		if !strings.Contains(action, `name="ipv4_`+tc.direction+`_rule_0_act_0_number"`) {
+			t.Errorf("%s action template lacks the numeric input", tc.direction)
+		}
 	}
 }

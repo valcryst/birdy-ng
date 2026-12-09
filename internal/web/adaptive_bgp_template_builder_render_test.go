@@ -91,16 +91,22 @@ const bgpTemplateBuilderGolden = `  local as OWNAS;
       if !(takes_asn(65001)) && (net ~ [ 10.0.0.0/8+ ]) then reject;
       bgp_community.empty;
       bgp_large_community.empty;
+      bgp_community.delete((65000, 300));
+      bgp_large_community.delete(EDGE_TAG);
       bgp_large_community.add(EDGE_TAG);
       bgp_community.add((65000, 120));
       bgp_large_community.add((65000, 20, 1));
+      bgp_local_pref = 1000;
+      preference = 100;
       accept;
     };
     export filter {
       # birdy-chain: ipv4 export
       if (ok_v4()) || (takes_asn(1)) then {
+        bgp_large_community.delete((65000, 7, 42));
         bgp_community.add(EDGE_STD);
         bgp_community.add((65000, 999));
+        bgp_med = 1;
         bgp_path.prepend(OWNAS);
         bgp_path.prepend(OWNAS);
         accept;
@@ -131,11 +137,15 @@ func TestAdaptiveBGPTemplateRulesRenderAndParse(t *testing.T) {
 		"ipv4_import_rule_2_cond_0_not", "1",
 		"ipv4_import_rule_2_cond_1_kind", "expression", "ipv4_import_rule_2_cond_1_text", "net ~ [ 10.0.0.0/8+ ]",
 		"ipv4_import_default_action", "accept",
-		"ipv4_import_default_act_0_kind", "clear-community",
+		"ipv4_import_default_act_0_kind", "preference", "ipv4_import_default_act_0_number", "100",
 		"ipv4_import_default_act_1_kind", "clear-large-community",
 		"ipv4_import_default_act_2_kind", "add-community", "ipv4_import_default_act_2_text", "EDGE_TAG",
 		"ipv4_import_default_act_3_kind", "add-community", "ipv4_import_default_act_3_text", "65000:120",
 		"ipv4_import_default_act_4_kind", "add-community", "ipv4_import_default_act_4_text", "(65000, 20, 1)",
+		"ipv4_import_default_act_5_kind", "delete-community", "ipv4_import_default_act_5_text", "65000:300",
+		"ipv4_import_default_act_6_kind", "delete-community", "ipv4_import_default_act_6_text", "EDGE_TAG",
+		"ipv4_import_default_act_7_kind", "local-pref", "ipv4_import_default_act_7_number", "1000",
+		"ipv4_import_default_act_8_kind", "clear-community",
 		"ipv4_export_mode", "chain",
 		"ipv4_export_rule_0_action", "accept", "ipv4_export_rule_0_match", "any",
 		"ipv4_export_rule_0_cond_0_kind", "function", "ipv4_export_rule_0_cond_0_text", "ok_v4",
@@ -144,6 +154,8 @@ func TestAdaptiveBGPTemplateRulesRenderAndParse(t *testing.T) {
 		"ipv4_export_rule_0_act_1_kind", "add-community", "ipv4_export_rule_0_act_1_text", "(65000, 999)",
 		"ipv4_export_rule_0_act_2_kind", "prepend", "ipv4_export_rule_0_act_2_text", "OWNAS",
 		"ipv4_export_rule_0_act_2_number", "2",
+		"ipv4_export_rule_0_act_3_kind", "med", "ipv4_export_rule_0_act_3_number", "1",
+		"ipv4_export_rule_0_act_4_kind", "delete-community", "ipv4_export_rule_0_act_4_text", "65000:7:42",
 		"ipv4_export_default_action", "reject",
 		"ipv4_extra", "add paths tx;",
 		"ipv6_import_mode", "filter", "ipv6_import_filter", "named_in", "ipv6_export_mode", "none",
@@ -246,7 +258,7 @@ func TestBGPTemplateBuilderRefusesWhatBIRDWouldMisread(t *testing.T) {
 		{"an expression with a comment", directionRuleForm("ipv4_import", "expression", "true # )"), "ipv4_import_chain_box", "comment"},
 		{"an expression with an open parenthesis", directionRuleForm("ipv4_import", "expression", "(true"), "ipv4_import_chain_box", "parentheses"},
 		{"an unknown community", directionActionForm("ipv4_import", "add-community", "NOT_DEFINED"), "ipv4_import_chain_box", "not a named community"},
-		{"a standard community field that is too large", directionActionForm("ipv4_import", "add-community", "70000:1"), "ipv4_import_chain_box", "from 0 to 65535"},
+		{"a standard community field that is too large", directionActionForm("ipv4_import", "add-community", "70000:1"), "ipv4_import_chain_box", "parts are each 0–65535"},
 		{"a standard community tuple that is too large", directionActionForm("ipv4_import", "add-community", "(65000, 70000)"), "ipv4_import_chain_box", "0..65535"},
 		{"a tuple of one part", directionActionForm("ipv4_import", "add-community", "(65000)"), "ipv4_import_chain_box", "tuple like (65000, 666)"},
 		{"a clear stated twice", clearTwice, "ipv4_import_chain_box", "stands at most once"},

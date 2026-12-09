@@ -15,17 +15,21 @@ const (
 	chainPrependLimitProblem = "The generated prepend statements exceed the config editor’s size limit."
 	chainNumberProblem       = "enter a whole number."
 	chainNumberMissing       = "enter how many copies to prepend."
+	chainScalarNumberProblem = "enter a number from 0 to 4294967295."
 )
 
 const chainRuleIndent = "  "
 
-// chainActionRank is the slot an action takes in a rule. Clearing runs before adding and
-// a prepend comes last, so a body birdy writes reads back as the spec it came from.
+// Deletes precede adds so a rule can replace a community even if both name it.
 const (
-	chainActionRankClearCommunity      = 1
-	chainActionRankClearLargeCommunity = 2
-	chainActionRankAddCommunity        = 4
-	chainActionRankPrepend             = 8
+	chainActionRankClearCommunity = iota + 1
+	chainActionRankClearLargeCommunity
+	chainActionRankDeleteCommunity
+	chainActionRankAddCommunity
+	chainActionRankLocalPref
+	chainActionRankPreference
+	chainActionRankMED
+	chainActionRankPrepend
 )
 
 func chainActionRank(kind chainActionKind) int {
@@ -34,8 +38,16 @@ func chainActionRank(kind chainActionKind) int {
 		return chainActionRankClearCommunity
 	case chainActionClearLargeCommunity:
 		return chainActionRankClearLargeCommunity
+	case chainActionDeleteCommunity:
+		return chainActionRankDeleteCommunity
 	case chainActionAddCommunity:
 		return chainActionRankAddCommunity
+	case chainActionLocalPref:
+		return chainActionRankLocalPref
+	case chainActionPreference:
+		return chainActionRankPreference
+	case chainActionMED:
+		return chainActionRankMED
 	case chainActionPrepend:
 		return chainActionRankPrepend
 	}
@@ -164,7 +176,7 @@ func (c *chainRulesCodec) render(spec chainSpec) ([]string, bool) {
 	if len(c.problems) != before {
 		return nil, false
 	}
-	if !c.withinPrependLimit(rules, defaultRule) {
+	if !c.withinActionLimit(rules, defaultRule) {
 		return nil, false
 	}
 	return expandChainPlans(rules, defaultRule), true
@@ -334,7 +346,7 @@ func (c *chainRulesCodec) renderActions(at string, actions []chainAction) []chai
 	stated := make(map[chainActionKind]bool, len(actions))
 	for index, action := range actions {
 		statement, message := c.actionStatement(action)
-		if message == "" && stated[action.Kind] && !chainActionRepeats(action.Kind) {
+		if message == "" && stated[action.Kind] && action.Kind.communityMethod() == "" {
 			message = "this action stands at most once in a rule."
 		}
 		if message != "" {
@@ -360,28 +372,26 @@ func emittedChainActions(statements []chainActionStatement) []chainActionStateme
 	return emitted
 }
 
-// withinPrependLimit bounds the copy lines of the whole direction, not just one action,
-// because every rule adds to the same filter body. Each count is compared with the
-// bytes left before the multiplication, so an int64 count cannot wrap into a total
-// that looks small. The indentation counted is the one the template writer adds.
-func (c *chainRulesCodec) withinPrependLimit(rules []chainRulePlan, defaultRule chainRulePlan) bool {
+// Bound action text across the direction before expanding any prepend copies.
+func (c *chainRulesCodec) withinActionLimit(rules []chainRulePlan, defaultRule chainRulePlan) bool {
 	remaining := int64(maxRawConfig)
 	for _, rule := range rules {
-		if !c.chargePrependLines(rule.statements, len(builderIndentFilter)+len(chainRuleIndent), &remaining) {
+		if !c.chargeActionLines(rule.statements, len(builderIndentFilter)+len(chainRuleIndent), &remaining) {
 			return false
 		}
 	}
-	return c.chargePrependLines(defaultRule.statements, len(builderIndentFilter), &remaining)
+	return c.chargeActionLines(defaultRule.statements, len(builderIndentFilter), &remaining)
 }
 
-func (c *chainRulesCodec) chargePrependLines(statements []chainActionStatement, indent int, remaining *int64) bool {
+func (c *chainRulesCodec) chargeActionLines(statements []chainActionStatement, indent int, remaining *int64) bool {
 	for _, statement := range statements {
-		if statement.rank != chainActionRankPrepend {
-			continue
-		}
 		lineBytes := int64(indent + len(statement.line) + 1)
 		if statement.copies > *remaining/lineBytes {
-			c.problems.add(c.field, chainPrependLimitProblem)
+			message := "The generated actions exceed the config editor’s size limit."
+			if statement.rank == chainActionRankPrepend {
+				message = chainPrependLimitProblem
+			}
+			c.problems.add(c.field, message)
 			return false
 		}
 		*remaining -= statement.copies * lineBytes
@@ -390,64 +400,70 @@ func (c *chainRulesCodec) chargePrependLines(statements []chainActionStatement, 
 }
 
 func (c *chainRulesCodec) actionStatement(action chainAction) (chainActionStatement, string) {
-	if action.Kind == chainActionPrepend && c.direction != "export" {
-		return chainActionStatement{}, "prepending applies to what we announce."
-	}
 	if !slices.Contains(chainActionKindChoices(c.direction), action.Kind) {
-		return chainActionStatement{}, "choose an action this channel direction takes."
+		return chainActionStatement{}, chainActionDirectionProblem(action.Kind)
 	}
 	statement := chainActionStatement{rank: chainActionRank(action.Kind), copies: 1}
+	var problem string
 	switch action.Kind {
 	case chainActionClearCommunity:
 		statement.line = communityAttribute + ".empty;"
 	case chainActionClearLargeCommunity:
 		statement.line = communityLargeAttribute + ".empty;"
-	case chainActionAddCommunity:
-		line, message := c.communityActionLine(action.Text)
-		if message != "" {
-			return chainActionStatement{}, message
-		}
-		statement.line = line
+	case chainActionAddCommunity, chainActionDeleteCommunity:
+		statement.line, problem = c.communityActionLine(action)
 	case chainActionPrepend:
-		as, message := c.prependAS(action.Text)
-		if message != "" {
-			return chainActionStatement{}, message
-		}
-		if action.Number == chainMissingNumber {
-			return chainActionStatement{}, chainNumberMissing
-		}
-		if action.Number < 0 {
-			return chainActionStatement{}, chainNumberProblem
-		}
-		if action.Number > math.MaxUint32 {
-			return chainActionStatement{}, fmt.Sprintf("enter a number between 0 and %d.", int64(math.MaxUint32))
-		}
-		statement.line, statement.copies = "bgp_path.prepend("+as+");", action.Number
+		statement.line, statement.copies, problem = c.prependActionLine(action)
+	default:
+		statement.line, problem = scalarActionLine(action)
 	}
-	return statement, ""
+	return statement, problem
 }
 
-func chainActionRepeats(kind chainActionKind) bool {
-	return kind == chainActionAddCommunity
+func chainActionDirectionProblem(kind chainActionKind) string {
+	switch kind {
+	case chainActionLocalPref:
+		return "local preference applies to what we accept."
+	case chainActionPreference:
+		return "route preference applies to what we accept."
+	case chainActionMED:
+		return "MED applies to what we announce."
+	case chainActionPrepend:
+		return "prepending applies to what we announce."
+	}
+	return "choose an action this channel direction takes."
 }
 
-func (c *chainRulesCodec) communityActionLine(value string) (string, string) {
-	if community, ok := c.catalog.community(value); ok {
-		if message := c.readable(value); message != "" {
-			return "", message
-		}
-		return community.Attribute + ".add(" + value + ");", ""
+func scalarActionLine(action chainAction) (string, string) {
+	if action.Number < 0 || action.Number > math.MaxUint32 {
+		return "", chainScalarNumberProblem
 	}
-	if match := builderStandardTagPattern.FindStringSubmatch(value); match != nil {
-		return communityStatement(communityAttribute, builderMaxStandard, match[1:])
+	return action.Kind.scalarAttribute() + " = " + strconv.FormatInt(action.Number, 10) + ";", ""
+}
+
+func (c *chainRulesCodec) communityActionLine(action chainAction) (string, string) {
+	attribute, operand, problem := c.communityOperand(action.Text,
+		"not a named community of the config, nor a literal a:b or a:b:c, nor a tuple like (65000, 666).")
+	if problem != "" {
+		return "", problem
 	}
-	if match := builderLargeTagPattern.FindStringSubmatch(value); match != nil {
-		return communityStatement(communityLargeAttribute, builderMaxASN, match[1:])
+	return attribute + "." + action.Kind.communityMethod() + "(" + operand + ");", ""
+}
+
+func (c *chainRulesCodec) prependActionLine(action chainAction) (string, int64, string) {
+	as, message := c.prependAS(action.Text)
+	if message != "" {
+		return "", 0, message
 	}
-	if strings.HasPrefix(value, "(") {
-		return tupleTagStatement(value)
+	switch {
+	case action.Number == chainMissingNumber:
+		return "", 0, chainNumberMissing
+	case action.Number < 0:
+		return "", 0, chainNumberProblem
+	case action.Number > math.MaxUint32:
+		return "", 0, fmt.Sprintf("enter a number between 0 and %d.", int64(math.MaxUint32))
 	}
-	return "", "not a named community of the config, nor a literal a:b or a:b:c, nor a tuple like (65000, 666)."
+	return "bgp_path.prepend(" + as + ");", action.Number, ""
 }
 
 func (c *chainRulesCodec) prependAS(text string) (string, string) {
@@ -504,27 +520,4 @@ func builderExpressionProblem(expression string) string {
 		return "the parentheses, brackets or braces of the expression do not match."
 	}
 	return ""
-}
-
-// tupleTagStatement takes the tuple a policy's community fields take, so one spelling
-// of a literal works in both places.
-func tupleTagStatement(tag string) (string, string) {
-	value, problem := adaptiveCommunityTuple(tag)
-	if problem != "" {
-		return "", problem
-	}
-	fields := []string{strconv.FormatInt(value.A, 10), strconv.FormatInt(value.B, 10)}
-	if !value.Large {
-		return communityStatement(communityAttribute, builderMaxStandard, fields)
-	}
-	return communityStatement(communityLargeAttribute, builderMaxASN, append(fields, strconv.FormatInt(value.C, 10)))
-}
-
-func communityStatement(attribute string, limit int64, fields []string) (string, string) {
-	for _, field := range fields {
-		if builderNumberProblem(field, 0, limit, false) != "" {
-			return "", fmt.Sprintf("each field is a number from 0 to %d.", limit)
-		}
-	}
-	return attribute + ".add((" + strings.Join(fields, ", ") + "));", ""
 }
