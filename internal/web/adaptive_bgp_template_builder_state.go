@@ -35,6 +35,9 @@ type bgpTemplateDirection struct {
 	Tags      []string
 	Prepend   string
 	PrependAS string
+
+	ClearCommunities      bool
+	ClearLargeCommunities bool
 }
 
 type bgpTemplateChainEntry struct {
@@ -90,11 +93,13 @@ func parseBGPTemplateDirection(form url.Values, family, direction string) bgpTem
 	choices := form[builderChannelInput(family, direction, "chain")]
 	expressions := form[builderChannelInput(family, direction, "chain_expr")]
 	parsed := bgpTemplateDirection{
-		Mode:      strings.TrimSpace(form.Get(builderChannelInput(family, direction, "mode"))),
-		Filter:    strings.TrimSpace(form.Get(builderChannelInput(family, direction, "filter"))),
-		Tags:      builderLines(form.Get(builderChannelInput(family, direction, "tags"))),
-		Prepend:   strings.TrimSpace(form.Get(builderChannelInput(family, direction, "prepend"))),
-		PrependAS: strings.TrimSpace(form.Get(builderChannelInput(family, direction, "prepend_as"))),
+		Mode:                  strings.TrimSpace(form.Get(builderChannelInput(family, direction, "mode"))),
+		Filter:                strings.TrimSpace(form.Get(builderChannelInput(family, direction, "filter"))),
+		Tags:                  builderLines(form.Get(builderChannelInput(family, direction, "tags"))),
+		Prepend:               strings.TrimSpace(form.Get(builderChannelInput(family, direction, "prepend"))),
+		PrependAS:             strings.TrimSpace(form.Get(builderChannelInput(family, direction, "prepend_as"))),
+		ClearCommunities:      form.Get(builderChannelInput(family, direction, "clear_communities")) == "1",
+		ClearLargeCommunities: form.Get(builderChannelInput(family, direction, "clear_large_communities")) == "1",
 	}
 	for at, choice := range choices {
 		entry := bgpTemplateChainEntry{Choice: strings.TrimSpace(choice)}
@@ -107,7 +112,8 @@ func parseBGPTemplateDirection(form url.Values, family, direction string) bgpTem
 }
 
 func (d bgpTemplateDirection) empty() bool {
-	return d.Mode == "" && d.Filter == "" && len(d.Entries) == 0 && len(d.Tags) == 0 && d.Prepend == "" && d.PrependAS == ""
+	return d.Mode == "" && d.Filter == "" && len(d.Entries) == 0 && len(d.Tags) == 0 &&
+		d.Prepend == "" && d.PrependAS == "" && !d.ClearCommunities && !d.ClearLargeCommunities
 }
 
 // hasValues is what declares a channel without its box: a channel option can only

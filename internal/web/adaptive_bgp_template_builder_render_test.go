@@ -86,6 +86,8 @@ const bgpTemplateBuilderGolden = `  local as OWNAS;
       # birdy-chain: ipv4 import
       if !ok_v4() then reject;
       if !(takes_asn(65001) || net ~ [ 10.0.0.0/8+ ]) then reject;
+      bgp_community.empty;
+      bgp_large_community.empty;
       bgp_large_community.add(EDGE_TAG);
       bgp_community.add((65000, 120));
       bgp_large_community.add((65000, 20, 1));
@@ -97,6 +99,7 @@ const bgpTemplateBuilderGolden = `  local as OWNAS;
         bgp_path.prepend(OWNAS);
         bgp_path.prepend(OWNAS);
         bgp_community.add(EDGE_STD);
+        bgp_community.add((65000, 999));
         accept;
       }
       reject;
@@ -118,9 +121,10 @@ func TestBGPTemplateBuilderWritesTheBlockBody(t *testing.T) {
 		"ipv4_import_mode", "chain", "ipv4_import_chain", "fn:ok_v4", "ipv4_import_chain_expr", "",
 		"ipv4_import_chain", "raw", "ipv4_import_chain_expr", "takes_asn(65001) || net ~ [ 10.0.0.0/8+ ]",
 		"ipv4_import_tags", "EDGE_TAG\n65000:120\r\n65000:20:1",
+		"ipv4_import_clear_communities", "1", "ipv4_import_clear_large_communities", "1",
 		"ipv4_export_mode", "chain", "ipv4_export_chain", "fn:ok_v4", "ipv4_export_chain_expr", "",
 		"ipv4_export_chain", "raw", "ipv4_export_chain_expr", "takes_asn(1)",
-		"ipv4_export_prepend", "2", "ipv4_export_tags", "EDGE_STD", "ipv4_extra", "add paths tx;",
+		"ipv4_export_prepend", "2", "ipv4_export_tags", "EDGE_STD\n(65000, 999)", "ipv4_extra", "add paths tx;",
 		"ipv6_import_mode", "filter", "ipv6_import_filter", "named_in", "ipv6_export_mode", "none",
 	)
 	body, problems := parseBGPTemplateBuilder(form).body(catalog, entry)
@@ -188,10 +192,13 @@ func TestBGPTemplateBuilderRefusesWhatBIRDWouldMisread(t *testing.T) {
 		{"expression with open parenthesis", chain("ipv4_import_chain", "raw", "ipv4_import_chain_expr", "(true"), "ipv4_import_chain_box", "parentheses"},
 		{"unknown tag", chain("ipv4_import_chain", "fn:ok_v4", "ipv4_import_chain_expr", "", "ipv4_import_tags", "NOT_DEFINED"), "ipv4_import_tags", "not a named community"},
 		{"standard community field too large", chain("ipv4_import_chain", "fn:ok_v4", "ipv4_import_chain_expr", "", "ipv4_import_tags", "70000:1"), "ipv4_import_tags", "from 0 to 65535"},
+		{"standard community tuple too large", chain("ipv4_import_chain", "fn:ok_v4", "ipv4_import_chain_expr", "", "ipv4_import_tags", "(65000, 70000)"), "ipv4_import_tags", "0..65535"},
+		{"tuple of one part", chain("ipv4_import_chain", "fn:ok_v4", "ipv4_import_chain_expr", "", "ipv4_import_tags", "(65000)"), "ipv4_import_tags", "tuple like (65000, 666)"},
 		{"prepend on import", chain("ipv4_import_chain", "fn:ok_v4", "ipv4_import_chain_expr", "", "ipv4_import_prepend", "1"), "ipv4_import_prepend", "what we announce"},
 		{"prepend without any AS", builderForm("ipv4_export_mode", "chain", "ipv4_export_chain", "fn:ok_v4", "ipv4_export_chain_expr", "", "ipv4_export_prepend", "1"), "ipv4_export_prepend_as", "AS to prepend"},
 		{"filter of another direction", builderForm("ipv6_import_mode", "filter", "ipv6_import_filter", "export_only_v6"), "ipv6_import_filter", "declares once for this channel direction"},
 		{"none with entries", builderForm("ipv4_export_mode", "none", "ipv4_export_tags", "EDGE_TAG"), "ipv4_export_mode", "only apply to a chain"},
+		{"clearing outside a chain", builderForm("ipv4_export_mode", "all", "ipv4_export_clear_communities", "1"), "ipv4_export_mode", "only apply to a chain"},
 		{"extra closing the block", builderForm("extra", "}\nprotocol device {"), "extra", "do not read as BIRD code"},
 	}
 	for _, test := range cases {

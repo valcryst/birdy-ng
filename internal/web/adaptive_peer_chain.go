@@ -121,6 +121,7 @@ func parseExportChainBody(lines []string, spec bgpTemplateDirection) (bgpTemplat
 
 func withChainTransforms(spec bgpTemplateDirection, transforms chainTransforms) bgpTemplateDirection {
 	spec.Tags = transforms.tags
+	spec.ClearCommunities, spec.ClearLargeCommunities = transforms.clearsCommunities, transforms.clearsLargeCommunities
 	if transforms.prepends != 0 {
 		spec.Prepend = strconv.Itoa(transforms.prepends)
 		spec.PrependAS = transforms.as
@@ -204,11 +205,22 @@ type chainTransforms struct {
 	tags     []string
 	prepends int
 	as       string
+
+	clearsCommunities      bool
+	clearsLargeCommunities bool
 }
 
 func parseChainTransforms(lines []string) (chainTransforms, bool) {
 	var out chainTransforms
 	for _, line := range lines {
+		switch line {
+		case communityAttribute + ".empty;":
+			out.clearsCommunities = true
+			continue
+		case communityLargeAttribute + ".empty;":
+			out.clearsLargeCommunities = true
+			continue
+		}
 		if argument, ok := strings.CutPrefix(line, "bgp_path.prepend("); ok {
 			as, closed := strings.CutSuffix(argument, ");")
 			if !closed || as == "" || (out.as != "" && out.as != as) {
@@ -263,6 +275,9 @@ type adaptivePeerChainView struct {
 	PrependAS    string
 	Exports      bool
 
+	ClearCommunities      bool
+	ClearLargeCommunities bool
+
 	// Hidden reports an option that does not name a chain, Locked a chain the page may
 	// not write, and Off a channel that is disabled. The panel counts as disabled for
 	// any of them, so its rows are never posted for a direction they do not state.
@@ -289,6 +304,7 @@ func (r peerChainReader) chainCard(family, direction string, spec bgpTemplateDir
 		Prefix: prefix, Family: family, Direction: direction,
 		Exports: direction == "export", Hidden: hidden, Locked: locked,
 		Tags: strings.Join(spec.Tags, "\n"), Prepend: spec.Prepend, PrependAS: spec.PrependAS,
+		ClearCommunities: spec.ClearCommunities, ClearLargeCommunities: spec.ClearLargeCommunities,
 	}
 	for _, function := range r.catalog.functionsFor(family, direction) {
 		card.EntryChoices = append(card.EntryChoices, builderChoiceView{Value: chainChoiceFunction + function.Name, Label: function.Name + "()"})

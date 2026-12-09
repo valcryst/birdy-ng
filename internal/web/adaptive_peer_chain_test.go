@@ -17,7 +17,9 @@ func TestPeerChainRowsRenderAndReadBack(t *testing.T) {
 			{Choice: chainChoiceFunction + "ok_v4"},
 			{Choice: chainChoiceRaw, Expr: "bgp_path.len < 50"},
 		},
-		Tags: []string{"EDGE_TAG", "65000:120"},
+		Tags:                  []string{"EDGE_TAG", "(65000, 120)"},
+		ClearCommunities:      true,
+		ClearLargeCommunities: true,
 	}
 	body, ok := reader.chainBody("ipv4", "import", imports, map[string]string{})
 	if !ok {
@@ -26,6 +28,8 @@ func TestPeerChainRowsRenderAndReadBack(t *testing.T) {
 	wantImport := "# birdy-chain: ipv4 import\n" +
 		"if !ok_v4() then reject;\n" +
 		"if !(bgp_path.len < 50) then reject;\n" +
+		"bgp_community.empty;\n" +
+		"bgp_large_community.empty;\n" +
 		"bgp_large_community.add(EDGE_TAG);\n" +
 		"bgp_community.add((65000, 120));\n" +
 		"accept;"
@@ -39,7 +43,8 @@ func TestPeerChainRowsRenderAndReadBack(t *testing.T) {
 			{Choice: chainChoiceFunction + "ok_v4"},
 			{Choice: chainChoiceRaw, Expr: "takes_asn(65001)"},
 		},
-		Tags: []string{"EDGE_STD"}, Prepend: "2", PrependAS: "OWNAS",
+		Tags: []string{"EDGE_STD", "(65000, 20, 1)"}, Prepend: "2", PrependAS: "OWNAS",
+		ClearLargeCommunities: true,
 	}
 	body, ok = reader.chainBody("ipv4", "export", exports, map[string]string{})
 	if !ok {
@@ -47,9 +52,11 @@ func TestPeerChainRowsRenderAndReadBack(t *testing.T) {
 	}
 	wantExport := "# birdy-chain: ipv4 export\n" +
 		"if ok_v4() || (takes_asn(65001)) then {\n" +
+		"  bgp_large_community.empty;\n" +
 		"  bgp_path.prepend(OWNAS);\n" +
 		"  bgp_path.prepend(OWNAS);\n" +
 		"  bgp_community.add(EDGE_STD);\n" +
+		"  bgp_large_community.add((65000, 20, 1));\n" +
 		"  accept;\n" +
 		"}\n" +
 		"reject;"
@@ -63,8 +70,8 @@ func TestPeerChainRowsRenderAndReadBack(t *testing.T) {
 		body      string
 		want      string
 	}{
-		{"import", imports, wantImport, "fn:ok_v4 raw:bgp_path.len < 50 tags:EDGE_TAG,65000:120"},
-		{"export", exports, wantExport, "fn:ok_v4 raw:takes_asn(65001) tags:EDGE_STD prepend:2OWNAS"},
+		{"import", imports, wantImport, "fn:ok_v4 raw:bgp_path.len < 50 tags:EDGE_TAG,65000:120 clear:standard clear:large"},
+		{"export", exports, wantExport, "fn:ok_v4 raw:takes_asn(65001) tags:EDGE_STD,65000:20:1 clear:large prepend:2OWNAS"},
 	} {
 		read, ok := reader.chainSpec(test.body, "ipv4", test.direction)
 		if !ok {
@@ -102,6 +109,12 @@ func chainSpecText(spec bgpTemplateDirection) string {
 		entries = append(entries, entry.Choice)
 	}
 	text := strings.Join(entries, " ") + " tags:" + strings.Join(spec.Tags, ",")
+	if spec.ClearCommunities {
+		text += " clear:standard"
+	}
+	if spec.ClearLargeCommunities {
+		text += " clear:large"
+	}
 	if spec.Prepend != "" || spec.PrependAS != "" {
 		text += " prepend:" + spec.Prepend + spec.PrependAS
 	}
@@ -127,6 +140,7 @@ protocol bgp AS702_SR3_V4 from verizon {
     import filter {
       # birdy-chain: ipv4 import
       if !ok_v4() then reject;
+      bgp_large_community.empty;
       bgp_large_community.add(EDGE_TAG);
       accept;
     };
@@ -149,6 +163,8 @@ func TestAdaptivePeerChannelChainEditsItsRows(t *testing.T) {
 		`<option value="fn:ok_v4" selected>ok_v4()</option>`,
 		`<textarea id="ipv4_import_tags" name="ipv4_import_tags" rows="3" class="mono" spellcheck="false"`,
 		">EDGE_TAG</textarea>",
+		`name="ipv4_import_clear_communities" value="1">`,
+		`name="ipv4_import_clear_large_communities" value="1" checked>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the form should contain %q", want)
@@ -156,21 +172,23 @@ func TestAdaptivePeerChannelChainEditsItsRows(t *testing.T) {
 	}
 
 	unchanged := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor":          {"10.77.3.3"},
-		"ipv4_import":       {"chain"},
-		"ipv4_import_chain": {"fn:ok_v4"},
-		"ipv4_import_tags":  {"EDGE_TAG"},
+		"neighbor":                            {"10.77.3.3"},
+		"ipv4_import":                         {"chain"},
+		"ipv4_import_chain":                   {"fn:ok_v4"},
+		"ipv4_import_tags":                    {"EDGE_TAG"},
+		"ipv4_import_clear_large_communities": {"1"},
 	})
 	if !strings.Contains(flashOf(unchanged), "changed nothing") {
 		t.Errorf("flash = %q, want the untouched chain to stage nothing", flashOf(unchanged))
 	}
 
 	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor":               {"10.77.3.3"},
-		"ipv4_import":            {"chain"},
-		"ipv4_import_chain":      {"fn:ok_v4", "raw"},
-		"ipv4_import_chain_expr": {"", "bgp_path.len > 50"},
-		"ipv4_import_tags":       {"EDGE_TAG"},
+		"neighbor":                            {"10.77.3.3"},
+		"ipv4_import":                         {"chain"},
+		"ipv4_import_chain":                   {"fn:ok_v4", "raw"},
+		"ipv4_import_chain_expr":              {"", "bgp_path.len > 50"},
+		"ipv4_import_tags":                    {"EDGE_TAG"},
+		"ipv4_import_clear_large_communities": {"1"},
 	})
 	assertSeeOther(t, rec, "chain edit")
 
@@ -178,7 +196,7 @@ func TestAdaptivePeerChannelChainEditsItsRows(t *testing.T) {
 	if len(channels) != 1 || channels[0].ImportChain == nil {
 		t.Fatalf("channels = %+v, want one channel stating an import chain", channels)
 	}
-	if want := "# birdy-chain: ipv4 import\nif !ok_v4() then reject;\nif !(bgp_path.len > 50) then reject;\nbgp_large_community.add(EDGE_TAG);\naccept;"; channels[0].ImportChain.Body != want {
+	if want := "# birdy-chain: ipv4 import\nif !ok_v4() then reject;\nif !(bgp_path.len > 50) then reject;\nbgp_large_community.empty;\nbgp_large_community.add(EDGE_TAG);\naccept;"; channels[0].ImportChain.Body != want {
 		t.Errorf("chain body =\n%s\nwant\n%s", channels[0].ImportChain.Body, want)
 	}
 	if got := strings.Join(channels[0].ImportChain.Functions, ","); got != "ok_v4" {

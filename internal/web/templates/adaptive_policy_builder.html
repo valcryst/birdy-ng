@@ -301,11 +301,6 @@
 			<label class="check"><input type="checkbox" name="clearCommunities" {{if .ClearCommunities}}checked{{end}}> Remove all standard communities</label>
 			<label class="check"><input type="checkbox" name="clearLargeCommunities" {{if .ClearLargeCommunities}}checked{{end}}> Remove all large communities</label>
 		</div>
-		<div class="hint">
-			One per line, a literal or a named community; removals run before additions.
-			{{if $export}}Actions run only on routes matching a permit rule. BIRD can suppress routes carrying well-known communities such as NO_EXPORT or NO_ADVERTISE before the export filter runs.{{else}}Both run after the checks, so a community added here cannot trip this policy&rsquo;s own
-			match.{{end}}
-		</div>
 	</div>
 </details>
 

@@ -11,7 +11,8 @@ import (
 )
 
 func (d bgpTemplateDirection) hasChainInput() bool {
-	return len(d.Entries) != 0 || len(d.Tags) != 0 || d.Prepend != "" || d.PrependAS != ""
+	return len(d.Entries) != 0 || len(d.Tags) != 0 || d.Prepend != "" || d.PrependAS != "" ||
+		d.ClearCommunities || d.ClearLargeCommunities
 }
 
 func (r *builderRender) direction(channel bgpTemplateChannel, direction string, d bgpTemplateDirection) []string {
@@ -189,6 +190,14 @@ func builderExpressionProblem(expression string) string {
 func (r *builderRender) transforms(family, direction string, d bgpTemplateDirection) []string {
 	prefix := builderChannelInput(family, direction)
 	var statements []string
+	// Clearing runs before the tags, so a marker the peer is meant to drop cannot
+	// come back with the same chain's own additions.
+	if d.ClearCommunities {
+		statements = append(statements, communityAttribute+".empty;")
+	}
+	if d.ClearLargeCommunities {
+		statements = append(statements, communityLargeAttribute+".empty;")
+	}
 	if direction == "import" && (d.Prepend != "" || d.PrependAS != "") {
 		r.problems.add(prefix+"_prepend", "AS path prepend applies to what we announce.")
 	} else {
@@ -258,7 +267,24 @@ func (r *builderRender) tagStatement(tag string) (string, string) {
 	if match := builderLargeTagPattern.FindStringSubmatch(tag); match != nil {
 		return communityStatement(communityLargeAttribute, builderMaxASN, match[1:])
 	}
-	return "", "not a named community of the config, nor a literal a:b or a:b:c."
+	if strings.HasPrefix(tag, "(") {
+		return tupleTagStatement(tag)
+	}
+	return "", "not a named community of the config, nor a literal a:b or a:b:c, nor a tuple like (65000, 666)."
+}
+
+// tupleTagStatement takes the tuple a policy's community fields take, so one spelling
+// of a literal works in both places.
+func tupleTagStatement(tag string) (string, string) {
+	value, problem := adaptiveCommunityTuple(tag)
+	if problem != "" {
+		return "", problem
+	}
+	fields := []string{strconv.FormatInt(value.A, 10), strconv.FormatInt(value.B, 10)}
+	if !value.Large {
+		return communityStatement(communityAttribute, builderMaxStandard, fields)
+	}
+	return communityStatement(communityLargeAttribute, builderMaxASN, append(fields, strconv.FormatInt(value.C, 10)))
 }
 
 func communityStatement(attribute string, limit int64, fields []string) (string, string) {

@@ -124,7 +124,6 @@
 					<details class="card collapse-card" name="peer-setup">
 						<summary class="card-header"><span class="card-title">{{template "icon-filter"}}{{.Family}} channel</span></summary>
 						<div class="card-body">
-							<div class="hint">Only set options this peer needs to declare or override.</div>
 							<div class="checks">
 								<label class="check"><input type="checkbox" name="channel" value="{{.Family}}"{{if $.HasChannel .Family}} checked{{end}}{{if not $.CanSave}} disabled{{end}}> Declare {{.Family}}</label>
 							</div>

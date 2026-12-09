@@ -71,6 +71,9 @@ type builderDirectionCard struct {
 	Exports       bool
 	Disabled      bool
 	RawChoice     string
+
+	ClearCommunities      bool
+	ClearLargeCommunities bool
 }
 
 type builderChannelCard struct {
@@ -223,6 +226,7 @@ func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direct
 	card := builderDirectionCard{
 		Prefix: prefix, Direction: direction, Mode: d.Mode, Filter: d.Filter, Tags: strings.Join(d.Tags, "\n"),
 		Prepend: d.Prepend, PrependAS: d.PrependAS, Exports: direction == "export", Disabled: v.ReadOnly,
+		ClearCommunities: d.ClearCommunities, ClearLargeCommunities: d.ClearLargeCommunities,
 		ModeErr: v.Errs[prefix+"_mode"], FilterErr: v.Errs[prefix+"_filter"], ChainErr: v.Errs[prefix+"_chain_box"],
 		TagsErr: v.Errs[prefix+"_tags"], PrependErr: v.Errs[prefix+"_prepend"], PrependASErr: v.Errs[prefix+"_prepend_as"],
 		ModeChoices: directionModeChoices(direction), RawChoice: chainChoiceRaw,
