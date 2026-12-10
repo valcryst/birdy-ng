@@ -42,14 +42,14 @@
 			</div>
 			{{end}}
 
-			<form method="post" action="/peers/new" data-peer-create data-peer-raw-body data-peer-raw-seed data-preview-url="/peers/new/preview">
+			<form method="post" action="/peers/new" data-peer-create data-peer-raw-body data-peer-raw-seed data-preview-url="/peers/new/preview" data-preview-keep-code>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			<input type="hidden" name="rawEdited" value="{{if .Raw.Edited}}1{{end}}">
 			<div class="mode-grid" role="radiogroup" aria-label="Editing mode" style="margin:0 0 var(--space-3)">
 				<label class="mode-choice"><input type="radio" name="mode" value="fields" data-mode-radio{{if not .Raw.Source}} checked{{end}}{{if not .CanSave}} disabled{{end}}> Form fields</label>
 				<label class="mode-choice"><input type="radio" name="mode" value="source" data-mode-radio{{if .Raw.Source}} checked{{end}}{{if not .CanSave}} disabled{{end}}> BIRD block</label>
 			</div>
-			<div class="split">
+			<div class="split split-chain-editor">
 				<div>
 					<div class="card">
 						<div class="card-header"><span class="card-title">{{template "icon-activity"}}Block</span></div>
@@ -208,11 +208,12 @@
 	</div>
 </div>
 <script type="application/json" id="peer-create-template-states">{{.TemplateStates}}</script>
-<script src="/static/chain-rules.js?v=3"></script>
+<script src="/static/chain-condition-search.js?v=1"></script>
+<script src="/static/chain-rules.js?v=5"></script>
 <script src="/static/peer-chain.js?v=chain2"></script>
 <script src="/static/adaptive-peer-create.js?v=dev-ui4"></script>
 <script src="/static/peer-raw-body.js?v=raw1"></script>
 <script src="/static/peer-form-accordion.js?v=dev-ui1"></script>
-<script src="/static/live-preview.js?v=dev-ui5"></script>
+<script src="/static/live-preview.js?v=chain-draft1"></script>
 </body>
 </html>

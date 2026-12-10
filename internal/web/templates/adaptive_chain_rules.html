@@ -1,12 +1,19 @@
+{{define "chain-arrow-up"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-5 5 5-5 5 5"/></svg>{{end}}
+{{define "chain-arrow-down"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-5-5 5 5 5-5"/></svg>{{end}}
+{{define "chain-add-action"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v8a3 3 0 0 0 3 3h7m3-5v10m-5-5h10"/></svg>{{end}}
+{{define "chain-remove"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>{{end}}
+
 {{define "chain-rules"}}
-<fieldset class="rules" id="{{.Prefix}}_chain_box" name="{{.Prefix}}_chain_box" data-rules-prefix="{{.Prefix}}" data-direction="{{.Direction}}" data-peer-as="{{.PeerAS}}"{{if .Locked}} data-chain-locked disabled{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
-	<div class="hint" style="margin-bottom:8px">The first rule whose conditions match decides; the default decides for everything no rule matches.</div>
+<fieldset class="rules" id="{{.Prefix}}_chain_box" name="{{.Prefix}}_chain_box" data-rules-prefix="{{.Prefix}}" data-direction="{{.Direction}}" data-peer-as="{{.PeerAS}}"{{if .Locked}} data-chain-locked disabled{{end}}>
+	<legend>{{if eq .Direction "export"}}Export rules{{else}}Import rules{{end}}</legend>
 	<div data-rule-list>
 		{{range .Rules}}{{template "chain-rule" .}}{{end}}
 	</div>
-	<button type="button" class="btn btn-sm" data-rule-command="add-rule"{{if .Locked}} disabled{{end}}>{{template "icon-plus"}}Add rule</button>
-	{{template "chain-rule-default" .Default}}
-	{{if .Communities}}<div class="hint">Defined: {{range .Communities}}<span class="chip mono"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}>{{.Label}}</span> {{end}}</div>{{end}}
+	<div class="rule-footer">
+		<button type="button" class="btn btn-sm" data-rule-command="add-rule"{{if .Locked}} disabled{{end}}>{{template "icon-plus"}}Add rule</button>
+		{{template "chain-rule-default" .Default}}
+	</div>
+	{{if .Communities}}<details class="rule-help"><summary>Defined communities</summary>{{range .Communities}}<span class="chip mono"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}>{{.Label}}</span> {{end}}</details>{{end}}
 	<template data-rule-template="rule">{{template "chain-rule" .BlankRule}}</template>
 	<datalist id="{{.Prefix}}-community-names">
 		{{range .Communities}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}></option>{{end}}
@@ -21,43 +28,47 @@
 
 {{define "chain-rule"}}
 <div class="rule-row">
+	<span class="rule-number"><span class="sr-only">Rule </span><span data-rule-number>{{.Number}}</span></span>
+	<div data-condition-list>
+		{{range .Conditions}}{{template "chain-condition" .}}{{end}}
+	</div>
 	<div class="rule-row-head">
-		<span class="rule-number">Rule {{.Number}}</span>
+		<button type="button" class="icon-action" data-rule-command="add-condition" title="Add condition" aria-label="Add condition"{{if .Disabled}} disabled{{end}}>{{template "icon-plus"}}</button>
 		<label class="sr-only" for="{{.Prefix}}_action">Then</label>
 		<select id="{{.Prefix}}_action" data-rule-field="action" name="{{.Prefix}}_action"{{if .Disabled}} disabled{{end}}>
 			{{$rule := .}}
 			{{range .Decisions}}<option value="{{.Value}}"{{if eq .Value $rule.Decision}} selected{{end}}>{{.Label}}</option>{{end}}
 		</select>
-		<span data-rule-match{{if not .MatchVisible}} hidden{{end}}>
-			<select data-rule-field="match" name="{{.Prefix}}_match" aria-label="Match conditions"{{if or .Disabled (not .MatchVisible)}} disabled{{end}}>
-				{{$rule := .}}
-				{{range .Matches}}<option value="{{.Value}}"{{if eq .Value $rule.Match}} selected{{end}}>{{.Label}}</option>{{end}}
-			</select>
-		</span>
-		<button type="button" class="icon-action" data-rule-command="up" title="Move up" aria-label="Move rule up"{{if .Disabled}} disabled{{end}}>&uarr;</button>
-		<button type="button" class="icon-action" data-rule-command="down" title="Move down" aria-label="Move rule down"{{if .Disabled}} disabled{{end}}>&darr;</button>
-		<button type="button" class="icon-action a-danger" data-rule-command="remove-rule" title="Remove rule" aria-label="Remove rule"{{if .Disabled}} disabled{{end}}>&times;</button>
+		<button type="button" class="icon-action" data-rule-command="add-action" title="Add action" aria-label="Add action"{{if or .Disabled (eq .Decision "reject")}} hidden disabled{{end}}>{{template "chain-add-action"}}</button>
+		<button type="button" class="icon-action" data-rule-command="up" title="Move up" aria-label="Move rule up"{{if .Disabled}} disabled{{end}}>{{template "chain-arrow-up"}}</button>
+		<button type="button" class="icon-action" data-rule-command="down" title="Move down" aria-label="Move rule down"{{if .Disabled}} disabled{{end}}>{{template "chain-arrow-down"}}</button>
+		<button type="button" class="icon-action a-danger" data-rule-command="remove-rule" title="Remove rule" aria-label="Remove rule"{{if .Disabled}} disabled{{end}}>{{template "chain-remove"}}</button>
 	</div>
-	<div data-condition-list>
-		{{range .Conditions}}{{template "chain-condition" .}}{{end}}
-	</div>
-	<button type="button" class="btn btn-sm" data-rule-command="add-condition"{{if .Disabled}} disabled{{end}}>{{template "icon-plus"}}Add condition</button>
+	<span data-rule-match{{if not .MatchVisible}} hidden{{end}}>
+		<select data-rule-field="match" name="{{.Prefix}}_match" aria-label="Combine conditions"{{if or .Disabled (not .MatchVisible)}} disabled{{end}}>
+			{{$rule := .}}
+			{{range .Matches}}<option value="{{.Value}}"{{if eq .Value $rule.Match}} selected{{end}}>{{if eq .Value "any"}}OR{{else}}AND{{end}}</option>{{end}}
+		</select>
+	</span>
 	<fieldset data-rule-actions{{if eq .Decision "reject"}} hidden disabled{{end}}>
 		<div data-action-list>
 			{{range .Actions}}{{template "chain-action" .}}{{end}}
 		</div>
-		<button type="button" class="btn btn-sm" data-rule-command="add-action">{{template "icon-plus"}}Add action</button>
 	</fieldset>
 </div>
 {{end}}
 
 {{define "chain-condition"}}
 <div class="rule-cond">
-	<label class="check"><input type="checkbox" data-rule-field="not" name="{{.Prefix}}_cond_{{.Index}}_not" value="1"{{if .Not}} checked{{end}}{{if .Disabled}} disabled{{end}}> not</label>
-	<select data-rule-field="kind" name="{{.Prefix}}_cond_{{.Index}}_kind" aria-label="Condition kind"{{if .Disabled}} disabled{{end}}>
-		{{$condition := .}}
-		{{range .Kinds}}<option value="{{.Value}}"{{if eq .Value $condition.Kind}} selected{{end}}>{{.Label}}</option>{{end}}
-	</select>
+	<label class="rule-negate" title="Negate condition"><input type="checkbox" aria-label="Negate condition" data-rule-field="not" name="{{.Prefix}}_cond_{{.Index}}_not" value="1"{{if .Not}} checked{{end}}{{if .Disabled}} disabled{{end}}>!</label>
+	<span class="rule-kind" title="Condition type">
+		<select data-rule-field="kind" name="{{.Prefix}}_cond_{{.Index}}_kind" aria-label="Condition type"{{if .Disabled}} disabled{{end}}>
+			{{$condition := .}}
+			{{range .Kinds}}<option value="{{.Value}}"{{if eq .Value $condition.Kind}} selected{{end}}>{{.Label}}</option>{{end}}
+		</select>
+		<span class="rule-kind-icon" aria-hidden="true">{{template "icon-filter"}}</span>
+	</span>
+	<span data-condition-search hidden><input type="text" class="mono" aria-label="Condition expression or symbol" placeholder="Find a symbol or type BIRD code" autocomplete="off" spellcheck="false"{{if .Disabled}} disabled{{end}}></span>
 	<span data-condition-kind="function"{{if ne .Kind "function"}} hidden{{end}}>
 		<select data-rule-field="text" name="{{.Prefix}}_cond_{{.Index}}_text" aria-label="Function"{{if or .Disabled (ne .Kind "function")}} disabled{{end}}>
 			<option value="">Choose a function</option>
@@ -90,15 +101,20 @@
 	<span data-condition-kind="community"{{if ne .Kind "community"}} hidden{{end}}>
 		<input type="text" data-rule-field="text" name="{{.Prefix}}_cond_{{.Index}}_text" class="mono" aria-label="Community name or literal" placeholder="Name or 65000:666" autocomplete="off" list="{{.CommunityListID}}" value="{{if eq .Kind "community"}}{{.Text}}{{end}}"{{if or .Disabled (ne .Kind "community")}} disabled{{end}}>
 	</span>
-	<span class="rule-source-options" role="group" aria-label="Route sources" data-condition-kind="source"{{if ne .Kind "source"}} hidden{{end}}>
-		{{range .RouteSourceChoices}}
-		<label class="check mono"><input type="checkbox" data-rule-field="text" name="{{$condition.Prefix}}_cond_{{$condition.Index}}_text" value="{{.Name}}"{{if .Checked}} checked{{end}}{{if or $condition.Disabled (ne $condition.Kind "source")}} disabled{{end}}> {{.Name}}</label>
-		{{end}}
+	<span class="rule-source-options" data-condition-kind="source"{{if ne .Kind "source"}} hidden{{end}}>
+		<span class="rule-source-fallback">
+			<button type="button" class="rule-source-trigger" data-route-source-trigger hidden aria-expanded="false"><span data-route-source-values>Route sources</span><span class="rule-source-more" hidden> ..</span></button>
+			<span class="rule-source-menu" role="group" aria-label="Route sources">
+				{{range .RouteSourceChoices}}
+				<label class="check mono"><input type="checkbox" data-rule-field="text" name="{{$condition.Prefix}}_cond_{{$condition.Index}}_text" value="{{.Name}}"{{if .Checked}} checked{{end}}{{if or $condition.Disabled (ne $condition.Kind "source")}} disabled{{end}}> {{.Name}}</label>
+				{{end}}
+			</span>
+		</span>
 	</span>
 	<span data-condition-kind="expression"{{if ne .Kind "expression"}} hidden{{end}}>
 		<input type="text" data-rule-field="text" name="{{.Prefix}}_cond_{{.Index}}_text" class="mono" aria-label="BIRD expression" placeholder="BIRD expression" autocomplete="off" value="{{if eq .Kind "expression"}}{{.Text}}{{end}}"{{if or .Disabled (ne .Kind "expression")}} disabled{{end}}>
 	</span>
-	<button type="button" class="icon-action a-danger" data-rule-command="remove-condition" title="Remove condition" aria-label="Remove condition"{{if or .Disabled (not .CanRemove)}} disabled{{end}}>&times;</button>
+	<button type="button" class="icon-action a-danger" data-rule-command="remove-condition" title="Remove condition" aria-label="Remove condition"{{if or .Disabled (not .CanRemove)}} disabled{{end}}>{{template "chain-remove"}}</button>
 </div>
 {{end}}
 
@@ -107,7 +123,7 @@
 {{$mask := eq .Kind "path-pattern"}}
 <span data-condition-kind="path-pattern"{{if not $mask}} hidden{{end}}>
 	<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="AS path mask" placeholder="* 65000 *" autocomplete="off" value="{{if $mask}}{{.Text}}{{end}}"{{if or .Disabled (not $mask)}} disabled{{end}}>
-	<span class="hint">Enter the mask without [= =]. A lone 65000 matches one path element that is or contains that AS; * 65000 * looks for it anywhere. Export sees the path before the local AS is prepended. Local routes have an empty path; use route source or proto to match them.</span>
+	<details class="rule-help"><summary>AS path mask syntax</summary><span class="hint">Enter the mask without [= =]. A lone 65000 matches one path element that is or contains that AS; * 65000 * looks for it anywhere. Export sees the path before the local AS is prepended. Local routes have an empty path; use route source or proto to match them.</span></details>
 </span>
 {{$set := eq .Kind "path-set"}}
 <span data-condition-kind="path-set"{{if not $set}} hidden{{end}}>
@@ -129,7 +145,7 @@
 	<select data-rule-field="text" data-as-mode="set" name="{{$name}}_text" aria-label="AS set at path position"{{if not $setMode}} hidden{{end}}{{if or .Disabled (not $position) (not $setMode)}} disabled{{end}}>
 		{{template "chain-as-set-options" .}}
 	</select>
-	<span class="hint">First AS is 0 for an empty path or when the path does not start with an AS sequence. At a route server, it is the member AS, not the server AS. Origin AS is 0 when the path ends in an AS set; Last non-aggregated AS looks before that set. Export uses the path before local AS prepending.</span>
+	<details class="rule-help"><summary>AS path position semantics</summary><span class="hint">First AS is 0 for an empty path or when the path does not start with an AS sequence. At a route server, it is the member AS, not the server AS. Origin AS is 0 when the path ends in an AS set; Last non-aggregated AS looks before that set. Export uses the path before local AS prepending.</span></details>
 </span>
 {{end}}
 
@@ -163,28 +179,28 @@
 		{{if .NumberLabel}}
 		<input type="text" data-rule-field="number" name="{{$name}}_number" class="mono" inputmode="numeric" aria-label="{{.NumberLabel}}" placeholder="{{.NumberLabel}}" autocomplete="off" value="{{if $active}}{{$action.Number}}{{end}}"{{if $disabled}} disabled{{end}}>
 		{{end}}
-		{{if .Hint}}<span class="hint">{{.Hint}}</span>{{end}}
+		{{if .Hint}}<details class="rule-help"><summary>About {{.Label}}</summary><span class="hint">{{.Hint}}</span></details>{{end}}
 	</span>
 	{{end}}
 	{{end}}
-	<button type="button" class="icon-action a-danger" data-rule-command="remove-action" title="Remove action" aria-label="Remove action"{{if .Disabled}} disabled{{end}}>&times;</button>
+	<button type="button" class="icon-action a-danger" data-rule-command="remove-action" title="Remove action" aria-label="Remove action"{{if .Disabled}} disabled{{end}}>{{template "chain-remove"}}</button>
 </div>
 {{end}}
 
 {{define "chain-rule-default"}}
 <div class="rule-default" data-default-rule>
 	<div class="rule-row-head">
-		<span class="rule-number">Default</span>
+		<span class="rule-default-label">Default</span>
 		<select data-rule-field="action" name="{{.Prefix}}_action" aria-label="Default decision"{{if .Disabled}} disabled{{end}}>
 			{{$default := .}}
 			{{range .Decisions}}<option value="{{.Value}}"{{if eq .Value $default.Decision}} selected{{end}}>{{.Label}}</option>{{end}}
 		</select>
+		<button type="button" class="icon-action" data-rule-command="add-action" title="Add default action" aria-label="Add default action"{{if or .Disabled (eq .Decision "reject")}} hidden disabled{{end}}>{{template "chain-add-action"}}</button>
 	</div>
 	<fieldset data-rule-actions{{if eq .Decision "reject"}} hidden disabled{{end}}>
 		<div data-action-list>
 			{{range .Actions}}{{template "chain-action" .}}{{end}}
 		</div>
-		<button type="button" class="btn btn-sm" data-rule-command="add-action">{{template "icon-plus"}}Add action</button>
 	</fieldset>
 </div>
 {{end}}

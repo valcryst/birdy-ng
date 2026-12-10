@@ -13,7 +13,9 @@
   }
 
   function syncKind(row, kindAttribute) {
-    const kind = row.querySelector('[data-rule-field="kind"]').value;
+    const select = row.querySelector('[data-rule-field="kind"]');
+    const kind = select.value;
+    select.title = select.selectedOptions[0].textContent;
     row.querySelectorAll(`[data-${kindAttribute}]`).forEach((wrapper) => {
       wrapper.hidden = wrapper.getAttribute(`data-${kindAttribute}`) !== kind;
       wrapper.querySelectorAll(fieldSelector).forEach((field) => {
@@ -42,26 +44,50 @@
     }
   }
 
+  function syncRouteSourcePicker(condition, name) {
+    if (!HTMLElement.prototype.showPopover || !CSS.supports('position-area: bottom span-right')) return;
+    const trigger = condition.querySelector('[data-route-source-trigger]');
+    const menu = condition.querySelector('.rule-source-menu');
+    const values = [...menu.querySelectorAll('input:checked')].map((input) => input.value);
+    const summary = values.slice(0, 2).join(', ');
+    trigger.querySelector('[data-route-source-values]').textContent = summary || 'Choose route sources';
+    trigger.querySelector('.rule-source-more').hidden = values.length < 3;
+    trigger.setAttribute('aria-label', values.length ? `Route sources: ${summary}${values.length > 2 ? ' ..' : ''}` : 'Choose route sources');
+    trigger.hidden = false;
+    trigger.disabled = condition.querySelector('[data-rule-field="kind"]').value !== 'source';
+    if (trigger.disabled && menu.matches(':popover-open')) menu.hidePopover();
+    menu.id = `${name}_sources`;
+    menu.setAttribute('popover', 'auto');
+    trigger.setAttribute('popovertarget', menu.id);
+  }
+
   function syncRows(list, prefix, kindAttribute) {
     [...list.children].forEach((row, index) => {
-      setNames(row, `${prefix}_${index}`);
+      const name = `${prefix}_${index}`;
+      setNames(row, name);
       syncKind(row, kindAttribute);
+      if (kindAttribute === 'condition-kind') syncRouteSourcePicker(row, name);
     });
   }
 
   function syncActions(owner, prefix) {
     const list = owner.querySelector('[data-action-list]');
-    const reject = owner.querySelector('[data-rule-field="action"]').value === 'reject';
+    const decision = owner.querySelector('[data-rule-field="action"]');
+    const reject = decision.value === 'reject';
+    decision.dataset.decision = decision.value;
     const actions = owner.querySelector('[data-rule-actions]');
     actions.hidden = reject;
     actions.disabled = reject;
+    const addAction = owner.querySelector('[data-rule-command="add-action"]');
+    addAction.hidden = reject;
+    addAction.disabled = reject;
     syncRows(list, `${prefix}_act`, 'action-kind');
   }
 
   function syncRule(row, prefix, index, length) {
     const head = row.querySelector('.rule-row-head');
     setNames(head, prefix);
-    head.querySelector('.rule-number').textContent = `Rule ${index + 1}`;
+    row.querySelector('[data-rule-number]').textContent = index + 1;
     head.querySelector('[data-rule-command="up"]').disabled = index === 0;
     head.querySelector('[data-rule-command="down"]').disabled = index === length - 1;
 
@@ -69,6 +95,7 @@
     const match = row.querySelector('[data-rule-match]');
     match.hidden = list.children.length < 2;
     match.querySelector(fieldSelector).disabled = match.hidden;
+    setNames(match, prefix);
     syncRows(list, `${prefix}_cond`, 'condition-kind');
     list.querySelectorAll('[data-rule-command="remove-condition"]').forEach((button) => {
       button.disabled = list.children.length < 2;
@@ -95,6 +122,7 @@
     setNames(fallback.querySelector('.rule-row-head'), `${prefix}_default`);
     syncActions(fallback, `${prefix}_default`);
     syncPeerChainSymbols(root);
+    root.dispatchEvent(new Event('rules:renumber'));
   }
 
   function clone(root, name) {
@@ -107,6 +135,13 @@
     const conditions = row.querySelector('[data-condition-list]');
     if (!conditions.children.length) conditions.append(clone(root, 'condition'));
     root.querySelector('[data-rule-list]').append(row);
+    return conditions.firstElementChild;
+  }
+
+  function appendRuleRow(root, list, name) {
+    const row = clone(root, name);
+    list.append(row);
+    return row;
   }
 
   function moveRule(row, command) {
@@ -120,20 +155,29 @@
   function runCommand(root, button) {
     const row = button.closest(ownerSelector);
     const command = button.dataset.ruleCommand;
+    let added;
     switch (command) {
-      case 'add-rule': addRule(root); break;
+      case 'add-rule': added = addRule(root); break;
       case 'up':
       case 'down': moveRule(row, command); break;
       case 'remove-rule': row.remove(); break;
       case 'add-condition':
-        row.querySelector('[data-condition-list]').append(clone(root, 'condition'));
+        added = appendRuleRow(root, row.querySelector('[data-condition-list]'), 'condition');
         break;
       case 'remove-condition': button.closest('.rule-cond').remove(); break;
-      case 'add-action': row.querySelector('[data-action-list]').append(clone(root, 'action')); break;
+      case 'add-action':
+        added = appendRuleRow(root, row.querySelector('[data-action-list]'), 'action');
+        break;
       case 'remove-action': button.closest('.rule-act').remove(); break;
       default: return;
     }
     renumber(root);
+    if (added) {
+      const field = added.querySelector('[data-condition-search]:not([hidden]) input') ||
+        added.querySelector('span:not([hidden]) > input:not(:disabled)') ||
+        added.querySelector('[data-rule-field="kind"]');
+      field.focus();
+    }
     root.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
@@ -152,12 +196,14 @@
       const button = event.target.closest('[data-rule-command]');
       if (button && !button.matches(':disabled')) runCommand(root, button);
     });
+    root.addEventListener('toggle', (event) => {
+      if (!event.target.matches('.rule-source-menu')) return;
+      event.target.previousElementSibling.setAttribute('aria-expanded', String(event.newState === 'open'));
+    }, true);
     root.addEventListener('change', (event) => {
       const field = event.target.dataset.ruleField;
-      if (field === 'action' && event.target.value === 'reject') {
-        event.target.closest(ownerSelector).querySelector('[data-action-list]').replaceChildren();
-      }
-      if (field === 'action' || field === 'kind' || field === 'mode') renumber(root);
+      if (field === 'action' || field === 'kind' || field === 'mode' ||
+          event.target.closest('.rule-source-menu')) renumber(root);
       if (field === 'kind' || field === 'mode') seedPeerAS(root, event.target);
       if (field === 'text') syncPeerChainSymbols(root);
     });

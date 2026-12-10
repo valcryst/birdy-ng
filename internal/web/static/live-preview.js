@@ -1,6 +1,5 @@
 // Live BIRD-code preview. A form with data-preview-url is POSTed (debounced) on
-// every edit, and the returned code, error and lint findings replace the
-// server-rendered pane, so you see the config a change produces before saving.
+// Generated code stays visible while an opted-in rule editor has unfinished input.
 // A response carrying a file names where that code goes, above the code itself.
 //
 // Only the answer to the newest request renders: an earlier one that arrives late is
@@ -15,6 +14,40 @@
 	var body = document.querySelector("[data-preview-body]");
 	var warnBox = document.querySelector("[data-preview-warnings]");
 	if (!body) return;
+	const keepCode = form.hasAttribute('data-preview-keep-code');
+	const status = document.createElement('div');
+	const liveBadge = keepCode ? body.closest('.card').querySelector('.live-badge') : null;
+	if (keepCode) {
+		status.className = 'card-body text-muted preview-status';
+		status.setAttribute('role', 'status');
+		status.hidden = true;
+		body.before(status);
+	}
+
+	function showPreviewStatus(message) {
+		status.hidden = !message;
+		if (liveBadge) liveBadge.hidden = !!message;
+		const codeLabel = body.querySelector('pre.code-block') ? ' Showing the last generated code.' : '';
+		const text = message ? message + codeLabel : '';
+		if (status.textContent !== text) status.textContent = text;
+	}
+
+	function missingRuleValue(field) {
+		if (field.closest('[hidden]')) return false;
+		const key = field.dataset.ruleField;
+		if (key === 'number') return !field.value.trim();
+		if (key !== 'text' || field.type === 'checkbox') return false;
+		return !field.matches('.rule-act [data-action-kind="prepend"] input') && !field.value.trim();
+	}
+
+	function unfinishedRuleInput() {
+		if (form.querySelector('[data-mode-radio][value="source"]:checked')) return false;
+		const values = form.querySelectorAll('.rules [data-rule-field]:not(:disabled)');
+		const sources = form.querySelectorAll('.rules .rule-source-options:has(input:not(:disabled))');
+		return [...values].some(missingRuleValue) || [...sources].some((group) => {
+			return !group.closest('[hidden]') && !group.querySelector('input:checked');
+		});
+	}
 
 	function esc(s) {
 		var d = document.createElement("div");
@@ -28,7 +61,15 @@
 	}
 
 	function renderCode(data) {
-		if (data.fields && Object.keys(data.fields).length) {
+		const hasFieldErrors = data.fields && Object.keys(data.fields).length;
+		if (keepCode) {
+			if (hasFieldErrors || (data.err && !data.preview)) {
+				showPreviewStatus(hasFieldErrors ? 'Check the marked fields.' : data.err);
+				return;
+			}
+			showPreviewStatus('');
+		}
+		if (hasFieldErrors) {
 			body.innerHTML = '<div class="card-body text-muted">Not rendered yet. Fix the marked fields.</div>';
 			return;
 		}
@@ -86,9 +127,14 @@
 
 	function run() {
 		if (inflight) inflight.abort();
+		var ticket = ++asked;
+		if (keepCode && unfinishedRuleInput()) {
+			inflight = null;
+			showPreviewStatus('Finish the rule or action to update the preview.');
+			return;
+		}
 		var ctrl = new AbortController();
 		inflight = ctrl;
-		var ticket = ++asked;
 		fetch(url, {
 			method: "POST",
 			credentials: "same-origin",
@@ -113,6 +159,11 @@
 
 	function schedule() {
 		clearTimeout(timer);
+		if (inflight && keepCode) {
+			++asked;
+			inflight.abort();
+			inflight = null;
+		}
 		timer = setTimeout(run, 350);
 	}
 
