@@ -44,7 +44,6 @@ func TestAdaptivePeerFormShowsChannelOptionsAndKeepFilteredControl(t *testing.T)
 		"Hitting it applies disable.",
 		`<span class="mono">master4</span>`,
 		"birdy does not model a per-channel or import table",
-		`<span class="mono">on</span>`,
 		`<select id="ipv4_keep_filtered" name="ipv4_keep_filtered" data-peer-channel="ipv4">`,
 		`<select id="ipv4_next_hop_self" name="ipv4_next_hop_self" class="mono" data-peer-channel="ipv4">`,
 	} {
@@ -55,6 +54,8 @@ func TestAdaptivePeerFormShowsChannelOptionsAndKeepFilteredControl(t *testing.T)
 	for _, unwanted := range []string{
 		"birdy rewrites only next hop self, with on, off, ibgp or ebgp; another next hop option stays as written",
 		"birdy does not model import keep filtered",
+		`<span class="text-muted">Next hop</span>`,
+		`<span class="mono">ipv6</span>`,
 	} {
 		if strings.Contains(page, unwanted) {
 			t.Errorf("the form should not report %q", unwanted)

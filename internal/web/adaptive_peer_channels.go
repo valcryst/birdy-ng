@@ -140,24 +140,6 @@ func adaptiveChannelFilterFields(peer configmap.BGPSession, staged []configmap.C
 	return fields
 }
 
-// adaptiveChannelPolicyGroup pairs the two directions of one channel, so the form can
-// show import and export beside each other.
-type adaptiveChannelPolicyGroup struct {
-	Family string
-	Fields []adaptiveChannelFilterField
-}
-
-func (v adaptivePeerFormView) ChannelPolicyGroups() []adaptiveChannelPolicyGroup {
-	var groups []adaptiveChannelPolicyGroup
-	for _, field := range v.ChannelFilters {
-		if len(groups) == 0 || groups[len(groups)-1].Family != field.Family {
-			groups = append(groups, adaptiveChannelPolicyGroup{Family: field.Family})
-		}
-		groups[len(groups)-1].Fields = append(groups[len(groups)-1].Fields, field)
-	}
-	return groups
-}
-
 // adaptiveChannelPresent is the channel state the form shows: the files' channel
 // unless the pending draft switches it on or off.
 func adaptiveChannelPresent(channels []configmap.Channel, family string, staged configmap.ChannelDraft) bool {
@@ -260,21 +242,17 @@ func adaptiveChannelFilterChanges(r *http.Request, v *adaptivePeerFormView) ([]c
 	var changes []configmap.ChannelDraft
 	valid := true
 	for _, field := range v.ChannelFilters {
-		if field.Editable && adaptiveChannelFormActive(r, v.ChannelToggles, field.Family) && r.FormValue(field.Input) == directionModeChain {
-			draft, ok := v.chains.reader.chainDraft(r.Form, field.Family, field.Direction, field.ChainBody, v.Errs)
-			if !ok {
-				valid = false
-			}
-			if draft != nil {
-				changes = addChannelChainDraft(changes, field, draft)
-			}
-			continue
-		}
 		if !field.Editable || !adaptiveChannelFormActive(r, v.ChannelToggles, field.Family) {
 			continue
 		}
-		ref, problem := adaptiveChannelFilterDraft(field.Value, r.FormValue(field.Input))
 		remove := field.Removable && r.FormValue(field.RemoveInput) != ""
+		if r.FormValue(field.Input) == directionModeChain {
+			var ok bool
+			changes, ok = adaptiveChannelChainChanges(r, v, changes, field, remove)
+			valid = valid && ok
+			continue
+		}
+		ref, problem := adaptiveChannelFilterDraft(field.Value, r.FormValue(field.Input))
 		if remove && ref != nil {
 			problem = removeOverrideConflict
 		}
@@ -290,6 +268,23 @@ func adaptiveChannelFilterChanges(r *http.Request, v *adaptivePeerFormView) ([]c
 		}
 	}
 	return changes, valid
+}
+
+func adaptiveChannelChainChanges(r *http.Request, v *adaptivePeerFormView, changes []configmap.ChannelDraft, field adaptiveChannelFilterField, remove bool) ([]configmap.ChannelDraft, bool) {
+	draft, ok := v.chains.reader.chainDraft(r.Form, field.Family, field.Direction, field.ChainBody, v.Errs)
+	switch {
+	case !ok:
+		return changes, false
+	case remove && draft != nil:
+		v.Errs[field.Input] = removeOverrideConflict
+		return changes, false
+	case remove:
+		return addChannelFilterDraft(changes, field, nil, true), true
+	case draft != nil:
+		return addChannelChainDraft(changes, field, draft), true
+	default:
+		return changes, true
+	}
 }
 
 // addChannelChainDraft writes one direction's chain into the draft of its channel. A

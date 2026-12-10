@@ -7,15 +7,17 @@
 
 	document.querySelectorAll("form").forEach(function (form) {
 		if (!form.querySelector('details[name="peer-setup"]')) return;
-		// A refused save re-renders the form with the message in its section.
-		reveal(form.querySelector('details[name="peer-setup"]:not([hidden]):has(.field-error)'));
+		const sections = 'details[name="peer-setup"], details[name="peer-block"]';
+		const invalid = form.querySelector('.field-error');
+		const linked = document.getElementById(location.hash.slice(1));
+		reveal(invalid?.closest(sections) || (linked?.matches(sections) ? linked : null));
 		var revealed = false;
 		form.addEventListener("invalid", function (event) {
 			if (revealed || !(event.target instanceof HTMLElement)) return;
 			// Only the first invalid control decides: the sections share one name and
 			// stay exclusive, so opening a later one would collapse the first.
 			revealed = true;
-			reveal(event.target.closest('details[name="peer-setup"]'));
+			reveal(event.target.closest(sections));
 			// Native validation focuses the first invalid field after dispatching every invalid event.
 			setTimeout(function () { revealed = false; }, 0);
 		}, true);

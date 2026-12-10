@@ -126,15 +126,16 @@ func TestAdaptivePeerSaveRefusesAViewOfAnEarlierDraftThatHadTheSameRevision(t *t
 func TestAdaptivePeerFormFoldsItsSectionsIntoOneAccordion(t *testing.T) {
 	env := localPeerEnv(t)
 
-	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-	if got := strings.Count(page, `<details class="card collapse-card" name="peer-setup"`); got != 4 {
-		t.Errorf("the page has %d collapsible sections, want 4", got)
-	}
-	if got := strings.Count(page, `<details class="card collapse-card" name="peer-setup" open>`); got != 1 {
-		t.Errorf("the page opens %d sections, want 1", got)
-	}
-	if want := `<script src="/static/peer-form-accordion.js?v=dev-ui1"></script>`; !strings.Contains(page, want) {
-		t.Errorf("the page should load %q", want)
+	for _, path := range []string{"/peers/new", "/peers/AS702_SR3_V4/edit"} {
+		page := env.do(t, "GET", path, nil).Body.String()
+		sections := []string{"Block", "Session", "Session switches", "ipv4 channel", "ipv6 channel", "Transport"}
+		for _, name := range sections {
+			_, rest, found := strings.Cut(page, name+"</span></summary>")
+			if !found {
+				t.Fatalf("%s: missing section %q in order %v", path, name, sections)
+			}
+			page = rest
+		}
 	}
 }
 

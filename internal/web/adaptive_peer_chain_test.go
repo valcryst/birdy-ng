@@ -105,6 +105,24 @@ func TestAdaptivePeerChannelRulesStageExactBody(t *testing.T) {
 		"      if (ok_v4()) then reject;\n      if !(bgp_path.len > 64) then reject;")
 }
 
+func TestAdaptivePeerRemovesAnUnchangedInlineChain(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfRules)
+	adoptValidAdaptiveConfig(t, env)
+	form := builderForm(
+		"neighbor", "10.77.3.3", "ipv4_import", "chain", "ipv4_import_remove", "1",
+		"ipv4_import_rule_0_action", "reject", "ipv4_import_rule_0_cond_0_kind", "function", "ipv4_import_rule_0_cond_0_text", "ok_v4",
+		"ipv4_import_rule_1_action", "reject", "ipv4_import_rule_1_cond_0_kind", "path-length", "ipv4_import_rule_1_cond_0_not", "1",
+		"ipv4_import_rule_1_cond_0_op", ">", "ipv4_import_rule_1_cond_0_text", "32",
+		"ipv4_import_default_action", "accept", "ipv4_import_default_act_0_kind", "add-community", "ipv4_import_default_act_0_text", "EDGE_TAG",
+	)
+	assertSeeOther(t, postAdaptiveForm(t, env, prefixSetPeerEdit, form), "remove the local inline chain")
+	change := onlyPeerChange(t, storedDraft(t, env))
+	if len(change.Channels) != 1 || !change.Channels[0].RemoveImport || change.Channels[0].ImportChain != nil {
+		t.Fatalf("channels = %+v, want the local import chain removed", change.Channels)
+	}
+}
+
 func TestAdaptivePeerPreviewPreservesActionOrder(t *testing.T) {
 	env := localPeerEnv(t)
 	const path = "/peers/AS702_SR3_V4/edit"

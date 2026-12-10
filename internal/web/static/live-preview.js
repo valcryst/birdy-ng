@@ -14,6 +14,7 @@
 	var body = document.querySelector("[data-preview-body]");
 	var warnBox = document.querySelector("[data-preview-warnings]");
 	if (!body) return;
+	const channels = document.querySelector("[data-preview-channels]");
 	const keepCode = form.hasAttribute('data-preview-keep-code');
 	const status = document.createElement('div');
 	const liveBadge = keepCode ? body.closest('.card').querySelector('.live-badge') : null;
@@ -148,6 +149,10 @@
 				inflight = null;
 				renderFields(data.fields);
 				renderCode(data);
+				if (channels && typeof data.channels === 'string') {
+					channels.innerHTML = data.channels;
+					channels.hidden = !data.channels;
+				}
 				renderWarnings(data.warnings);
 			})
 			.catch(function (e) {
@@ -179,7 +184,7 @@
 	function syncPeerChannels() {
 		form.querySelectorAll("[data-peer-channel]:not([data-chain-panel])").forEach(function (el) {
 			var toggle = document.getElementById("channel_" + el.getAttribute("data-peer-channel"));
-			if (toggle) el.disabled = toggle.value !== "on";
+			if (toggle) el.disabled = !toggle.checked;
 		});
 	}
 

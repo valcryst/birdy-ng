@@ -533,6 +533,8 @@ func chainParens(text string) (string, bool) {
 	return text[tokens[0].Span.End.Offset:tokens[last].Span.Start.Offset], true
 }
 
+const peerChainReadOnly = "The inline chain states birdy's marker, but its body is not what the rules would write, so it stays read-only. Use the BIRD block to change it."
+
 func (p *peerChainPage) chainField(field *adaptiveChannelFilterField, filter configmap.ChannelFilter, staged *configmap.ChannelChainDraft) {
 	if p == nil {
 		return
@@ -550,7 +552,7 @@ func (p *peerChainPage) chainField(field *adaptiveChannelFilterField, filter con
 	}
 	hidden := field.Value != directionModeChain
 	if field.Editable && field.Value == directionModeChain && field.ChainBody != "" && !p.reversible(field) {
-		field.Origin = "The inline chain states birdy's marker, but its body is not what the rules would write, so it stays read-only. Use the BIRD block to change it."
+		field.Origin = peerChainReadOnly
 		field.Editable, field.Removable = false, false
 		hidden = false
 	}

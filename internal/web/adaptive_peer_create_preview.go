@@ -1,7 +1,10 @@
 package web
 
 import (
+	"bytes"
+	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
 	"github.com/valcryst/birdy-ng/internal/configmap"
@@ -58,8 +61,7 @@ func (s *Server) adaptivePeerPreview(r *http.Request) (adaptivePeerPreviewResp, 
 		return adaptivePeerPreviewResp{previewResp: previewResp{Err: "Reload the page: the form does not name the draft view it was loaded with."}}, nil
 	}
 	if name := r.PathValue("name"); name != "" {
-		preview, err := s.adaptivePeerEditPreview(r, name, shown)
-		return adaptivePeerPreviewResp{previewResp: preview}, err
+		return s.adaptivePeerEditPreview(r, name, shown)
 	}
 	change, refusal := s.adaptivePeerCreatePreviewChange(r)
 	if refusal.Err != "" {
@@ -69,29 +71,31 @@ func (s *Server) adaptivePeerPreview(r *http.Request) (adaptivePeerPreviewResp, 
 	if err != nil {
 		return adaptivePeerPreviewResp{}, err
 	}
-	resp := adaptivePeerPreviewResp{previewResp: preview}
 	if body, ok := adaptivePeerSeedBody(staged, change.Name); ok {
-		resp.Body = &body
+		preview.Body = &body
 	}
-	return resp, nil
+	return preview, nil
 }
 
 // previewStagedPeer renders the block a stage would write, without storing it. A
 // change that states the whole block runs the apply's checker too, so the pane names a
 // block BIRD refuses before the save does.
-func (s *Server) previewStagedPeer(r *http.Request, change configmap.PeerDraft, shown string) (previewResp, adaptiveStagedChange, error) {
+func (s *Server) previewStagedPeer(r *http.Request, change configmap.PeerDraft, shown string) (adaptivePeerPreviewResp, adaptiveStagedChange, error) {
 	staged, outcome, err := s.stagePeerPreview(change, shown)
 	if err != nil {
-		return previewResp{}, adaptiveStagedChange{}, err
+		return adaptivePeerPreviewResp{}, adaptiveStagedChange{}, err
 	}
 	if stagedConfigRefused(outcome) {
-		return previewResp{Err: adaptiveOutcomeText(outcome)}, adaptiveStagedChange{}, nil
+		return adaptivePeerPreviewResp{previewResp: previewResp{Err: adaptiveOutcomeText(outcome)}}, adaptiveStagedChange{}, nil
 	}
 	name := change.Name
 	if held := stagedPeerDrafts(staged.changes)[name]; held.SetName != nil {
 		name = *held.SetName
 	}
-	preview := adaptivePeerBlockPreview(staged.candidate, name)
+	preview, err := s.adaptivePeerBlockPreview(staged.candidate, name, change.Kind == configmap.ChangeUpdate)
+	if err != nil {
+		return adaptivePeerPreviewResp{}, adaptiveStagedChange{}, err
+	}
 	if change.RawBody != nil {
 		if refusal := s.adaptiveCandidateCheckRefusal(r.Context(), staged); refusal != "" {
 			preview.Err = refusal
@@ -100,22 +104,36 @@ func (s *Server) previewStagedPeer(r *http.Request, change configmap.PeerDraft, 
 	return preview, staged, nil
 }
 
-func adaptivePeerBlockPreview(candidate adaptiveCandidate, name string) previewResp {
+func (s *Server) adaptivePeerBlockPreview(candidate adaptiveCandidate, name string, includeChannels bool) (adaptivePeerPreviewResp, error) {
 	// The pending draft may also change other objects, even in the same file.
-	projection := configmap.ProjectConfig(&birdcfg.ParsedConfig{Files: candidate.parsed.Files})
+	parsed := &birdcfg.ParsedConfig{Files: candidate.parsed.Files}
+	projection := configmap.ProjectConfig(parsed)
 	peer, found, problem := adaptiveProjectedPeer(projection, name)
-	if problem != "" {
-		return previewResp{Err: problem}
+	var preview adaptivePeerPreviewResp
+	if !found {
+		preview.Err = problem
+		if preview.Err == "" {
+			preview.Err = "The peer block cannot be shown safely."
+		}
+		return preview, nil
 	}
-	if found {
-		for i, file := range candidate.parsed.Files {
-			if file.Source.Path == peer.Span.File {
-				if code := maskedStructureCode(file.Source.Text, peer.Span); code != "" {
-					return previewResp{Preview: code, File: candidate.set.Files[i].Path}
-				}
-				break
-			}
+	for i, file := range candidate.parsed.Files {
+		if file.Source.Path == peer.Span.File {
+			preview.Preview = maskedStructureCode(file.Source.Text, peer.Span)
+			preview.File = candidate.set.Files[i].Path
+			break
 		}
 	}
-	return previewResp{Err: "The peer block cannot be shown safely."}
+	if preview.Preview == "" {
+		preview.Err = "The peer block cannot be shown safely."
+	} else if includeChannels {
+		var html bytes.Buffer
+		chains := s.peerEditChainPage(parsed, configmap.Draft{}, peer.Span.File, peer.Name, peer.LocalAS.Value)
+		if err := tmpl.ExecuteTemplate(&html, "peer-channel-summary", adaptiveChannelOptionsOf(peer, chains)); err != nil {
+			return adaptivePeerPreviewResp{}, fmt.Errorf("render peer preview channel details: %w", err)
+		}
+		channels := strings.TrimSpace(html.String())
+		preview.Channels = &channels
+	}
+	return preview, nil
 }

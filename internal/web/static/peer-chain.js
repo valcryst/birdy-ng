@@ -9,7 +9,7 @@
     const editableWithChannel = select?.hasAttribute('data-peer-channel');
     const visible = select?.value === 'chain' && !select.hidden;
     panel.hidden = !visible;
-    panel.disabled = !visible || (toggle && toggle.value !== 'on')
+    panel.disabled = !visible || (toggle && !toggle.checked)
       || (select.disabled && !editableWithChannel);
   }
 

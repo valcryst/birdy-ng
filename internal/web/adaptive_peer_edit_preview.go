@@ -7,29 +7,29 @@ import (
 	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
-func (s *Server) adaptivePeerEditPreview(r *http.Request, name, shown string) (previewResp, error) {
+func (s *Server) adaptivePeerEditPreview(r *http.Request, name, shown string) (adaptivePeerPreviewResp, error) {
+	var preview adaptivePeerPreviewResp
 	v, err := s.adaptivePeerForm(name)
-	if errors.Is(err, errAdaptivePeerMissing) {
-		return previewResp{Err: "The config no longer declares this peer."}, nil
+	switch {
+	case errors.Is(err, errAdaptivePeerMissing):
+		preview.Err = "The config no longer declares this peer."
+	case err != nil:
+		return preview, err
+	case v.Err != "":
+		preview.Err = v.Err
+	case !v.CanSave:
+		preview.Err = v.Why
+	case v.DraftView != shown:
+		preview.Err = staleDraftViewRefusal
+	default:
+		change, valid := adaptivePeerChangeFromForm(r, &v)
+		if valid {
+			preview, _, err = s.previewStagedPeer(r, change, shown)
+			return preview, err
+		}
+		preview.Fields = v.Errs
 	}
-	if err != nil {
-		return previewResp{}, err
-	}
-	if v.Err != "" {
-		return previewResp{Err: v.Err}, nil
-	}
-	if !v.CanSave {
-		return previewResp{Err: v.Why}, nil
-	}
-	if v.DraftView != shown {
-		return previewResp{Err: staleDraftViewRefusal}, nil
-	}
-	change, valid := adaptivePeerChangeFromForm(r, &v)
-	if !valid {
-		return previewResp{Fields: v.Errs}, nil
-	}
-	preview, _, err := s.previewStagedPeer(r, change, shown)
-	return preview, err
+	return preview, nil
 }
 
 func (s *Server) stagePeerPreview(change configmap.PeerDraft, shown string) (adaptiveStagedChange, adaptiveSaveOutcome, error) {

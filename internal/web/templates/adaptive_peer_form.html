@@ -54,22 +54,29 @@
 			<div class="split split-chain-editor">
 				<div>
 					<div data-peer-panel="fields"{{if .Raw.Source}} hidden{{end}}>
+					<details class="card collapse-card" name="peer-block" open>
+						<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Block</span></summary>
+						<div class="card-body">
+							<div class="field-row">
+								<div class="field">
+									<label for="name">Name</label>
+									<input type="text" id="name" name="name" class="mono" value="{{.SetName}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+									{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+								</div>
+								<div class="field">
+									<label for="template">Template</label>
+									<select id="template" name="template"{{if not .CanSave}} disabled{{end}}>
+										<option value="">No template</option>
+										{{range .TemplateChoices}}<option value="{{.}}"{{if eq . $.Template}} selected{{end}}>{{.}}</option>{{end}}
+									</select>
+								</div>
+							</div>
+						</div>
+					</details>
+
 					<details class="card collapse-card" name="peer-setup" open>
 						<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Session</span></summary>
 						<div class="card-body">
-							<div class="field">
-								<label for="name">Name</label>
-								<input type="text" id="name" name="name" class="mono" value="{{.SetName}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
-								<div class="hint">Names the BIRD protocol. A rename needs a name no other statement of the config uses.</div>
-								{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
-							</div>
-							<div class="field">
-								<label for="template">Template</label>
-								<select id="template" name="template"{{if not .CanSave}} disabled{{end}}>
-									<option value="">No template</option>
-									{{range .TemplateChoices}}<option value="{{.}}"{{if eq . $.Template}} selected{{end}}>{{.}}</option>{{end}}
-								</select>
-							</div>
 							<div class="field-row">
 								<div class="field">
 									<div class="field-label"><label for="sourceAddress">Source address</label>{{template "config-details" (configDetails "peer-sourceAddress" "Source address" .SourceAddressWhere .SourceAddressOrigin)}}</div>
@@ -113,56 +120,17 @@
 						</div>
 					</details>
 
-					<details class="card collapse-card" name="peer-setup" id="policies">
-						<summary class="card-header"><span class="card-title">{{template "icon-filter"}}Policies</span></summary>
+					{{range .ChannelToggles}}
+					{{$family := .Family}}
+					<details class="card collapse-card" name="peer-setup" id="channel-{{.Family}}">
+						<summary class="card-header"><span class="card-title">{{template "icon-filter"}}{{.Family}} channel</span></summary>
 						<div class="card-body">
-							<div class="field-row">
-								{{range .ChannelToggles}}
-								<div class="field">
-									<label for="channel_{{.Family}}">{{.Family}}</label>
-									<select id="channel_{{.Family}}"{{if not .Inherited}} name="channel_{{.Family}}"{{end}}{{if or .Inherited .Locked (not $.CanSave)}} disabled{{end}}>
-										<option value="on"{{if .Present}} selected{{end}}>Enabled</option>
-										<option value="off"{{if not .Present}} selected{{end}}>Disabled</option>
-									</select>
-								</div>
-								{{end}}
+							<div class="checks">
+								<label class="check"><input type="checkbox" id="channel_{{.Family}}"{{if not .Inherited}} name="channel_{{.Family}}"{{end}} value="on"{{if .Present}} checked{{end}}{{if or .Inherited .Locked (not $.CanSave)}} disabled{{end}}> Declare {{.Family}}</label>
+								{{if and (not .Inherited) (not .Locked) $.CanSave}}<input type="hidden" name="channel_{{.Family}}" value="off">{{end}}
 							</div>
-							<div class="field-row">
-							{{range .ChannelKeepFiltered}}
-								<div class="field">
-									{{$label := printf "Keep filtered %s routes" .Family}}
-									<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}</div>
-									{{if .Editable}}
-									<select id="{{.Input}}" name="{{.Input}}" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}>
-										<option value="on"{{if .On}} selected{{end}}>On</option>
-										<option value="off"{{if not .On}} selected{{end}}>Off</option>
-									</select>
-									{{else}}<input type="text" id="{{.Input}}" value="{{.Value}}" disabled>{{end}}
-								</div>
-							{{end}}
-							</div>
-							<div class="field-row">
-							{{range .ChannelNextHopSelf}}
-								<div class="field">
-									{{$label := printf "%s next hop self" .Family}}
-									<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}</div>
-									{{if .Editable}}
-									<select id="{{.Input}}" name="{{.Input}}" class="mono" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}>
-										{{if not .Value}}<option value="" selected>Not set</option>{{end}}
-										<option value="on"{{if eq .Value "on"}} selected{{end}}>On</option>
-										<option value="off"{{if eq .Value "off"}} selected{{end}}>Off</option>
-										<option value="ibgp"{{if eq .Value "ibgp"}} selected{{end}}>iBGP</option>
-										<option value="ebgp"{{if eq .Value "ebgp"}} selected{{end}}>eBGP</option>
-									</select>
-									{{if .Removable}}<label class="check"><input type="checkbox" name="{{.RemoveInput}}" value="1" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}{{if .Removed}} checked{{end}}> Remove this statement</label>{{end}}
-									{{else}}<input type="text" id="{{.Input}}" value="{{.Value}}" disabled>{{end}}
-									{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
-								</div>
-							{{end}}
-							</div>
-						{{range .ChannelPolicyGroups}}
-							<div class="field-row">
-							{{range .Fields}}
+							<div class="field-row peer-channel-policies">
+							{{range $.ChannelFilters}}{{if eq .Family $family}}
 							{{$field := .}}
 							<div class="field">
 								{{$label := printf "%s %s" .Family .Direction}}
@@ -189,27 +157,47 @@
 								{{if .Removable}}<label class="check"><input type="checkbox" name="{{.RemoveInput}}" value="1" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}{{if .Removed}} checked{{end}}> Remove this statement</label>{{end}}
 								{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
-							{{end}}
+							{{end}}{{end}}
 							</div>
-							{{end}}
-						</div>
-					</details>
-
-					<details class="card collapse-card" name="peer-setup">
-						<summary class="card-header"><span class="card-title">{{template "icon-shield"}}Transport &amp; limits</span></summary>
-						<div class="card-body">
-							<div class="field">
-								<div class="field-label"><label for="multihop">Multihop</label>{{template "config-details" (configDetails "peer-multihop" "Multihop" .MultihopWhere .MultihopOrigin)}}</div>
-								<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono" value="{{.Multihop}}" autocomplete="off"{{if not .MultihopEditable}} disabled{{end}}>
-								{{with index .Errs "multihop"}}<div class="field-error">{{.}}</div>{{end}}
+							<div class="field-row">
+							{{range $.ChannelKeepFiltered}}{{if eq .Family $family}}
+								<div class="field">
+									{{$label := printf "Keep filtered %s routes" .Family}}
+									<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}</div>
+									{{if .Editable}}
+									<select id="{{.Input}}" name="{{.Input}}" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}>
+										<option value="on"{{if .On}} selected{{end}}>On</option>
+										<option value="off"{{if not .On}} selected{{end}}>Off</option>
+									</select>
+									{{else}}<input type="text" id="{{.Input}}" value="{{.Value}}" disabled>{{end}}
+								</div>
+							{{end}}{{end}}
+							{{range $.ChannelNextHopSelf}}{{if eq .Family $family}}
+								<div class="field">
+									{{$label := printf "%s next hop self" .Family}}
+									<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}</div>
+									{{if .Editable}}
+									<select id="{{.Input}}" name="{{.Input}}" class="mono" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}>
+										{{if not .Value}}<option value="" selected>Not set</option>{{end}}
+										<option value="on"{{if eq .Value "on"}} selected{{end}}>On</option>
+										<option value="off"{{if eq .Value "off"}} selected{{end}}>Off</option>
+										<option value="ibgp"{{if eq .Value "ibgp"}} selected{{end}}>iBGP</option>
+										<option value="ebgp"{{if eq .Value "ebgp"}} selected{{end}}>eBGP</option>
+									</select>
+									{{if .Removable}}<label class="check"><input type="checkbox" name="{{.RemoveInput}}" value="1" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}{{if .Removed}} checked{{end}}> Remove this statement</label>{{end}}
+									{{else}}<input type="text" id="{{.Input}}" value="{{.Value}}" disabled>{{end}}
+									{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
+								</div>
+							{{end}}{{end}}
 							</div>
-							{{range .ChannelLimits}}
-							<div class="field">
-								{{$label := printf "%s %s limit" .Family .Direction}}
-								<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}</div>
-								<div class="field-row">
+							{{range $.ChannelLimits}}{{if eq .Family $family}}
+							{{$label := printf "%s %s limit" .Family .Direction}}
+							<div class="field-row">
 									<div class="field">
+										<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}</div>
 										<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off" placeholder="routes, or off"{{if .Editable}} data-peer-channel="{{.Family}}"{{end}}{{if or .ChannelOff (not .Editable)}} disabled{{end}}>
+										{{if .Removable}}<label class="check"><input type="checkbox" name="{{.RemoveInput}}" value="1" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}{{if .Removed}} checked{{end}}> Remove this statement</label>{{end}}
+										{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
 									</div>
 									<div class="field">
 										<label for="{{.ActionInput}}">When exceeded</label>
@@ -220,11 +208,20 @@
 										</select>
 										{{else}}<input type="text" id="{{.ActionInput}}" value="{{.Action}}" disabled>{{end}}
 									</div>
-								</div>
-								{{if .Removable}}<label class="check"><input type="checkbox" name="{{.RemoveInput}}" value="1" data-peer-channel="{{.Family}}"{{if .ChannelOff}} disabled{{end}}{{if .Removed}} checked{{end}}> Remove this statement</label>{{end}}
-								{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
-							{{end}}
+							{{end}}{{end}}
+						</div>
+					</details>
+					{{end}}
+
+					<details class="card collapse-card" name="peer-setup">
+						<summary class="card-header"><span class="card-title">{{template "icon-shield"}}Transport</span></summary>
+						<div class="card-body">
+							<div class="field">
+								<div class="field-label"><label for="multihop">Multihop</label>{{template "config-details" (configDetails "peer-multihop" "Multihop" .MultihopWhere .MultihopOrigin)}}</div>
+								<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono" value="{{.Multihop}}" autocomplete="off"{{if not .MultihopEditable}} disabled{{end}}>
+								{{with index .Errs "multihop"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
 							<div class="field">
 								<div class="field-label"><label for="password">Password</label>{{template "config-details" (configDetails "peer-password" "Password" .PasswordWhere .PasswordOrigin)}}</div>
 								<input type="password" id="password" name="password" value="" autocomplete="new-password"{{if not .CanSave}} disabled{{end}}>
@@ -267,29 +264,9 @@
 						</div>
 					</div>
 					{{end}}
-					{{range .ChannelOptions}}
-					{{$family := .Family}}
-					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-filter"}}Channel <span class="mono">{{.Family}}</span> {{template "config-details" (configDetails (printf "channel-%s" $family) (printf "Channel %s" $family) .Where "")}}</span></div>
-						<div class="card-body">
-							{{range $i, $_ := .Fields}}
-							<div class="field">
-								<span class="text-muted">{{.Label}}</span>
-								<span class="mono">{{.Value}}</span>
-								<span class="badge">{{.Origin}}</span>
-								{{template "config-details" (configDetails (printf "channel-%s-field-%d" $family $i) .Label .Where .Reason)}}
-							</div>
-							{{end}}
-							{{range $i, $_ := .Unsupported}}
-							<div class="field">
-								<span class="mono">{{.Text}}</span> <span class="badge">read-only</span>
-								{{template "config-details" (configDetails (printf "channel-%s-unsupported-%d" $family $i) .Text .Where (printf "%s (%s)" .Reason .Origin))}}
-							</div>
-							{{end}}
-							{{if not (or .Fields .Unsupported)}}<div class="text-muted">The channel states no option.</div>{{end}}
-						</div>
+					<div data-preview-channels{{if .CanSave}} hidden{{end}}>
+						{{template "peer-channel-summary" .ChannelOptions}}
 					</div>
-					{{end}}
 
 					{{if .Unsupported}}
 					<div class="card">
@@ -311,10 +288,10 @@
 	</div>
 </div>
 <script src="/static/chain-condition-search.js?v=1"></script>
-<script src="/static/chain-rules.js?v=5"></script>
-<script src="/static/peer-chain.js?v=chain2"></script>
-<script src="/static/peer-form-accordion.js?v=dev-ui1"></script>
+<script src="/static/chain-rules.js?v=7"></script>
+<script src="/static/peer-chain.js?v=chain3"></script>
+<script src="/static/peer-form-accordion.js?v=dev-ui2"></script>
 <script src="/static/peer-raw-body.js?v=raw1"></script>
-<script src="/static/live-preview.js?v=chain-draft1"></script>
+<script src="/static/live-preview.js?v=peer-channels2"></script>
 </body>
 </html>

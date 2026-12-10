@@ -37,7 +37,7 @@ func addPolicyUsers(users map[string][]adaptivePolicyPeerUse, peer configmap.BGP
 			effective = stagedChannelPolicy(channel, stagedChannelDraft(draft.Channels, channel.Family), templates, direction)
 		}
 		if effective != "" {
-			use := adaptivePolicyPeerUse{Name: peer.Name, Href: adaptiveConfigHref(peer.Name) + "#policies", Staged: effective != name}
+			use := adaptivePolicyPeerUse{Name: peer.Name, Href: adaptiveConfigHref(peer.Name) + "#channel-" + channel.Family, Staged: effective != name}
 			users[effective] = appendPolicyPeerUse(users[effective], use)
 		}
 	}

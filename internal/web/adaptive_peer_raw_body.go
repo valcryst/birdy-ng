@@ -84,7 +84,8 @@ func (s *Server) adaptivePeerBlockForEdit(source adaptiveConfig, pending configm
 
 type adaptivePeerPreviewResp struct {
 	previewResp
-	Body *string `json:"body,omitempty"`
+	Body     *string `json:"body,omitempty"`
+	Channels *string `json:"channels,omitempty"`
 }
 
 func adaptivePeerSeedBody(staged adaptiveStagedChange, name string) (string, bool) {
