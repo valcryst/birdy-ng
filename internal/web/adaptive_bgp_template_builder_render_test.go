@@ -89,26 +89,26 @@ const bgpTemplateBuilderGolden = `  local as OWNAS;
       if (ok_v4()) then reject;
       if (is_v4_rpki_invalid()) then reject;
       if !(takes_asn(65001)) && (net ~ [ 10.0.0.0/8+ ]) then reject;
-      bgp_community.empty;
+      preference = 100;
       bgp_large_community.empty;
-      bgp_community.delete((65000, 300));
-      bgp_large_community.delete(EDGE_TAG);
       bgp_large_community.add(EDGE_TAG);
       bgp_community.add((65000, 120));
       bgp_large_community.add((65000, 20, 1));
+      bgp_community.delete((65000, 300));
+      bgp_large_community.delete(EDGE_TAG);
       bgp_local_pref = 1000;
-      preference = 100;
+      bgp_community.empty;
       accept;
     };
     export filter {
       # birdy-chain: ipv4 export
       if (ok_v4()) || (takes_asn(1)) then {
-        bgp_large_community.delete((65000, 7, 42));
         bgp_community.add(EDGE_STD);
         bgp_community.add((65000, 999));
+        bgp_path.prepend(OWNAS);
+        bgp_path.prepend(OWNAS);
         bgp_med = 1;
-        bgp_path.prepend(OWNAS);
-        bgp_path.prepend(OWNAS);
+        bgp_large_community.delete((65000, 7, 42));
         accept;
       }
       reject;

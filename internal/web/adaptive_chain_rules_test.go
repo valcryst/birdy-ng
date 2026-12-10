@@ -289,8 +289,8 @@ func TestChainRuleActionOrder(t *testing.T) {
 	if _, ok := reader.chainSpec(canonical, "ipv4", "import"); !ok {
 		t.Fatal("the canonical filter should remain editable")
 	}
-	if _, ok := reader.chainSpec(reversed, "ipv4", "import"); ok {
-		t.Error("the reader made a noncanonical filter editable")
+	if _, ok := reader.chainSpec(reversed, "ipv4", "import"); !ok {
+		t.Error("the reader should preserve the stated action order")
 	}
 }
 
@@ -303,7 +303,6 @@ func TestChainRulesStayReadOnlyWhenUnrecognized(t *testing.T) {
 		{"a condition without its own parentheses", "# birdy-chain: ipv4 import\nif bgp_path.len > 10 then reject;\naccept;"},
 		{"no marker", "# our import\nif (ok_v4()) then reject;\naccept;"},
 		{"two connectors", "# birdy-chain: ipv4 import\nif (ok_v4()) && (ok_v4()) || (ok_v4()) then reject;\naccept;"},
-		{"an add before the clear", "# birdy-chain: ipv4 import\nbgp_community.add((65000, 300));\nbgp_community.empty;\naccept;"},
 		{"a clear stated twice", "# birdy-chain: ipv4 import\nbgp_community.empty;\nbgp_community.empty;\naccept;"},
 		{"the shape the old editor wrote", "# birdy-chain: ipv4 import\nif !ok_v4() then reject;\nbgp_large_community.add(EDGE_TAG);\naccept;"},
 	} {

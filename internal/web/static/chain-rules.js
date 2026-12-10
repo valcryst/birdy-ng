@@ -82,6 +82,10 @@
     addAction.hidden = reject;
     addAction.disabled = reject;
     syncRows(list, `${prefix}_act`, 'action-kind');
+    [...list.children].forEach((row) => {
+      row.querySelector('[data-rule-command="up-action"]').disabled = !row.previousElementSibling;
+      row.querySelector('[data-rule-command="down-action"]').disabled = !row.nextElementSibling;
+    });
   }
 
   function syncRule(row, prefix, index, length) {
@@ -97,8 +101,8 @@
     match.querySelector(fieldSelector).disabled = match.hidden;
     setNames(match, prefix);
     syncRows(list, `${prefix}_cond`, 'condition-kind');
-    list.querySelectorAll('[data-rule-command="remove-condition"]').forEach((button) => {
-      button.disabled = list.children.length < 2;
+    list.querySelectorAll('[data-rule-command="remove-condition"]').forEach((button, index) => {
+      button.disabled = index === 0;
     });
     syncActions(row, prefix);
   }
@@ -144,7 +148,7 @@
     return row;
   }
 
-  function moveRule(row, command) {
+  function moveChainRow(row, command) {
     if (command === 'up' && row.previousElementSibling) {
       row.previousElementSibling.before(row);
     } else if (command === 'down' && row.nextElementSibling) {
@@ -159,7 +163,11 @@
     switch (command) {
       case 'add-rule': added = addRule(root); break;
       case 'up':
-      case 'down': moveRule(row, command); break;
+      case 'down': moveChainRow(row, command); break;
+      case 'up-action':
+      case 'down-action':
+        moveChainRow(button.closest('.rule-act'), command === 'up-action' ? 'up' : 'down');
+        break;
       case 'remove-rule': row.remove(); break;
       case 'add-condition':
         added = appendRuleRow(root, row.querySelector('[data-condition-list]'), 'condition');

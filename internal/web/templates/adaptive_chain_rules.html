@@ -123,7 +123,6 @@
 {{$mask := eq .Kind "path-pattern"}}
 <span data-condition-kind="path-pattern"{{if not $mask}} hidden{{end}}>
 	<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="AS path mask" placeholder="* 65000 *" autocomplete="off" value="{{if $mask}}{{.Text}}{{end}}"{{if or .Disabled (not $mask)}} disabled{{end}}>
-	<details class="rule-help"><summary>AS path mask syntax</summary><span class="hint">Enter the mask without [= =]. A lone 65000 matches one path element that is or contains that AS; * 65000 * looks for it anywhere. Export sees the path before the local AS is prepended. Local routes have an empty path; use route source or proto to match them.</span></details>
 </span>
 {{$set := eq .Kind "path-set"}}
 <span data-condition-kind="path-set"{{if not $set}} hidden{{end}}>
@@ -145,7 +144,6 @@
 	<select data-rule-field="text" data-as-mode="set" name="{{$name}}_text" aria-label="AS set at path position"{{if not $setMode}} hidden{{end}}{{if or .Disabled (not $position) (not $setMode)}} disabled{{end}}>
 		{{template "chain-as-set-options" .}}
 	</select>
-	<details class="rule-help"><summary>AS path position semantics</summary><span class="hint">First AS is 0 for an empty path or when the path does not start with an AS sequence. At a route server, it is the member AS, not the server AS. Origin AS is 0 when the path ends in an AS set; Last non-aggregated AS looks before that set. Export uses the path before local AS prepending.</span></details>
 </span>
 {{end}}
 
@@ -179,10 +177,11 @@
 		{{if .NumberLabel}}
 		<input type="text" data-rule-field="number" name="{{$name}}_number" class="mono" inputmode="numeric" aria-label="{{.NumberLabel}}" placeholder="{{.NumberLabel}}" autocomplete="off" value="{{if $active}}{{$action.Number}}{{end}}"{{if $disabled}} disabled{{end}}>
 		{{end}}
-		{{if .Hint}}<details class="rule-help"><summary>About {{.Label}}</summary><span class="hint">{{.Hint}}</span></details>{{end}}
 	</span>
 	{{end}}
 	{{end}}
+	<button type="button" class="icon-action" data-rule-command="up-action" title="Move action up" aria-label="Move action up"{{if .Disabled}} disabled{{end}}>{{template "chain-arrow-up"}}</button>
+	<button type="button" class="icon-action" data-rule-command="down-action" title="Move action down" aria-label="Move action down"{{if .Disabled}} disabled{{end}}>{{template "chain-arrow-down"}}</button>
 	<button type="button" class="icon-action a-danger" data-rule-command="remove-action" title="Remove action" aria-label="Remove action"{{if .Disabled}} disabled{{end}}>{{template "chain-remove"}}</button>
 </div>
 {{end}}

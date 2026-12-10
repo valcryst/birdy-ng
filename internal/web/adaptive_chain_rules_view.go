@@ -179,7 +179,7 @@ func chainRuleViewOf(prefix string, at int, rule chainRule, choices chainRuleCho
 		view.Conditions = append(view.Conditions, chainConditionViewOf(chainConditionViewRequest{
 			RulePrefix: row, Index: index, Condition: condition,
 			Functions: choices.functions, PrefixSets: choices.prefixSets, ASSets: choices.asSets,
-			CanRemove: len(rule.Conditions) > 1, Disabled: disabled,
+			CanRemove: index > 0, Disabled: disabled,
 		}))
 	}
 	for index, action := range rule.Actions {
@@ -323,7 +323,6 @@ type chainActionChoiceView struct {
 	Label       string
 	Community   bool
 	NumberLabel string
-	Hint        string
 }
 
 func chainActionKindChoicesView(direction string) []chainActionChoiceView {
@@ -374,13 +373,10 @@ func chainActionChoice(kind chainActionKind) chainActionChoiceView {
 		choice.Label = "Clear all large communities"
 	case chainActionLocalPref:
 		choice.Label = "Local preference"
-		choice.Hint = "Steers traffic inside your AS. BIRD does not send it to an eBGP peer by default."
 	case chainActionPreference:
 		choice.Label = "Preference"
-		choice.Hint = "BIRD's route preference, compared with OSPF and static routes."
 	case chainActionMED:
 		choice.Label = "MED"
-		choice.Hint = "Tells the peer which of our connections to prefer."
 	case chainActionPrepend:
 		choice.Label, choice.NumberLabel = "Prepend the AS path", "Prepend copies"
 	}

@@ -20,40 +20,6 @@ const (
 
 const chainRuleIndent = "  "
 
-// Deletes precede adds so a rule can replace a community even if both name it.
-const (
-	chainActionRankClearCommunity = iota + 1
-	chainActionRankClearLargeCommunity
-	chainActionRankDeleteCommunity
-	chainActionRankAddCommunity
-	chainActionRankLocalPref
-	chainActionRankPreference
-	chainActionRankMED
-	chainActionRankPrepend
-)
-
-func chainActionRank(kind chainActionKind) int {
-	switch kind {
-	case chainActionClearCommunity:
-		return chainActionRankClearCommunity
-	case chainActionClearLargeCommunity:
-		return chainActionRankClearLargeCommunity
-	case chainActionDeleteCommunity:
-		return chainActionRankDeleteCommunity
-	case chainActionAddCommunity:
-		return chainActionRankAddCommunity
-	case chainActionLocalPref:
-		return chainActionRankLocalPref
-	case chainActionPreference:
-		return chainActionRankPreference
-	case chainActionMED:
-		return chainActionRankMED
-	case chainActionPrepend:
-		return chainActionRankPrepend
-	}
-	return 0
-}
-
 func (d bgpTemplateDirection) hasChainInput() bool {
 	return !d.Rules.empty()
 }
@@ -334,7 +300,7 @@ func (c *chainRulesCodec) renderDefault(d chainDefault) chainRulePlan {
 }
 
 type chainActionStatement struct {
-	rank   int
+	kind   chainActionKind
 	line   string
 	copies int64
 }
@@ -360,22 +326,11 @@ func (c *chainRulesCodec) renderActions(at string, actions []chainAction) []chai
 			continue
 		}
 		stated[action.Kind] = true
-		statements = append(statements, statement)
-	}
-	return emittedChainActions(statements)
-}
-
-// emittedChainActions drops a prepend with zero copies, because its body states no
-// action at all, then orders the rest the way the canonical body writes them.
-func emittedChainActions(statements []chainActionStatement) []chainActionStatement {
-	emitted := make([]chainActionStatement, 0, len(statements))
-	for _, statement := range statements {
 		if statement.copies > 0 {
-			emitted = append(emitted, statement)
+			statements = append(statements, statement)
 		}
 	}
-	slices.SortStableFunc(emitted, func(a, b chainActionStatement) int { return a.rank - b.rank })
-	return emitted
+	return statements
 }
 
 // Bound action text across the direction before expanding any prepend copies.
@@ -394,7 +349,7 @@ func (c *chainRulesCodec) chargeActionLines(statements []chainActionStatement, i
 		lineBytes := int64(indent + len(statement.line) + 1)
 		if statement.copies > *remaining/lineBytes {
 			message := "The generated actions exceed the config editor’s size limit."
-			if statement.rank == chainActionRankPrepend {
+			if statement.kind == chainActionPrepend {
 				message = chainPrependLimitProblem
 			}
 			c.problems.add(c.field, message)
@@ -409,7 +364,7 @@ func (c *chainRulesCodec) actionStatement(action chainAction) (chainActionStatem
 	if !slices.Contains(chainActionKindChoices(c.direction), action.Kind) {
 		return chainActionStatement{}, chainActionDirectionProblem(action.Kind)
 	}
-	statement := chainActionStatement{rank: chainActionRank(action.Kind), copies: 1}
+	statement := chainActionStatement{kind: action.Kind, copies: 1}
 	var problem string
 	switch action.Kind {
 	case chainActionClearCommunity:

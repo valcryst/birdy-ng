@@ -105,6 +105,21 @@ func TestAdaptivePeerChannelRulesStageExactBody(t *testing.T) {
 		"      if (ok_v4()) then reject;\n      if !(bgp_path.len > 64) then reject;")
 }
 
+func TestAdaptivePeerPreviewPreservesActionOrder(t *testing.T) {
+	env := localPeerEnv(t)
+	const path = "/peers/AS702_SR3_V4/edit"
+	form := builderForm(
+		"draftView", shownDraftView(t, env, path), "neighbor", "10.77.3.3",
+		"ipv4_import", "chain", "ipv4_import_default_action", "accept",
+		"ipv4_import_default_act_0_kind", "add-community", "ipv4_import_default_act_0_text", "64500:100",
+		"ipv4_import_default_act_1_kind", "clear-community",
+	)
+	pr := decodePreview[previewResp](t, env.do(t, "POST", path+"/preview", form).Body.String())
+	if pr.Err != "" || !strings.Contains(pr.Preview, "bgp_community.add((64500, 100));\n      bgp_community.empty;") {
+		t.Fatalf("preview = %+v, want the add before the clear", pr)
+	}
+}
+
 func TestChainRuleActionRefusals(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), chainRulesPeerConfig)
