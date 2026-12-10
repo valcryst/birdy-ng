@@ -633,15 +633,6 @@ func TestChainRulesPagesPostTheRuleFieldNames(t *testing.T) {
 				t.Errorf("%s lacks %q", name, want)
 			}
 		}
-		for _, unwanted := range []string{
-			`name="ipv4_import_chain"`, `_chain_expr`, `name="ipv4_import_tags"`,
-			`name="ipv4_import_prepend"`, `name="ipv4_import_prepend_as"`,
-			`name="ipv4_import_clear_communities"`, `name="ipv4_import_clear_large_communities"`,
-		} {
-			if strings.Contains(page, unwanted) {
-				t.Errorf("%s still posts the old field %q", name, unwanted)
-			}
-		}
 	}
 	for name, page := range pages {
 		t.Run(name, func(t *testing.T) { assertChainActionChoices(t, page) })

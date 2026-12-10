@@ -25,7 +25,6 @@ type chainRulesView struct {
 	Prefix    string
 	Family    string
 	Direction string
-	Exports   bool
 
 	Rules   []chainRuleView
 	Default chainDefaultView
@@ -55,7 +54,6 @@ func (v chainRulesView) GateDisabled() bool {
 func newChainRulesView(req chainRulesRequest) chainRulesView {
 	view := chainRulesView{
 		Prefix: req.Prefix, Family: req.Family, Direction: req.Direction,
-		Exports:        req.Direction == "export",
 		Functions:      req.Functions,
 		Communities:    req.Communities,
 		Hidden:         req.Hidden,

@@ -42,8 +42,8 @@
   entirely, and birdy-ng reads that back as *disabled*, not as a session that failed
 - iBGP with next-hop-self and route reflection; AS-path prepending, export communities, one-click
   drain (RFC 8326 graceful shutdown), and BFD per peer
-- Composable import and export policy chains that can match communities, rather than one policy per
-  session; clone a peer to make another of the same shape
+- Adaptive channel rules: ordered import and export rules with match conditions, actions per
+  accepting rule, and a default decision.
 - **Peer templates**: the shape of a session (chains, limits, safeguards, transforms) kept once and
   linked from any number of peers; save the template and every linked peer is rewritten, reviewed on
   the Changes page like any other edit. Rendered as BIRD's own `template bgp` with each linked peer

@@ -46,7 +46,6 @@ type builderLimitControl struct {
 
 type builderDirectionCard struct {
 	Prefix        string
-	Direction     string
 	Mode          string
 	ModeChoices   []builderChoiceView
 	ModeErr       string
@@ -207,7 +206,7 @@ func (v bgpTemplateBuilderView) limitControl(channel bgpTemplateChannel, limit b
 func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direction string, d bgpTemplateDirection) builderDirectionCard {
 	prefix := builderChannelInput(channel.Family, direction)
 	card := builderDirectionCard{
-		Prefix: prefix, Direction: direction, Mode: d.Mode, Filter: d.Filter, Exports: direction == "export", Disabled: v.ReadOnly,
+		Prefix: prefix, Mode: d.Mode, Filter: d.Filter, Exports: direction == "export", Disabled: v.ReadOnly,
 		ModeErr: v.Errs[prefix+"_mode"], FilterErr: v.Errs[prefix+"_filter"], ChainErr: v.Errs[prefix+"_chain_box"],
 		ModeChoices: directionModeChoices(direction),
 		Chain: newChainRulesView(chainRulesRequest{

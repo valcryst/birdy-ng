@@ -13,10 +13,12 @@ command-line flag, and what each knob on every screen does.
 > edit an existing hand-written configuration. See the
 > [README](../README.md#read-this-before-you-install-it) before installing.
 
-All addresses and AS numbers in this guide are from the documentation ranges of
-[RFC 5398](https://www.rfc-editor.org/rfc/rfc5398) (AS64496–64511, AS65536–65551),
+Example IP addresses are from the documentation ranges of
 [RFC 5737](https://www.rfc-editor.org/rfc/rfc5737) (192.0.2.0/24, 198.51.100.0/24,
 203.0.113.0/24) and [RFC 3849](https://www.rfc-editor.org/rfc/rfc3849) (2001:db8::/32).
+Example ASNs are from [RFC 5398](https://www.rfc-editor.org/rfc/rfc5398)
+(AS64496–64511, AS65536–65551), except in the channel rules section, which uses
+private-use ASNs from [RFC 6996](https://www.rfc-editor.org/rfc/rfc6996).
 
 ---
 
@@ -487,6 +489,122 @@ apply to the role you pick.
 chains, limits and transforms, and drops only the identity (name, addresses, ASN)
 and the password. A clone of a peer linked to a template is linked to the same
 template.
+
+### Channel rules (Adaptive)
+
+In Adaptive mode, choose **Numbered chain** for a channel's import or export on
+**Edit peer**, **New peer**, or **New BGP template**. You can still choose `all`,
+`none`, a named filter, or leave the policy unset. The template builder is only
+for new templates; edit existing templates in **BIRD block**.
+
+BIRD checks the rules from top to bottom. The first matching rule accepts or
+rejects the route. If no rule matches, **Default** at the end decides. This is
+separate from the **Policy chains** in the Native model above, which compose
+import policies with AND and export policies with OR.
+
+A rule can match all or any of its conditions, and each condition can be negated.
+Choose **Function**, **Prefix set**, **Prefix length**, **AS path length**,
+**AS path mask** (a path pattern), **AS set anywhere in path**, **AS at path
+position** (including **First AS** and **Origin AS**), **Community match**,
+**Route source**, or **Expression**.
+
+| BIRD expression | What it matches |
+|-----------------|-----------------|
+| `bgp_path ~ [= 65000 =]` | A path with exactly one element: AS 65000 or an AS set containing 65000. On export, the filter sees the path before BGP prepends the local AS. A locally originated route has an empty AS path at this point. |
+| `bgp_path ~ [= * 65000 * =]` | A path with AS 65000 anywhere in it. Enter `* 65000 *` in the mask field. |
+| `bgp_path ~ AS_SET` | Any ASN in the path belongs to the named set `AS_SET`. |
+| `bgp_path.first = 65000` or `bgp_path.first ~ AS_SET` | The first ASN: the neighbor's AS on a normal eBGP import, or the member's AS on import from an IX route server. On export, it is the first ASN at filter entry, before BGP prepares the path for the peer. `first` is `0` for an empty path or one that does not start with an `AS_SEQUENCE`, such as a path starting with an AS set. First AS works in both directions. On import, the Remote AS is only a starting value. |
+| `bgp_path.last = 65000` or `bgp_path.last ~ AS_SET` | The origin ASN. `last` is `0` if the path ends in an AS set. For the last ASN before that set, use `bgp_path.last_nonaggregated = 65000` or `bgp_path.last_nonaggregated ~ AS_SET`. |
+| `source ~ [ RTS_BGP, RTS_STATIC ]` | Routes with either source. The Route source picker lists 16 BIRD filter constants and writes them in a fixed order, here `source ~ [ RTS_STATIC, RTS_BGP ]`. |
+
+- **Import:** `bgp_local_pref` influences which exit your AS prefers. BIRD's
+  `preference` controls route selection across protocols such as BGP, OSPF and
+  static. You can also add, delete or clear communities.
+- **Export:** Set `bgp_med` to signal a preferred entry to the peer, prepend an
+  AS, or add, delete or clear communities. The builder does not offer
+  `bgp_local_pref` on export because eBGP does not send it by default.
+  BIRD's `allow bgp_local_pref` is an exception to that protocol default.
+
+An accepting rule or an accepting **Default** can run actions before it accepts
+(for example, prepend on export with no preceding rules). Default `accept`
+allows every route not matched earlier. Default `reject` drops every unmatched
+route explicitly. RFC 8212 requires default-deny for eBGP without a policy;
+here the `reject` is part of the filter itself.
+
+The rules editor opens only filters that round-trip in its canonical form.
+Other filters, including hand-written inline filters outside that form, stay
+read-only in the structured editor. To change one, use **BIRD block** where it
+is defined.
+
+For RPKI, select `is_<family>_rpki_invalid()` as a **Function** and reject when
+it returns `true`, without negating the condition. Check the function body:
+birdy-ng uses functions from the BIRD config and does not generate an
+`is_<family>_rpki_invalid()` or an `is_<family>_rpki_valid()` function. A function
+named `is_v4_rpki_invalid()` may only mark routes with an RFC 8097 community and
+return `false` for `ROA_INVALID`. That is not a reject predicate.
+
+**Import example.** Reject RPKI-invalid routes, your own example prefix and paths
+longer than 64. Tag the remaining routes and accept them. The ROA table needs
+validation data for the RPKI rule to take effect.
+
+```bird
+router id 192.0.2.1;
+roa4 table r4;
+
+function is_v4_rpki_invalid() -> bool {
+  return roa_check(r4, net, bgp_path.last) = ROA_INVALID;
+}
+
+function is_ownas_net4() -> bool {
+  return net = 203.0.113.0/24;
+}
+
+protocol bgp example_import {
+  local as 65000;
+  neighbor 192.0.2.2 as 65001;
+  ipv4 {
+    import filter {
+      # birdy-chain: ipv4 import
+      if (is_v4_rpki_invalid()) then reject;
+      if (is_ownas_net4()) then reject;
+      if (bgp_path.len > 64) then reject;
+      bgp_community.add((65000, 300));
+      accept;
+    };
+    export none;
+  };
+}
+```
+
+**Export example.** Announce only the example prefix if it is in the routing
+table. Add a community and prepend AS 65000 twice in the filter, in addition
+to the normal eBGP prepend. Reject everything else.
+
+```bird
+router id 192.0.2.1;
+
+function ok_v4() -> bool {
+  return net = 203.0.113.0/24;
+}
+
+protocol bgp example_export {
+  local as 65000;
+  neighbor 192.0.2.2 as 65001;
+  ipv4 {
+    import none;
+    export filter {
+      # birdy-chain: ipv4 export
+      if (ok_v4()) then {
+        bgp_community.add((65000, 300));
+        bgp_path.prepend(65000);
+        bgp_path.prepend(65000);
+        accept;
+      }
+      reject;
+    };
+  };
+}
+```
 
 ### Peer templates
 
