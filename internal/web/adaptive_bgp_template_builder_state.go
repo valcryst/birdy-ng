@@ -68,6 +68,9 @@ type chainConditionKind string
 const (
 	chainConditionFunction     chainConditionKind = "function"
 	chainConditionPrefixSet    chainConditionKind = "prefix-set"
+	chainConditionPathPattern  chainConditionKind = "path-pattern"
+	chainConditionPathSet      chainConditionKind = "path-set"
+	chainConditionASPosition   chainConditionKind = "as-position"
 	chainConditionPrefixLength chainConditionKind = "prefix-length"
 	chainConditionPathLength   chainConditionKind = "path-length"
 	chainConditionCommunity    chainConditionKind = "community"
@@ -89,11 +92,13 @@ const (
 )
 
 type chainCondition struct {
-	Kind    chainConditionKind
-	Not     bool
-	Op      string
-	Text    string
-	Sources []string
+	Kind     chainConditionKind
+	Not      bool
+	Op       string
+	Position string
+	Mode     string
+	Text     string
+	Sources  []string
 }
 
 type chainAction struct {
@@ -120,6 +125,9 @@ func chainConditionKindChoices() []chainConditionKind {
 	return []chainConditionKind{
 		chainConditionFunction,
 		chainConditionPrefixSet,
+		chainConditionPathPattern,
+		chainConditionPathSet,
+		chainConditionASPosition,
 		chainConditionPrefixLength,
 		chainConditionPathLength,
 		chainConditionCommunity,

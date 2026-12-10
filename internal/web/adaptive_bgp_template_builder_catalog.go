@@ -16,6 +16,8 @@ type bgpTemplateCatalog struct {
 	Filters     []bgpTemplateFilter
 	Communities []bgpTemplateCommunity
 	PrefixSets  []bgpTemplatePrefixSet
+	ASSets      []bgpTemplateASSymbol
+	ASNDefines  []bgpTemplateASSymbol
 
 	declaredBefore map[string]map[string]bool
 }
@@ -39,6 +41,11 @@ type bgpTemplatePrefixSet struct {
 	Name   string
 	Family string
 	span   birdcfg.Span
+}
+
+type bgpTemplateASSymbol struct {
+	Name string
+	span birdcfg.Span
 }
 
 const (
@@ -75,7 +82,33 @@ func newBGPTemplateCatalog(files []*birdcfg.File) bgpTemplateCatalog {
 			catalog.PrefixSets = append(catalog.PrefixSets, bgpTemplatePrefixSet{Name: set.Name, Family: family, span: set.Span})
 		}
 	}
+	for _, set := range projection.ASSets {
+		if declared[set.Name] == 1 && builderSymbolPattern.MatchString(set.Name) {
+			catalog.ASSets = append(catalog.ASSets, bgpTemplateASSymbol{Name: set.Name, span: set.Span})
+		}
+	}
+	catalog.ASNDefines = numericASNDefines(files, declared)
 	return catalog
+}
+
+func numericASNDefines(files []*birdcfg.File, declared map[string]int) []bgpTemplateASSymbol {
+	var defines []bgpTemplateASSymbol
+	for _, file := range files {
+		for _, node := range file.Nodes {
+			if name, ok := numericASNDefine(node); ok && declared[name] == 1 {
+				defines = append(defines, bgpTemplateASSymbol{Name: name, span: node.Span})
+			}
+		}
+	}
+	return defines
+}
+
+func numericASNDefine(node *birdcfg.Node) (string, bool) {
+	if node.Kind != birdcfg.NodeDefine || len(node.Head) != 4 || node.Head[2].Text != "=" {
+		return "", false
+	}
+	name, value := node.Head[1].Text, node.Head[3].Text
+	return name, builderSymbolPattern.MatchString(name) && builderNumberProblem(value, 1, builderMaxASN, false) == ""
 }
 
 func (c bgpTemplateCatalog) prefixSetsFor(family string) []bgpTemplatePrefixSet {
@@ -107,7 +140,7 @@ func (c bgpTemplateCatalog) readableFrom(file, name string) bool {
 	return !known || names[name]
 }
 
-func (c bgpTemplateCatalog) prefixSetReadableFrom(file, name string) bool {
+func (c bgpTemplateCatalog) chainSymbolReadableFrom(file, name string) bool {
 	return c.declaredBefore == nil || c.declaredBefore[file][name]
 }
 

@@ -33,6 +33,22 @@ func (c chainRulesCodec) communityOperand(text, unknownNameProblem string) (attr
 	return attribute, value.BIRD(), ""
 }
 
+func (c chainRulesCodec) readCommunitySourceOrExpression(text string) (chainCondition, bool) {
+	for _, attribute := range []string{communityAttribute, communityLargeAttribute} {
+		if operand, ok := strings.CutSuffix(text, " ~ "+attribute); ok {
+			return c.readCommunityCondition(text, operand, attribute)
+		}
+	}
+	if match := chainRouteSourcePattern.FindStringSubmatch(text); match != nil {
+		return readRouteSourceCondition(text, match[1])
+	}
+	return readChainExpression(text)
+}
+
+func readChainExpression(text string) (chainCondition, bool) {
+	return chainCondition{Kind: chainConditionExpression, Text: text}, builderExpressionProblem(text) == ""
+}
+
 func (c chainRulesCodec) readCommunityCondition(text, operand, attribute string) (chainCondition, bool) {
 	term, problem := c.communityCondition(operand)
 	if problem == "" {
@@ -44,7 +60,7 @@ func (c chainRulesCodec) readCommunityCondition(text, operand, attribute string)
 		}
 	}
 	// Keep valid raw expressions that the literal editor cannot spell byte for byte.
-	return c.parseOtherCondition(text)
+	return readChainExpression(text)
 }
 
 // Only BIRD 3.3.4's T_ENUM_RTS keywords are valid in filters; route.h has other values.

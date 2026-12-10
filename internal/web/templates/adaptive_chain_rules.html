@@ -1,5 +1,5 @@
 {{define "chain-rules"}}
-<fieldset class="rules" id="{{.Prefix}}_chain_box" name="{{.Prefix}}_chain_box" data-rules-prefix="{{.Prefix}}"{{if .Locked}} data-chain-locked disabled{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
+<fieldset class="rules" id="{{.Prefix}}_chain_box" name="{{.Prefix}}_chain_box" data-rules-prefix="{{.Prefix}}" data-direction="{{.Direction}}" data-peer-as="{{.PeerAS}}"{{if .Locked}} data-chain-locked disabled{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
 	<div class="hint" style="margin-bottom:8px">The first rule whose conditions match decides; the default decides for everything no rule matches.</div>
 	<div data-rule-list>
 		{{range .Rules}}{{template "chain-rule" .}}{{end}}
@@ -10,6 +10,9 @@
 	<template data-rule-template="rule">{{template "chain-rule" .BlankRule}}</template>
 	<datalist id="{{.Prefix}}-community-names">
 		{{range .Communities}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}></option>{{end}}
+	</datalist>
+	<datalist id="{{.Prefix}}-asn-defines">
+		{{range .ASNDefines}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}></option>{{end}}
 	</datalist>
 	<template data-rule-template="condition">{{template "chain-condition" .BlankCondition}}</template>
 	<template data-rule-template="action">{{template "chain-action" .BlankAction}}</template>
@@ -72,6 +75,7 @@
 			{{end}}
 		</select>
 	</span>
+	{{template "chain-path-conditions" .}}
 	{{$condition := .}}
 	{{range .LengthKinds}}
 	{{$active := eq $condition.Kind .}}
@@ -96,6 +100,46 @@
 	</span>
 	<button type="button" class="icon-action a-danger" data-rule-command="remove-condition" title="Remove condition" aria-label="Remove condition"{{if or .Disabled (not .CanRemove)}} disabled{{end}}>&times;</button>
 </div>
+{{end}}
+
+{{define "chain-path-conditions"}}
+{{$name := printf "%s_cond_%d" .Prefix .Index}}
+{{$mask := eq .Kind "path-pattern"}}
+<span data-condition-kind="path-pattern"{{if not $mask}} hidden{{end}}>
+	<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="AS path mask" placeholder="* 65000 *" autocomplete="off" value="{{if $mask}}{{.Text}}{{end}}"{{if or .Disabled (not $mask)}} disabled{{end}}>
+	<span class="hint">Enter the mask without [= =]. A lone 65000 matches one path element that is or contains that AS; * 65000 * looks for it anywhere. Export sees the path before the local AS is prepended. Local routes have an empty path; use route source or proto to match them.</span>
+</span>
+{{$set := eq .Kind "path-set"}}
+<span data-condition-kind="path-set"{{if not $set}} hidden{{end}}>
+	<select data-rule-field="text" name="{{$name}}_text" aria-label="AS set anywhere in path"{{if or .Disabled (not $set)}} disabled{{end}}>
+		{{template "chain-as-set-options" .}}
+	</select>
+</span>
+{{$position := eq .Kind "as-position"}}
+{{$setMode := eq .Mode "set"}}
+<span data-condition-kind="as-position"{{if not $position}} hidden{{end}}>
+	<select data-rule-field="position" name="{{$name}}_position" aria-label="AS path position"{{if or .Disabled (not $position)}} disabled{{end}}>
+		{{$condition := .}}{{range .ASPositions}}<option value="{{.Value}}"{{if eq .Value $condition.Position}} selected{{end}}>{{.Label}}</option>{{end}}
+	</select>
+	<select data-rule-field="mode" name="{{$name}}_mode" aria-label="Match AS number or set"{{if or .Disabled (not $position)}} disabled{{end}}>
+		<option value="asn"{{if not $setMode}} selected{{end}}>AS number or define</option>
+		<option value="set"{{if $setMode}} selected{{end}}>AS set</option>
+	</select>
+	<input type="text" data-rule-field="text" data-as-mode="asn" name="{{$name}}_text" class="mono" aria-label="AS number or define" placeholder="AS number or define" autocomplete="off" list="{{.ASNListID}}" value="{{if and $position (not $setMode)}}{{.Text}}{{end}}"{{if $setMode}} hidden{{end}}{{if or .Disabled (not $position) $setMode}} disabled{{end}}>
+	<select data-rule-field="text" data-as-mode="set" name="{{$name}}_text" aria-label="AS set at path position"{{if not $setMode}} hidden{{end}}{{if or .Disabled (not $position) (not $setMode)}} disabled{{end}}>
+		{{template "chain-as-set-options" .}}
+	</select>
+	<span class="hint">First AS is 0 for an empty path or when the path does not start with an AS sequence. At a route server, it is the member AS, not the server AS. Origin AS is 0 when the path ends in an AS set; Last non-aggregated AS looks before that set. Export uses the path before local AS prepending.</span>
+</span>
+{{end}}
+
+{{define "chain-as-set-options"}}
+<option value="">Choose an AS set</option>
+{{$selected := ""}}{{if or (eq .Kind "path-set") (and (eq .Kind "as-position") (eq .Mode "set"))}}{{$selected = .Text}}{{end}}
+{{range .ASSets}}
+{{$chosen := eq .Value $selected}}
+<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if and .Hidden (not $chosen)}} hidden disabled{{end}}{{if $chosen}} selected{{end}}>{{.Label}}</option>
+{{end}}
 {{end}}
 
 {{define "chain-action"}}

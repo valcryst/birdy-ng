@@ -214,6 +214,8 @@ func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direct
 			Prefix: prefix, Family: channel.Family, Direction: direction, Spec: d.Rules,
 			Functions: v.functionChoices(channel.Family, direction), Communities: v.communityChoices(),
 			PrefixSets: v.prefixSetChoices(channel.Family),
+			ASSets:     v.chainSymbolChoices(v.Catalog.ASSets),
+			ASNDefines: v.chainSymbolChoices(v.Catalog.ASNDefines),
 			Locked:     v.ReadOnly,
 		}),
 	}
@@ -239,11 +241,32 @@ func (v bgpTemplateBuilderView) functionChoices(family, direction string) []buil
 func (v bgpTemplateBuilderView) prefixSetChoices(family string) []builderChoiceView {
 	var choices []builderChoiceView
 	for _, set := range v.Catalog.prefixSetsFor(family) {
-		choice := v.choice(set.Name, set.Name, set.Name, "")
-		choice.Hidden = !v.Catalog.prefixSetReadableFrom(v.File, set.Name)
-		choices = append(choices, choice)
+		choices = append(choices, v.chainSymbolChoice(set.Name))
 	}
 	return choices
+}
+
+func (v bgpTemplateBuilderView) chainSymbolChoices(symbols []bgpTemplateASSymbol) []builderChoiceView {
+	var choices []builderChoiceView
+	for _, symbol := range symbols {
+		choices = append(choices, v.chainSymbolChoice(symbol.Name))
+	}
+	return choices
+}
+
+func (v bgpTemplateBuilderView) chainSymbolChoice(name string) builderChoiceView {
+	choice := builderChoiceView{Value: name, Label: name, Hidden: !v.Catalog.chainSymbolReadableFrom(v.File, name)}
+	if v.Catalog.declaredBefore != nil {
+		var visible strings.Builder
+		visible.WriteByte(',')
+		for at, file := range v.files {
+			if v.Catalog.chainSymbolReadableFrom(file.Path, name) {
+				visible.WriteString(strconv.Itoa(at) + ",")
+			}
+		}
+		choice.VisibleIn = visible.String()
+	}
+	return choice
 }
 
 func (v bgpTemplateBuilderView) communityChoices() []builderChoiceView {

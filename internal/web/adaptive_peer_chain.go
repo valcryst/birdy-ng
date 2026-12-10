@@ -11,10 +11,11 @@ import (
 )
 
 type peerChainReader struct {
-	catalog    bgpTemplateCatalog
-	localAS    string
-	file       string
-	prefixSets map[string]bool
+	catalog bgpTemplateCatalog
+	localAS string
+	file    string
+	peerAS  string
+	symbols map[string]bool
 }
 
 type peerChainPage struct {
@@ -24,7 +25,7 @@ type peerChainPage struct {
 
 func (r peerChainReader) codec(family, direction string) chainRulesCodec {
 	return chainRulesCodec{
-		catalog: r.catalog, localAS: r.localAS, file: r.file, peerPrefixSets: r.prefixSets,
+		catalog: r.catalog, localAS: r.localAS, file: r.file, peerSymbols: r.symbols,
 		family: family, direction: direction,
 		field: builderChannelInput(family, direction) + "_chain_box",
 	}
@@ -63,12 +64,29 @@ func (r peerChainReader) chainRules(req chainRulesRequest) chainRulesView {
 	}
 	if req.PrefixSets == nil {
 		for _, set := range r.catalog.prefixSetsFor(req.Family) {
-			if r.prefixSets[set.Name] {
+			if r.symbols[set.Name] {
 				req.PrefixSets = append(req.PrefixSets, builderChoiceView{Value: set.Name, Label: set.Name})
 			}
 		}
 	}
+	if req.ASSets == nil {
+		req.ASSets = r.symbolChoices(r.catalog.ASSets)
+	}
+	if req.ASNDefines == nil {
+		req.ASNDefines = r.symbolChoices(r.catalog.ASNDefines)
+	}
+	req.PeerAS = r.peerAS
 	return newChainRulesView(req)
+}
+
+func (r peerChainReader) symbolChoices(symbols []bgpTemplateASSymbol) []builderChoiceView {
+	var choices []builderChoiceView
+	for _, symbol := range symbols {
+		if r.symbols[symbol.Name] {
+			choices = append(choices, builderChoiceView{Value: symbol.Name, Label: symbol.Name})
+		}
+	}
+	return choices
 }
 
 // read builds the rules a canonical chain body states. Order, layout, duplicates and
@@ -304,27 +322,19 @@ func (c chainRulesCodec) readCondition(text string) (chainCondition, bool) {
 }
 
 func (c chainRulesCodec) parseCondition(text string) (chainCondition, bool) {
-	if match := chainRouteSourcePattern.FindStringSubmatch(text); match != nil {
-		return readRouteSourceCondition(text, match[1])
-	}
-	for _, attribute := range []string{communityAttribute, communityLargeAttribute} {
-		if operand, ok := strings.CutSuffix(text, " ~ "+attribute); ok {
-			return c.readCommunityCondition(text, operand, attribute)
-		}
-	}
-	return c.parseOtherCondition(text)
-}
 
-func (c chainRulesCodec) parseOtherCondition(text string) (chainCondition, bool) {
 	if name, ok := strings.CutSuffix(text, "()"); ok && builderSymbolPattern.MatchString(name) {
 		if function, declared := c.catalog.function(name); declared && function.Marker.Fits(c.family, c.direction) {
 			return chainCondition{Kind: chainConditionFunction, Text: name}, true
 		}
 	}
 	if match := chainPrefixSetPattern.FindStringSubmatch(text); match != nil {
-		if set, declared := c.catalog.prefixSet(match[1]); declared && set.Family == c.family && c.prefixSetReadable(set.Name) {
+		if set, declared := c.catalog.prefixSet(match[1]); declared && set.Family == c.family && c.chainSymbolReadable(set.Name) {
 			return chainCondition{Kind: chainConditionPrefixSet, Text: set.Name}, true
 		}
+	}
+	if condition, ok := c.readPathCondition(text); ok {
+		return condition, true
 	}
 	if condition, ok := c.readLengthCondition(chainConditionPrefixLength, chainPrefixLengthPattern, text); ok {
 		return condition, true
@@ -332,10 +342,7 @@ func (c chainRulesCodec) parseOtherCondition(text string) (chainCondition, bool)
 	if condition, ok := c.readLengthCondition(chainConditionPathLength, chainPathLengthPattern, text); ok {
 		return condition, true
 	}
-	if builderExpressionProblem(text) != "" {
-		return chainCondition{}, false
-	}
-	return chainCondition{Kind: chainConditionExpression, Text: text}, true
+	return c.readCommunitySourceOrExpression(text)
 }
 
 var (

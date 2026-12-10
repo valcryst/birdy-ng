@@ -118,7 +118,14 @@ func (s *Server) declaredBeforeTemplate(builder *bgpTemplateBuilderView, file st
 	for _, template := range projection.PeerTemplates {
 		if template.Name == bgpTemplateProbeName {
 			if at, ok := order.at(template.Span); ok {
-				return declaredBeforePosition(projection, order, at), true
+				names := declaredBeforePosition(projection, order, at)
+				files := candidate.parsed.Files
+				for _, define := range numericASNDefines(files, configmap.ConfigDeclarationCounts(files)) {
+					if order.before(define.span, at) {
+						names[define.Name] = true
+					}
+				}
+				return names, true
 			}
 		}
 	}

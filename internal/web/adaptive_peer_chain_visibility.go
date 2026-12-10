@@ -12,7 +12,7 @@ func (s *Server) peerEditChainPage(saved *birdcfg.ParsedConfig, pending configma
 	catalog, order := s.peerChainCatalog(saved, pending)
 	return peerChainPage{
 		reader: peerChainReader{catalog: catalog, localAS: localAS, file: file,
-			prefixSets: prefixSetsBefore(catalog.PrefixSets, order, order.peerPosition(file, name))},
+			symbols: catalog.chainSymbolsBefore(order, order.peerPosition(file, name))},
 		parsed: saved,
 	}
 }
@@ -31,11 +31,19 @@ func (o *readOrder) peerPosition(file, name string) int {
 	return -1
 }
 
-func prefixSetsBefore(sets []bgpTemplatePrefixSet, order *readOrder, target int) map[string]bool {
+func (c bgpTemplateCatalog) chainSymbolsBefore(order *readOrder, target int) map[string]bool {
 	names := make(map[string]bool)
-	for _, set := range sets {
-		if order.before(set.span, target) {
-			names[set.Name] = true
+	note := func(name string, span birdcfg.Span) {
+		if order.before(span, target) {
+			names[name] = true
+		}
+	}
+	for _, set := range c.PrefixSets {
+		note(set.Name, set.span)
+	}
+	for _, symbols := range [][]bgpTemplateASSymbol{c.ASSets, c.ASNDefines} {
+		for _, symbol := range symbols {
+			note(symbol.Name, symbol.span)
 		}
 	}
 	return names
@@ -54,13 +62,13 @@ func (v *adaptivePeerNewView) loadPeerCreateChainCatalog(s *Server, saved *birdc
 	catalog, order := s.peerChainCatalog(saved, pending)
 	v.chains.catalog = catalog
 	byTemplate := make(peerCreateChainTargets, len(v.Templates)+1)
-	byTemplate[""] = prefixSetsBefore(catalog.PrefixSets, order, order.fileEnd[saved.Files[0].Source.Path])
+	byTemplate[""] = catalog.chainSymbolsBefore(order, order.fileEnd[saved.Files[0].Source.Path])
 	for _, template := range v.templateSessions {
 		if _, seen := byTemplate[template.Name]; seen {
 			byTemplate[template.Name] = nil
 			continue
 		}
-		byTemplate[template.Name] = prefixSetsBefore(catalog.PrefixSets, order, order.fileEnd[template.Span.File])
+		byTemplate[template.Name] = catalog.chainSymbolsBefore(order, order.fileEnd[template.Span.File])
 	}
 	v.chainTargets = byTemplate
 }
@@ -68,16 +76,24 @@ func (v *adaptivePeerNewView) loadPeerCreateChainCatalog(s *Server, saved *birdc
 func (v adaptivePeerNewView) peerCreatePrefixSetChoices(family string) []builderChoiceView {
 	var choices []builderChoiceView
 	for _, set := range v.chains.catalog.prefixSetsFor(family) {
-		visible := v.peerCreatePrefixSetVisibility(set.Name)
-		if visible != "," {
-			choices = append(choices, builderChoiceView{Value: set.Name, Label: set.Name, VisibleIn: visible,
-				Hidden: !v.chainTargets[v.Template][set.Name]})
+		if choice, ok := v.peerCreateSymbolChoice(set.Name); ok {
+			choices = append(choices, choice)
 		}
 	}
 	return choices
 }
 
-func (v adaptivePeerNewView) peerCreatePrefixSetVisibility(name string) string {
+func (v adaptivePeerNewView) peerCreateSymbolChoices(symbols []bgpTemplateASSymbol) []builderChoiceView {
+	var choices []builderChoiceView
+	for _, symbol := range symbols {
+		if choice, ok := v.peerCreateSymbolChoice(symbol.Name); ok {
+			choices = append(choices, choice)
+		}
+	}
+	return choices
+}
+
+func (v adaptivePeerNewView) peerCreateSymbolChoice(name string) (builderChoiceView, bool) {
 	var visible strings.Builder
 	visible.WriteByte(',')
 	if v.chainTargets[""][name] {
@@ -88,5 +104,6 @@ func (v adaptivePeerNewView) peerCreatePrefixSetVisibility(name string) string {
 			visible.WriteString(strconv.Itoa(i+1) + ",")
 		}
 	}
-	return visible.String()
+	return builderChoiceView{Value: name, Label: name, VisibleIn: visible.String(),
+		Hidden: !v.chainTargets[v.Template][name]}, visible.Len() > 1
 }

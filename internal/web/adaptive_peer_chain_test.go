@@ -355,8 +355,8 @@ func TestAdaptivePeerChannelRulesStagePathMask(t *testing.T) {
 		"ipv4_import":                    {"chain"},
 		"ipv4_import_rule_0_action":      {"reject"},
 		"ipv4_import_rule_0_match":       {"all"},
-		"ipv4_import_rule_0_cond_0_kind": {"expression"},
-		"ipv4_import_rule_0_cond_0_text": {"bgp_path ~ [= 65000 =]"},
+		"ipv4_import_rule_0_cond_0_kind": {"path-pattern"},
+		"ipv4_import_rule_0_cond_0_text": {"65000"},
 		"ipv4_import_default_action":     {"accept"},
 	})
 	assertSeeOther(t, rec, "path mask rule edit")
@@ -373,7 +373,7 @@ func TestAdaptivePeerChannelRulesStagePathMask(t *testing.T) {
 		"      # birdy-chain: ipv4 import\n      if (bgp_path ~ [= 65000 =]) then reject;\n      accept;\n    };")
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-	if !strings.Contains(page, `value="bgp_path ~ [= 65000 =]"`) {
-		t.Error("the staged mask expression should read back as the rule it is")
+	if !strings.Contains(page, `<option value="path-pattern" selected>AS path mask</option>`) || !strings.Contains(page, `value="65000"`) {
+		t.Error("the staged path mask should read back without its delimiters")
 	}
 }

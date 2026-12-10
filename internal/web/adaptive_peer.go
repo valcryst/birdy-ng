@@ -383,6 +383,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.Switches = adaptivePeerSwitchFields(peer, active, v.CanSave)
 	v.Session = adaptivePeerSessionFormOf(peer, active, v.CanSave)
 	v.chains = s.peerEditChainPage(source.parsed, held.Pending, peer.Span.File, v.SetName, v.LocalAS)
+	v.chains.reader.peerAS = peer.RemoteAS.Value
 	v.ChannelFilters = adaptiveChannelFilterFields(peer, active.Channels, v.CanSave, &v.chains)
 	v.policyMarkers = configmap.FilterChannelMarkers(source.parsed)
 	v.PolicyChoices = adaptivePolicyChoices(configmap.PeerFilterNames(source.parsed, name), v.policyMarkers, held.Pending)

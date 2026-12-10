@@ -137,21 +137,21 @@ func renderChainBody(codec *chainRulesCodec, spec chainSpec) ([]string, bool) {
 }
 
 type chainRulesCodec struct {
-	catalog        bgpTemplateCatalog
-	file           string
-	localAS        string
-	family         string
-	direction      string
-	field          string
-	problems       builderProblems
-	peerPrefixSets map[string]bool
+	catalog     bgpTemplateCatalog
+	file        string
+	localAS     string
+	family      string
+	direction   string
+	field       string
+	problems    builderProblems
+	peerSymbols map[string]bool
 }
 
-func (c chainRulesCodec) prefixSetReadable(name string) bool {
-	if c.peerPrefixSets != nil {
-		return c.peerPrefixSets[name]
+func (c chainRulesCodec) chainSymbolReadable(name string) bool {
+	if c.peerSymbols != nil {
+		return c.peerSymbols[name]
 	}
-	return c.catalog.prefixSetReadableFrom(c.file, name)
+	return c.catalog.chainSymbolReadableFrom(c.file, name)
 }
 
 func (c *chainRulesCodec) refuse(at, message string) {
@@ -264,6 +264,12 @@ func (c *chainRulesCodec) conditionTerm(condition chainCondition) (string, strin
 		return c.functionCondition(condition.Text)
 	case chainConditionPrefixSet:
 		return c.prefixSetCondition(condition.Text)
+	case chainConditionPathPattern:
+		return pathPatternCondition(condition.Text)
+	case chainConditionPathSet:
+		return c.pathSetCondition("bgp_path", condition.Text)
+	case chainConditionASPosition:
+		return c.asPositionCondition(condition)
 	case chainConditionPrefixLength, chainConditionPathLength:
 		return c.lengthCondition(condition)
 	case chainConditionCommunity:
@@ -293,7 +299,7 @@ func (c *chainRulesCodec) prefixSetCondition(name string) (string, string) {
 	if !declared || set.Family != c.family {
 		return "", "choose a prefix set of the " + c.family + " family."
 	}
-	if !c.prefixSetReadable(set.Name) {
+	if !c.chainSymbolReadable(set.Name) {
 		return "", set.Name + " is not declared before this block."
 	}
 	return "net ~ " + set.Name, ""
@@ -487,37 +493,41 @@ func (c *chainRulesCodec) readable(name string) string {
 // separator, a comment or a stray brace would let it end the condition it is written
 // into. Braces stay legal inside a set literal such as [ 192.0.2.0/24{24,28} ].
 func builderExpressionProblem(expression string) string {
-	if expression == "" {
-		return "enter a BIRD expression."
+	return chainExpressionProblem(expression, "expression")
+}
+
+func chainExpressionProblem(expression, subject string) string {
+	if strings.TrimSpace(expression) == "" {
+		return "enter a BIRD " + subject + "."
 	}
-	tokens, diagnostics := birdcfg.LexConfigText("chain expression", expression)
+	tokens, diagnostics := birdcfg.LexConfigText("chain "+subject, expression)
 	if len(diagnostics) != 0 {
-		return "the expression does not read as BIRD code."
+		return "the " + subject + " does not read as BIRD code."
 	}
 	if strings.ContainsAny(expression, "\r\n") {
-		return "the expression must fit on one line."
+		return "the " + subject + " must fit on one line."
 	}
 	var open []string
 	for _, token := range tokens {
 		for _, trivia := range token.Leading {
 			if trivia.Kind != birdcfg.TriviaWhitespace {
-				return "the expression must not contain a comment."
+				return "the " + subject + " must not contain a comment."
 			}
 		}
 		if token.Text == ";" {
-			return "the expression must be one condition, without ;."
+			return "the " + subject + " must be one condition, without ;."
 		}
 		if token.Text == "{" && !slices.Contains(open, "]") {
-			return "braces in an expression belong inside [ ]."
+			return "braces in the " + subject + " belong inside [ ]."
 		}
 		var ok bool
 		open, ok = chainDelimiterStep(open, token.Text)
 		if !ok {
-			return "the parentheses, brackets or braces of the expression do not match."
+			return "the parentheses, brackets or braces of the " + subject + " do not match."
 		}
 	}
 	if len(open) != 0 {
-		return "the parentheses, brackets or braces of the expression do not match."
+		return "the parentheses, brackets or braces of the " + subject + " do not match."
 	}
 	return ""
 }
