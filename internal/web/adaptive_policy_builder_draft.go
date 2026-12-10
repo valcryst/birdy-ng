@@ -151,7 +151,7 @@ func (v *adaptivePolicyBuilderView) checkBuilderFamiliesOff(form url.Values) {
 		}
 		for _, field := range family.fields {
 			for _, value := range form[field] {
-				if text := strings.TrimSpace(value); text != "" && !(text == "0" && adaptiveBuilderNumberField(field)) {
+				if text := strings.TrimSpace(value); text != "" && (text != "0" || !adaptiveBuilderNumberField(field)) {
 					v.builderProblem(adaptiveBuilderFamilyFieldKey(field), family.name+" is switched off for this policy.")
 				}
 			}

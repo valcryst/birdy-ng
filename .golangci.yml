@@ -11,6 +11,11 @@ linters:
       exclude-functions:
         # flag.FlagSet is created with ExitOnError, so Parse exits on error itself.
         - (*flag.FlagSet).Parse
+        # decisionOutput writes only to its embedded strings.Builder.
+        - fmt.Fprintf(github.com/valcryst/birdy-ng/internal/render.decisionOutput)
+    misspell:
+      ignore-rules:
+        - versatel # Provider name.
   exclusions:
     rules:
       # Ignoring the error from a deferred/best-effort cleanup call — Close on a

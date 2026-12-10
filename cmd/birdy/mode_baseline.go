@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"path/filepath"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
@@ -94,24 +93,19 @@ func countChangedBaselineFiles(previous, next store.ConfigBaseline) int {
 	return changed + len(before)
 }
 
-func writeConfigBaseline(w io.Writer, baseline store.ConfigBaseline) {
-	fmt.Fprintf(w, "root %s, entry %s\n", baseline.Root, baseline.Entry)
+func writeConfigBaseline(out *configReport, baseline store.ConfigBaseline) {
+	out.printf("root %s, entry %s\n", baseline.Root, baseline.Entry)
 	for _, file := range baseline.Files {
-		fmt.Fprintf(w, "  %s  %s\n", file.SHA256, file.Path)
+		out.printf("  %s  %s\n", file.SHA256, file.Path)
 	}
-	fmt.Fprintf(w, "  logical hash %s\n", baseline.LogicalHash)
+	out.printf("  logical hash %s\n", baseline.LogicalHash)
 }
 
 // writeReplacementDiff prints what a native apply changes on disk; both texts
 // must already be masked.
-func writeReplacementDiff(w io.Writer, oldText, newText string) (added, removed int) {
+func writeReplacementDiff(out *configReport, oldText, newText string) (added, removed int) {
 	hunks := render.Diff(oldText, newText, 3)
 	added, removed = render.Stat(hunks)
-	for _, hunk := range hunks {
-		fmt.Fprintln(w, hunk.Header())
-		for _, line := range hunk.Lines {
-			fmt.Fprintf(w, "%c%s\n", line.Op, line.Text)
-		}
-	}
+	out.writeDiffHunks(hunks)
 	return added, removed
 }

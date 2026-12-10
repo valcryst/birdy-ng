@@ -99,7 +99,7 @@ func liveUp(t *testing.T, env *testEnv, name string) *bool {
 			Up *bool `json:"up"`
 		} `json:"live"`
 	}
-	if err := json.Unmarshal([]byte(env.do(t, "GET", "/api/rpki", nil).Body.String()), &payload); err != nil {
+	if err := json.Unmarshal(env.do(t, "GET", "/api/rpki", nil).Body.Bytes(), &payload); err != nil {
 		t.Fatalf("decode the RPKI payload: %v", err)
 	}
 	return payload.Live[name].Up

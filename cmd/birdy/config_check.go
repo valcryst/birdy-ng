@@ -24,32 +24,33 @@ func cmdConfigCheck(args []string) error {
 
 // runConfigCheck hands `bird -p` the include-expanded text rather than the live
 // includes, so BIRD sees only what birdy would write.
-func runConfigCheck(ctx context.Context, flags configTargetFlags, out io.Writer) error {
+func runConfigCheck(ctx context.Context, flags configTargetFlags, writer io.Writer) error {
+	out := &configReport{out: writer}
 	parsed := birdcfg.ParseConfigTree(flags.Target.Root, flags.Target.Entry)
 	if len(parsed.Diagnostics) != 0 {
 		writeDiagnostics(out, parsed.Diagnostics)
-		fmt.Fprintln(out, "parse: failed")
-		fmt.Fprintln(out, "check: skipped (the config has parse diagnostics)")
-		return fmt.Errorf("config check: the config has %d diagnostic%s",
-			len(parsed.Diagnostics), pluralSuffix(len(parsed.Diagnostics)))
+		out.println("parse: failed")
+		out.println("check: skipped (the config has parse diagnostics)")
+		return out.result("config check", fmt.Errorf("config check: the config has %d diagnostic%s",
+			len(parsed.Diagnostics), pluralSuffix(len(parsed.Diagnostics))))
 	}
-	fmt.Fprintf(out, "parse: ok, %d file%s parsed\n", len(parsed.Files), pluralSuffix(len(parsed.Files)))
+	out.printf("parse: ok, %d file%s parsed\n", len(parsed.Files), pluralSuffix(len(parsed.Files)))
 
 	fileSet, err := birdcfg.BuildFileSet(parsed, flags.Target.Root, nil)
 	if err != nil {
-		return fmt.Errorf("config check: %w", err)
+		return out.result("config check", fmt.Errorf("config check: %w", err))
 	}
 	verdict := checkConfigCandidate(ctx, flags.Binary, fileSet.Parse().Logical)
 	writeCheckVerdict(out, verdict)
 
 	switch {
 	case verdict.Skipped != "":
-		return fmt.Errorf("config check: skipped (%s)", verdict.Skipped)
+		return out.result("config check", fmt.Errorf("config check: skipped (%s)", verdict.Skipped))
 	case verdict.Failed():
-		return fmt.Errorf("config check: bird -p reported %d error%s",
-			len(verdict.Errors), pluralSuffix(len(verdict.Errors)))
+		return out.result("config check", fmt.Errorf("config check: bird -p reported %d error%s",
+			len(verdict.Errors), pluralSuffix(len(verdict.Errors))))
 	}
-	return nil
+	return out.result("config check", nil)
 }
 
 // checkVerdict is one `bird -p` gate outcome; warnings alone do not fail it.
@@ -144,25 +145,25 @@ func withheldVerdict(result birdconf.CheckResult, reason error) checkVerdict {
 
 // writeCheckVerdict labels every line so a harness can tell errors, warnings
 // and the verdict apart.
-func writeCheckVerdict(out io.Writer, verdict checkVerdict) {
+func writeCheckVerdict(out *configReport, verdict checkVerdict) {
 	for _, line := range verdict.Errors {
-		fmt.Fprintln(out, "error: "+line)
+		out.println("error: " + line)
 	}
 	for _, line := range verdict.Warnings {
-		fmt.Fprintln(out, "warning: "+line)
+		out.println("warning: " + line)
 	}
 	if verdict.Withheld != "" {
-		fmt.Fprintf(out, "note: bird output withheld: %s\n", verdict.Withheld)
+		out.printf("note: bird output withheld: %s\n", verdict.Withheld)
 	} else if len(verdict.Errors) != 0 || len(verdict.Warnings) != 0 {
 		// BIRD counts lines of the expanded text, not of the file an operator opens.
-		fmt.Fprintln(out, "note: bird -p reads the include-expanded config; its positions count that text")
+		out.println("note: bird -p reads the include-expanded config; its positions count that text")
 	}
 	switch {
 	case verdict.Skipped != "":
-		fmt.Fprintf(out, "check: skipped (%s)\n", verdict.Skipped)
+		out.printf("check: skipped (%s)\n", verdict.Skipped)
 	case verdict.Failed():
-		fmt.Fprintf(out, "check: failed (%d error%s)\n", len(verdict.Errors), pluralSuffix(len(verdict.Errors)))
+		out.printf("check: failed (%d error%s)\n", len(verdict.Errors), pluralSuffix(len(verdict.Errors)))
 	default:
-		fmt.Fprintln(out, "check: ok")
+		out.println("check: ok")
 	}
 }

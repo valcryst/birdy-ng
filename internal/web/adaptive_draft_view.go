@@ -36,10 +36,10 @@ func adaptiveDraftViewToken(draft configdraft.Draft, hasDraft bool, filesHash st
 		if err != nil {
 			return "", fmt.Errorf("fingerprint the config draft view: %w", err)
 		}
-		fmt.Fprintf(hash, "%d\x00%d\x00%d\x00%s\x00%s\x00%s\x00%s\x00", draft.Revision,
+		fmt.Fprintf(hash, "%d\x00%d\x00%d\x00%s\x00%s\x00%s\x00%s\x00", draft.Revision, //nolint:errcheck // hash.Hash.Write never returns an error.
 			draft.CreatedAt.UnixNano(), draft.UpdatedAt.UnixNano(), draft.BaseHash, draft.State, draft.TargetHash, changes)
 	}
-	fmt.Fprintf(hash, "%s", filesHash)
+	fmt.Fprint(hash, filesHash) //nolint:errcheck // hash.Hash.Write never returns an error.
 	return strconv.FormatInt(revision, 10) + "." + hex.EncodeToString(hash.Sum(nil)[:8]), nil
 }
 

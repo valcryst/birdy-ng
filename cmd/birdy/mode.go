@@ -114,20 +114,21 @@ func printConfigMode(st *store.Store) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("config mode: %s\n", settings.ConfigMode)
+	out := &configReport{out: os.Stdout}
+	out.printf("config mode: %s\n", settings.ConfigMode)
 	if settings.ConfigMode == store.ConfigModeAdaptive {
-		writeConfigBaseline(os.Stdout, settings.ConfigBaseline)
+		writeConfigBaseline(out, settings.ConfigBaseline)
 	} else {
-		fmt.Println("birdy renders the whole config from its model; hand edits are lost on the next apply.")
+		out.println("birdy renders the whole config from its model; hand edits are lost on the next apply.")
 	}
 	pending, waiting, err := pendingConfigApply(st)
 	if err != nil {
-		return err
+		return out.result("config-mode", err)
 	}
 	if waiting {
-		fmt.Printf("apply %d is pending, so a mode switch is refused until it is confirmed or rolled back.\n", pending.ID)
+		out.printf("apply %d is pending, so a mode switch is refused until it is confirmed or rolled back.\n", pending.ID)
 	}
-	return nil
+	return out.result("config-mode", nil)
 }
 
 // switchToAdaptiveMode adopts the files on disk as the baseline later applies
@@ -144,17 +145,21 @@ func switchToAdaptiveMode(st *store.Store, opts modeSwitchOptions) error {
 	if err := refuseWhilePending(st); err != nil {
 		return err
 	}
-	fmt.Fprintln(opts.out, "Adopting these files as the adaptive baseline:")
-	writeConfigBaseline(opts.out, disk.baseline)
+	out := &configReport{out: opts.out}
+	out.println("Adopting these files as the adaptive baseline:")
+	writeConfigBaseline(out, disk.baseline)
 	if settings.ConfigMode == store.ConfigModeAdaptive {
-		fmt.Fprintf(opts.out, "Already adaptive; the baseline is refreshed, %d file(s) differed from the previous one.\n",
+		out.printf("Already adaptive; the baseline is refreshed, %d file(s) differed from the previous one.\n",
 			countChangedBaselineFiles(settings.ConfigBaseline, disk.baseline))
+	}
+	if err := out.result("config-mode adaptive", nil); err != nil {
+		return err
 	}
 	if err := st.AdoptConfigBaseline(disk.baseline); err != nil {
 		return configModeWriteError(store.ConfigModeAdaptive, err)
 	}
-	fmt.Fprintln(opts.out, "\nConfig mode is now adaptive. No config file was written and BIRD was not reloaded.")
-	return nil
+	out.println("\nConfig mode is now adaptive. No config file was written and BIRD was not reloaded.")
+	return out.result("config-mode adaptive: baseline adopted", nil)
 }
 
 // switchToNativeMode shows the full replacement and switches only on explicit
@@ -164,9 +169,10 @@ func switchToNativeMode(st *store.Store, opts modeSwitchOptions) error {
 	if err != nil {
 		return err
 	}
+	out := &configReport{out: opts.out}
 	if settings.ConfigMode == store.ConfigModeNative {
-		fmt.Fprintln(opts.out, "Config mode is already native, nothing to do.")
-		return nil
+		out.println("Config mode is already native, nothing to do.")
+		return out.result("config-mode native", nil)
 	}
 	if err := refuseWhilePending(st); err != nil {
 		return err
@@ -184,19 +190,10 @@ func switchToNativeMode(st *store.Store, opts modeSwitchOptions) error {
 	if err != nil {
 		return err
 	}
-	if settings.ConfigBaseline.LogicalHash != disk.baseline.LogicalHash {
-		fmt.Fprintln(opts.out, "Note: the files on disk no longer match the adopted baseline; the diff shows them as they are.")
+	writeNativeModePreview(out, settings.ConfigBaseline.LogicalHash, disk, rendered)
+	if err := out.result("config-mode native", nil); err != nil {
+		return err
 	}
-	fmt.Fprintf(opts.out, "Full replacement: native writes the rendered config over these %d file(s). Secrets are masked.\n\n",
-		len(disk.baseline.Files))
-	added, removed := writeReplacementDiff(opts.out, render.MaskPasswords(disk.logical), rendered)
-	switch {
-	case added == 0 && removed == 0:
-		fmt.Fprintln(opts.out, "\nThe files on disk already match the rendered config.")
-	default:
-		fmt.Fprintf(opts.out, "\n%d lines added, %d removed.\n", added, removed)
-	}
-	fmt.Fprintln(opts.out, "\nThe switch writes no config file and does not reload BIRD. The next apply replaces the file set in full.")
 	if !opts.skipPrompt {
 		if err := confirmConfigModeSwitch(opts.out, opts.in, store.ConfigModeNative); err != nil {
 			return err
@@ -205,8 +202,24 @@ func switchToNativeMode(st *store.Store, opts modeSwitchOptions) error {
 	if err := st.SwitchToNativeConfigMode(); err != nil {
 		return configModeWriteError(store.ConfigModeNative, err)
 	}
-	fmt.Fprintln(opts.out, "Config mode is now native.")
-	return nil
+	out.println("Config mode is now native.")
+	return out.result("config-mode native: mode switched", nil)
+}
+
+func writeNativeModePreview(out *configReport, baselineHash string, disk diskConfig, rendered string) {
+	if baselineHash != disk.baseline.LogicalHash {
+		out.println("Note: the files on disk no longer match the adopted baseline; the diff shows them as they are.")
+	}
+	out.printf("Full replacement: native writes the rendered config over these %d file(s). Secrets are masked.\n\n",
+		len(disk.baseline.Files))
+	added, removed := writeReplacementDiff(out, render.MaskPasswords(disk.logical), rendered)
+	switch {
+	case added == 0 && removed == 0:
+		out.println("\nThe files on disk already match the rendered config.")
+	default:
+		out.printf("\n%d lines added, %d removed.\n", added, removed)
+	}
+	out.println("\nThe switch writes no config file and does not reload BIRD. The next apply replaces the file set in full.")
 }
 
 // renderNativeConfig renders what a native apply would write, masked because
@@ -229,7 +242,9 @@ func renderNativeConfig(st *store.Store) (string, error) {
 // confirmConfigModeSwitch asks the mode name back, so a stray Enter cannot
 // approve a full replacement; a closed stdin counts as no answer.
 func confirmConfigModeSwitch(out io.Writer, in io.Reader, want string) error {
-	fmt.Fprintf(out, "\nType %q to switch, anything else aborts: ", want)
+	if _, err := fmt.Fprintf(out, "\nType %q to switch, anything else aborts: ", want); err != nil {
+		return fmt.Errorf("config-mode: write confirmation prompt: %w", err)
+	}
 	line, err := bufio.NewReader(in).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("config-mode: read confirmation: %w", err)

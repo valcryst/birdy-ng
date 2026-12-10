@@ -5,6 +5,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -50,6 +52,27 @@ func TestCheckVerdictSeparatesWarningsFromErrors(t *testing.T) {
 				t.Errorf("Failed() = %v, want %v", verdict.Failed(), tc.wantFailed)
 			}
 		})
+	}
+}
+
+type closedConfigReport struct{}
+
+func (closedConfigReport) Write([]byte) (int, error) {
+	return 0, io.ErrClosedPipe
+}
+
+func TestConfigCheckReportsWriteFailureAlongsideParseFailure(t *testing.T) {
+	root := t.TempDir()
+	writeConfigFile(t, root, "bird.conf", "protocol device {\n")
+	flags := birdFlags(t, root, "3.3.4", "exit 0")
+
+	err := runConfigCheck(context.Background(), flags, closedConfigReport{})
+
+	if !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("config check error = %v, want closed report pipe", err)
+	}
+	if !strings.Contains(err.Error(), "the config has 1 diagnostic") {
+		t.Errorf("config check error = %v, want the parse verdict as well", err)
 	}
 }
 
@@ -177,7 +200,7 @@ exit 1`
 
 	verdict := checkConfigCandidate(context.Background(), fakeBirdBinary(t, "3.3.4", checkScript), logical)
 	var out bytes.Buffer
-	writeCheckVerdict(&out, verdict)
+	writeCheckVerdict(&configReport{out: &out}, verdict)
 
 	if len(verdict.Errors) != 1 || verdict.Errors[0] != "bird -p rejected the config" {
 		t.Fatalf("errors = %q, want the generic rejection line", verdict.Errors)

@@ -200,7 +200,7 @@ func inheritPolicy(local, inherited PolicyBlock, template string) PolicyBlock {
 	if !inherited.stated {
 		return local
 	}
-	maskedByLocal := local.stated && !(inherited.subprefix && local.Issue == PolicyIssueNone)
+	maskedByLocal := local.stated && (!inherited.subprefix || local.Issue != PolicyIssueNone)
 	if maskedByLocal && inherited.Issue != PolicyIssueIncluded {
 		return local
 	}

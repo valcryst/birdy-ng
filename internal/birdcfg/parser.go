@@ -259,16 +259,6 @@ func (p *configParser) mergeListItems(items []Token) []*Node {
 	return []*Node{node}
 }
 
-// BIRD's log mask, debug and mrtdump blocks are the only ones; every other block is
-// a statement list.
-func takesCommaListBlock(head []Token) bool {
-	switch firstTokenText(head) {
-	case "log", "debug", "mrtdump":
-		return true
-	}
-	return false
-}
-
 func classifyNodeKind(base NodeKind, head []Token) NodeKind {
 	switch firstTokenText(head) {
 	case "protocol":

@@ -124,10 +124,10 @@ func parseASPath(text string) (ASPath, error) {
 	var path ASPath
 	var sequence []int64
 	for i := 0; i < len(text); {
-		switch {
-		case text[i] == ' ':
+		switch text[i] {
+		case ' ':
 			i++
-		case text[i] == '{' || text[i] == '(':
+		case '{', '(':
 			if len(sequence) > 0 {
 				path.Segments = append(path.Segments, ASPathSegment{Kind: ASPathSequence, ASNs: sequence})
 				sequence = nil

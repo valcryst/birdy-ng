@@ -636,7 +636,7 @@ func validateStructuredPolicy(spec StructuredPolicy) error {
 func validateStructuredFamilies(spec StructuredPolicy) error {
 	for _, family := range spec.Families {
 		if family != familyV4.channel && family != familyV6.channel {
-			return fmt.Errorf("Families holds %q, want %q or %q", family, familyV4.channel, familyV6.channel)
+			return fmt.Errorf("unsupported channel family %q, want %q or %q", family, familyV4.channel, familyV6.channel)
 		}
 	}
 	return nil

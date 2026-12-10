@@ -2,7 +2,6 @@ package web
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -27,13 +26,6 @@ func policyEnv(t *testing.T) *testEnv {
 	writeAdaptiveFile(t, env.confPath, adaptivePolicyConf)
 	adoptValidAdaptiveConfig(t, env)
 	return env
-}
-
-// deleteStagedFilter posts a removal with the draft view the policies page renders.
-func deleteStagedFilter(t *testing.T, env *testEnv, name string) *httptest.ResponseRecorder {
-	t.Helper()
-	return env.do(t, "POST", "/policies/"+name+"/delete",
-		url.Values{"draftView": {shownDraftView(t, env, "/policies")}})
 }
 
 func TestAdaptivePoliciesListShowsCustomFiltersAndTheirActions(t *testing.T) {

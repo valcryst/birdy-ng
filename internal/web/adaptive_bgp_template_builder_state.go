@@ -250,15 +250,6 @@ func (c bgpTemplateChannel) hasValues() bool {
 	return !c.Import.empty() || !c.Export.empty() || c.Extra != ""
 }
 
-func (b bgpTemplateBuilder) channel(family string) bgpTemplateChannel {
-	for _, channel := range b.Channels {
-		if channel.Family == family {
-			return channel
-		}
-	}
-	return bgpTemplateChannel{Family: family}
-}
-
 func builderTextarea(text string) string {
 	return strings.TrimRight(strings.TrimLeft(strings.ReplaceAll(text, "\r\n", "\n"), "\n"), " \t\n")
 }

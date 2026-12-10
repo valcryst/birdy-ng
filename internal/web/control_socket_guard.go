@@ -188,10 +188,10 @@ func (s *cliScanner) next() (string, error) {
 	if s.at >= len(s.text) {
 		return "", io.EOF
 	}
-	switch c := s.text[s.at]; {
-	case c == '"':
+	switch c := s.text[s.at]; c {
+	case '"':
 		return s.readQuoted()
-	case c == '{' || c == '}' || c == ';' || c == ',':
+	case '{', '}', ';', ',':
 		s.at++
 		return string(c), nil
 	}

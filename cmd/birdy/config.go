@@ -4,7 +4,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -138,8 +137,8 @@ func pluralSuffix(n int) string {
 
 // writeDiagnostics labels each line, since one report also carries warnings and
 // skipped steps.
-func writeDiagnostics(w io.Writer, diagnostics []birdcfg.Diagnostic) {
+func writeDiagnostics(out *configReport, diagnostics []birdcfg.Diagnostic) {
 	for _, diagnostic := range diagnostics {
-		fmt.Fprintln(w, "error: "+diagnostic.String())
+		out.println("error: " + diagnostic.String())
 	}
 }
