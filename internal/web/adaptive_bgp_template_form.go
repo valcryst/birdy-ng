@@ -19,7 +19,12 @@ type adaptiveBGPTemplateView struct {
 	IsNew    bool
 	Name     string
 
-	Head string
+	Head         string
+	Tail         string
+	Code         string
+	originalBody string
+	savedBody    string
+	pendingBody  bool
 
 	Body      string
 	Clone     string
@@ -29,7 +34,6 @@ type adaptiveBGPTemplateView struct {
 	DraftView string
 	Err       string
 
-	// Builder is set for a blank new template only; edit and clone keep the raw block.
 	Builder *bgpTemplateBuilderView
 }
 
@@ -72,7 +76,11 @@ func (s *Server) adaptiveBGPTemplateFormView(name, clone string) (adaptiveBGPTem
 		v.Builder = newBGPTemplateBuilderView(source.parsed, held.Pending, v.Files, v.File, s.readOnly)
 		return v, true
 	}
-	return fillAdaptiveBGPTemplateView(v, source.parsed, name, held.Pending.BGPTemplates)
+	v, found := fillAdaptiveBGPTemplateView(v, source.parsed, name, held.Pending.BGPTemplates)
+	if found && !v.IsNew {
+		v.Builder = newBGPTemplateBuilderView(source.parsed, held.Pending, v.Files, v.File, s.readOnly)
+	}
+	return v, found
 }
 
 func fillAdaptiveBGPTemplateView(v adaptiveBGPTemplateView, parsed *birdcfg.ParsedConfig, name string, pending []configmap.BGPTemplateDraft) (adaptiveBGPTemplateView, bool) {
@@ -85,22 +93,37 @@ func fillAdaptiveBGPTemplateView(v adaptiveBGPTemplateView, parsed *birdcfg.Pars
 		if !ok {
 			return v, false
 		}
-		body, ok := configmap.BGPTemplateBody(src, node)
+		head, body, tail, ok := configmap.BGPTemplateParts(src, node)
 		if !ok {
 			return v, false
 		}
+		v.savedBody = body
 		for _, draft := range pending {
 			if draft.Name == name && draft.Kind == configmap.ChangeUpdate {
-				body = draft.Body
+				v.pendingBody = true
+				restored, err := birdcfg.RestoreConfigSecretMasks(body, configmap.BGPTemplateDraftBody(draft))
+				if err != nil {
+					v.Err = err.Error()
+				} else {
+					body = restored
+				}
 			}
 		}
 		v.File = template.Span.File
 		v.Parent = template.Template
+		if !v.IsNew {
+			v.originalBody = body
+		}
 		v.Body = birdconf.MaskPasswords(body)
 		if v.IsNew {
-			v.Body = configmap.BGPTemplateCloneBody(body)
-		} else if head, ok := configmap.BGPTemplateHead(src, node); ok {
-			v.Head = head
+			cloneBody, err := configmap.BGPTemplateCloneBody(strings.Trim(body, "\r\n"))
+			v.Body = cloneBody
+			if err != nil {
+				v.Err = err.Error()
+			}
+		} else {
+			v.Head, v.Tail = head, tail
+			v.Code = head + v.Body + tail
 		}
 		return v, true
 	}
@@ -138,13 +161,15 @@ func (s *Server) saveAdaptiveBGPTemplate(w http.ResponseWriter, r *http.Request,
 		http.NotFound(w, r)
 		return
 	}
-	change := configmap.BGPTemplateDraft{Name: v.Name, Kind: configmap.ChangeUpdate}
+	change := configmap.BGPTemplateDraft{Name: v.Name, Kind: configmap.ChangeUpdate, ExactBody: !v.IsNew}
 	if v.IsNew {
 		v.Name = strings.TrimSpace(r.PostFormValue("name"))
 		v.chooseDestination(r)
-		s.loadBuilderCatalog(&v, "")
 		change.Name, change.File, change.Kind = v.Name, v.File, configmap.ChangeCreate
 		change.Parent = v.Parent
+	}
+	if !remove {
+		s.loadBuilderCatalog(&v, "")
 	}
 	if remove {
 		change.Kind = configmap.ChangeDelete
@@ -159,13 +184,17 @@ func (s *Server) saveAdaptiveBGPTemplate(w http.ResponseWriter, r *http.Request,
 			s.flashRedirect(w, r, adaptiveBGPTemplatesPath, "No template changes to stage.", false)
 			return
 		}
-		if v.Builder != nil && v.Builder.State.RawEdited {
+		if v.IsNew && v.Builder != nil && v.Builder.State.RawEdited {
 			v.Body = birdconf.MaskPasswords(r.PostFormValue("body"))
 		} else {
 			v.Body = birdconf.MaskPasswords(change.Body)
 		}
+		v.Code = v.Head + v.Body + v.Tail
+		if !v.IsNew && v.Err == "" {
+			v.Err = v.restoreEditSecrets(&change)
+		}
 	}
-	if v.Err == "" && v.Builder != nil {
+	if v.Err == "" && v.IsNew && v.Builder != nil {
 		if _, declared := v.Builder.Catalog.prefixSet(change.Name); declared {
 			v.Err = "A prefix set already uses this name."
 		}
@@ -202,18 +231,69 @@ func (v *adaptiveBGPTemplateView) postedBody(r *http.Request) (string, bool) {
 	if v.Builder == nil {
 		return posted, true
 	}
+	base := v.Builder.State
 	v.Builder.State = parseBGPTemplateBuilder(r.PostForm)
 	if v.Builder.State.Mode == builderModeSource {
-		return posted, true
+		base.Mode, base.RawEdited = v.Builder.State.Mode, true
+		v.Builder.State = base
+		if v.IsNew {
+			return posted, true
+		}
+		if !r.PostForm.Has("block") {
+			v.Err = "Reload the page and submit the complete BIRD template block."
+			return "", false
+		}
+		return v.postedTemplateBlock(r)
 	}
-	body, problems := v.Builder.State.body(v.Builder.Catalog, v.File)
+	var body string
+	var problems builderProblems
+	if v.IsNew {
+		body, problems = v.Builder.State.body(v.Builder.Catalog, v.File)
+	} else if v.Builder.Edit != nil {
+		body, problems = v.Builder.Edit.body(v.Builder.State, v.Builder.Catalog, v.File)
+	} else {
+		v.Err = "The template could not be loaded into Builder."
+		return "", false
+	}
+	v.Builder.State.maskEditSources()
 	if len(problems) != 0 {
 		v.Builder.Errs = problems.byField()
-		v.Body = birdconf.MaskPasswords(posted)
+		if v.IsNew {
+			v.Body = birdconf.MaskPasswords(posted)
+		}
 		v.Err = "Fix the marked fields, or switch to BIRD block."
 		return "", false
 	}
 	return body, true
+}
+
+func (v *adaptiveBGPTemplateView) postedTemplateBlock(r *http.Request) (string, bool) {
+	block := strings.ReplaceAll(r.PostFormValue("block"), "\r\n", "\n")
+	if sameTemplateFormText(block, v.Code) {
+		return v.Body, true
+	}
+	v.Code = birdconf.MaskPasswords(block)
+	file, diagnostics := birdcfg.ParseFile("template block", block)
+	if len(diagnostics) == 0 && len(file.Nodes) == 1 {
+		head, body, tail, ok := configmap.BGPTemplateParts(block, file.Nodes[0])
+		if ok && sameTemplateFormText(head, v.Head) && sameTemplateFormText(tail, v.Tail) && head+body+tail == block {
+			return body, true
+		}
+	}
+	v.Err = "Keep the template declaration and closing brace as shown; edit the statements inside them."
+	return "", false
+}
+
+func (v adaptiveBGPTemplateView) restoreEditSecrets(change *configmap.BGPTemplateDraft) string {
+	if !v.pendingBody {
+		return ""
+	}
+	body, err := birdcfg.RebaseConfigSecretMasks(v.originalBody, v.savedBody, change.Body)
+	if err != nil {
+		return err.Error()
+	}
+	change.Body = body
+	return ""
 }
 
 func (s *Server) stagedBGPTemplateChange(change configmap.BGPTemplateDraft, shown string) (adaptiveStagedChange, adaptiveSaveOutcome, error) {

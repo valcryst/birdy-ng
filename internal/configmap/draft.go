@@ -83,6 +83,9 @@ type BGPTemplateDraft struct {
 	File   string
 	Parent string
 	Body   string
+
+	// ExactBody includes the boundary whitespace of an update, unlike older body drafts.
+	ExactBody bool `json:",omitempty"`
 }
 
 // ChannelDraft overrides only the requested options of an inherited channel. A

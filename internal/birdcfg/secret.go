@@ -78,45 +78,190 @@ type configSecret struct {
 	// closed is false for a literal the lexer stopped at a line break, whose bytes
 	// are the beginning of a secret without its closing quote.
 	closed bool
+	mask   string
 }
 
-// The scan runs on tokens, so the same word in a comment, in a description or as
-// the value of another option is not a secret.
+// Follow define references so masking covers credentials stored outside the session block.
 func findConfigSecrets(cfg string) ([]configSecret, []Diagnostic) {
 	tokens, diagnostics := LexConfigText("bird.conf", cfg)
-	var secrets []configSecret
-	carries := false
-	for _, token := range tokens {
-		if token.Kind == TokenString {
-			if carries {
-				value := strings.TrimSuffix(strings.TrimPrefix(token.Text, `"`), `"`)
-				// An empty literal has no value to hide, and masking it would show up
-				// as a change on every diff.
-				if value != "" {
-					secrets = append(secrets, configSecret{
-						value:  value,
-						start:  token.Span.Start.Offset,
-						end:    token.Span.End.Offset,
-						closed: len(token.Text) > 1 && strings.HasSuffix(token.Text, `"`),
-					})
+	operands := secretOperandRanges(tokens)
+	names := identifierNames(tokens, operands)
+	defines := constantDefines(tokens)
+	for grown := true; grown; {
+		grown = false
+		for _, define := range defines {
+			if _, secret := names[define.name]; !secret {
+				continue
+			}
+			for name := range identifierNames(tokens, []tokenRange{define.value}) {
+				if _, known := names[name]; !known {
+					names[name] = struct{}{}
+					grown = true
 				}
 			}
-			carries = false
+		}
+	}
+	for _, define := range defines {
+		if _, secret := names[define.name]; secret {
+			operands = append(operands, define.value)
+		}
+	}
+	return secretLiterals(tokens, operands), diagnostics
+}
+
+type tokenRange struct{ from, to int }
+
+type constantDefine struct {
+	name  string
+	value tokenRange
+}
+
+func secretOperandRanges(tokens []Token) []tokenRange {
+	var ranges []tokenRange
+	for i := 0; i+1 < len(tokens); i++ {
+		if !carriesSessionSecret(symbolName(tokens[i])) || tokens[i+1].Text == "{" ||
+			(i > 0 && tokens[i-1].Text == "define") {
 			continue
 		}
-		carries = carriesSessionSecret(token.Text)
+		start := i + 1
+		end := secretTermEnd(tokens, start)
+		for end+1 < len(tokens) && tokens[end].Text == "++" {
+			end = secretTermEnd(tokens, end+1)
+		}
+		ranges = append(ranges, tokenRange{start, end})
 	}
-	return secrets, diagnostics
+	return ranges
+}
+
+func secretTermEnd(tokens []Token, start int) int {
+	if tokens[start].Text == "(" {
+		return groupEnd(tokens, start)
+	}
+	if start+1 < len(tokens) && tokens[start+1].Text == "(" {
+		return groupEnd(tokens, start+1)
+	}
+	return start + 1
+}
+
+// Mask through EOF if a broken group leaves the end of a secret unclear.
+func groupEnd(tokens []Token, open int) int {
+	depth := 0
+	for i := open; i < len(tokens); i++ {
+		switch tokens[i].Text {
+		case "(", "[", "{":
+			depth++
+		case ")", "]", "}":
+			depth--
+			if depth == 0 {
+				return i + 1
+			}
+		}
+	}
+	return len(tokens)
+}
+
+func constantDefines(tokens []Token) []constantDefine {
+	var defines []constantDefine
+	for i := 0; i+3 < len(tokens); i++ {
+		if tokens[i].Kind != TokenKeyword || tokens[i].Text != "define" || tokens[i+2].Text != "=" {
+			continue
+		}
+		end, depth := i+3, 0
+		for ; end < len(tokens) && tokens[end].Kind != TokenEOF; end++ {
+			text := tokens[end].Text
+			if text == ";" && depth == 0 {
+				break
+			}
+			switch text {
+			case "(", "[", "{":
+				depth++
+			case ")", "]", "}":
+				depth--
+			}
+		}
+		defines = append(defines, constantDefine{name: symbolName(tokens[i+1]), value: tokenRange{i + 3, end}})
+	}
+	return defines
+}
+
+func identifierNames(tokens []Token, ranges []tokenRange) map[string]struct{} {
+	names := map[string]struct{}{}
+	for _, r := range ranges {
+		for _, token := range tokens[r.from:min(r.to, len(tokens))] {
+			if token.Kind == TokenIdentifier {
+				names[symbolName(token)] = struct{}{}
+			}
+		}
+	}
+	return names
+}
+
+func secretLiterals(tokens []Token, ranges []tokenRange) []configSecret {
+	selected := make([]bool, len(tokens))
+	for _, r := range ranges {
+		for i := r.from; i < min(r.to, len(tokens)); i++ {
+			selected[i] = true
+		}
+	}
+	var secrets []configSecret
+	for i, token := range tokens {
+		if !selected[i] {
+			continue
+		}
+		if secret, ok := literalSecret(token); ok {
+			secrets = append(secrets, secret)
+		}
+	}
+	return secrets
+}
+
+func literalSecret(token Token) (configSecret, bool) {
+	var value, mask string
+	closed := true
+	switch token.Kind {
+	case TokenString:
+		value = strings.TrimSuffix(strings.TrimPrefix(token.Text, `"`), `"`)
+		closed = len(token.Text) > 1 && strings.HasSuffix(token.Text, `"`)
+		if !closed {
+			value = strings.TrimPrefix(token.Text, `"`)
+		}
+	case TokenBytestring:
+		// Kept whole: "hex:" is not a secret, but the pairs alone are short enough to
+		// match inside unrelated text.
+		value, mask = token.Text, maskedBytestring
+	default:
+		return configSecret{}, false
+	}
+	// An empty literal has no value to hide, and masking it would show up as a
+	// change on every diff.
+	if value == "" || value == bytestringHexPrefix {
+		return configSecret{}, false
+	}
+	return configSecret{value: value, start: token.Span.Start.Offset, end: token.Span.End.Offset, closed: closed, mask: mask}, true
+}
+
+func symbolName(token Token) string {
+	if token.Kind != TokenIdentifier && token.Kind != TokenKeyword {
+		return ""
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(token.Text, "'"), "'")
 }
 
 func carriesSessionSecret(key string) bool {
-	return key == "password" || key == "secret"
+	return key == "password" || key == "secret" || key == "key"
 }
 
 // RestoreConfigSecretMasks keeps secret literals server-side when an editor posts
 // the masked body. A masked value without a corresponding source literal is invalid.
 func RestoreConfigSecretMasks(original, body string) (string, error) {
-	before, _ := findConfigSecrets(original)
+	return RebaseConfigSecretMasks(original, "", body)
+}
+
+// RebaseConfigSecretMasks restores masks against the shown revision, retaining a
+// mask only if the saved revision would restore the same literal again.
+func RebaseConfigSecretMasks(shown, saved, body string) (string, error) {
+	before, _ := findConfigSecrets(shown)
+	baseline, _ := findConfigSecrets(saved)
 	after, diagnostics := findConfigSecrets(body)
 	if len(diagnostics) != 0 {
 		return "", secretLexError(diagnostics[0])
@@ -124,14 +269,18 @@ func RestoreConfigSecretMasks(original, body string) (string, error) {
 	var out strings.Builder
 	last := 0
 	for i, secret := range after {
-		if secret.value != MaskedSecret {
+		if secret.value != MaskedSecret && secret.value != maskedBytestring {
 			continue
 		}
 		if len(before) != len(after) {
 			return "", fmt.Errorf("replace masked secrets explicitly when changing the number of secrets")
 		}
+		literal := shown[before[i].start:before[i].end]
+		if len(baseline) == len(after) && literal == saved[baseline[i].start:baseline[i].end] {
+			continue
+		}
 		out.WriteString(body[last:secret.start])
-		out.WriteString(original[before[i].start:before[i].end])
+		out.WriteString(literal)
 		last = secret.end
 	}
 	out.WriteString(body[last:])
@@ -145,15 +294,23 @@ func maskSecretSpans(cfg string, secrets []configSecret) string {
 	last := 0
 	for _, secret := range secrets {
 		masked.WriteString(cfg[last:secret.start])
-		masked.WriteByte('"')
-		masked.WriteString(MaskedSecret)
-		if secret.closed {
-			masked.WriteByte('"')
-		}
+		masked.WriteString(maskedLiteral(secret))
 		last = secret.end
 	}
 	masked.WriteString(cfg[last:])
 	return masked.String()
+}
+
+const maskedBytestring = "hex:2a2a2a2a2a2a2a2a"
+
+func maskedLiteral(secret configSecret) string {
+	if secret.mask != "" {
+		return secret.mask
+	}
+	if secret.closed {
+		return `"` + MaskedSecret + `"`
+	}
+	return `"` + MaskedSecret
 }
 
 // The first lexical problem is all a caller needs to say why the text is withheld.

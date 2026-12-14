@@ -6,6 +6,8 @@ const (
 	TokenIdentifier TokenKind = iota + 1
 	TokenKeyword
 	TokenString
+
+	TokenBytestring
 	TokenNumber
 	TokenIPv4
 	TokenIPv6

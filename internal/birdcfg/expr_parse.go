@@ -251,7 +251,7 @@ func (p *configParser) parseList(closing, expectation string) ([]Expr, Span, boo
 
 func isLiteralToken(kind TokenKind) bool {
 	switch kind {
-	case TokenString, TokenNumber, TokenIPv4, TokenIPv6, TokenPrefix, TokenPrefixRange:
+	case TokenString, TokenBytestring, TokenNumber, TokenIPv4, TokenIPv6, TokenPrefix, TokenPrefixRange:
 		return true
 	}
 	return false

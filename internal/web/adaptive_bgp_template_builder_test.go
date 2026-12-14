@@ -46,13 +46,22 @@ func TestBGPTemplateBuilderPageOffersConfigObjectsAndSeedsNothing(t *testing.T) 
 	}
 }
 
-func TestBGPTemplateBuilderLeavesEditAndCloneOnTheRawBlock(t *testing.T) {
+func TestBGPTemplateBuilderSeedsEditAndLeavesCloneSeparate(t *testing.T) {
 	env := builderEnv(t)
-	for _, path := range []string{"/peers/templates/verizon/edit", "/peers/templates/new?clone=verizon"} {
-		page := env.do(t, "GET", path, nil).Body.String()
-		if strings.Contains(page, "data-bgp-template-builder") || !strings.Contains(page, `<textarea id="body"`) {
-			t.Errorf("%s must keep the raw block as its only editor", path)
+	page := env.do(t, "GET", "/peers/templates/verizon/edit", nil).Body.String()
+	for _, want := range []string{
+		`data-preview-url="/peers/templates/verizon/edit/preview"`, `name="mode" value="builder" data-mode-radio checked`,
+		`id="localAS" name="localAS" class="mono" inputmode="text" value="65547"`,
+		`id="multihop" name="multihop" class="mono" inputmode="numeric" value="2"`,
+		`value="verizon_in"`, `value="none" selected`, `name="ipv4_remove" value="1" data-channel-remove`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("edit page lacks %q", want)
 		}
+	}
+	clone := env.do(t, "GET", "/peers/templates/new?clone=verizon", nil).Body.String()
+	if strings.Contains(clone, "data-bgp-template-builder") || !strings.Contains(clone, `<textarea id="body"`) {
+		t.Fatal("clone no longer has its separate source editor")
 	}
 }
 

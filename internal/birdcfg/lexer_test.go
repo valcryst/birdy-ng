@@ -180,6 +180,8 @@ func tokenKindLabel(kind birdcfg.TokenKind) string {
 		return "keyword"
 	case birdcfg.TokenString:
 		return "string"
+	case birdcfg.TokenBytestring:
+		return "bytestring"
 	case birdcfg.TokenNumber:
 		return "number"
 	case birdcfg.TokenIPv4:
@@ -200,4 +202,74 @@ func tokenKindLabel(kind birdcfg.TokenKind) string {
 		return "eof"
 	}
 	return fmt.Sprintf("kind(%d)", kind)
+}
+
+var lexerBytestringAndSymbolCases = []struct {
+	name string
+	src  string
+	want []string
+}{
+	{
+		name: "hex prefix with pairs",
+		src:  "secret hex:0a1B2c;",
+		want: []string{`identifier "secret"`, `bytestring "hex:0a1B2c"`, `punctuation ";"`},
+	},
+	{
+		name: "hex prefix with colons",
+		src:  "hex:00:11:22",
+		want: []string{`bytestring "hex:00:11:22"`},
+	},
+	{
+		name: "empty hex prefix",
+		src:  "hex: ;",
+		want: []string{`bytestring "hex:"`, `punctuation ";"`},
+	},
+	{
+		name: "ten unprefixed pairs",
+		src:  "00112233445566778899",
+		want: []string{`bytestring "00112233445566778899"`},
+	},
+	{
+		name: "ten colon separated pairs",
+		src:  "00:11:22:33:44:55:66:77:88:99",
+		want: []string{`bytestring "00:11:22:33:44:55:66:77:88:99"`},
+	},
+	{
+		name: "word with a hex run stays a word",
+		src:  "aabbccddeeff00112233zz",
+		want: []string{`identifier "aabbccddeeff00112233zz"`},
+	},
+	{
+		name: "quoted symbol",
+		src:  "define 'my-net.v4:x' = 1;",
+		want: []string{
+			`keyword "define"`, `identifier "'my-net.v4:x'"`, `operator "="`, `number "1"`, `punctuation ";"`,
+		},
+	},
+}
+
+func TestLexConfigTextReadsBytestringsAndQuotedSymbols(t *testing.T) {
+	for _, tt := range lexerBytestringAndSymbolCases {
+		t.Run(tt.name, func(t *testing.T) {
+			tokens, diags := birdcfg.LexConfigText("bird.conf", tt.src)
+			if len(diags) != 0 {
+				t.Fatalf("LexConfigText(%q) reported %v", tt.src, diags)
+			}
+			if got := describeTokens(tokens); !slices.Equal(got, tt.want) {
+				t.Errorf("LexConfigText(%q) = %v, want %v", tt.src, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLexConfigTextReportsBadQuotedSymbols(t *testing.T) {
+	for _, tt := range []struct{ src, want string }{
+		{"'open\nx", `bird.conf:1:1: lex error: unterminated symbol`},
+		{"'a b'", `bird.conf:1:1: lex error: invalid character in quoted symbol`},
+	} {
+		_, diags := birdcfg.LexConfigText("bird.conf", tt.src)
+		if len(diags) == 0 || diags[0].String() != tt.want {
+			t.Errorf("LexConfigText(%q) diagnostics = %v, want first %q", tt.src, diags, tt.want)
+		}
+	}
 }

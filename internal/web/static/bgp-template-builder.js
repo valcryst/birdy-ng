@@ -1,5 +1,3 @@
-// The new-template builder. The server decides what is valid and writes the code.
-//
 // A channel option only exists inside its channel: typing one declares the family,
 // and unticking "Declare" clears the family's fields.
 (function () {
@@ -12,9 +10,10 @@
 	}
 
 	function syncDirection(card) {
-		var mode = card.querySelector("[data-direction-mode]").value;
+		var control = card.querySelector("[data-direction-mode]");
 		card.querySelectorAll("[data-mode-panel]").forEach(function (panel) {
-			showPanel(panel, panel.getAttribute("data-mode-panel") === mode);
+			showPanel(panel, panel.getAttribute("data-mode-panel") === control.value);
+			if (control.disabled) panel.disabled = true;
 		});
 	}
 
@@ -22,7 +21,7 @@
 		form.querySelectorAll("[data-limit-value]").forEach(function (value) {
 			var action = form.elements.namedItem(value.name + "_action");
 			var limit = value.value.trim();
-			if (action) action.disabled = limit === "" || limit === "off";
+			if (action && !action.hasAttribute("data-limit-locked")) action.disabled = limit === "" || limit === "off";
 		});
 	}
 
@@ -60,6 +59,7 @@
 
 	function clearCard(card) {
 		card.querySelectorAll("input, select, textarea").forEach(function (control) {
+			if (control.disabled && !control.closest("[data-mode-panel]")) return;
 			if (control.matches("[data-channel-declare]") || control.closest(".rules")) return;
 			if (control.type === "checkbox") control.checked = false;
 			else control.value = "";
@@ -72,6 +72,11 @@
 		var target = event.target;
 		var card = target.closest ? target.closest("[data-channel-card]") : null;
 		if (target.matches && target.matches("[data-direction-mode]")) syncDirection(target.closest("[data-direction-card]"));
+		if (card && target.matches("[data-channel-remove]")) {
+			if (target.checked && !window.confirm("Remove this channel and its settings from the template?")) target.checked = false;
+			showPanel(card.querySelector("[data-channel-settings]"), !target.checked);
+			return;
+		}
 		if (card && target.matches("[data-channel-declare]") && !target.checked) {
 			clearCard(card);
 			return;
@@ -96,7 +101,7 @@
 	}
 
 	var panels = form.querySelectorAll("[data-builder-panel]");
-	var source = form.elements.namedItem("body");
+	var source = form.querySelector("[data-template-source]");
 	var rawEdited = form.elements.namedItem("rawEdited");
 	var activeMode = "builder";
 	var loadTicket = 0;
@@ -186,6 +191,12 @@
 		});
 	});
 
+	for (var section = form.querySelector("[data-builder-panel]:not([hidden]) .field-error")?.closest("details"); section; section = section.parentElement.closest("details")) {
+		section.open = true;
+	}
 	syncAll();
-	if (activeMode === "source") loadGeneratedCode();
+	if (activeMode === "source") {
+		if (source?.value) sourceReady = true;
+		updateSourceStatus();
+	}
 })();

@@ -47,6 +47,10 @@ func (l *configTextLexer) scanSignificant(start Position) (Token, []Diagnostic) 
 	switch b := l.peek(); {
 	case b == '"':
 		return l.scanString(start)
+	case b == '\'':
+		return l.scanQuotedSymbol(start)
+	case b == 'h' && l.hasPrefix(bytestringHexPrefix):
+		return l.scanBytestring(start), nil
 	case isDigit(b) || isHexLetter(b) || b == ':':
 		return l.scanValue(start)
 	case isWordByte(b):
@@ -137,9 +141,41 @@ func (l *configTextLexer) scanString(start Position) (Token, []Diagnostic) {
 	return l.token(start, TokenString), diags
 }
 
+// Keep the apostrophes so source spans can reproduce the original spelling.
+func (l *configTextLexer) scanQuotedSymbol(start Position) (Token, []Diagnostic) {
+	l.advance()
+	var diags []Diagnostic
+	for !l.atEnd() && l.peek() != '\'' && l.peek() != '\n' {
+		if !isQuotedSymbolByte(l.peek()) && len(diags) == 0 {
+			diags = append(diags, Diagnostic{Span: l.spanFrom(start), Message: "lex error: invalid character in quoted symbol"})
+		}
+		l.advance()
+	}
+	if l.atEnd() || l.peek() == '\n' {
+		diags = append(diags, Diagnostic{Span: l.spanFrom(start), Message: "lex error: unterminated symbol"})
+	} else {
+		l.advance()
+	}
+	kind := TokenIdentifier
+	if len(diags) != 0 {
+		kind = TokenInvalid
+	}
+	return l.token(start, kind), diags
+}
+
+func (l *configTextLexer) scanBytestring(start Position) Token {
+	end, _ := scanBytestringAt(l.src, l.pos)
+	l.advanceTo(end)
+	return l.token(start, TokenBytestring)
+}
+
 // Words are tried last so a name that starts with a hex digit, e.g. "f2", stays a
 // word.
 func (l *configTextLexer) scanValue(start Position) (Token, []Diagnostic) {
+	if end, ok := scanBytestringAt(l.src, l.pos); ok {
+		l.advanceTo(end)
+		return l.token(start, TokenBytestring), nil
+	}
 	if kind, end, ok := scanAddressAt(l.src, l.pos); ok {
 		l.advanceTo(end)
 		return l.token(start, kind), nil
@@ -251,6 +287,50 @@ func symbolKind(b byte) (TokenKind, bool) {
 	return TokenOperator, true
 }
 
+const (
+	bytestringHexPrefix = "hex:"
+	// bytestringMinPairs is the length below which BIRD reads a colon-separated hex
+	// run as a MAC address or an IPv6 address instead.
+	bytestringMinPairs = 10
+)
+
+// An unprefixed run must end at a word boundary because BIRD prefers the longer identifier.
+func scanBytestringAt(src string, pos int) (int, bool) {
+	if strings.HasPrefix(src[pos:], bytestringHexPrefix) {
+		return scanHexPairs(src, pos+len(bytestringHexPrefix), 0), true
+	}
+	end := scanHexPairs(src, pos, bytestringMinPairs)
+	if end == pos || (end < len(src) && isWordByte(src[end])) {
+		return 0, false
+	}
+	return end, true
+}
+
+func scanHexPairs(src string, pos, minPairs int) int {
+	plainEnd, plainPairs := pos, 0
+	for isHexPairAt(src, plainEnd) {
+		plainEnd += 2
+		plainPairs++
+	}
+	colonEnd, colonPairs := pos, 0
+	for isHexPairAt(src, colonEnd) {
+		colonEnd += 2
+		colonPairs++
+		if colonEnd >= len(src) || src[colonEnd] != ':' || !isHexPairAt(src, colonEnd+1) {
+			break
+		}
+		colonEnd++
+	}
+	end, pairs := plainEnd, plainPairs
+	if colonEnd > plainEnd {
+		end, pairs = colonEnd, colonPairs
+	}
+	if pairs < minPairs {
+		return pos
+	}
+	return end
+}
+
 const addressBytes = "0123456789abcdefABCDEF:."
 
 // scanAddressAt recognizes the address at pos with its optional prefix length and
@@ -296,6 +376,12 @@ func scanPrefixLength(src string, from int) (int, bool) {
 // BIRD requires both numbers, so "{24}" is not a range and its brace opens a block.
 func scanPrefixRange(src string, from int) (int, bool) {
 	i := skipSpace(src, from)
+	if i < len(src) && (src[i] == '+' || src[i] == '-') {
+		after := skipSpace(src, i+1)
+		if after < len(src) && (src[after] == ',' || src[after] == ']') {
+			return i + 1, true
+		}
+	}
 	if i >= len(src) || src[i] != '{' {
 		return 0, false
 	}
@@ -338,6 +424,15 @@ func skipSpace(src string, from int) int {
 func isSpaceByte(b byte) bool { return b == ' ' || b == '\t' || b == '\n' }
 func isDigit(b byte) bool     { return b >= '0' && b <= '9' }
 func isHexLetter(b byte) bool { return b >= 'a' && b <= 'f' || b >= 'A' && b <= 'F' }
+func isHexPairAt(src string, pos int) bool {
+	return pos+1 < len(src) && isHexLetterOrDigit(src[pos]) && isHexLetterOrDigit(src[pos+1])
+}
+
+func isHexLetterOrDigit(b byte) bool { return isDigit(b) || isHexLetter(b) }
+
+func isQuotedSymbolByte(b byte) bool {
+	return isWordByte(b) || b == '-' || b == '.' || b == ':'
+}
 func isWordByte(b byte) bool {
 	return b == '_' || isDigit(b) || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }

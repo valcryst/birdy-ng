@@ -55,6 +55,28 @@ var protocolKindName = map[protocolType]string{
 // Every protocol accepts these channel openers, so they are not repeated in each list.
 var channelDeclarationKeys = []string{"ipv4", "ipv6", "roa4", "roa6"}
 
+var bgpChannelDeclarationKeys = []string{
+	"ipv4", "ipv6", "ipv4 multicast", "ipv6 multicast", "ipv4 mpls", "ipv6 mpls",
+	"vpn4 mpls", "vpn6 mpls", "vpn4 multicast", "vpn6 multicast", "flow4", "flow6", "evpn", "mpls", "neighbors",
+}
+
+func BGPChannelNames() []string {
+	return append([]string(nil), bgpChannelDeclarationKeys...)
+}
+
+var bgpChannelOptionKeys = []string{
+	"aigp", "cost", "debug", "domain", "export in", "export settle time", "export table", "graceful restart",
+	"import table", "label policy", "label range", "long lived graceful restart", "long lived stale time", "mandatory",
+	"max long lived stale time", "min long lived stale time", "missing lladdr",
+	"next hop prefer local", "require add paths", "require extended next hop", "validate",
+}
+
+var bgpCommonProtocolKeys = []string{
+	"debug", "description", "disable rx", "dynamic name", "dynamic name digits",
+	"hostname", "igp metric", "interface", "interface range", "med metric", "mrtdump", "restart time",
+	"router id", "start delay time", "thread group", "vrf",
+}
+
 var channelOptionKeys = []string{
 	"add paths", "advertise hostname", "base table", "default bgp_local_pref",
 	"default bgp_med", "export", "export filter", "export keep filtered",

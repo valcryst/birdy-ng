@@ -7,6 +7,8 @@ const (
 	builderNumber
 	builderEnum
 	builderASReference
+	builderSymbol
+	builderAddress
 )
 
 const (
@@ -25,6 +27,7 @@ const (
 	directionModeAll    = "all"
 	directionModeFilter = "filter"
 	directionModeChain  = "chain"
+	directionModeSource = "source"
 )
 
 // builderOption is one BIRD statement of the form "<Statement> <value>;". The
@@ -59,6 +62,7 @@ var bgpTemplateSessionOptions = []builderOption{
 	{Input: "ttlSecurity", Group: builderGroupTransport, Statement: "ttl security", Label: "TTL security (GTSM)", Kind: builderSwitch},
 	{Input: "bfd", Group: builderGroupTransport, Statement: "bfd", Label: "BFD", Kind: builderSwitch,
 		Hint: "A multihop session with BFD needs a local address, which a peer supplies."},
+	{Input: "deterministicMed", Group: builderGroupSession, Statement: "deterministic med", Label: "Deterministic MED", Kind: builderSwitch},
 	{Input: "enforceFirstAS", Group: builderGroupSession, Statement: "enforce first as", Label: "Enforce first AS", Kind: builderSwitch,
 		Hint: "Off for route servers, which do not put their own AS first."},
 	{Input: "gracefulRestart", Group: builderGroupTransport, Statement: "graceful restart", Label: "Graceful restart", Kind: builderEnum,
@@ -69,6 +73,8 @@ var bgpTemplateSessionOptions = []builderOption{
 }
 
 var bgpTemplateChannelOptions = []builderOption{
+	{Input: "table", Statement: "table", Label: "Routing table", Kind: builderSymbol},
+	{Input: "next_hop_address", Statement: "next hop address", Label: "Next hop address", Kind: builderAddress},
 	{Input: "next_hop_self", Statement: "next hop self", Label: "Next hop self", Kind: builderEnum,
 		Choices: []string{"on", "off", "ebgp", "ibgp"}},
 	{Input: "keep_filtered", Statement: "import keep filtered", Label: "Keep filtered routes", Kind: builderSwitch,

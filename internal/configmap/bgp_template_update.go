@@ -1,6 +1,7 @@
 package configmap
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
@@ -62,12 +63,12 @@ func (u *draftBuilder) changeBGPTemplate(draft BGPTemplateDraft, object string, 
 		if !u.bgpTemplateBodyValid(draft, object) {
 			return
 		}
-		body, err := birdcfg.RestoreConfigSecretMasks(ref.source()[open+1:closeAt], draft.Body)
+		body, err := birdcfg.RestoreConfigSecretMasks(ref.source()[open+1:closeAt], BGPTemplateDraftBody(draft))
 		if err != nil {
 			u.block(object, "body", err.Error(), ref.node.Span)
 			return
 		}
-		u.edits = append(u.edits, birdcfg.Edit{Span: editSpan(ref.file.Source.Path, open+1, closeAt), Text: "\n" + body + "\n"})
+		u.edits = append(u.edits, birdcfg.Edit{Span: editSpan(ref.file.Source.Path, open+1, closeAt), Text: body})
 	default:
 		u.block(object, "", reasonKindUnknown, ref.node.Span)
 	}
@@ -78,8 +79,10 @@ func (u *draftBuilder) bgpTemplateBodyValid(draft BGPTemplateDraft, object strin
 		u.block(object, "template", reasonTemplateHead, birdcfg.Span{})
 		return false
 	}
-	file, diagnostics := birdcfg.ParseFile("draft template", bgpTemplateText(draft))
-	if len(diagnostics) == 0 && len(file.Nodes) == 1 && file.Nodes[0].Kind == birdcfg.NodeTemplate && isBlock(file.Source.Text, file.Nodes[0]) {
+	text := bgpTemplateText(draft)
+	file, diagnostics := birdcfg.ParseFile("draft template", text)
+	if len(diagnostics) == 0 && len(file.Nodes) == 1 && file.Nodes[0].Kind == birdcfg.NodeTemplate &&
+		file.Nodes[0].Span.End.Offset == len(text) && isBlock(text, file.Nodes[0]) {
 		return true
 	}
 	u.block(object, "body", "enter the options of one BGP template", birdcfg.Span{})
@@ -91,35 +94,56 @@ func bgpTemplateText(draft BGPTemplateDraft) string {
 	if draft.Parent != "" {
 		head += " from " + draft.Parent
 	}
-	return head + " {\n" + draft.Body + "\n}"
+	return head + " {" + BGPTemplateDraftBody(draft) + "}"
+}
+
+func BGPTemplateDraftBody(draft BGPTemplateDraft) string {
+	if draft.ExactBody {
+		return draft.Body
+	}
+	return "\n" + draft.Body + "\n"
 }
 
 // BGPTemplateCloneBody omits authentication because a copy should not share credentials.
-func BGPTemplateCloneBody(body string) string {
+func BGPTemplateCloneBody(body string) (string, error) {
 	file, diagnostics := birdcfg.ParseFile("clone template", body)
 	if len(diagnostics) != 0 {
-		return ""
+		return "", errors.New("The template body could not be read for cloning.")
 	}
-	var out strings.Builder
-	last := 0
-	for _, node := range file.Nodes {
-		switch headKey(node) {
-		case "password", "authentication", "keys":
-			out.WriteString(body[last:node.Span.Start.Offset])
-			last = node.Span.End.Offset
+	var edits []birdcfg.Edit
+	var walk func([]*birdcfg.Node) bool
+	walk = func(nodes []*birdcfg.Node) bool {
+		for _, node := range nodes {
+			if node.Kind == birdcfg.NodeInclude {
+				return false
+			}
+			if len(node.Head) == 0 {
+				continue
+			}
+			if key := strings.Trim(node.Head[0].Text, "'"); key == "password" || key == "authentication" || key == "keys" || key == "key" || key == "passwords" {
+				edits = append(edits, birdcfg.Edit{Span: node.Span})
+			} else if !walk(node.Body) {
+				return false
+			}
 		}
+		return true
 	}
-	out.WriteString(body[last:])
-	masked, err := birdcfg.MaskConfigSecrets(out.String())
+	if !walk(file.Nodes) {
+		return "", errors.New("Templates with includes cannot be cloned safely because the included file may contain credentials.")
+	}
+	cloned, err := birdcfg.ApplyEdits(file, edits)
 	if err != nil {
-		return ""
+		return "", errors.New("The template authentication statements could not be removed safely.")
 	}
-	return masked
+	return birdcfg.MaskConfigSecrets(cloned)
 }
 
-// BGPTemplateBody excludes the head so edits keep a template's parent and name.
-func BGPTemplateBody(src string, node *birdcfg.Node) (string, bool) {
-	return blockBodyText(src, node)
+func BGPTemplateParts(src string, node *birdcfg.Node) (head, body, tail string, ok bool) {
+	open, closeAt, ok := blockBodyOffsets(src, node)
+	if !ok {
+		return "", "", "", false
+	}
+	return src[node.Span.Start.Offset : open+1], src[open+1 : closeAt], src[closeAt:node.Span.End.Offset], true
 }
 
 // BGPTemplateHead reads the declaration line BGPTemplateBody leaves out, so an

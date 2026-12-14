@@ -76,6 +76,11 @@ func globalChildContext(head []Token) blockContext {
 }
 
 func protocolChildContext(parent blockContext, head []Token) blockContext {
+	if parent.kind == kindProtocol && parent.proto == protocolBGP {
+		if count, ok := matchOptionKey(head, bgpChannelDeclarationKeys); ok && count == len(head) {
+			return blockContext{kind: kindChannel, proto: protocolBGP}
+		}
+	}
 	switch firstTokenText(head) {
 	case "ipv4", "ipv6", "roa4", "roa6":
 		return blockContext{kind: kindChannel}
@@ -93,10 +98,9 @@ func protocolChildContext(parent blockContext, head []Token) blockContext {
 
 // BIRD's inline "import filter { ... }" and "export filter { ... }" hold commands, not options.
 func opensFilterBody(head []Token) bool {
-	if len(head) < 2 || head[1].Text != "filter" {
-		return false
-	}
-	return head[0].Text == "import" || head[0].Text == "export"
+	return len(head) >= 2 && (head[0].Text == "import" || head[0].Text == "export") &&
+		(head[1].Text == "filter" || (head[0].Text == "export" && head[1].Text == "in" &&
+			len(head) >= 4 && head[3].Text == "filter"))
 }
 
 func protocolTypeOf(head []Token) protocolType {
@@ -162,8 +166,14 @@ func (c blockContext) optionTables() ([][]string, string, bool) {
 		if !known {
 			return nil, "", false
 		}
+		if c.proto == protocolBGP {
+			return [][]string{keys, channelDeclarationKeys, bgpChannelDeclarationKeys, bgpCommonProtocolKeys}, protocolKindName[c.proto], true
+		}
 		return [][]string{keys, channelDeclarationKeys}, protocolKindName[c.proto], true
 	case kindChannel:
+		if c.proto == protocolBGP {
+			return [][]string{channelOptionKeys, bgpChannelOptionKeys}, "a channel", true
+		}
 		return [][]string{channelOptionKeys}, "a channel", true
 	case kindOSPFArea:
 		return [][]string{ospfAreaOptionKeys}, "an ospf area", true

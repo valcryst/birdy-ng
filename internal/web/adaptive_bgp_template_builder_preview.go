@@ -53,29 +53,53 @@ func (s *Server) bgpTemplateBuilderPreview(r *http.Request) (bgpTemplatePreviewR
 	if !valid {
 		return bgpTemplatePreviewResp{previewResp: previewResp{Err: "Reload the page: the form does not name the draft view it was loaded with."}}, nil
 	}
-	v, _ := s.adaptiveBGPTemplateFormView("", "")
+	namePath := r.PathValue("name")
+	v, found := s.adaptiveBGPTemplateFormView(namePath, "")
+	if !found {
+		return bgpTemplatePreviewResp{previewResp: previewResp{Err: "This BGP template no longer exists."}}, nil
+	}
 	if v.Err != "" {
 		return bgpTemplatePreviewResp{previewResp: previewResp{Err: v.Err}}, nil
 	}
-	v.chooseDestination(r)
+	if v.IsNew {
+		v.chooseDestination(r)
+	}
 	s.loadBuilderCatalog(&v, v.File)
 	body, ok := v.postedBody(r)
 	if !ok {
-		return bgpTemplatePreviewResp{previewResp: previewResp{Fields: v.Builder.Errs}}, nil
+		fields := v.Builder.Errs
+		err := v.Err
+		if len(fields) != 0 {
+			err = ""
+		}
+		return bgpTemplatePreviewResp{previewResp: previewResp{Fields: fields, Err: err}}, nil
 	}
-	name := strings.TrimSpace(r.PostFormValue("name"))
-	if name == "" {
-		name = bgpTemplatePreviewName
+	name, kind := namePath, configmap.ChangeUpdate
+	if v.IsNew {
+		name, kind = strings.TrimSpace(r.PostFormValue("name")), configmap.ChangeCreate
+		if name == "" {
+			name = bgpTemplatePreviewName
+		}
 	}
-	change := configmap.BGPTemplateDraft{Name: name, File: v.File, Kind: configmap.ChangeCreate, Body: body}
+	change := configmap.BGPTemplateDraft{Name: name, File: v.File, Kind: kind, Body: body, ExactBody: !v.IsNew}
+	if !v.IsNew {
+		if refusal := v.restoreEditSecrets(&change); refusal != "" {
+			return bgpTemplatePreviewResp{previewResp: previewResp{Err: refusal}}, nil
+		}
+	}
+	result := body
+	if !v.IsNew {
+		result = v.Head + result + v.Tail
+	}
+	result = birdcfg.RedactConfigSecrets(result)
 	staged, outcome, err := s.stagedBGPTemplateChange(change, shown)
 	if err != nil {
 		return bgpTemplatePreviewResp{}, err
 	}
 	if stagedConfigRefused(outcome) {
-		return bgpTemplatePreviewResp{previewResp: previewResp{Err: adaptiveOutcomeText(outcome)}, Body: &body}, nil
+		return bgpTemplatePreviewResp{previewResp: previewResp{Err: adaptiveOutcomeText(outcome)}, Body: &result}, nil
 	}
-	resp := bgpTemplatePreviewResp{previewResp: adaptiveTemplateBlockPreview(staged.candidate, name), Body: &body}
+	resp := bgpTemplatePreviewResp{previewResp: adaptiveTemplateBlockPreview(staged.candidate, name), Body: &result}
 	if refusal := s.adaptiveCandidateCheckRefusal(r.Context(), staged); refusal != "" {
 		resp.Err = refusal
 	}

@@ -541,6 +541,7 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /peers/templates/{name}/edit", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePeerTemplateSave)))
 	s.mux.Handle("POST /peers/templates/{name}/delete", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePeerTemplateDelete)))
 	s.mux.Handle("POST /peers/templates/new/preview", s.requireAuth(s.handleBGPTemplateBuilderPreview))
+	s.mux.Handle("POST /peers/templates/{name}/edit/preview", s.requireAuth(s.handleBGPTemplateBuilderPreview))
 	if s.peeringDB {
 		s.mux.Handle("GET /api/peeringdb/{asn}", s.requireAuth(s.handlePeeringDBLookup))
 	}

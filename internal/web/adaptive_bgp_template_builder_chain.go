@@ -42,9 +42,24 @@ func (r *builderRender) direction(channel bgpTemplateChannel, direction string, 
 		return r.filterDirection(channel.Family, direction, d)
 	case directionModeChain:
 		return r.chainDirection(channel.Family, direction, d)
+	case directionModeSource:
+		text, ok := builderDirectionSource(d.Source, channel.Family, direction)
+		if !ok || d.Filter != "" || d.hasChainInput() {
+			r.problems.add(prefix+"_source", "Enter one BIRD "+direction+" statement.")
+			return nil
+		}
+		return builderIndentLines(text, builderIndentChannel)
 	}
 	r.problems.add(prefix+"_mode", "Choose one of the offered modes.")
 	return nil
+}
+
+func builderDirectionSource(text, family, direction string) (string, bool) {
+	file, nodes, ok := templateBuilderStatements(text, family)
+	if !ok || len(nodes) != 1 || templateNodeDirection(nodes[0]) != direction {
+		return "", false
+	}
+	return templateNodeText(file.Source.Text, nodes[0]), true
 }
 
 func (r *builderRender) filterDirection(family, direction string, d bgpTemplateDirection) []string {

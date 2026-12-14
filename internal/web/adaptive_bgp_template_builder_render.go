@@ -2,12 +2,11 @@ package web
 
 import (
 	"fmt"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 const (
@@ -87,6 +86,9 @@ func (r *builderRender) option(option builderOption, value, field, indent string
 		r.problems.add(field, message)
 		return nil
 	}
+	if option.Input == "multihop" && value == "direct" {
+		return []string{indent + "direct;"}
+	}
 	return []string{indent + option.Statement + " " + value + ";"}
 }
 
@@ -101,9 +103,20 @@ func (o builderOption) problem(value string) string {
 			return "Choose one of the offered values."
 		}
 	case builderNumber:
+		if o.Input == "multihop" && value == "direct" {
+			return ""
+		}
 		return builderNumberProblem(value, o.Min, o.Max, o.AllowZero)
 	case builderASReference:
 		return builderASProblem(value)
+	case builderSymbol:
+		if !builderSymbolPattern.MatchString(value) {
+			return "Enter a BIRD symbol."
+		}
+	case builderAddress:
+		if ip, err := netip.ParseAddr(value); err != nil || ip.Zone() != "" {
+			return "Enter an IPv4 or IPv6 address."
+		}
 	}
 	return ""
 }
@@ -199,12 +212,7 @@ func (r *builderRender) extra(text, field, family, indent string) []string {
 // builderExtraProblem reads the text back inside the block it will be written
 // into, so a stray brace cannot close that block early.
 func builderExtraProblem(text, family string) string {
-	wrapped := "template bgp x {\n" + text + "\n}\n"
-	if family != "" {
-		wrapped = "template bgp x {\n" + family + " {\n" + text + "\n};\n}\n"
-	}
-	file, diagnostics := birdcfg.ParseFile("template extra", wrapped)
-	if len(diagnostics) != 0 || len(file.Nodes) != 1 || file.Nodes[0].Kind != birdcfg.NodeTemplate {
+	if _, _, ok := templateBuilderStatements(text, family); !ok {
 		return "These statements do not read as BIRD code inside this block."
 	}
 	return ""

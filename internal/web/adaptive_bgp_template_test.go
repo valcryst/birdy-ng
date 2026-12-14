@@ -23,7 +23,9 @@ func TestAdaptiveBGPTemplateLifecycleStagesConfigChanges(t *testing.T) {
 	clearBGPTemplateTestDraft(t, env)
 
 	edit := list + "/" + name + "/edit"
-	assertSeeOther(t, postAdaptiveForm(t, env, edit, url.Values{"body": {body + "\n  multihop 2;"}}), "edit")
+	assertSeeOther(t, postAdaptiveForm(t, env, edit, url.Values{
+		"mode": {builderModeSource}, "block": {"template bgp " + name + " {\n" + body + "\n  multihop 2;\n}"},
+	}), "edit")
 	edited := writtenCandidateContent(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf")
 	if !strings.Contains(edited, body+"\n  multihop 2;\n}") {
 		t.Fatal("the edit did not change the template body")
@@ -63,12 +65,11 @@ func TestAdaptiveBGPTemplateFormShowsTheDeclarationLineItKeeps(t *testing.T) {
 		"child":   "template bgp child from verizon {",
 	} {
 		page := env.do(t, "GET", "/peers/templates/"+name+"/edit", nil).Body.String()
-		head := `<div class="source-head mono">` + want + `</div>`
-		if !strings.Contains(page, head) {
-			t.Errorf("%s: the form should contain %q", name, head)
+		if !strings.Contains(page, `spellcheck="false">`+want+"\n") || !strings.Contains(page, "\n}</textarea>") {
+			t.Errorf("%s: the textarea should include the complete declaration with both braces", name)
 		}
-		if !strings.Contains(page, `<div class="source-tail mono">}</div>`) {
-			t.Errorf("%s: the form should close the block it edits", name)
+		if strings.Contains(page, `class="source-head`) || strings.Contains(page, `class="source-tail`) {
+			t.Errorf("%s: braces must not be separate from the block", name)
 		}
 	}
 }

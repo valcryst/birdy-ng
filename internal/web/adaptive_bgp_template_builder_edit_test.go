@@ -1,0 +1,230 @@
+package web
+
+import (
+	"encoding/json"
+	"maps"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
+)
+
+const templateEditFixture = `define LOCAL_AS = 65547;
+ipv4 table transit4;
+flow4 table flows4;
+
+` + adaptivePeerConf + `
+filter late_v4 { accept; }
+
+template bgp inherited from verizon {
+  local as LOCAL_AS;
+  graceful restart; # RFC 4724
+  deterministic med yes;
+  med metric on;
+  igp metric off;
+  multihop;
+  description "Transit";
+  authentication md5;
+  password "template-test-secret";
+  ipv4 {
+    table transit4;
+    import filter { if net ~ [ 192.0.2.0/24+ ] then reject; else accept; };
+    export    filter late_v4;
+    next hop address 192.0.2.1;
+    import limit 100;
+    rpki reload off;
+  };
+  flow4 { table flows4; validate off; import none; export none; };
+  ipv6;
+}
+`
+
+func TestBGPTemplateBuilderEditRoundTrip(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), templateEditFixture)
+	adoptValidAdaptiveConfig(t, env)
+	const path = "/peers/templates/inherited/edit"
+	page := env.do(t, "GET", path, nil).Body.String()
+	for _, want := range []string{
+		`value="LOCAL_AS"`, `name="deterministicMed"`, `value="64"`, `value="transit4"`, `value="192.0.2.1"`,
+		`value="source" selected`, `value="disable" selected`, `>description</label>`, `>validate</label>`,
+		`data-channel-card="flow4"`, `template bgp inherited from verizon {`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("edit page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "template-test-secret") {
+		t.Fatal("an existing password reached the edit page")
+	}
+	if strings.Contains(page, `value="late_v4" data-visible-in=","`) {
+		t.Fatal("edit picker ignored the template's actual location")
+	}
+
+	form := builderForm(
+		"localAS", "LOCAL_AS", "gracefulRestart", "on", "deterministicMed", "on", "multihop", "64",
+		"ipv4_channel", "1", "ipv4_table", "transit4", "ipv4_import_mode", "source",
+		"ipv4_import_source", "import filter { if net ~ [ 192.0.2.0/24+ ] then reject; else accept; };",
+		"ipv4_export_mode", "filter", "ipv4_export_filter", "late_v4", "ipv4_next_hop_address", "192.0.2.1",
+		"ipv4_import_limit", "100", "ipv4_import_limit_action", "disable",
+		"flow4_channel", "1", "flow4_table", "flows4", "flow4_import_mode", "none", "flow4_export_mode", "none",
+		"ipv6_channel", "1",
+	)
+	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "no change")
+	if _, present, err := localDrafts(t, env).CurrentDraft(); err != nil || present {
+		t.Fatalf("no-op left a draft: present=%v err=%v", present, err)
+	}
+
+	form.Set("deterministicMed", "off")
+	form.Set("ipv4_import_source", "import where net ~ [ 192.0.2.0/24+ ];")
+	form.Set("draftView", shownDraftView(t, env, path))
+	var preview bgpTemplatePreviewResp
+	if err := json.Unmarshal(env.do(t, "POST", path+"/preview", form).Body.Bytes(), &preview); err != nil {
+		t.Fatal(err)
+	}
+	if preview.Err != "" || len(preview.Fields) > 0 || !strings.Contains(preview.Preview, "deterministic med off;") ||
+		preview.Body == nil || !strings.HasPrefix(*preview.Body, "template bgp inherited from verizon {") ||
+		strings.Contains(*preview.Body, "template-test-secret") || preview.File != "bgp.d/verizon.conf" {
+		t.Fatalf("edit preview = %+v", preview)
+	}
+	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "stage")
+	changes := storedDraft(t, env).Changes
+	if strings.Contains(changes.BGPTemplates[0].Body, "template-test-secret") {
+		t.Fatal("an unchanged password reached the draft")
+	}
+	want := strings.Replace(templateEditFixture, "deterministic med yes;", "deterministic med off;", 1)
+	want = strings.Replace(want, "import filter { if net ~ [ 192.0.2.0/24+ ] then reject; else accept; };", "import where net ~ [ 192.0.2.0/24+ ];", 1)
+	assertAdaptiveCandidateExact(t, env, changes, "bgp.d/verizon.conf", want)
+	if page := env.do(t, "GET", path, nil).Body.String(); !strings.Contains(page, "import where net ~ [ 192.0.2.0/24&#43; ];") && !strings.Contains(page, "import where net ~ [ 192.0.2.0/24+ ];") {
+		t.Fatal("edit page did not reload the staged filter")
+	}
+
+	form.Set("deterministicMed", "on")
+	form.Set("flow4_remove", "1")
+	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "stage again")
+	want = strings.Replace(want, "deterministic med off;", "deterministic med on;", 1)
+	want = strings.Replace(want, "flow4 { table flows4; validate off; import none; export none; };", "", 1)
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
+}
+
+func TestBGPTemplateBuilderEditsIndividualStatements(t *testing.T) {
+	const body = `
+  local 192.0.2.1 as LOCAL_AS;
+  description "before"; # adjacent comment
+  ipv4 { export in 192.0.2.0/24 filter { if true then accept; else reject; }; };
+  ipv6; # bare channel
+`
+	editor := readBGPTemplateEdit(body, bgpTemplateCatalog{}, "bird.conf")
+	if editor == nil || !editor.shadowed["localAS"] || len(editor.statements[""]) != 2 || editor.base.Channels[0].Export.Mode != directionModeSource {
+		t.Fatalf("incorrect projection: %+v", editor)
+	}
+	post := editor.base
+	post.Channels = slices.Clone(post.Channels)
+	post.Channels[1].Options = maps.Clone(post.Channels[1].Options)
+	post.Statements = map[string]string{editor.statements[""][1].Input: `description "after";`}
+	post.Channels[1].Options["next_hop_self"] = "on"
+	got, problems := editor.body(post, bgpTemplateCatalog{}, "bird.conf")
+	want := strings.Replace(body, `description "before"`, `description "after"`, 1)
+	want = strings.Replace(want, "ipv6;", "ipv6 {\n    next hop self on;\n  };", 1)
+	if len(problems) != 0 || got != want {
+		t.Fatalf("edit produced %q (%v), want %q", got, problems, want)
+	}
+}
+
+func TestBGPTemplateBlockEditKeepsDeclaration(t *testing.T) {
+	env := builderEnv(t)
+	const path = "/peers/templates/verizon/edit"
+	form := url.Values{"mode": {builderModeSource}, "block": {"template bgp renamed { multihop 2; }"}}
+	rec := postAdaptiveForm(t, env, path, form)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Keep the template declaration") {
+		t.Fatalf("changed declaration got %d", rec.Code)
+	}
+	if _, present, err := localDrafts(t, env).CurrentDraft(); err != nil || present {
+		t.Fatalf("header change left a draft: present=%v err=%v", present, err)
+	}
+}
+
+func TestBGPTemplateBuilderReadsNumberedChains(t *testing.T) {
+	const body = ` ipv4 {
+    import filter {
+      # birdy-chain: ipv4 import
+      if (source = RTS_BGP) then reject; # operator note
+      accept;
+    };
+  }; `
+	const valid = ` ipv4 {
+    import filter {
+      # birdy-chain: ipv4 import
+      accept;
+    };
+  }; `
+	for _, test := range []struct{ body, mode string }{{body, directionModeSource}, {valid, directionModeChain}} {
+		edit := readBGPTemplateEdit(test.body, bgpTemplateCatalog{}, "bird.conf")
+		if edit == nil || edit.base.Channels[0].Import.Mode != test.mode {
+			t.Fatalf("filter did not load in %s mode", test.mode)
+		}
+		got, problems := edit.body(edit.base, bgpTemplateCatalog{}, "bird.conf")
+		if len(problems) > 0 || got != test.body {
+			t.Fatalf("round trip = %q, %v", got, problems)
+		}
+	}
+}
+
+func TestBGPTemplateBuilderKeepsPendingPassword(t *testing.T) {
+	for _, existing := range []bool{false, true} {
+		name := "add"
+		if existing {
+			name = "replace"
+		}
+		t.Run(name, func(t *testing.T) {
+			env := localPeerEnv(t)
+			const path = "/peers/templates/credential_test/edit"
+			const head = "template bgp credential_test {\n  authentication md5;\n"
+			const first = `  password "saved-password";` + "\n"
+			const next = `  password "staged-password";` + "\n"
+			base := head
+			if existing {
+				base += first
+			}
+			writeAdaptiveFile(t, peerFile(env), adaptivePeerConf+"\n"+base+"}\n")
+			adoptValidAdaptiveConfig(t, env)
+			assertSeeOther(t, postAdaptiveForm(t, env, path, url.Values{
+				"mode": {builderModeSource}, "block": {head + next + "}"},
+			}), "stage password")
+			edit := builderForm("deterministicMed", "on", "draftView", shownDraftView(t, env, path))
+			rec := env.do(t, "POST", path+"/preview", edit)
+			if body := rec.Body.String(); strings.Contains(body, "staged-password") || !strings.Contains(body, "********") || !strings.Contains(body, "deterministic med on;") {
+				t.Fatal("preview did not mask the pending password and retain the new option")
+			}
+			assertSeeOther(t, postAdaptiveForm(t, env, path, edit), "stage independent edit")
+			assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf",
+				adaptivePeerConf+"\n"+head+next+"  deterministic med on;\n}\n")
+		})
+	}
+}
+
+func TestBGPTemplateBuilderKeepsUnchangedDirectionFormatting(t *testing.T) {
+	env := localPeerEnv(t)
+	const path = "/peers/templates/formatting/edit"
+	const block = "template bgp formatting {\n  ipv4 {\n    import filter {\n      accept;\n    };\n    export   none;\n  };\n}"
+	original := adaptivePeerConf + "\n" + block + "\n"
+	writeAdaptiveFile(t, peerFile(env), original)
+	adoptValidAdaptiveConfig(t, env)
+	assertSeeOther(t, postAdaptiveForm(t, env, path, builderForm(
+		"ipv4_channel", "1", "ipv4_import_mode", "source", "ipv4_import_source", "import filter {\n      accept;\n    };", "ipv4_export_mode", "none", "deterministicMed", "on",
+	)), "stage builder edit")
+	want := strings.Replace(original, "    export   none;\n  };\n}", "    export   none;\n  };\n  deterministic med on;\n}", 1)
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
+}
+
+func TestBGPTemplateEditMasksTCPAOBytestring(t *testing.T) {
+	const source = "\n  authentication ao;\n  keys { key { id 1; secret hex:12345678; }; };\n"
+	body := birdcfg.RedactConfigSecrets(source)
+	editor := readBGPTemplateEdit(body, bgpTemplateCatalog{}, "bird.conf")
+	if editor == nil || strings.Contains(body, "12345678") || !strings.Contains(body, "hex:2a2a2a2a2a2a2a2a") {
+		t.Fatalf("failed to parse the masked template: %q", body)
+	}
+}

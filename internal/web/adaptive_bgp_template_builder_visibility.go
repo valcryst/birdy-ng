@@ -92,6 +92,20 @@ func (s *Server) loadBuilderCatalog(v *adaptiveBGPTemplateView, scope string) {
 	}
 	builder.Catalog = newBGPTemplateCatalog(files)
 	builder.Catalog.declaredBefore = make(map[string]map[string]bool, len(v.Files))
+	if !v.IsNew {
+		if names, ok := namesBeforeTemplate(files, v.Name); ok {
+			builder.Catalog.declaredBefore[v.File] = names
+		}
+		builder.Edit = readBGPTemplateEdit(v.Body, builder.Catalog, v.File)
+		if builder.Edit == nil {
+			builder.State.Mode = builderModeSource
+			builder.State.RawEdited = true
+			builder.Notice = "The template statements could not be loaded."
+		} else {
+			builder.State = builder.Edit.base
+		}
+		return
+	}
 	for _, file := range v.Files {
 		if scope != "" && file.Path != scope {
 			continue
@@ -113,13 +127,16 @@ func (s *Server) declaredBeforeTemplate(builder *bgpTemplateBuilderView, file st
 	if err != nil || len(blockers) != 0 {
 		return nil, false
 	}
-	order := newReadOrder(candidate.parsed.Files)
-	projection := configmap.ProjectConfig(&birdcfg.ParsedConfig{Files: candidate.parsed.Files})
+	return namesBeforeTemplate(candidate.parsed.Files, bgpTemplateProbeName)
+}
+
+func namesBeforeTemplate(files []*birdcfg.File, name string) (map[string]bool, bool) {
+	order := newReadOrder(files)
+	projection := configmap.ProjectConfig(&birdcfg.ParsedConfig{Files: files})
 	for _, template := range projection.PeerTemplates {
-		if template.Name == bgpTemplateProbeName {
+		if template.Name == name {
 			if at, ok := order.at(template.Span); ok {
 				names := declaredBeforePosition(projection, order, at)
-				files := candidate.parsed.Files
 				for _, define := range numericASNDefines(files, configmap.ConfigDeclarationCounts(files)) {
 					if order.before(define.span, at) {
 						names[define.Name] = true
