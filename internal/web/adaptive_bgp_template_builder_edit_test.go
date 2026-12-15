@@ -52,10 +52,14 @@ func TestBGPTemplateBuilderEditRoundTrip(t *testing.T) {
 		`value="LOCAL_AS"`, `name="deterministicMed"`, `value="64"`, `value="transit4"`, `value="192.0.2.1"`,
 		`value="source" selected`, `value="disable" selected`,
 		`data-channel-card="flow4"`, `template bgp inherited from verizon {`,
+		`id="name" name="name" class="mono" value="inherited"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("edit page lacks %q", want)
 		}
+	}
+	if strings.Contains(page, `<span class="hint">Config file</span>`) {
+		t.Error("the edit page still shows the redundant config file field")
 	}
 	if strings.Contains(page, "template-test-secret") {
 		t.Fatal("an existing password reached the edit page")
@@ -108,6 +112,38 @@ func TestBGPTemplateBuilderEditRoundTrip(t *testing.T) {
 	want = strings.Replace(want, "deterministic med off;", "deterministic med on;", 1)
 	want = strings.Replace(want, "flow4 { table flows4; validate off; import none; export none; };", "", 1)
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
+}
+
+func TestBGPTemplateEditRenamesTemplateAndItsPeers(t *testing.T) {
+	env := localPeerEnv(t)
+	const path = "/peers/templates/verizon/edit"
+	page := env.do(t, "GET", path, nil).Body.String()
+	if !strings.Contains(page, `id="name" name="name" class="mono" value="verizon"`) {
+		t.Fatal("the edit page does not offer the template name for editing")
+	}
+	if strings.Contains(page, `<span class="hint">Config file</span>`) {
+		t.Fatal("the edit page still shows the redundant config file field")
+	}
+
+	form := url.Values{
+		"mode":  {builderModeSource},
+		"name":  {"upstream"},
+		"block": {"template bgp verizon {\n  local as 65547;\n  multihop 2;\n  ipv4 {\n    import filter verizon_in;\n    export none;\n  };\n}"},
+	}
+	form.Set("draftView", shownDraftView(t, env, path))
+	preview := decodePreview[bgpTemplatePreviewResp](t, env.do(t, "POST", path+"/preview", form).Body.String())
+	if preview.Err != "" || preview.File != "bgp.d/verizon.conf" ||
+		!strings.Contains(preview.Preview, "template bgp upstream {") ||
+		preview.Body == nil || !strings.HasPrefix(*preview.Body, "template bgp upstream {") {
+		t.Fatalf("rename preview = %+v", preview)
+	}
+	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "stage rename")
+	changes := storedDraft(t, env).Changes
+	if len(changes.BGPTemplates) != 1 || changes.BGPTemplates[0].SetName == nil || *changes.BGPTemplates[0].SetName != "upstream" {
+		t.Fatalf("staged rename = %+v", changes.BGPTemplates)
+	}
+	want := strings.Replace(strings.Replace(adaptivePeerConf, "template bgp verizon {", "template bgp upstream {", 1), "from verizon {", "from upstream {", 1)
+	assertAdaptiveCandidateExact(t, env, changes, "bgp.d/verizon.conf", want)
 }
 
 func TestBGPTemplateBuilderKeepsExistingChannelsUnlessRemoveIsChosen(t *testing.T) {

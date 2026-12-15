@@ -25,6 +25,10 @@ func (u *draftBuilder) applyBGPTemplates(drafts []BGPTemplateDraft) {
 }
 
 func (u *draftBuilder) createBGPTemplate(draft BGPTemplateDraft, object string) {
+	if draft.SetName != nil {
+		u.block(object, "name", "a create has no name to change", birdcfg.Span{})
+		return
+	}
 	if !u.newNameWritable(object, draft.Name) || !u.bgpTemplateBodyValid(draft, object) {
 		return
 	}
@@ -49,12 +53,19 @@ func (u *draftBuilder) createBGPTemplate(draft BGPTemplateDraft, object string) 
 func (u *draftBuilder) changeBGPTemplate(draft BGPTemplateDraft, object string, ref blockRef) {
 	switch draft.Kind {
 	case ChangeDelete:
+		if draft.SetName != nil {
+			u.block(object, "name", "a delete carries no name to change", birdcfg.Span{})
+			return
+		}
 		if u.index.usedByAnother(draft.Name) {
 			u.block(object, "", reasonNameInUse, ref.node.Span)
 			return
 		}
 		u.edits = append(u.edits, deleteStatement(ref))
 	case ChangeUpdate:
+		if !u.renameBGPTemplate(draft, object, ref) {
+			return
+		}
 		open, closeAt, ok := blockBodyOffsets(ref.source(), ref.node)
 		if !ok {
 			u.block(object, "", reasonBlockNoBody, ref.node.Span)

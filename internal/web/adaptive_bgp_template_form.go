@@ -18,6 +18,7 @@ type adaptiveBGPTemplateView struct {
 	ReadOnly bool
 	IsNew    bool
 	Name     string
+	SetName  string
 
 	Head         string
 	Tail         string
@@ -53,7 +54,7 @@ func (s *Server) showAdaptiveBGPTemplateForm(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) adaptiveBGPTemplateFormView(name, clone string) (adaptiveBGPTemplateView, bool) {
-	v := adaptiveBGPTemplateView{Active: "peers/templates", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Clone: clone}
+	v := adaptiveBGPTemplateView{Active: "peers/templates", ReadOnly: s.readOnly, IsNew: name == "", Name: name, SetName: name, Clone: clone}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
@@ -101,6 +102,10 @@ func fillAdaptiveBGPTemplateView(v adaptiveBGPTemplateView, parsed *birdcfg.Pars
 		for _, draft := range pending {
 			if draft.Name == name && draft.Kind == configmap.ChangeUpdate {
 				v.pendingBody = true
+				if draft.SetName != nil {
+					v.SetName = *draft.SetName
+					head = renamedTemplateHead(head, v.SetName)
+				}
 				restored, err := birdcfg.RestoreConfigSecretMasks(body, configmap.BGPTemplateDraftBody(draft))
 				if err != nil {
 					v.Err = err.Error()
@@ -128,6 +133,18 @@ func fillAdaptiveBGPTemplateView(v adaptiveBGPTemplateView, parsed *birdcfg.Pars
 		return v, true
 	}
 	return v, false
+}
+
+func renamedTemplateHead(head, name string) string {
+	tokens, diagnostics := birdcfg.LexConfigText("template head", head)
+	if len(diagnostics) != 0 || len(tokens) < 3 {
+		return head
+	}
+	span := tokens[2].Span
+	if span.Start.Offset < 0 || span.End.Offset > len(head) || span.End.Offset < span.Start.Offset {
+		return head
+	}
+	return head[:span.Start.Offset] + name + head[span.End.Offset:]
 }
 
 // The block editor reads the head and the body from the file bytes rather than from the
@@ -167,6 +184,15 @@ func (s *Server) saveAdaptiveBGPTemplate(w http.ResponseWriter, r *http.Request,
 		v.chooseDestination(r)
 		change.Name, change.File, change.Kind = v.Name, v.File, configmap.ChangeCreate
 		change.Parent = v.Parent
+	} else {
+		postedName := strings.TrimSpace(r.PostFormValue("name"))
+		if postedName == "" {
+			postedName = v.SetName
+		}
+		v.SetName = postedName
+		if postedName != v.Name {
+			change.SetName = &postedName
+		}
 	}
 	if !remove {
 		s.loadBuilderCatalog(&v, "")
@@ -180,7 +206,7 @@ func (s *Server) saveAdaptiveBGPTemplate(w http.ResponseWriter, r *http.Request,
 			return
 		}
 		change.Body = body
-		if !v.IsNew && v.Err == "" && change.Body == v.Body {
+		if !v.IsNew && v.Err == "" && change.Body == v.Body && change.SetName == nil {
 			s.flashRedirect(w, r, adaptiveBGPTemplatesPath, "No template changes to stage.", false)
 			return
 		}

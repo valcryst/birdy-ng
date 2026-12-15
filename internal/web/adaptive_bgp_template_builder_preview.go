@@ -74,22 +74,31 @@ func (s *Server) bgpTemplateBuilderPreview(r *http.Request) (bgpTemplatePreviewR
 		}
 		return bgpTemplatePreviewResp{previewResp: previewResp{Fields: fields, Err: err}}, nil
 	}
-	name, kind := namePath, configmap.ChangeUpdate
+	name, kind, targetName := namePath, configmap.ChangeUpdate, namePath
 	if v.IsNew {
 		name, kind = strings.TrimSpace(r.PostFormValue("name")), configmap.ChangeCreate
 		if name == "" {
 			name = bgpTemplatePreviewName
 		}
+		targetName = name
 	}
 	change := configmap.BGPTemplateDraft{Name: name, File: v.File, Kind: kind, Body: body, ExactBody: !v.IsNew}
 	if !v.IsNew {
+		postedName := strings.TrimSpace(r.PostFormValue("name"))
+		if postedName == "" {
+			postedName = v.SetName
+		}
+		if postedName != name {
+			change.SetName = &postedName
+			targetName = postedName
+		}
 		if refusal := v.restoreEditSecrets(&change); refusal != "" {
 			return bgpTemplatePreviewResp{previewResp: previewResp{Err: refusal}}, nil
 		}
 	}
 	result := body
 	if !v.IsNew {
-		result = v.Head + result + v.Tail
+		result = renamedTemplateHead(v.Head, targetName) + result + v.Tail
 	}
 	result = birdcfg.RedactConfigSecrets(result)
 	staged, outcome, err := s.stagedBGPTemplateChange(change, shown)
@@ -99,7 +108,7 @@ func (s *Server) bgpTemplateBuilderPreview(r *http.Request) (bgpTemplatePreviewR
 	if stagedConfigRefused(outcome) {
 		return bgpTemplatePreviewResp{previewResp: previewResp{Err: adaptiveOutcomeText(outcome)}, Body: &result}, nil
 	}
-	resp := bgpTemplatePreviewResp{previewResp: adaptiveTemplateBlockPreview(staged.candidate, name), Body: &result}
+	resp := bgpTemplatePreviewResp{previewResp: adaptiveTemplateBlockPreview(staged.candidate, targetName), Body: &result}
 	if refusal := s.adaptiveCandidateCheckRefusal(r.Context(), staged); refusal != "" {
 		resp.Err = refusal
 	}

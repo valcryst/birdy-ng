@@ -76,13 +76,18 @@ type PeerDraft struct {
 }
 
 // BGPTemplateDraft keeps source code separate from the peer option model.
-// A create can target a config file; an edit preserves the existing declaration head.
+// A create can target a config file; an edit preserves the existing declaration head
+// unless SetName renames the template.
 type BGPTemplateDraft struct {
 	Name   string
 	Kind   ChangeKind
 	File   string
 	Parent string
 	Body   string
+
+	// SetName renames the template and every BGP block that inherits from it. A rename
+	// is refused when the old name appears anywhere else or the new name is taken.
+	SetName *string `json:",omitempty"`
 
 	// ExactBody includes the boundary whitespace of an update, unlike older body drafts.
 	ExactBody bool `json:",omitempty"`
