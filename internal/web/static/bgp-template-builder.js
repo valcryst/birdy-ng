@@ -63,6 +63,11 @@
 		var target = event.target;
 		var card = target.closest ? target.closest("[data-channel-card]") : null;
 		if (target.matches && target.matches("[data-direction-mode]")) syncDirection(target.closest("[data-direction-card]"));
+		if (card && target.matches("[data-channel-remove]")) {
+			if (target.checked && !window.confirm("Remove this channel and its settings from the template?")) target.checked = false;
+			showPanel(card.querySelector("[data-channel-settings]"), !target.checked);
+			return;
+		}
 		if (card && target.matches("[data-channel-declare]") && !target.checked) {
 			clearCard(card);
 			return;

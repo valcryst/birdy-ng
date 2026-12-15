@@ -54,8 +54,8 @@ func TestBGPTemplateBuilderSeedsEditAndLeavesCloneSeparate(t *testing.T) {
 		`id="localAS" name="localAS" class="mono" inputmode="text" value="65547"`,
 		`id="multihop" name="multihop" class="mono" inputmode="numeric" value="2"`,
 		`value="filter verizon_in"`, `value="none" selected`,
-		`name="ipv4_channel" value="1" data-channel-declare checked`,
-		`> Declare ipv4</label>`, `>ipv4 import</label>`, `>ipv4 export</label>`,
+		`name="ipv4_remove" value="1" data-channel-remove`,
+		`> Remove the ipv4 channel</label>`, `>ipv4 import</label>`, `>ipv4 export</label>`,
 		`>Keep filtered ipv4 routes</label>`, `>ipv4 next hop self</label>`,
 		`>ipv4 import limit</label>`, `>When exceeded</label>`,
 		`name="template-setup" data-channel-card="ipv4"`,
@@ -65,8 +65,8 @@ func TestBGPTemplateBuilderSeedsEditAndLeavesCloneSeparate(t *testing.T) {
 			t.Errorf("edit page lacks %q", want)
 		}
 	}
-	if strings.Contains(page, "Remove the ipv4 channel") {
-		t.Error("edit page still offers to remove the channel instead of declaring it")
+	if strings.Contains(page, `name="ipv4_channel"`) {
+		t.Error("an existing channel still offers declare instead of explicit removal")
 	}
 	if strings.Contains(page, `value="verizon_in"`) {
 		t.Error("the import filter option does not use the channel option value")

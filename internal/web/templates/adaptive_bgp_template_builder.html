@@ -40,9 +40,13 @@
 	<summary class="card-header"><span class="card-title">{{template "icon-filter"}}{{.Family}} channel</span></summary>
 	<div class="card-body">
 		<div class="checks">
+			{{if .Existing}}
+			<label class="check"><input type="checkbox" name="{{.Remove}}" value="1" data-channel-remove{{if .Removed}} checked{{end}}{{if .Disabled}} disabled{{end}}> Remove the {{.Family}} channel</label>
+			{{else}}
 			<label class="check"><input type="checkbox" name="{{.Input}}" value="1" data-channel-declare{{if .Declared}} checked{{end}}{{if .Disabled}} disabled{{end}}> Declare {{.Family}}</label>
+			{{end}}
 		</div>
-		<fieldset class="bare-fieldset" data-channel-settings style="border:0;padding:0;margin:0;min-width:0"{{if .Disabled}} disabled{{end}}>
+		<fieldset class="bare-fieldset" data-channel-settings style="border:0;padding:0;margin:0;min-width:0"{{if or .Disabled .Removed}} disabled{{end}}{{if .Removed}} hidden{{end}}>
 		{{range .Controls}}{{template "builder-control" .}}{{end}}
 		{{range .Limits}}
 		<div class="field-row">
@@ -74,9 +78,13 @@
 	<summary class="card-header"><span class="card-title">{{template "icon-filter"}}{{.Family}} channel</span></summary>
 	<div class="card-body">
 		<div class="checks">
+			{{if .Existing}}
+			<label class="check"><input type="checkbox" name="{{.Remove}}" value="1" data-channel-remove{{if .Removed}} checked{{end}}{{if .Disabled}} disabled{{end}}> Remove the {{.Family}} channel</label>
+			{{else}}
 			<label class="check"><input type="checkbox" name="{{.Input}}" value="1" data-channel-declare{{if .Declared}} checked{{end}}{{if .Disabled}} disabled{{end}}> Declare {{.Family}}</label>
+			{{end}}
 		</div>
-		<fieldset class="bare-fieldset" data-channel-settings style="border:0;padding:0;margin:0;min-width:0"{{if .Disabled}} disabled{{end}}>
+		<fieldset class="bare-fieldset" data-channel-settings style="border:0;padding:0;margin:0;min-width:0"{{if or .Disabled .Removed}} disabled{{end}}{{if .Removed}} hidden{{end}}>
 			<div class="field-row peer-channel-policies">
 				{{if .Import.Prefix}}{{template "builder-direction" .Import}}{{end}}
 				{{if .Export.Prefix}}{{template "builder-direction" .Export}}{{end}}

@@ -110,6 +110,52 @@ func TestBGPTemplateBuilderEditRoundTrip(t *testing.T) {
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
 }
 
+func TestBGPTemplateBuilderKeepsExistingChannelsUnlessRemoveIsChosen(t *testing.T) {
+	env := localPeerEnv(t)
+	const path = "/peers/templates/keepchannels/edit"
+	const block = `template bgp keepchannels {
+  ipv4 {
+    import filter { accept; };
+    import limit 100 action warn;
+    rpki reload off;
+  };
+  ipv6;
+}`
+	original := adaptivePeerConf + "\n" + block + "\n"
+	writeAdaptiveFile(t, peerFile(env), original)
+	adoptValidAdaptiveConfig(t, env)
+
+	page := env.do(t, "GET", path, nil).Body.String()
+	for _, want := range []string{
+		`name="ipv4_remove" value="1" data-channel-remove`,
+		`name="ipv6_remove" value="1" data-channel-remove`,
+		`> Remove the ipv4 channel</label>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("edit page lacks %q", want)
+		}
+	}
+	for _, unwanted := range []string{`name="ipv4_channel"`, `name="ipv6_channel"`} {
+		if strings.Contains(page, unwanted) {
+			t.Errorf("existing channel still offers declare: %q", unwanted)
+		}
+	}
+
+	form := builderForm(
+		"deterministicMed", "on",
+		"ipv4_import_mode", "source", "ipv4_import_source", "import filter { accept; };",
+		"ipv4_import_limit", "100", "ipv4_import_limit_action", "warn",
+	)
+	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "stage without removing channels")
+	want := strings.Replace(original, "  ipv6;\n}", "  ipv6;\n  deterministic med on;\n}", 1)
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
+
+	remove := builderForm("deterministicMed", "on", "ipv4_remove", "1")
+	assertSeeOther(t, postAdaptiveForm(t, env, path, remove), "stage channel removal")
+	want = strings.Replace(want, "  ipv4 {\n    import filter { accept; };\n    import limit 100 action warn;\n    rpki reload off;\n  };\n", "  \n", 1)
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
+}
+
 func TestBGPTemplateBuilderPreservesUnmodeledStatements(t *testing.T) {
 	const body = `
   local 192.0.2.1 as LOCAL_AS;
