@@ -49,7 +49,7 @@ func readBGPTemplateEdit(body string, catalog bgpTemplateCatalog, path string) *
 }
 
 func (e *bgpTemplateEdit) readChannel(c *bgpTemplateChannel, node *birdcfg.Node, reader peerChainReader) {
-	e.readOptions(node.Body, c.Family, bgpTemplateChannelOptions, c.Options)
+	e.readOptions(node.Body, c.Family, bgpTemplateChannelOptionsFor(c.Family), c.Options)
 	for _, limit := range bgpTemplateLimitOptions {
 		field := builderChannelInput(c.Family, limit.Input)
 		if n := e.uniqueOption(node.Body, field, limit.Statement); n != nil {

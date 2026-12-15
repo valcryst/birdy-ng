@@ -178,6 +178,27 @@ func TestBGPTemplateBuilderPreservesUnmodeledStatements(t *testing.T) {
 	}
 }
 
+func TestBGPTemplateBuilderEditRefusesBGPOnlyOptionOnNeighbors(t *testing.T) {
+	const body = "\n  neighbors { import none; };\n"
+	editor := readBGPTemplateEdit(body, bgpTemplateCatalog{}, "bird.conf")
+	if editor == nil {
+		t.Fatal("template did not parse")
+	}
+	post := editor.base
+	post.Channels = slices.Clone(post.Channels)
+	for i := range post.Channels {
+		if post.Channels[i].Family == "neighbors" {
+			post.Channels[i].Options = maps.Clone(post.Channels[i].Options)
+			post.Channels[i].Options["next_hop_self"] = "on"
+		}
+	}
+	got, problems := editor.body(post, bgpTemplateCatalog{}, "bird.conf")
+	message, found := problems.byField()["neighbors_next_hop_self"]
+	if got != "" || !found || !strings.Contains(message, "does not accept next hop self") {
+		t.Fatalf("edit = %q, problems = %v", got, problems)
+	}
+}
+
 func TestBGPTemplateBlockEditKeepsDeclaration(t *testing.T) {
 	env := builderEnv(t)
 	const path = "/peers/templates/verizon/edit"

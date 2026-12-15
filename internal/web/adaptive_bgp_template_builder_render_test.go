@@ -169,18 +169,55 @@ func TestAdaptiveBGPTemplateRulesRenderAndParse(t *testing.T) {
 
 func assertBirdParsesTemplate(t *testing.T, entry, body string) {
 	t.Helper()
+	assertBirdParsesTemplateWith(t, entry, body,
+		"protocol bgp probe from generated { local as 65000; neighbor 192.0.2.2 as 65001; }\n", "")
+}
+
+func assertBirdParsesTemplateWith(t *testing.T, entry, body, probe, declarations string) {
+	t.Helper()
 	bin := os.Getenv("BIRDY_TEST_BIRD_BINARY")
 	if bin == "" {
 		return
 	}
-	config := bgpTemplateBuilderFixture + "protocol device {}\ntemplate bgp generated {\n" + body +
-		"\n}\nprotocol bgp probe from generated { local as 65000; neighbor 192.0.2.2 as 65001; }\n"
+	config := declarations + bgpTemplateBuilderFixture + "protocol device {}\ntemplate bgp generated {\n" + body +
+		"\n}\n" + probe
 	path := filepath.Join(filepath.Dir(entry), "probe.conf")
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := exec.Command(bin, "-p", "-c", path).CombinedOutput(); err != nil {
 		t.Fatalf("bird -p rejected the generated template: %v\n%s", err, out)
+	}
+}
+
+func TestBGPTemplateBuilderOffersOnlyGenericOptionsOnNeighborsAndMpls(t *testing.T) {
+	catalog, entry := bgpTemplateBuilderCatalog(t)
+	body, problems := parseBGPTemplateBuilder(builderForm(
+		"neighbors_channel", "1", "neighbors_keep_filtered", "on", "neighbors_import_mode", "none",
+		"mpls_channel", "1", "mpls_export_mode", "none",
+	)).body(catalog, entry)
+	if len(problems) != 0 {
+		t.Fatalf("problems = %v", problems)
+	}
+	want := "  mpls {\n    export none;\n  };\n  neighbors {\n    import keep filtered on;\n    import none;\n  };"
+	if body != want {
+		t.Errorf("body = %q, want %q", body, want)
+	}
+	assertBirdParsesTemplateWith(t, entry, body,
+		"protocol bgp probe from generated { local as 65000; neighbor range 192.0.2.0/24 external; dynamic name \"probe_\"; }\n",
+		"neighbor table peers;\nmpls table mtab;\n")
+
+	env := builderEnv(t)
+	page := env.do(t, "GET", "/peers/templates/new", nil).Body.String()
+	for _, want := range []string{`name="neighbors_keep_filtered"`, `name="mpls_table"`, `name="ipv4_next_hop_self"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("new template page lacks %q", want)
+		}
+	}
+	for _, unwanted := range []string{`name="neighbors_next_hop_self"`, `name="neighbors_next_hop_address"`, `name="mpls_next_hop_self"`, `name="mpls_next_hop_address"`} {
+		if strings.Contains(page, unwanted) {
+			t.Errorf("new template page offers %q, which BIRD would reject on that channel", unwanted)
+		}
 	}
 }
 
@@ -264,6 +301,8 @@ func TestBGPTemplateBuilderRefusesWhatBIRDWouldMisread(t *testing.T) {
 		{"a copy count that is not a number", directionPrependForm("ipv4_export", "OWNAS", "many"), "ipv4_export_chain_box", "enter a whole number"},
 		{"a copy count past the size limit", directionPrependForm("ipv4_export", "OWNAS", "4294967295"), "ipv4_export_chain_box", "size limit"},
 		{"filter of another direction", builderForm("ipv6_import_mode", "filter", "ipv6_import_filter", "export_only_v6"), "ipv6_import_filter", "declares once for this channel direction"},
+		{"next hop self on neighbors", builderForm("neighbors_channel", "1", "neighbors_next_hop_self", "on"), "neighbors_next_hop_self", "does not accept next hop self on the neighbors channel"},
+		{"next hop address on mpls", builderForm("mpls_channel", "1", "mpls_next_hop_address", "192.0.2.1"), "mpls_next_hop_address", "does not accept next hop address on the mpls channel"},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {

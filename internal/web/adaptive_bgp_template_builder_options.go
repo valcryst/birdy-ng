@@ -86,6 +86,34 @@ const builderLimitOff = "off"
 
 var builderLimitActions = []string{"warn", "block", "restart", "disable"}
 
+// bgpTemplateChannelOptionAllowed reports whether BIRD's grammar takes the option on
+// this channel: neighbors and mpls parse the generic channel_item only, so the
+// BGP-specific next hop statements would be a syntax error there.
+func bgpTemplateChannelOptionAllowed(family, input string) bool {
+	switch input {
+	case "next_hop_address", "next_hop_self":
+		return family != "neighbors" && family != "mpls"
+	}
+	return true
+}
+
+func bgpTemplateChannelOptionsFor(family string) []builderOption {
+	if family != "neighbors" && family != "mpls" {
+		return bgpTemplateChannelOptions
+	}
+	options := make([]builderOption, 0, len(bgpTemplateChannelOptions))
+	for _, option := range bgpTemplateChannelOptions {
+		if bgpTemplateChannelOptionAllowed(family, option.Input) {
+			options = append(options, option)
+		}
+	}
+	return options
+}
+
+func builderChannelOptionProblem(family string, option builderOption) string {
+	return "BIRD does not accept " + option.Statement + " on the " + family + " channel."
+}
+
 type builderLimitOption struct {
 	Input     string
 	Statement string

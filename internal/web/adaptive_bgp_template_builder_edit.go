@@ -40,12 +40,18 @@ func (e *bgpTemplateEdit) body(post bgpTemplateBuilder, catalog bgpTemplateCatal
 func (u *templateBodyEdit) options(add *[]string, family string, options []builderOption, old, post map[string]string, indent string) {
 	for _, option := range options {
 		value := post[option.Input]
-		if old[option.Input] == value {
-			continue
-		}
 		field := option.Input
 		if family != "" {
 			field = builderChannelInput(family, field)
+			if !bgpTemplateChannelOptionAllowed(family, option.Input) {
+				if value != "" {
+					u.problems.add(field, builderChannelOptionProblem(family, option))
+				}
+				continue
+			}
+		}
+		if old[option.Input] == value {
+			continue
 		}
 		u.set(add, field, u.option(option, value, field, indent), indent)
 	}

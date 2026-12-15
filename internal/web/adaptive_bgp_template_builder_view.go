@@ -209,7 +209,7 @@ func (v bgpTemplateBuilderView) channelCard(channel bgpTemplateChannel) builderC
 		Remove:   builderChannelInput(channel.Family, "remove"),
 		Removed:  channel.Remove,
 		Compact:  slices.Contains(adaptiveNewPeerFamilies, channel.Family)}
-	for _, option := range bgpTemplateChannelOptions {
+	for _, option := range bgpTemplateChannelOptionsFor(channel.Family) {
 		input := builderChannelInput(channel.Family, option.Input)
 		if v.shadowed(input) {
 			continue

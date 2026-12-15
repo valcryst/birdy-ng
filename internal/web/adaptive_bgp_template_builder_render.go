@@ -158,7 +158,14 @@ func (r *builderRender) channel(channel bgpTemplateChannel) []string {
 	var lines []string
 	for _, option := range bgpTemplateChannelOptions {
 		field := builderChannelInput(channel.Family, option.Input)
-		lines = append(lines, r.option(option, channel.Options[option.Input], field, builderIndentChannel)...)
+		value := channel.Options[option.Input]
+		if !bgpTemplateChannelOptionAllowed(channel.Family, option.Input) {
+			if value != "" {
+				r.problems.add(field, builderChannelOptionProblem(channel.Family, option))
+			}
+			continue
+		}
+		lines = append(lines, r.option(option, value, field, builderIndentChannel)...)
 	}
 	for _, limit := range bgpTemplateLimitOptions {
 		lines = append(lines, r.limit(channel, limit)...)
