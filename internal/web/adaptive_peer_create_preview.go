@@ -1,10 +1,7 @@
 package web
 
 import (
-	"bytes"
-	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
 	"github.com/valcryst/birdy-ng/internal/configmap"
@@ -92,10 +89,7 @@ func (s *Server) previewStagedPeer(r *http.Request, change configmap.PeerDraft, 
 	if held := stagedPeerDrafts(staged.changes)[name]; held.SetName != nil {
 		name = *held.SetName
 	}
-	preview, err := s.adaptivePeerBlockPreview(staged.candidate, name, change.Kind == configmap.ChangeUpdate)
-	if err != nil {
-		return adaptivePeerPreviewResp{}, adaptiveStagedChange{}, err
-	}
+	preview := adaptivePeerBlockPreview(staged.candidate, name)
 	if change.RawBody != nil {
 		if refusal := s.adaptiveCandidateCheckRefusal(r.Context(), staged); refusal != "" {
 			preview.Err = refusal
@@ -104,7 +98,7 @@ func (s *Server) previewStagedPeer(r *http.Request, change configmap.PeerDraft, 
 	return preview, staged, nil
 }
 
-func (s *Server) adaptivePeerBlockPreview(candidate adaptiveCandidate, name string, includeChannels bool) (adaptivePeerPreviewResp, error) {
+func adaptivePeerBlockPreview(candidate adaptiveCandidate, name string) adaptivePeerPreviewResp {
 	// The pending draft may also change other objects, even in the same file.
 	parsed := &birdcfg.ParsedConfig{Files: candidate.parsed.Files}
 	projection := configmap.ProjectConfig(parsed)
@@ -115,7 +109,7 @@ func (s *Server) adaptivePeerBlockPreview(candidate adaptiveCandidate, name stri
 		if preview.Err == "" {
 			preview.Err = "The peer block cannot be shown safely."
 		}
-		return preview, nil
+		return preview
 	}
 	for i, file := range candidate.parsed.Files {
 		if file.Source.Path == peer.Span.File {
@@ -126,14 +120,6 @@ func (s *Server) adaptivePeerBlockPreview(candidate adaptiveCandidate, name stri
 	}
 	if preview.Preview == "" {
 		preview.Err = "The peer block cannot be shown safely."
-	} else if includeChannels {
-		var html bytes.Buffer
-		chains := s.peerEditChainPage(parsed, configmap.Draft{}, peer.Span.File, peer.Name, peer.LocalAS.Value)
-		if err := tmpl.ExecuteTemplate(&html, "peer-channel-summary", adaptiveChannelOptionsOf(peer, chains)); err != nil {
-			return adaptivePeerPreviewResp{}, fmt.Errorf("render peer preview channel details: %w", err)
-		}
-		channels := strings.TrimSpace(html.String())
-		preview.Channels = &channels
 	}
-	return preview, nil
+	return preview
 }

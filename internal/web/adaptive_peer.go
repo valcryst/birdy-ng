@@ -74,16 +74,6 @@ type adaptivePeerRow struct {
 	SessionEnabled bool
 }
 
-// adaptiveField is one statement as the config writes it. Origin is "local",
-// the template name or "unsupported"; Where is the file position to open.
-type adaptiveField struct {
-	Label  string
-	Value  string
-	Origin string
-	Reason string
-	Where  string
-}
-
 type adaptiveConstruct struct {
 	Text   string
 	Reason string
@@ -180,11 +170,12 @@ type adaptivePeerFormView struct {
 	LocalASOrigin string
 	LocalASWhere  string
 
-	Multihop         string
-	MultihopOrigin   string
-	MultihopWhere    string
-	MultihopEditable bool
-	Switches         []adaptivePeerSwitch
+	Multihop          string
+	MultihopOrigin    string
+	MultihopInherited string
+	MultihopWhere     string
+	MultihopEditable  bool
+	Switches          []adaptivePeerSwitch
 	// Session is the role and timer part of the form: the value each control shows and
 	// where that value stands.
 	Session             adaptivePeerSessionForm
@@ -193,7 +184,6 @@ type adaptivePeerFormView struct {
 	ChannelLimits       []adaptiveChannelLimitField
 	ChannelKeepFiltered []adaptiveChannelKeepFilteredField
 	ChannelNextHopSelf  []adaptiveChannelNextHopSelfField
-	ChannelOptions      []adaptiveChannelOptions
 	DraftView           string
 	policyMarkers       map[string]configmap.FilterChannelMarker
 	// chains reads and writes the inline chains behind the channel rows: the catalog
@@ -208,13 +198,12 @@ type adaptivePeerFormView struct {
 	PasswordWhere  string
 	// CanSave reports whether the files allow a draft at all. A field flag may still
 	// be false, and a save then carries only the fields it can.
-	CanSave     bool
-	Why         string
-	Err         string
-	Unsupported []adaptiveConstruct
-	Draft       *adaptiveDraftStatus
-	Errs        map[string]string
-	Blockers    []string
+	CanSave  bool
+	Why      string
+	Err      string
+	Draft    *adaptiveDraftStatus
+	Errs     map[string]string
+	Blockers []string
 }
 
 // errAdaptivePeerMissing reports a name the config files do not declare. The page
@@ -335,7 +324,6 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	}
 	v.Where = peer.Span.String()
 	v.Template = peer.Template
-	v.Unsupported = adaptiveConstructsOf(peer.Unsupported)
 	v.PasswordOrigin, v.PasswordWhere = adaptivePeerPasswordOrigin(peer)
 	held, err := s.readAdaptiveObjectDraft(source)
 	if err != nil {
@@ -383,7 +371,6 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.Session = adaptivePeerSessionFormOf(peer, active, v.CanSave)
 	v.chains = s.peerEditChainPage(source.parsed, held.Pending, peer.Span.File, v.SetName, v.LocalAS)
 	v.chains.reader.peerAS = peer.RemoteAS.Value
-	v.ChannelOptions = adaptiveChannelOptionsOf(peer, v.chains)
 	v.ChannelFilters = adaptiveChannelFilterFields(peer, active.Channels, v.CanSave, &v.chains)
 	v.policyMarkers = configmap.FilterChannelMarkers(source.parsed)
 	v.PolicyChoices = adaptivePolicyChoices(configmap.PeerFilterNames(source.parsed, name), v.policyMarkers, held.Pending)
@@ -666,20 +653,6 @@ var adaptiveChannelHeads = []string{"ipv4 multicast", "ipv6 multicast", "ipv4 mp
 // words alone identify the declaration.
 func adaptiveChannelStatement(text string) bool {
 	return slices.Contains(adaptiveChannelHeads, strings.Join(strings.Fields(text), " "))
-}
-
-func adaptiveFieldOf(label string, value configmap.ModelValue) adaptiveField {
-	field := adaptiveField{Label: label, Value: value.Value, Where: value.Span.String()}
-	switch value.Origin {
-	case configmap.OriginLocal:
-		field.Origin = "local"
-	case configmap.OriginInherited:
-		field.Origin = value.InheritedFrom
-	default:
-		field.Origin = "unsupported"
-		field.Reason = value.Reason
-	}
-	return field
 }
 
 // adaptiveConstructsOf lists what birdy's model cannot carry. It stays read-only

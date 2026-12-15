@@ -47,8 +47,8 @@ func TestAdaptivePeerMultihopSaveOfTheInheritedValueStagesNoOverride(t *testing.
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 	for _, want := range []string{
-		`id="multihop" name="multihop" class="mono" value="2" autocomplete="off">`,
-		"Comes from template verizon",
+		`id="multihop" name="multihop" class="mono" value="2" autocomplete="off" aria-describedby="multihop-origin">`,
+		`<div id="multihop-origin" class="hint">Inherited by template verizon</div>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the form should contain %q", want)

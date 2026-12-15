@@ -73,7 +73,7 @@ func adaptivePeerMultihopValue(v *adaptivePeerFormView, value configmap.ModelVal
 		v.MultihopWhere = value.Span.String()
 	case configmap.OriginInherited:
 		v.Multihop = value.Value
-		v.MultihopOrigin = "Comes from template " + value.InheritedFrom + "."
+		v.MultihopInherited = value.InheritedFrom
 		v.MultihopWhere = value.Span.String()
 	default:
 		v.MultihopOrigin = "The block states no multihop of its own; a number typed here adds one."

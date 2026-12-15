@@ -14,7 +14,6 @@
 	var body = document.querySelector("[data-preview-body]");
 	var warnBox = document.querySelector("[data-preview-warnings]");
 	if (!body) return;
-	const channels = document.querySelector("[data-preview-channels]");
 	const keepCode = form.hasAttribute('data-preview-keep-code');
 	const status = document.createElement('div');
 	const liveBadge = keepCode ? body.closest('.card').querySelector('.live-badge') : null;
@@ -149,10 +148,6 @@
 				inflight = null;
 				renderFields(data.fields);
 				renderCode(data);
-				if (channels && typeof data.channels === 'string') {
-					channels.innerHTML = data.channels;
-					channels.hidden = !data.channels;
-				}
 				renderWarnings(data.warnings);
 			})
 			.catch(function (e) {

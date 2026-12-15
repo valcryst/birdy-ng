@@ -219,7 +219,8 @@
 						<div class="card-body">
 							<div class="field">
 								<div class="field-label"><label for="multihop">Multihop</label>{{template "config-details" (configDetails "peer-multihop" "Multihop" .MultihopWhere .MultihopOrigin)}}</div>
-								<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono" value="{{.Multihop}}" autocomplete="off"{{if not .MultihopEditable}} disabled{{end}}>
+								<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono" value="{{.Multihop}}" autocomplete="off"{{if .MultihopInherited}} aria-describedby="multihop-origin"{{end}}{{if not .MultihopEditable}} disabled{{end}}>
+								{{with .MultihopInherited}}<div id="multihop-origin" class="hint">Inherited by template {{.}}</div>{{end}}
 								{{with index .Errs "multihop"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							<div class="field">
@@ -264,23 +265,6 @@
 						</div>
 					</div>
 					{{end}}
-					<div data-preview-channels{{if .CanSave}} hidden{{end}}>
-						{{template "peer-channel-summary" .ChannelOptions}}
-					</div>
-
-					{{if .Unsupported}}
-					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-info"}}Read-only: not in birdy's model</span></div>
-						<div class="card-body">
-							{{range $i, $_ := .Unsupported}}
-							<div class="field">
-								<span class="mono">{{.Text}}</span> <span class="badge">read-only</span>
-								{{template "config-details" (configDetails (printf "peer-unsupported-%d" $i) .Text .Where (printf "%s (%s)" .Reason .Origin))}}
-							</div>
-							{{end}}
-						</div>
-					</div>
-					{{end}}
 				</div>
 			</div>
 			</form>
@@ -292,6 +276,6 @@
 <script src="/static/peer-chain.js?v=chain3"></script>
 <script src="/static/peer-form-accordion.js?v=dev-ui2"></script>
 <script src="/static/peer-raw-body.js?v=raw1"></script>
-<script src="/static/live-preview.js?v=peer-channels2"></script>
+<script src="/static/live-preview.js?v=peer-form3"></script>
 </body>
 </html>

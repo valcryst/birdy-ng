@@ -1,28 +1,3 @@
-{{define "peer-channel-summary" -}}
-{{- range .}}
-{{$family := .Family}}
-<div class="card">
-	<div class="card-header"><span class="card-title">{{template "icon-filter"}}Channel <span class="mono">{{.Family}}</span> {{template "config-details" (configDetails (printf "channel-%s" $family) (printf "Channel %s" $family) .Where "")}}</span></div>
-	<div class="card-body">
-		{{range $i, $_ := .Fields}}
-		<div class="field">
-			<span class="text-muted">{{.Label}}</span>
-			<span class="mono">{{.Value}}</span>
-			{{if .Origin}}<span class="badge">{{.Origin}}</span>{{end}}
-			{{template "config-details" (configDetails (printf "channel-%s-field-%d" $family $i) .Label .Where .Reason)}}
-		</div>
-		{{end}}
-		{{range $i, $_ := .Unsupported}}
-		<div class="field">
-			<span class="mono">{{.Text}}</span> <span class="badge">read-only</span>
-			{{template "config-details" (configDetails (printf "channel-%s-unsupported-%d" $family $i) .Text .Where (printf "%s (%s)" .Reason .Origin))}}
-		</div>
-		{{end}}
-	</div>
-</div>
-{{end}}
-{{end}}
-
 {{define "peer-channel-options"}}
 <div class="field-row">
 	{{template "peer-channel-choice" .KeepFiltered}}
