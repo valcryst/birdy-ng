@@ -103,18 +103,17 @@
 								</div>
 							</div>
 							{{template "peer-session-controls" .}}
-						</div>
-					</details>
-
-					<details class="card collapse-card" name="peer-setup">
-						<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Session switches</span></summary>
-						<div class="card-body">
-							{{range .SwitchRows}}
-							<div class="field">
-								<label class="check"><input type="checkbox" name="{{.Input}}" value="1"{{if .Checked}} checked{{end}}{{if not $.CanSave}} disabled{{end}}> {{.Label}}</label>
-								{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
-							</div>
-							{{end}}
+							<fieldset class="peer-session-switches">
+								<legend>Session switches</legend>
+								<div class="checks">
+									{{range .SwitchRows}}
+									<div>
+										<label class="check"><input type="checkbox" name="{{.Input}}" value="1"{{if .Checked}} checked{{end}}{{if not $.CanSave}} disabled{{end}}> {{.Label}}</label>
+										{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
+									</div>
+									{{end}}
+								</div>
+							</fieldset>
 						</div>
 					</details>
 

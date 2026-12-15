@@ -9,8 +9,7 @@ import (
 	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
-// The builder's table decides the order of these options, so the controls, the
-// first-field refusal and the statements written follow one sequence.
+// Use the builder's order for validation and statement generation.
 var adaptivePeerSessionInputs = []string{
 	"role", "requireRoles", "enforceFirstAS", "gracefulRestart", "deterministicMed", "holdTime", "keepaliveTime",
 }
@@ -94,14 +93,14 @@ func (v adaptivePeerFormView) SessionHint() string {
 }
 
 // SessionControls shows the value in force and where it comes from.
-func (v adaptivePeerFormView) SessionControls() []builderControl {
-	controls := make([]builderControl, 0, len(adaptivePeerSessionInputs))
+func (v adaptivePeerFormView) SessionControls() map[string]builderControl {
+	controls := make(map[string]builderControl, len(adaptivePeerSessionInputs))
 	for _, option := range adaptivePeerSessionOptions() {
 		control := builderControlFor(option, option.Input, v.Session.Values[option.Input],
 			v.Errs[option.Input], !v.Session.Editable[option.Input])
 		control.EmptyLabel = "Keep as it is"
 		control.Hint = adaptivePeerSessionHint(option.Hint, v.Session.Notes[option.Input])
-		controls = append(controls, control)
+		controls[option.Input] = control
 	}
 	return controls
 }

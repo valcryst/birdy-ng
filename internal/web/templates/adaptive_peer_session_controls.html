@@ -1,4 +1,17 @@
 {{define "peer-session-controls"}}
-<div class="hint">{{.SessionHint}}</div>
-{{range .SessionControls}}{{template "builder-control" .}}{{end}}
+<div class="hint peer-session-hint">{{.SessionHint}}</div>
+{{$controls := .SessionControls}}
+<div class="field-row peer-session-row">
+	{{template "builder-control" $controls.role}}
+	{{template "builder-control" $controls.requireRoles}}
+</div>
+<div class="field-row peer-session-options">
+	{{template "builder-control" $controls.enforceFirstAS}}
+	{{template "builder-control" $controls.deterministicMed}}
+	{{template "builder-control" $controls.gracefulRestart}}
+</div>
+<div class="field-row peer-session-row">
+	{{template "builder-control" $controls.holdTime}}
+	{{template "builder-control" $controls.keepaliveTime}}
+</div>
 {{end}}

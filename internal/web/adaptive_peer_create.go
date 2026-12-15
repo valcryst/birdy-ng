@@ -327,13 +327,11 @@ func adaptiveChannelsFromForm(r *http.Request) []string {
 	return families
 }
 
-// SessionControls are the session options a new peer may state, rendered by the
-// peer-session-controls partial.
-func (v adaptivePeerNewView) SessionControls() []builderControl {
-	controls := make([]builderControl, 0, len(adaptivePeerSessionInputs))
+func (v adaptivePeerNewView) SessionControls() map[string]builderControl {
+	controls := make(map[string]builderControl, len(adaptivePeerSessionInputs))
 	for _, option := range adaptivePeerSessionOptions() {
-		controls = append(controls, builderControlFor(option, option.Input, v.Session[option.Input],
-			v.Errs[option.Input], !v.CanSave))
+		controls[option.Input] = builderControlFor(option, option.Input, v.Session[option.Input],
+			v.Errs[option.Input], !v.CanSave)
 	}
 	return controls
 }

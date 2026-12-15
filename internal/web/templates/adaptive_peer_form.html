@@ -102,21 +102,20 @@
 								</div>
 							</div>
 							{{template "peer-session-controls" .}}
-						</div>
-					</details>
-
-					<details class="card collapse-card" name="peer-setup">
-						<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Session switches</span></summary>
-						<div class="card-body">
-							{{range .Switches}}
-							<div class="field">
-								<div class="field-label">
-									<label class="check"><input type="checkbox" name="{{.Input}}" value="1"{{if .On}} checked{{end}}{{if not .Editable}} disabled{{end}}> {{.Label}}</label>
-									{{template "config-details" (configDetails .Input .Label .Where .Origin)}}
+							<fieldset class="peer-session-switches">
+								<legend>Session switches</legend>
+								<div class="checks">
+									{{range .Switches}}
+									<div>
+										<div class="field-label">
+											<label class="check"><input type="checkbox" name="{{.Input}}" value="1"{{if .On}} checked{{end}}{{if not .Editable}} disabled{{end}}> {{.Label}}</label>
+											{{template "config-details" (configDetails .Input .Label .Where .Origin)}}
+										</div>
+										{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
+									</div>
+									{{end}}
 								</div>
-								{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
-							</div>
-							{{end}}
+							</fieldset>
 						</div>
 					</details>
 

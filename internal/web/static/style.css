@@ -1108,7 +1108,14 @@ summary.inherited-policy::-webkit-details-marker { display: none; }
 .inherit-note a { font-weight: 600; }
 .field-error { font-size: var(--fs-xs); color: var(--danger-deep); margin-top: 4px; font-weight: 500; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
-.peer-channel-policies { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.peer-channel-policies, .peer-session-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.peer-session-hint { margin: 0 0 var(--space-3); }
+.peer-session-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+:is(.peer-session-row, .peer-session-options, .peer-session-switches) { overflow-wrap: anywhere; }
+.peer-session-switches { min-width: 0; margin: 0; padding: 0; border: 0; }
+.peer-session-switches legend { padding: 0; color: var(--text-muted); font-size: var(--fs-xs); font-weight: 600; }
+.peer-session-switches .checks { flex-direction: row; flex-wrap: wrap; column-gap: var(--space-5); align-items: flex-start; }
+.peer-session-switches .check { min-height: 24px; }
 .rtr-form { max-width: 54rem; }
 .rtr-form input[inputmode=numeric], .rtr-form input[type=number] { max-width: 12rem; }
 .rtr-form .rtr-timers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
