@@ -129,7 +129,7 @@ func updateWriteCases() []writeCase {
 				channelPeerDraft("AS8881_SR3_V6", configmap.ChannelDraft{Family: "ipv6", Import: filterNone}),
 			}},
 			want: birdConf(with(channelOverrideConfig,
-				"keep filtered on; };", "keep filtered on; export filter upstream_export; };",
+				"  ipv4 { import keep filtered on; };", "  ipv4 {\n    import keep filtered on;\n    export filter upstream_export;\n  };",
 				"2001:db8:11::2 as 8881;\n", "2001:db8:11::2 as 8881;\n  ipv6 {\n    import none;\n  };\n")),
 		},
 		{

@@ -128,7 +128,7 @@ func TestApplyDraftPeerChannel_WritesOnlyTheUnicastChannel(t *testing.T) {
 		},
 		{
 			name: "brace inside a comment after the block", files: birdConf(commentedBraceConfig), draft: exportNone("P"),
-			want: birdConf(with(commentedBraceConfig, "import all; }", "import all; export none; }")),
+			want: birdConf(with(commentedBraceConfig, "ipv4 { import all; }", "ipv4 {\n    import all;\n    export none;\n  }")),
 		},
 		{
 			name: "filter declared above the peer", files: birdConf(backward), draft: namedF,
@@ -144,7 +144,7 @@ func TestApplyDraftPeerChannel_WritesOnlyTheUnicastChannel(t *testing.T) {
 		},
 		{
 			name: "limit beside an inherited export in", files: birdConf(effectivePolicyConfig), draft: importLimit("OWN_ALL"),
-			want: birdConf(with(effectivePolicyConfig, "10.0.0.2 as 65001;\n  ipv4 { export all; };", "10.0.0.2 as 65001;\n  ipv4 { export all; import limit 5; };")),
+			want: birdConf(with(effectivePolicyConfig, "10.0.0.2 as 65001;\n  ipv4 { export all; };", "10.0.0.2 as 65001;\n  ipv4 {\n    export all;\n    import limit 5;\n  };")),
 		},
 	})
 	runRefusalCases(t, []refusalCase{
@@ -155,6 +155,46 @@ func TestApplyDraftPeerChannel_WritesOnlyTheUnicastChannel(t *testing.T) {
 		{
 			name: "limit beside an unresolved template chain", files: birdConf(effectivePolicyConfig), draft: importLimit("CHAINED"),
 			reason: templateChainText,
+		},
+	})
+}
+
+func TestApplyDraftPeerChannel_ReflowsAnInlineBlockWhenItGainsStatements(t *testing.T) {
+	const config = `template bgp versatel {
+  ipv4 { import all; };
+}
+
+protocol bgp P from versatel {
+  neighbor 10.0.0.2 as 8881;
+  ipv4 { import keep filtered on; };
+}
+`
+	const chained = `protocol bgp P {
+  neighbor 10.0.0.2 as 65001;
+  ipv4 { import filter {
+      if bgp_path.len > 50 then reject;
+      accept;
+    }; };
+}
+`
+	runWriteCases(t, []writeCase{
+		{
+			name: "replace one statement and add two limits", files: birdConf(config),
+			draft: channelDraftFor("P", configmap.ChannelDraft{
+				Family: "ipv4", SetImportKeepFiltered: pointer(false),
+				ImportLimit: pointer(int64(100)), ImportLimitAction: pointer("block"),
+				ExportLimit: pointer(int64(100)), ExportLimitAction: pointer("block"),
+			}),
+			want: birdConf(with(config,
+				"  ipv4 { import keep filtered on; };",
+				"  ipv4 {\n    import keep filtered off;\n    import limit 100 action block;\n    export limit 100 action block;\n  };")),
+		},
+		{
+			name: "add a limit beside a multiline inline filter", files: birdConf(chained),
+			draft: importLimit("P"),
+			want: birdConf(with(chained,
+				"  ipv4 { import filter {\n      if bgp_path.len > 50 then reject;\n      accept;\n    }; };",
+				"  ipv4 {\n    import filter {\n      if bgp_path.len > 50 then reject;\n      accept;\n    };\n    import limit 5;\n  };")),
 		},
 	})
 }

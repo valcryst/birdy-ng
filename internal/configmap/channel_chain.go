@@ -91,6 +91,13 @@ func (c *channelEdit) replaceChain(node *birdcfg.Node, statement, marker, field 
 		c.peer.builder.block(c.peer.object, field, reasonCommentInSpan, node.Span)
 		return false
 	}
+	if c.reflowInline {
+		if c.replaced == nil {
+			c.replaced = make(map[*birdcfg.Node]string)
+		}
+		c.replaced[node] = statement
+		return true
+	}
 	indent := lineIndent(src, node.Span.Start.Offset)
 	c.peer.builder.edits = append(c.peer.builder.edits, birdcfg.Edit{Span: node.Span, Text: indentContinuation(statement, indent)})
 	return true

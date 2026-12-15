@@ -57,7 +57,7 @@ func (c *channelEdit) setNextHopSelf(value *string) bool {
 			c.peer.builder.block(c.peer.object, field, reasonOptionShape, node.Span)
 			return false
 		}
-		c.peer.rewrite(node, text, field)
+		c.replaceStatement(node, text, field)
 		return true
 	}
 	c.added = append(c.added, text)

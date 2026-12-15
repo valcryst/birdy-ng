@@ -154,7 +154,7 @@ func (c *channelEdit) setLimit(direction string, draft ChannelLimitDraft) bool {
 			c.peer.builder.block(c.peer.object, field, reasonOptionShape, nodes[0].Span)
 			return false
 		}
-		c.peer.rewrite(nodes[0], text, field)
+		c.replaceStatement(nodes[0], text, field)
 	default:
 		c.peer.builder.block(c.peer.object, field, reasonDuplicateOption, nodes[1].Span)
 		return false

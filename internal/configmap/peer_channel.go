@@ -25,6 +25,13 @@ type channelEdit struct {
 	// base is the block whose channel options BIRD applies when the channel has no
 	// block of its own yet: the template a new peer declares from.
 	base *birdcfg.Node
+
+	// reflowInline marks a channel block written on one line. Adding a statement
+	// rewrites the whole body multiline, because appending at the closing brace
+	// would grow that line without bound.
+	reflowInline bool
+	replaced     map[*birdcfg.Node]string
+	removed      map[*birdcfg.Node]bool
 }
 
 func (p *peerUpdate) applyChannels(drafts []ChannelDraft) {
@@ -57,6 +64,7 @@ func (p *peerUpdate) applyChannel(draft ChannelDraft) {
 	}
 	if len(blocks) == 1 {
 		channel.block, channel.hasBlock = blocks[0], true
+		channel.reflowInline = inlineChannelBlock(channel.block.source(), channel.block.node)
 	}
 	if draft.Present != nil && !*draft.Present {
 		p.removeChannel(channel)
@@ -158,6 +166,10 @@ func (p *peerUpdate) localChannels(family string) []blockRef {
 // own, which overrides the template's options and keeps the rest inherited. A bare
 // "ipv4;" channel becomes the block that carries them.
 func (c *channelEdit) write() {
+	if c.reflowInline {
+		c.writeInline()
+		return
+	}
 	if len(c.added) == 0 {
 		return
 	}
@@ -173,6 +185,103 @@ func (c *channelEdit) write() {
 	for _, statement := range c.added {
 		c.peer.builder.insertStatement(c.block, indentContinuation(statement, bodyIndent(c.block)), c.peer.object, "channel "+c.family)
 	}
+}
+
+// writeInline either keeps an inline block on one line when the draft only rewrites
+// or removes what it already states, or rewrites its body multiline so added
+// statements do not extend that line.
+func (c *channelEdit) writeInline() {
+	if len(c.added) == 0 {
+		c.flushInlineEdits()
+		return
+	}
+	src := c.block.source()
+	open, closeAt, ok := blockBodyOffsets(src, c.block.node)
+	if !ok {
+		return
+	}
+	outer := lineIndent(src, c.block.node.Span.Start.Offset)
+	inner := outer + "  "
+	lines := make([]string, 0, len(c.block.node.Body)+len(c.added))
+	for _, child := range c.block.node.Body {
+		if c.removed[child] {
+			continue
+		}
+		if text, ok := c.replaced[child]; ok {
+			lines = append(lines, indentLines(text, inner))
+			continue
+		}
+		// Continuation lines of an existing statement already carry the indentation
+		// they keep in the multiline block; only its first line sat behind the brace.
+		lines = append(lines, inner+src[child.Span.Start.Offset:child.Span.End.Offset])
+	}
+	for _, statement := range c.added {
+		lines = append(lines, indentLines(statement, inner))
+	}
+	text := "\n" + strings.Join(lines, "\n") + "\n" + outer
+	c.peer.builder.edits = append(c.peer.builder.edits, birdcfg.Edit{
+		Span: editSpan(c.peer.ref.file.Source.Path, open+1, closeAt),
+		Text: text,
+	})
+}
+
+func (c *channelEdit) flushInlineEdits() {
+	src := c.block.source()
+	for node, statement := range c.replaced {
+		indent := lineIndent(src, node.Span.Start.Offset)
+		c.peer.builder.edits = append(c.peer.builder.edits, birdcfg.Edit{
+			Span: node.Span,
+			Text: indentContinuation(statement, indent),
+		})
+	}
+	for node := range c.removed {
+		ref := blockRef{file: c.peer.ref.file, node: node}
+		c.peer.builder.edits = append(c.peer.builder.edits, deleteStatement(ref))
+	}
+}
+
+// inlineChannelBlock reports whether a channel block shares its closing brace line
+// with its statements and carries no loose comment between them.
+func inlineChannelBlock(src string, node *birdcfg.Node) bool {
+	open, closeAt, ok := blockBodyOffsets(src, node)
+	if !ok || strings.TrimSpace(src[lineStartOffset(src, closeAt):closeAt]) == "" {
+		return false
+	}
+	cursor := open + 1
+	for _, child := range node.Body {
+		if child.Span.Start.Offset < cursor || child.Span.End.Offset > closeAt || hasComment(src, cursor, child.Span.Start.Offset) {
+			return false
+		}
+		cursor = child.Span.End.Offset
+	}
+	return !hasComment(src, cursor, closeAt)
+}
+
+func hasComment(src string, start, end int) bool {
+	if start < 0 || end > len(src) || end < start {
+		return true
+	}
+	text := src[start:end]
+	return strings.Contains(text, "#") || strings.Contains(text, "/*")
+}
+
+// replaceStatement schedules a replacement inside the channel block. An inline
+// block holds it until write knows whether the draft also adds statements.
+func (c *channelEdit) replaceStatement(node *birdcfg.Node, statement, field string) {
+	src := c.block.source()
+	if !c.reflowInline {
+		indent := lineIndent(src, node.Span.Start.Offset)
+		c.peer.rewrite(node, indentContinuation(statement, indent), field)
+		return
+	}
+	if carriesComment(src, node.Span) {
+		c.peer.builder.block(c.peer.object, field, reasonCommentInSpan, node.Span)
+		return
+	}
+	if c.replaced == nil {
+		c.replaced = make(map[*birdcfg.Node]string)
+	}
+	c.replaced[node] = statement
 }
 
 // channelBlockText renders a channel block whose first line the caller indents. The
@@ -256,8 +365,7 @@ func (c *channelEdit) writePolicy(direction, statement, field string) bool {
 	if classifyDirectionStatement(c.block.source(), c.family, nodes[0]).form == formInlineChain {
 		return c.replaceChain(nodes[0], statement, InlineChainComment(c.family, direction), field)
 	}
-	indent := lineIndent(c.block.source(), nodes[0].Span.Start.Offset)
-	c.peer.rewrite(nodes[0], indentContinuation(statement, indent), field)
+	c.replaceStatement(nodes[0], statement, field)
 	return true
 }
 
@@ -358,6 +466,13 @@ func (c *channelEdit) removeStatement(node *birdcfg.Node, field, marker string) 
 	if !chainCommentsOnly(ref.source(), node.Span, marker) && carriesComment(ref.source(), node.Span) {
 		c.peer.builder.block(c.peer.object, field, reasonCommentInSpan, node.Span)
 		return false
+	}
+	if c.reflowInline {
+		if c.removed == nil {
+			c.removed = make(map[*birdcfg.Node]bool)
+		}
+		c.removed[node] = true
+		return true
 	}
 	c.peer.builder.edits = append(c.peer.builder.edits, deleteStatement(ref))
 	return true

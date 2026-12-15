@@ -54,7 +54,7 @@ func (c *channelEdit) setKeepFiltered(value *bool) bool {
 	if c.hasBlock {
 		for _, node := range c.block.node.Body {
 			if wordsStartWith(statementWords(node), []string{"import", "keep", "filtered"}) {
-				p.rewrite(node, text, field)
+				c.replaceStatement(node, text, field)
 				return true
 			}
 		}
