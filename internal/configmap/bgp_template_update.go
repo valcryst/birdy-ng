@@ -119,7 +119,7 @@ func BGPTemplateDraftBody(draft BGPTemplateDraft) string {
 func BGPTemplateCloneBody(body string) (string, error) {
 	file, diagnostics := birdcfg.ParseFile("clone template", body)
 	if len(diagnostics) != 0 {
-		return "", errors.New("The template body could not be read for cloning.")
+		return "", errors.New("could not read the template body for cloning")
 	}
 	var edits []birdcfg.Edit
 	var walk func([]*birdcfg.Node) bool
@@ -140,11 +140,11 @@ func BGPTemplateCloneBody(body string) (string, error) {
 		return true
 	}
 	if !walk(file.Nodes) {
-		return "", errors.New("Templates with includes cannot be cloned safely because the included file may contain credentials.")
+		return "", errors.New("cannot safely clone a template with includes: the included file may contain credentials")
 	}
 	cloned, err := birdcfg.ApplyEdits(file, edits)
 	if err != nil {
-		return "", errors.New("The template authentication statements could not be removed safely.")
+		return "", errors.New("could not safely remove the template authentication statements")
 	}
 	return birdcfg.MaskConfigSecrets(cloned)
 }
