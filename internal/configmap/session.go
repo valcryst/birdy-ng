@@ -9,23 +9,24 @@ import (
 // sessionOptions dispatches the protocol-level options birdy models. A key
 // missing here is not modeled and is reported as unsupported.
 var sessionOptions = map[string]func(string, *birdcfg.Node, *BGPSession){
-	"neighbor":    projectNeighbor,
-	"source":      projectSourceAddress,
-	"local":       projectLocal,
-	"interface":   projectInterface,
-	"description": projectDescription,
-	"disabled":    projectDisabled,
-	"multihop":    projectMultihop,
-	"passive":     projectPassive,
-	"password":    projectPassword,
-	"graceful":    projectGracefulRestart,
-	"require":     projectRequireRoles,
-	"enforce":     projectEnforceFirstAS,
-	"hold":        projectHoldTime,
-	"keepalive":   projectKeepaliveTime,
-	"bfd":         projectBFD,
-	"ttl":         projectTTLSecurity,
-	"rr":          projectRRClient,
+	"neighbor":      projectNeighbor,
+	"source":        projectSourceAddress,
+	"local":         projectLocal,
+	"interface":     projectInterface,
+	"description":   projectDescription,
+	"disabled":      projectDisabled,
+	"multihop":      projectMultihop,
+	"passive":       projectPassive,
+	"password":      projectPassword,
+	"graceful":      projectGracefulRestart,
+	"require":       projectRequireRoles,
+	"enforce":       projectEnforceFirstAS,
+	"deterministic": projectDeterministicMED,
+	"hold":          projectHoldTime,
+	"keepalive":     projectKeepaliveTime,
+	"bfd":           projectBFD,
+	"ttl":           projectTTLSecurity,
+	"rr":            projectRRClient,
 }
 
 func (p *Projection) projectBGPSession(src string, node *birdcfg.Node, isTemplate bool) {
@@ -305,6 +306,10 @@ func projectEnforceFirstAS(src string, node *birdcfg.Node, session *BGPSession) 
 	projectSessionSwitch(src, node, []string{"enforce", "first", "as"}, &session.EnforceFirstAS, session)
 }
 
+func projectDeterministicMED(src string, node *birdcfg.Node, session *BGPSession) {
+	projectSessionSwitch(src, node, []string{"deterministic", "med"}, &session.DeterministicMED, session)
+}
+
 func projectHoldTime(src string, node *birdcfg.Node, session *BGPSession) {
 	projectSessionTime(src, node, []string{"hold", "time"}, &session.HoldTime, session)
 }
@@ -424,6 +429,7 @@ func mergePeerWithTemplate(peer, template BGPSession) BGPSession {
 	merged.RequireRoles = inheritValue(peer.RequireRoles, template.RequireRoles, name)
 	merged.EnforceFirstAS = inheritValue(peer.EnforceFirstAS, template.EnforceFirstAS, name)
 	merged.GracefulRestart = inheritValue(peer.GracefulRestart, template.GracefulRestart, name)
+	merged.DeterministicMED = inheritValue(peer.DeterministicMED, template.DeterministicMED, name)
 	merged.HoldTime = inheritValue(peer.HoldTime, template.HoldTime, name)
 	merged.KeepaliveTime = inheritValue(peer.KeepaliveTime, template.KeepaliveTime, name)
 	merged.BFD = inheritValue(peer.BFD, template.BFD, name)

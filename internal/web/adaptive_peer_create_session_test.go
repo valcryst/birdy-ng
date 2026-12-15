@@ -13,6 +13,7 @@ const newPeerSessionBlock = `protocol bgp AS64500_LAB from verizon {
   require roles on;
   enforce first as on;
   graceful restart off;
+  deterministic med on;
   hold time 90;
   keepalive time 30;
 }`
@@ -21,7 +22,7 @@ func newPeerSessionForm() url.Values {
 	return url.Values{
 		"name": {"AS64500_LAB"}, "template": {"verizon"}, "neighbor": {"10.77.9.2"}, "remoteAS": {"64500"},
 		"role": {"customer"}, "requireRoles": {"on"}, "enforceFirstAS": {"on"},
-		"gracefulRestart": {"off"}, "holdTime": {"90"}, "keepaliveTime": {"30"},
+		"gracefulRestart": {"off"}, "deterministicMed": {"on"}, "holdTime": {"90"}, "keepaliveTime": {"30"},
 	}
 }
 
@@ -44,9 +45,10 @@ func TestAdaptivePeerCreateStagesTheSessionOptionsItOffers(t *testing.T) {
 		change.RequireRoles == nil || !*change.RequireRoles ||
 		change.EnforceFirstAS == nil || !*change.EnforceFirstAS ||
 		change.GracefulRestart == nil || *change.GracefulRestart != "off" ||
+		change.DeterministicMED == nil || !*change.DeterministicMED ||
 		change.HoldTime == nil || *change.HoldTime != 90 ||
 		change.KeepaliveTime == nil || *change.KeepaliveTime != 30 {
-		t.Errorf("session fields = %+v, want role customer, both switches on, graceful restart off, 90/30 seconds", change)
+		t.Errorf("session fields = %+v, want role customer, all three switches on, graceful restart off, 90/30 seconds", change)
 	}
 	assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf", newPeerSessionBlock)
 }
@@ -66,6 +68,7 @@ func TestAdaptivePeerSessionControlsRenderTheOptionsTheFormStages(t *testing.T) 
 		`<select id="role" name="role" class="mono">`,
 		`<option value="customer" selected>customer</option>`,
 		`<option value="rs_server">rs_server</option>`,
+		`<select id="deterministicMed" name="deterministicMed" class="mono">`,
 		`<input type="text" id="holdTime" name="holdTime" class="mono" inputmode="numeric" value="90"`,
 		`<input type="text" id="keepaliveTime" name="keepaliveTime" class="mono" inputmode="numeric" value=""`,
 		`A keepalive time cannot exceed the hold time.`,

@@ -18,7 +18,7 @@ func adaptivePeerFormChangesNothing(change configmap.PeerDraft) bool {
 
 func adaptivePeerSessionUnchanged(change configmap.PeerDraft) bool {
 	return change.Role == nil && change.RequireRoles == nil && change.EnforceFirstAS == nil &&
-		change.GracefulRestart == nil && change.HoldTime == nil && change.KeepaliveTime == nil
+		change.GracefulRestart == nil && change.DeterministicMED == nil && change.HoldTime == nil && change.KeepaliveTime == nil
 }
 
 func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (configmap.PeerDraft, bool) {

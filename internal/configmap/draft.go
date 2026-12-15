@@ -63,14 +63,14 @@ type PeerDraft struct {
 	RRClient      *bool
 	TTLSecurity   *bool
 
-	// RequireRoles and EnforceFirstAS carry BIRD's switch as its valued form, because a
-	// value that differs from BIRD's default cannot be left unsaid.
-	Role            *string
-	RequireRoles    *bool
-	EnforceFirstAS  *bool
-	GracefulRestart *string
-	HoldTime        *int64
-	KeepaliveTime   *int64
+	// The bool pointers distinguish explicit off from leaving a switch to the template or BIRD default.
+	Role             *string
+	RequireRoles     *bool
+	EnforceFirstAS   *bool
+	GracefulRestart  *string
+	DeterministicMED *bool
+	HoldTime         *int64
+	KeepaliveTime    *int64
 
 	Channels []ChannelDraft
 }

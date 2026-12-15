@@ -112,6 +112,7 @@ func peerSessionOptions(draft PeerDraft) []valueOption {
 		{field: "require roles", key: []string{"require", "roles"}, kind: valueWord, value: sessionSwitchText(draft.RequireRoles), allowed: peerSessionOnOff, bare: "on"},
 		{field: "enforce first as", key: []string{"enforce", "first", "as"}, kind: valueWord, value: sessionSwitchText(draft.EnforceFirstAS), allowed: peerSessionOnOff, bare: "on"},
 		{field: "graceful restart", key: []string{"graceful", "restart"}, kind: valueWord, value: draft.GracefulRestart, allowed: peerSessionGracefulRestart, bare: "on"},
+		{field: "deterministic med", key: []string{"deterministic", "med"}, kind: valueWord, value: sessionSwitchText(draft.DeterministicMED), allowed: peerSessionOnOff, bare: "on"},
 		{field: "hold time", key: []string{"hold", "time"}, kind: valueNumber, value: numberText(draft.HoldTime)},
 		{field: "keepalive time", key: []string{"keepalive", "time"}, kind: valueNumber, value: numberText(draft.KeepaliveTime)},
 	}
@@ -130,7 +131,7 @@ var (
 // body that also states one is refused instead of dropping it.
 func peerSessionStated(draft PeerDraft) bool {
 	return draft.Role != nil || draft.RequireRoles != nil || draft.EnforceFirstAS != nil ||
-		draft.GracefulRestart != nil || draft.HoldTime != nil || draft.KeepaliveTime != nil
+		draft.GracefulRestart != nil || draft.DeterministicMED != nil || draft.HoldTime != nil || draft.KeepaliveTime != nil
 }
 
 // sessionSwitchText spells a switch as the valued form, so the one a block turns off

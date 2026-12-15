@@ -91,7 +91,7 @@ func TestProjectPeerInheritsTemplateAndChannelOverrides(t *testing.T) {
 	assertIPV4ChannelOverrides(t, peer.Channels[0])
 	assertInheritedIPV6Channel(t, peer.Channels[1])
 	assertKeepFiltered(t, peer.Channels[0])
-	assertPeerUnsupported(t, peer)
+	assertPeerSessionOptions(t, peer)
 	assertTemplate(t, projection.PeerTemplates[0])
 }
 
@@ -224,16 +224,19 @@ func assertKeepFiltered(t *testing.T, channel configmap.Channel) {
 	assertEqual(t, "import keep filtered line", kept.Span.Start.Line, 29)
 }
 
-func assertPeerUnsupported(t *testing.T, peer configmap.BGPSession) {
+func assertPeerSessionOptions(t *testing.T, peer configmap.BGPSession) {
 	t.Helper()
-	requireEqual(t, "peer unsupported", len(peer.Unsupported), 1)
+	requireEqual(t, "peer unsupported", len(peer.Unsupported), 0)
+	assertEqual(t, "peer deterministic med", peer.DeterministicMED.Value, "on")
+	if peer.DeterministicMED.Origin != configmap.OriginInherited {
+		t.Errorf("deterministic med origin = %v, want OriginInherited", peer.DeterministicMED.Origin)
+	}
 	assertEqual(t, "peer local AS", peer.LocalAS.Value, "OWNAS")
 	if peer.LocalAS.Origin != configmap.OriginInherited {
 		t.Errorf("local AS origin = %v, want OriginInherited", peer.LocalAS.Origin)
 	}
 	assertEqual(t, "local AS template", peer.LocalAS.InheritedFrom, "verizon")
 	assertEqual(t, "local AS line", peer.LocalAS.Span.Start.Line, 10)
-	_ = findUnsupported(t, peer.Unsupported, "deterministic med on")
 }
 
 func assertTemplate(t *testing.T, template configmap.BGPSession) {
@@ -245,7 +248,7 @@ func assertTemplate(t *testing.T, template configmap.BGPSession) {
 	if template.LocalAS.Origin != configmap.OriginLocal {
 		t.Errorf("template local AS origin = %v, want OriginLocal", template.LocalAS.Origin)
 	}
-	assertEqual(t, "template unsupported", len(template.Unsupported), 1)
+	assertEqual(t, "template unsupported", len(template.Unsupported), 0)
 }
 
 func assertStaticRoutes(t *testing.T, projection *configmap.Projection) {

@@ -458,6 +458,7 @@ func mergePeerChange(staged, change configmap.PeerDraft) configmap.PeerDraft {
 	merged.Role = keepStagedValue(staged.Role, change.Role)
 	merged.RequireRoles = keepStagedValue(staged.RequireRoles, change.RequireRoles)
 	merged.EnforceFirstAS = keepStagedValue(staged.EnforceFirstAS, change.EnforceFirstAS)
+	merged.DeterministicMED = keepStagedValue(staged.DeterministicMED, change.DeterministicMED)
 	merged.GracefulRestart = keepStagedValue(staged.GracefulRestart, change.GracefulRestart)
 	merged.HoldTime = keepStagedValue(staged.HoldTime, change.HoldTime)
 	merged.KeepaliveTime = keepStagedValue(staged.KeepaliveTime, change.KeepaliveTime)

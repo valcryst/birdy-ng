@@ -69,25 +69,26 @@ type BGPSession struct {
 	Template string
 	Span     birdcfg.Span
 
-	Neighbor        ModelValue
-	RemoteAS        ModelValue
-	LocalAS         ModelValue
-	SourceAddress   ModelValue
-	Interface       ModelValue
-	Description     ModelValue
-	Disabled        ModelValue
-	Multihop        ModelValue
-	Passive         ModelValue
-	Password        ModelValue
-	Role            ModelValue
-	RequireRoles    ModelValue
-	EnforceFirstAS  ModelValue
-	GracefulRestart ModelValue
-	HoldTime        ModelValue
-	KeepaliveTime   ModelValue
-	BFD             ModelValue
-	GTSM            ModelValue
-	RRClient        ModelValue
+	Neighbor         ModelValue
+	RemoteAS         ModelValue
+	LocalAS          ModelValue
+	SourceAddress    ModelValue
+	Interface        ModelValue
+	Description      ModelValue
+	Disabled         ModelValue
+	Multihop         ModelValue
+	Passive          ModelValue
+	Password         ModelValue
+	Role             ModelValue
+	RequireRoles     ModelValue
+	EnforceFirstAS   ModelValue
+	GracefulRestart  ModelValue
+	DeterministicMED ModelValue
+	HoldTime         ModelValue
+	KeepaliveTime    ModelValue
+	BFD              ModelValue
+	GTSM             ModelValue
+	RRClient         ModelValue
 
 	Channels    []Channel
 	Unsupported []UnsupportedConstruct

@@ -12,7 +12,7 @@ import (
 // The builder's table decides the order of these options, so the controls, the
 // first-field refusal and the statements written follow one sequence.
 var adaptivePeerSessionInputs = []string{
-	"role", "requireRoles", "enforceFirstAS", "gracefulRestart", "holdTime", "keepaliveTime",
+	"role", "requireRoles", "enforceFirstAS", "gracefulRestart", "deterministicMed", "holdTime", "keepaliveTime",
 }
 
 // Both forms offer the statement, bounds and hint the template builder defines for one
@@ -45,6 +45,8 @@ func adaptivePeerSessionField(change *configmap.PeerDraft, input, value string) 
 		change.RequireRoles = adaptiveOnOffSwitch(value)
 	case "enforceFirstAS":
 		change.EnforceFirstAS = adaptiveOnOffSwitch(value)
+	case "deterministicMed":
+		change.DeterministicMED = adaptiveOnOffSwitch(value)
 	case "holdTime", "keepaliveTime":
 		seconds, err := strconv.ParseInt(value, 10, 64)
 		if err != nil {
@@ -123,12 +125,13 @@ func adaptivePeerSessionFormOf(peer configmap.BGPSession, staged configmap.PeerD
 		Editable: map[string]bool{},
 	}
 	effective := map[string]configmap.ModelValue{
-		"role":            peer.Role,
-		"requireRoles":    peer.RequireRoles,
-		"enforceFirstAS":  peer.EnforceFirstAS,
-		"gracefulRestart": peer.GracefulRestart,
-		"holdTime":        peer.HoldTime,
-		"keepaliveTime":   peer.KeepaliveTime,
+		"role":             peer.Role,
+		"requireRoles":     peer.RequireRoles,
+		"enforceFirstAS":   peer.EnforceFirstAS,
+		"gracefulRestart":  peer.GracefulRestart,
+		"deterministicMed": peer.DeterministicMED,
+		"holdTime":         peer.HoldTime,
+		"keepaliveTime":    peer.KeepaliveTime,
 	}
 	stagedValues := adaptivePeerSessionStagedValues(staged)
 	for _, option := range adaptivePeerSessionOptions() {
@@ -171,6 +174,9 @@ func adaptivePeerSessionStagedValues(staged configmap.PeerDraft) map[string]stri
 	}
 	if staged.GracefulRestart != nil {
 		values["gracefulRestart"] = *staged.GracefulRestart
+	}
+	if staged.DeterministicMED != nil {
+		values["deterministicMed"] = adaptiveOnOffText(*staged.DeterministicMED)
 	}
 	if staged.HoldTime != nil {
 		values["holdTime"] = strconv.FormatInt(*staged.HoldTime, 10)
@@ -352,6 +358,9 @@ func adaptivePeerSessionAudit(change configmap.PeerDraft) string {
 	}
 	if change.GracefulRestart != nil {
 		parts = append(parts, "graceful restart "+*change.GracefulRestart)
+	}
+	if change.DeterministicMED != nil {
+		parts = append(parts, "deterministic med "+adaptiveOnOffText(*change.DeterministicMED))
 	}
 	if change.HoldTime != nil {
 		parts = append(parts, "hold time "+strconv.FormatInt(*change.HoldTime, 10))

@@ -26,9 +26,39 @@ protocol bgp AS702_SR3_V4 from verizon {
 }
 `
 
-// The edit page shows the role and timer in force, and an edit states only the values
-// the operator changed: the template's role and hold time stay where they stand, while
-// the peer's own graceful restart is rewritten in place.
+func TestAdaptivePeerEditOverridesInheritedDeterministicMED(t *testing.T) {
+	env := localPeerEnv(t)
+	conf := strings.Replace(adaptivePeerConf, "  multihop 2;", "  multihop 2;\n  deterministic med yes;", 1)
+	writeAdaptiveFile(t, peerFile(env), conf)
+	const path = "/peers/AS702_SR3_V4/edit"
+
+	page := env.do(t, "GET", path, nil).Body.String()
+	const control = `<select id="deterministicMed" name="deterministicMed" class="mono">`
+	for _, want := range []string{control, `<option value="on" selected>on</option>`, "Comes from template verizon."} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the edit form should contain %q", want)
+		}
+	}
+
+	form := url.Values{"neighbor": {"10.77.3.3"}, "deterministicMed": {"on"}}
+	assertNothingSaved(t, env, postAdaptiveForm(t, env, path, form), "an unchanged inherited deterministic MED")
+	form.Set("deterministicMed", "off")
+	form.Set("draftView", shownDraftView(t, env, path))
+	preview := decodePreview[previewResp](t, env.do(t, "POST", path+"/preview", form).Body.String())
+	if preview.Err != "" || !strings.Contains(preview.Preview, "deterministic med off;") {
+		t.Fatalf("preview = %+v, want the peer override", preview)
+	}
+	assertNoPeerDraft(t, env, "previewing deterministic MED")
+	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "stage deterministic MED off")
+	assertSeeOther(t, postAdaptiveForm(t, env, path, url.Values{"neighbor": {"10.77.3.4"}}), "stage a neighbor change")
+	content := writtenCandidateContent(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf")
+	want := strings.Replace(conf, "neighbor 10.77.3.3 as 702;", "neighbor 10.77.3.4 as 702;\n  deterministic med off;", 1)
+	if content != want {
+		t.Errorf("candidate = %s, want %s", content, want)
+	}
+	assertPeerFileUnchanged(t, env, conf)
+}
+
 func TestAdaptivePeerEditShowsAndStagesSessionOptions(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfSessionOptions)
