@@ -18,12 +18,10 @@ func (e *bgpTemplateEdit) body(post bgpTemplateBuilder, catalog bgpTemplateCatal
 	u := templateBodyEdit{base: e, builderRender: &builderRender{catalog: catalog, localAS: post.Session["localAS"], file: file}}
 	var add []string
 	u.options(&add, "", bgpTemplateSessionOptions, e.base.Session, post.Session, builderIndentSession)
-	u.statements("", post)
-	add = append(add, u.extra(post.Extra, "extra", "", builderIndentSession)...)
 	for i, old := range e.base.Channels {
 		channel := post.Channels[i]
 		if node := e.channels[old.Family]; node != nil {
-			u.channelEdit(node, old, channel, post)
+			u.channelEdit(node, old, channel)
 		} else if channel.Declared {
 			add = append(add, u.channel(channel)...)
 		}
@@ -34,7 +32,7 @@ func (e *bgpTemplateEdit) body(post bgpTemplateBuilder, catalog bgpTemplateCatal
 	}
 	text, err := birdcfg.ApplyEdits(e.file, u.edits)
 	if err != nil {
-		return "", builderProblems{{Field: "extra", Message: "These edits could not be applied to the template statements."}}
+		return "", builderProblems{{Message: "These edits could not be applied to the template statements."}}
 	}
 	return text[len(templateEditPrefix) : len(text)-1], nil
 }
@@ -53,7 +51,7 @@ func (u *templateBodyEdit) options(add *[]string, family string, options []build
 	}
 }
 
-func (u *templateBodyEdit) channelEdit(node *birdcfg.Node, old, post bgpTemplateChannel, form bgpTemplateBuilder) {
+func (u *templateBodyEdit) channelEdit(node *birdcfg.Node, old, post bgpTemplateChannel) {
 	family := post.Family
 	if post.Remove || !post.Declared {
 		u.replace(node, "")
@@ -72,8 +70,6 @@ func (u *templateBodyEdit) channelEdit(node *birdcfg.Node, old, post bgpTemplate
 	if !sameTemplateDirection(old.Export, post.Export) {
 		u.set(&add, builderChannelInput(family, "export"), u.direction(post, "export", post.Export), builderIndentChannel)
 	}
-	u.statements(family, form)
-	add = append(add, u.extra(post.Extra, builderChannelInput(family, "extra"), family, builderIndentChannel)...)
 	if len(add) == 0 {
 		return
 	}
@@ -90,26 +86,9 @@ func (u *templateBodyEdit) channelEdit(node *birdcfg.Node, old, post bgpTemplate
 	u.insert(node, add, builderIndentChannel)
 }
 
-func (u *templateBodyEdit) statements(family string, post bgpTemplateBuilder) {
-	for _, statement := range u.base.statements[family] {
-		value, posted := post.Statements[statement.Input]
-		if !posted || sameTemplateFormText(value, u.base.base.Statements[statement.Input]) {
-			continue
-		}
-		trimmed := strings.TrimSpace(value)
-		if trimmed != "" {
-			if _, nodes, ok := templateBuilderStatements(trimmed, family); !ok || len(nodes) != 1 {
-				u.problems.add(statement.Input, "Enter one BIRD statement, or clear this field to remove it.")
-				continue
-			}
-		}
-		u.replace(statement.Node, trimmed)
-	}
-}
-
 func (u *templateBodyEdit) set(add *[]string, field string, lines []string, indent string) {
 	if u.base.shadowed[field] {
-		u.problems.add(field, "Edit this option under Other statements.")
+		u.problems.add("", "An existing option cannot be changed in Builder. Use BIRD block.")
 		return
 	}
 	if node := u.base.fields[field]; node != nil {
@@ -140,7 +119,7 @@ func (u *templateBodyEdit) insert(node *birdcfg.Node, lines []string, indent str
 	src := u.base.file.Source.Text
 	_, body, tail, ok := configmap.BGPTemplateParts(src, node)
 	if !ok {
-		u.problems.add("extra", "The template block cannot be extended safely.")
+		u.problems.add("", "The template block cannot be extended safely.")
 		return
 	}
 	at := node.Span.End.Offset - len(tail)

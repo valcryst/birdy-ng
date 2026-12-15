@@ -64,13 +64,6 @@
 		{{end}}
 		{{if .Import.Prefix}}{{template "builder-direction" .Import}}{{end}}
 		{{if .Export.Prefix}}{{template "builder-direction" .Export}}{{end}}
-		{{with .Statements}}
-		<details class="collapse-card">
-			<summary>Other statements</summary>
-			{{range .}}{{template "builder-control" .}}{{end}}
-		</details>
-		{{end}}
-		{{template "builder-control" .Extra}}
 		</fieldset>
 	</div>
 </details>
@@ -114,11 +107,6 @@
 				</div>
 			</div>
 			{{end}}
-			<details class="collapse-card">
-				<summary>Other statements</summary>
-				{{range .Statements}}{{template "builder-control" .}}{{end}}
-				{{template "builder-control" .Extra}}
-			</details>
 		</fieldset>
 	</div>
 </details>
@@ -172,19 +160,6 @@
 				<summary class="card-header"><span class="card-title">More channel types</span></summary>
 				<div class="card-body">
 					{{range .Builder.AdditionalChannelCards}}{{template "builder-channel" .}}{{end}}
-				</div>
-			</details>
-
-			<details class="card collapse-card" name="template-setup">
-				<summary class="card-header"><span class="card-title">{{template "icon-library"}}Other statements</span></summary>
-				<div class="card-body">
-					{{range .Builder.Statements ""}}{{template "builder-control" .}}{{end}}
-					<div class="field">
-						<label for="extra">{{if .IsNew}}BIRD statements for the template body{{else}}Add template statements{{end}}</label>
-						<textarea id="extra" name="extra" rows="5" class="mono" spellcheck="false"{{if .ReadOnly}} disabled{{end}}>{{.Builder.State.Extra}}</textarea>
-						{{if .IsNew}}<div class="hint">Written after the options above as typed.</div>{{end}}
-						{{with index .Builder.Errs "extra"}}<div class="field-error">{{.}}</div>{{end}}
-					</div>
 				</div>
 			</details>
 		</div>

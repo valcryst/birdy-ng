@@ -79,7 +79,6 @@ const bgpTemplateBuilderGolden = `  local as OWNAS;
   passive off;
   enforce first as on;
   hold time 90;
-  interpret communities off;
   ipv4 {
     next hop self ebgp;
     import keep filtered on;
@@ -113,7 +112,6 @@ const bgpTemplateBuilderGolden = `  local as OWNAS;
       }
       reject;
     };
-    add paths tx;
   };
   ipv6 {
     import filter named_in;
@@ -124,7 +122,7 @@ func TestAdaptiveBGPTemplateRulesRenderAndParse(t *testing.T) {
 	catalog, entry := bgpTemplateBuilderCatalog(t)
 	form := builderForm(
 		"localAS", "OWNAS", "role", "customer", "requireRoles", "on", "multihop", "2", "passive", "off",
-		"enforceFirstAS", "on", "holdTime", "90", "extra", "interpret communities off;",
+		"enforceFirstAS", "on", "holdTime", "90",
 		"ipv4_next_hop_self", "ebgp", "ipv4_keep_filtered", "on",
 		"ipv4_import_limit", "1000", "ipv4_import_limit_action", "restart",
 		"ipv4_import_mode", "chain",
@@ -157,7 +155,6 @@ func TestAdaptiveBGPTemplateRulesRenderAndParse(t *testing.T) {
 		"ipv4_export_rule_0_act_3_kind", "med", "ipv4_export_rule_0_act_3_number", "1",
 		"ipv4_export_rule_0_act_4_kind", "delete-community", "ipv4_export_rule_0_act_4_text", "65000:7:42",
 		"ipv4_export_default_action", "reject",
-		"ipv4_extra", "add paths tx;",
 		"ipv6_import_mode", "filter", "ipv6_import_filter", "named_in", "ipv6_export_mode", "none",
 	)
 	body, problems := parseBGPTemplateBuilder(form).body(catalog, entry)
@@ -267,7 +264,6 @@ func TestBGPTemplateBuilderRefusesWhatBIRDWouldMisread(t *testing.T) {
 		{"a copy count that is not a number", directionPrependForm("ipv4_export", "OWNAS", "many"), "ipv4_export_chain_box", "enter a whole number"},
 		{"a copy count past the size limit", directionPrependForm("ipv4_export", "OWNAS", "4294967295"), "ipv4_export_chain_box", "size limit"},
 		{"filter of another direction", builderForm("ipv6_import_mode", "filter", "ipv6_import_filter", "export_only_v6"), "ipv6_import_filter", "declares once for this channel direction"},
-		{"extra closing the block", builderForm("extra", "}\nprotocol device {"), "extra", "do not read as BIRD code"},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {

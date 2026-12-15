@@ -69,7 +69,6 @@ func (b bgpTemplateBuilder) body(catalog bgpTemplateCatalog, file string) (strin
 	if b.Session["requireRoles"] == "on" && b.Session["role"] == "" {
 		render.problems.add("requireRoles", "Require roles needs a BGP role.")
 	}
-	lines = append(lines, render.extra(b.Extra, "extra", "", builderIndentSession)...)
 	for _, channel := range b.Channels {
 		if channel.Declared {
 			lines = append(lines, render.channel(channel)...)
@@ -166,7 +165,6 @@ func (r *builderRender) channel(channel bgpTemplateChannel) []string {
 	}
 	lines = append(lines, r.direction(channel, "import", channel.Import)...)
 	lines = append(lines, r.direction(channel, "export", channel.Export)...)
-	lines = append(lines, r.extra(channel.Extra, builderChannelInput(channel.Family, "extra"), channel.Family, builderIndentChannel)...)
 	if len(lines) == 0 {
 		return []string{builderIndentSession + channel.Family + ";"}
 	}
@@ -196,26 +194,6 @@ func (r *builderRender) limit(channel bgpTemplateChannel, limit builderLimitOpti
 		return []string{builderIndentChannel + limit.Statement + " " + value + " action " + action + ";"}
 	}
 	return nil
-}
-
-func (r *builderRender) extra(text, field, family, indent string) []string {
-	if text == "" {
-		return nil
-	}
-	if message := builderExtraProblem(text, family); message != "" {
-		r.problems.add(field, message)
-		return nil
-	}
-	return builderIndentLines(text, indent)
-}
-
-// builderExtraProblem reads the text back inside the block it will be written
-// into, so a stray brace cannot close that block early.
-func builderExtraProblem(text, family string) string {
-	if _, _, ok := templateBuilderStatements(text, family); !ok {
-		return "These statements do not read as BIRD code inside this block."
-	}
-	return ""
 }
 
 func builderIndentLines(text, indent string) []string {

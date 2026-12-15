@@ -10,11 +10,9 @@ import (
 // bgpTemplateBuilder holds a posted builder form as typed. Values stay strings so a
 // refused save shows exactly what the operator entered.
 type bgpTemplateBuilder struct {
-	Mode       string
-	Session    map[string]string
-	Extra      string
-	Statements map[string]string
-	Channels   []bgpTemplateChannel
+	Mode     string
+	Session  map[string]string
+	Channels []bgpTemplateChannel
 
 	// RawEdited is true once the operator typed into the BIRD block, so generated
 	// code never replaces it.
@@ -28,7 +26,6 @@ type bgpTemplateChannel struct {
 	Options  map[string]string
 	Import   bgpTemplateDirection
 	Export   bgpTemplateDirection
-	Extra    string
 	Declared bool
 }
 
@@ -200,10 +197,8 @@ func builderChannelInput(family string, parts ...string) string {
 
 func parseBGPTemplateBuilder(form url.Values) bgpTemplateBuilder {
 	builder := bgpTemplateBuilder{
-		Mode:       builderModeSource,
-		Session:    make(map[string]string, len(bgpTemplateSessionOptions)),
-		Extra:      builderTextarea(form.Get("extra")),
-		Statements: make(map[string]string),
+		Mode:    builderModeSource,
+		Session: make(map[string]string, len(bgpTemplateSessionOptions)),
 	}
 	if form.Get("mode") == builderModeBuilder {
 		builder.Mode = builderModeBuilder
@@ -211,11 +206,6 @@ func parseBGPTemplateBuilder(form url.Values) bgpTemplateBuilder {
 	builder.RawEdited = builder.Mode == builderModeSource || form.Get("rawEdited") == "1"
 	for _, option := range bgpTemplateSessionOptions {
 		builder.Session[option.Input] = strings.TrimSpace(form.Get(option.Input))
-	}
-	for key := range form {
-		if strings.HasPrefix(key, "statement_") {
-			builder.Statements[key] = strings.ReplaceAll(form.Get(key), "\r\n", "\n")
-		}
 	}
 	for _, family := range birdcfg.BGPChannelNames() {
 		builder.Channels = append(builder.Channels, parseBGPTemplateChannel(form, family))
@@ -231,7 +221,6 @@ func parseBGPTemplateChannel(form url.Values, family string) bgpTemplateChannel 
 		Options: make(map[string]string),
 		Import:  parseBGPTemplateDirection(form, family, "import"),
 		Export:  parseBGPTemplateDirection(form, family, "export"),
-		Extra:   builderTextarea(form.Get(builderChannelInput(family, "extra"))),
 	}
 	for _, option := range bgpTemplateChannelOptions {
 		channel.Options[option.Input] = strings.TrimSpace(form.Get(builderChannelInput(family, option.Input)))
@@ -274,25 +263,16 @@ func (c bgpTemplateChannel) hasValues() bool {
 			return true
 		}
 	}
-	return !c.Import.empty() || !c.Export.empty() || c.Extra != ""
+	return !c.Import.empty() || !c.Export.empty()
 }
 
 func (b *bgpTemplateBuilder) maskEditSources() {
-	b.Extra = birdcfg.RedactConfigSecrets(b.Extra)
-	for key, value := range b.Statements {
-		b.Statements[key] = birdcfg.RedactConfigSecrets(value)
-	}
 	for key, value := range b.Session {
 		b.Session[key] = birdcfg.RedactConfigSecrets(value)
 	}
 	for i := range b.Channels {
 		channel := &b.Channels[i]
-		channel.Extra = birdcfg.RedactConfigSecrets(channel.Extra)
 		channel.Import.Source = birdcfg.RedactConfigSecrets(channel.Import.Source)
 		channel.Export.Source = birdcfg.RedactConfigSecrets(channel.Export.Source)
 	}
-}
-
-func builderTextarea(text string) string {
-	return strings.TrimRight(strings.TrimLeft(strings.ReplaceAll(text, "\r\n", "\n"), "\n"), " \t\n")
 }

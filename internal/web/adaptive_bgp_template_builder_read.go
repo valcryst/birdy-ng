@@ -2,7 +2,6 @@ package web
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
@@ -16,16 +15,9 @@ type bgpTemplateEdit struct {
 	root *birdcfg.Node
 	base bgpTemplateBuilder
 
-	fields     map[string]*birdcfg.Node
-	channels   map[string]*birdcfg.Node
-	statements map[string][]templateStatement
-	shadowed   map[string]bool
-}
-
-type templateStatement struct {
-	Input string
-	Label string
-	Node  *birdcfg.Node
+	fields   map[string]*birdcfg.Node
+	channels map[string]*birdcfg.Node
+	shadowed map[string]bool
 }
 
 func readBGPTemplateEdit(body string, catalog bgpTemplateCatalog, path string) *bgpTemplateEdit {
@@ -35,8 +27,8 @@ func readBGPTemplateEdit(body string, catalog bgpTemplateCatalog, path string) *
 	}
 	e := &bgpTemplateEdit{
 		file: file, root: file.Nodes[0], fields: map[string]*birdcfg.Node{}, channels: map[string]*birdcfg.Node{},
-		statements: map[string][]templateStatement{}, shadowed: map[string]bool{},
-		base: bgpTemplateBuilder{Mode: builderModeBuilder, Session: map[string]string{}, Statements: map[string]string{}, Channels: emptyBuilderChannels()},
+		shadowed: map[string]bool{},
+		base:     bgpTemplateBuilder{Mode: builderModeBuilder, Session: map[string]string{}, Channels: emptyBuilderChannels()},
 	}
 	e.readOptions(e.root.Body, "", bgpTemplateSessionOptions, e.base.Session)
 	reader := peerChainReader{catalog: catalog, localAS: e.base.Session["localAS"], file: path}
@@ -53,7 +45,6 @@ func readBGPTemplateEdit(body string, catalog bgpTemplateCatalog, path string) *
 			e.readChannel(channel, node, reader)
 		}
 	}
-	e.readStatements(e.root.Body, "")
 	return e
 }
 
@@ -73,7 +64,6 @@ func (e *bgpTemplateEdit) readChannel(c *bgpTemplateChannel, node *birdcfg.Node,
 	}
 	c.Import = e.readDirection(node.Body, c.Family, "import", reader)
 	c.Export = e.readDirection(node.Body, c.Family, "export", reader)
-	e.readStatements(node.Body, c.Family)
 }
 
 func (e *bgpTemplateEdit) readOptions(nodes []*birdcfg.Node, family string, options []builderOption, values map[string]string) {
@@ -188,28 +178,6 @@ func (e *bgpTemplateEdit) readDirection(nodes []*birdcfg.Node, family, direction
 		}
 	}
 	return bgpTemplateDirection{Mode: directionModeSource, Source: templateNodeText(src, node)}
-}
-
-func (e *bgpTemplateEdit) readStatements(nodes []*birdcfg.Node, family string) {
-	claimed := make(map[*birdcfg.Node]bool, len(e.fields)+len(e.channels))
-	for _, node := range e.fields {
-		claimed[node] = true
-	}
-	for _, node := range e.channels {
-		claimed[node] = true
-	}
-	for _, node := range nodes {
-		if claimed[node] {
-			continue
-		}
-		input := templateStatementInput(family, node)
-		e.statements[family] = append(e.statements[family], templateStatement{Input: input, Label: templateNodeKey(node), Node: node})
-		e.base.Statements[input] = templateNodeText(e.file.Source.Text, node)
-	}
-}
-
-func templateStatementInput(family string, node *birdcfg.Node) string {
-	return "statement_" + builderChannelInput(family, strconv.Itoa(node.Span.Start.Offset))
 }
 
 func templateNodeKey(node *birdcfg.Node) string {

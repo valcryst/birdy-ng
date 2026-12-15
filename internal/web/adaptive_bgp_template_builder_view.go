@@ -74,8 +74,6 @@ type builderChannelCard struct {
 	Limits         []builderLimitControl
 	Import         builderDirectionCard
 	Export         builderDirectionCard
-	Extra          builderControl
-	Statements     []builderControl
 	Disabled       bool
 }
 
@@ -157,22 +155,6 @@ func (v bgpTemplateBuilderView) shadowed(field string) bool {
 	return v.Edit != nil && v.Edit.shadowed[field]
 }
 
-func (v bgpTemplateBuilderView) Statements(family string) []builderControl {
-	if v.Edit == nil {
-		return nil
-	}
-	var controls []builderControl
-	for _, s := range v.Edit.statements[family] {
-		value, posted := v.State.Statements[s.Input]
-		if !posted {
-			value = v.Edit.base.Statements[s.Input]
-		}
-		rows := min(8, max(2, 1+strings.Count(value, "\n")))
-		controls = append(controls, builderControl{Input: s.Input, Label: s.Label, Value: value, Err: v.Errs[s.Input], Rows: rows, Disabled: v.ReadOnly})
-	}
-	return controls
-}
-
 // builderControlFor renders one builder option as a form control, so a second view that
 // offers the same option presents it the same way.
 func builderControlFor(option builderOption, input, value, err string, disabled bool) builderControl {
@@ -223,11 +205,10 @@ func (v bgpTemplateBuilderView) AdditionalChannelCards() []builderChannelCard {
 
 func (v bgpTemplateBuilderView) channelCard(channel bgpTemplateChannel) builderChannelCard {
 	card := builderChannelCard{Family: channel.Family, Input: builderChannelInput(channel.Family, "channel"), Declared: channel.Declared, Disabled: v.ReadOnly,
-		Existing:   v.Edit != nil && v.Edit.channels[channel.Family] != nil,
-		Remove:     builderChannelInput(channel.Family, "remove"),
-		Removed:    channel.Remove,
-		Compact:    slices.Contains(adaptiveNewPeerFamilies, channel.Family),
-		Statements: v.Statements(channel.Family)}
+		Existing: v.Edit != nil && v.Edit.channels[channel.Family] != nil,
+		Remove:   builderChannelInput(channel.Family, "remove"),
+		Removed:  channel.Remove,
+		Compact:  slices.Contains(adaptiveNewPeerFamilies, channel.Family)}
 	for _, option := range bgpTemplateChannelOptions {
 		input := builderChannelInput(channel.Family, option.Input)
 		if v.shadowed(input) {
@@ -261,9 +242,6 @@ func (v bgpTemplateBuilderView) channelCard(channel bgpTemplateChannel) builderC
 	}
 	card.Import = v.directionCard(channel, "import", channel.Import)
 	card.Export = v.directionCard(channel, "export", channel.Export)
-	extra := builderChannelInput(channel.Family, "extra")
-	card.Extra = builderControl{Input: extra, Label: "Extra statements", Value: channel.Extra, Err: v.Errs[extra], Rows: 3, Disabled: v.ReadOnly,
-		Hint: "Written inside this channel as typed."}
 	return card
 }
 

@@ -261,7 +261,10 @@ func (v *adaptiveBGPTemplateView) postedBody(r *http.Request) (string, bool) {
 		if v.IsNew {
 			v.Body = birdconf.MaskPasswords(posted)
 		}
-		v.Err = "Fix the marked fields, or switch to BIRD block."
+		v.Err = v.Builder.Errs[""]
+		if v.Err == "" {
+			v.Err = "Fix the marked fields, or switch to BIRD block."
+		}
 		return "", false
 	}
 	return body, true

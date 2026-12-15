@@ -77,6 +77,26 @@ func TestBGPTemplateBuilderSeedsEditAndLeavesCloneSeparate(t *testing.T) {
 	}
 }
 
+func TestBGPBuilderFormsHaveNoStatementCatchAll(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), templateEditFixture)
+	adoptValidAdaptiveConfig(t, env)
+	for _, path := range []string{"/peers/new", "/peers/AS702_SR3_V4/edit", "/peers/templates/new", "/peers/templates/inherited/edit"} {
+		t.Run(path, func(t *testing.T) {
+			res := env.do(t, "GET", path, nil)
+			page := res.Body.String()
+			if res.Code != http.StatusOK || !strings.Contains(page, "BIRD block") {
+				t.Fatalf("expected the form with source mode, got HTTP %d", res.Code)
+			}
+			for _, unwanted := range []string{"Other statements", "Extra statements", "Add template statements", `name="extra"`, `name="ipv4_extra"`, `name="statement_`, ">Declared</"} {
+				if strings.Contains(page, unwanted) {
+					t.Errorf("form still shows %q", unwanted)
+				}
+			}
+		})
+	}
+}
+
 func TestBGPTemplateBuilderStagesTheGeneratedBlock(t *testing.T) {
 	env := builderEnv(t)
 	assertSeeOther(t, postAdaptiveForm(t, env, "/peers/templates/new", builderForm(

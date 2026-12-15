@@ -50,7 +50,7 @@ func TestBGPTemplateBuilderEditRoundTrip(t *testing.T) {
 	page := env.do(t, "GET", path, nil).Body.String()
 	for _, want := range []string{
 		`value="LOCAL_AS"`, `name="deterministicMed"`, `value="64"`, `value="transit4"`, `value="192.0.2.1"`,
-		`value="source" selected`, `value="disable" selected`, `>description</label>`, `>validate</label>`,
+		`value="source" selected`, `value="disable" selected`,
 		`data-channel-card="flow4"`, `template bgp inherited from verizon {`,
 	} {
 		if !strings.Contains(page, want) {
@@ -110,7 +110,7 @@ func TestBGPTemplateBuilderEditRoundTrip(t *testing.T) {
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
 }
 
-func TestBGPTemplateBuilderEditsIndividualStatements(t *testing.T) {
+func TestBGPTemplateBuilderPreservesUnmodeledStatements(t *testing.T) {
 	const body = `
   local 192.0.2.1 as LOCAL_AS;
   description "before"; # adjacent comment
@@ -118,17 +118,15 @@ func TestBGPTemplateBuilderEditsIndividualStatements(t *testing.T) {
   ipv6; # bare channel
 `
 	editor := readBGPTemplateEdit(body, bgpTemplateCatalog{}, "bird.conf")
-	if editor == nil || !editor.shadowed["localAS"] || len(editor.statements[""]) != 2 || editor.base.Channels[0].Export.Mode != directionModeSource {
+	if editor == nil || !editor.shadowed["localAS"] || editor.base.Channels[0].Export.Mode != directionModeSource {
 		t.Fatalf("incorrect projection: %+v", editor)
 	}
 	post := editor.base
 	post.Channels = slices.Clone(post.Channels)
 	post.Channels[1].Options = maps.Clone(post.Channels[1].Options)
-	post.Statements = map[string]string{editor.statements[""][1].Input: `description "after";`}
 	post.Channels[1].Options["next_hop_self"] = "on"
 	got, problems := editor.body(post, bgpTemplateCatalog{}, "bird.conf")
-	want := strings.Replace(body, `description "before"`, `description "after"`, 1)
-	want = strings.Replace(want, "ipv6;", "ipv6 {\n    next hop self on;\n  };", 1)
+	want := strings.Replace(body, "ipv6;", "ipv6 {\n    next hop self on;\n  };", 1)
 	if len(problems) != 0 || got != want {
 		t.Fatalf("edit produced %q (%v), want %q", got, problems, want)
 	}
