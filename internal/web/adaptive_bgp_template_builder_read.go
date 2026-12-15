@@ -155,6 +155,8 @@ func (e *bgpTemplateEdit) readDirection(nodes []*birdcfg.Node, family, direction
 	field := builderChannelInput(family, direction)
 	keys := []string{direction, direction + " filter"}
 	if direction == "export" {
+		// "export in PREFIX" stays opaque source text: the form does not model the
+		// prefix prefilter, so replacing the direction drops it.
 		keys = append(keys, "export in")
 	}
 	node := e.uniqueOption(nodes, field, keys...)
