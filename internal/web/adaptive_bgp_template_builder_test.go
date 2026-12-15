@@ -29,7 +29,7 @@ func TestBGPTemplateBuilderPageOffersConfigObjectsAndSeedsNothing(t *testing.T) 
 	env := builderEnv(t)
 	page := env.do(t, "GET", "/peers/templates/new", nil).Body.String()
 	for _, want := range []string{
-		`data-bgp-template-builder`, `value="ok_v4"`, `value="verizon_in"`, `>EDGE_TAG</span>`,
+		`data-bgp-template-builder`, `value="ok_v4"`, `value="filter verizon_in"`, `>EDGE_TAG</span>`,
 		`name="mode" value="builder" data-mode-radio checked`,
 	} {
 		if !strings.Contains(page, want) {
@@ -53,11 +53,23 @@ func TestBGPTemplateBuilderSeedsEditAndLeavesCloneSeparate(t *testing.T) {
 		`data-preview-url="/peers/templates/verizon/edit/preview"`, `name="mode" value="builder" data-mode-radio checked`,
 		`id="localAS" name="localAS" class="mono" inputmode="text" value="65547"`,
 		`id="multihop" name="multihop" class="mono" inputmode="numeric" value="2"`,
-		`value="verizon_in"`, `value="none" selected`, `name="ipv4_remove" value="1" data-channel-remove`,
+		`value="filter verizon_in"`, `value="none" selected`,
+		`name="ipv4_channel" value="1" data-channel-declare checked`,
+		`> Declare ipv4</label>`, `>ipv4 import</label>`, `>ipv4 export</label>`,
+		`>Keep filtered ipv4 routes</label>`, `>ipv4 next hop self</label>`,
+		`>ipv4 import limit</label>`, `>When exceeded</label>`,
+		`name="template-setup" data-channel-card="ipv4"`,
+		`name="template-setup" data-channel-card="ipv6"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("edit page lacks %q", want)
 		}
+	}
+	if strings.Contains(page, "Remove the ipv4 channel") {
+		t.Error("edit page still offers to remove the channel instead of declaring it")
+	}
+	if strings.Contains(page, `value="verizon_in"`) {
+		t.Error("the import filter option does not use the channel option value")
 	}
 	clone := env.do(t, "GET", "/peers/templates/new?clone=verizon", nil).Body.String()
 	if strings.Contains(clone, "data-bgp-template-builder") || !strings.Contains(clone, `<textarea id="body"`) {

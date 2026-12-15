@@ -247,11 +247,17 @@ func parseBGPTemplateChannel(form url.Values, family string) bgpTemplateChannel 
 
 func parseBGPTemplateDirection(form url.Values, family, direction string) bgpTemplateDirection {
 	prefix := builderChannelInput(family, direction)
-	rules := parseChainFields(form, prefix)
+	directionValue := strings.TrimSpace(form.Get(prefix + "_mode"))
+	filter := strings.TrimSpace(form.Get(prefix + "_filter"))
+	mode := directionValue
+	if strings.HasPrefix(directionValue, directionModeFilter+" ") {
+		filter = strings.TrimSpace(strings.TrimPrefix(directionValue, directionModeFilter+" "))
+		mode = directionModeFilter
+	}
 	return bgpTemplateDirection{
-		Mode:   strings.TrimSpace(form.Get(prefix + "_mode")),
-		Filter: strings.TrimSpace(form.Get(prefix + "_filter")),
-		Rules:  rules,
+		Mode:   mode,
+		Filter: filter,
+		Rules:  parseChainFields(form, prefix),
 		Source: strings.ReplaceAll(form.Get(prefix+"_source"), "\r\n", "\n"),
 	}
 }

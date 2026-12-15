@@ -76,7 +76,7 @@ var bgpTemplateChannelOptions = []builderOption{
 	{Input: "table", Statement: "table", Label: "Routing table", Kind: builderSymbol},
 	{Input: "next_hop_address", Statement: "next hop address", Label: "Next hop address", Kind: builderAddress},
 	{Input: "next_hop_self", Statement: "next hop self", Label: "Next hop self", Kind: builderEnum,
-		Choices: []string{"on", "off", "ebgp", "ibgp"}},
+		Choices: nextHopSelfChoices},
 	{Input: "keep_filtered", Statement: "import keep filtered", Label: "Keep filtered routes", Kind: builderSwitch,
 		Hint: "Keeps rejected routes for show route noexport and filtered."},
 }
@@ -93,7 +93,7 @@ type builderLimitOption struct {
 }
 
 var bgpTemplateLimitOptions = []builderLimitOption{
-	{Input: "import_limit", Statement: "import limit", Label: "Import limit"},
-	{Input: "receive_limit", Statement: "receive limit", Label: "Receive limit"},
-	{Input: "export_limit", Statement: "export limit", Label: "Export limit"},
+	{Input: "import_limit", Statement: "import limit", Label: "import limit"},
+	{Input: "receive_limit", Statement: "receive limit", Label: "receive limit"},
+	{Input: "export_limit", Statement: "export limit", Label: "export limit"},
 }

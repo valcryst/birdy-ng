@@ -4,7 +4,7 @@
 	{{if .Choices}}
 	<select id="{{.Input}}" name="{{.Input}}" class="mono"{{if .Disabled}} disabled{{end}}>
 		<option value=""{{if not .Value}} selected{{end}}>{{.EmptyLabel}}</option>
-		{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
+		{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
 	</select>
 	{{else if .Rows}}
 	<textarea id="{{.Input}}" name="{{.Input}}" rows="{{.Rows}}" class="mono" spellcheck="false"{{if .Disabled}} disabled{{end}}>{{.Value}}</textarea>
@@ -18,25 +18,17 @@
 
 {{define "builder-direction"}}
 <div class="field" data-direction-card>
-	<label for="{{.Prefix}}_mode">{{if .Exports}}Export: what we announce{{else}}Import: what we accept{{end}}</label>
+	<label for="{{.Prefix}}_mode">{{.Label}}</label>
 	<select id="{{.Prefix}}_mode" name="{{.Prefix}}_mode" class="mono" data-direction-mode{{if .Disabled}} disabled{{end}}>
-		<option value=""{{if not .Mode}} selected{{end}}>Not set: the peer or BIRD decides</option>
+		<option value=""{{if not .Value}} selected{{end}}>{{.EmptyLabel}}</option>
 		{{$card := .}}
-		{{range .ModeChoices}}<option value="{{.Value}}"{{if eq .Value $card.Mode}} selected{{end}}>{{.Label}}</option>{{end}}
+		{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $card.Value}} selected{{end}}>{{.Label}}</option>{{end}}
 	</select>
-	{{with .ModeErr}}<div class="field-error">{{.}}</div>{{end}}
-	<fieldset class="bare-fieldset" data-mode-panel="source"{{if or .Disabled (ne .Mode "source")}} disabled{{end}}{{if ne .Mode "source"}} hidden{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
+	{{with .Err}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
+	<fieldset class="bare-fieldset" data-mode-panel="source"{{if or .Disabled (ne .Value "source")}} disabled{{end}}{{if ne .Value "source"}} hidden{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
 		{{template "builder-control" .Source}}
 	</fieldset>
-	<fieldset class="bare-fieldset" data-mode-panel="filter"{{if .Disabled}} disabled{{end}}{{if ne .Mode "filter"}} hidden{{if not .Disabled}} disabled{{end}}{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
-		<label class="sr-only" for="{{.Prefix}}_filter">Existing filter</label>
-		<select id="{{.Prefix}}_filter" name="{{.Prefix}}_filter" class="mono">
-			<option value=""{{if not .Filter}} selected{{end}}>Choose a filter</option>
-			{{range .FilterChoices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $card.Filter}} selected{{end}}>{{.Label}}</option>{{end}}
-		</select>
-		{{with .FilterErr}}<div class="field-error">{{.}}</div>{{end}}
-	</fieldset>
-	<fieldset class="bare-fieldset" data-mode-panel="chain"{{if .Disabled}} disabled{{end}}{{if ne .Mode "chain"}} hidden{{if not .Disabled}} disabled{{end}}{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
+	<fieldset class="bare-fieldset" data-mode-panel="chain"{{if .Disabled}} disabled{{end}}{{if ne .Value "chain"}} hidden{{if not .Disabled}} disabled{{end}}{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
 		{{template "chain-rules" .Chain}}
 		{{with .ChainErr}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
 	</fieldset>
@@ -44,17 +36,13 @@
 {{end}}
 
 {{define "builder-channel"}}
-<details class="card collapse-card" data-channel-card="{{.Family}}">
-	<summary class="card-header"><span class="card-title">{{template "icon-filter"}}{{.Family}} channel</span>{{if .Declared}}<span class="hint">Declared</span>{{end}}</summary>
+<details class="card collapse-card"{{if .Nested}} name="template-extra-channel"{{else}} name="template-setup"{{end}} data-channel-card="{{.Family}}">
+	<summary class="card-header"><span class="card-title">{{template "icon-filter"}}{{.Family}} channel</span></summary>
 	<div class="card-body">
 		<div class="checks">
-			{{if .Existing}}
-			<label class="check"><input type="checkbox" name="{{.Remove}}" value="1" data-channel-remove{{if .Removed}} checked{{end}}{{if .Disabled}} disabled{{end}}> Remove the {{.Family}} channel</label>
-			{{else}}
-			<label class="check"><input type="checkbox" name="{{.Input}}" value="1" data-channel-declare{{if .Declared}} checked{{end}}{{if .Disabled}} disabled{{end}}> Declare the {{.Family}} channel in this template</label>
-			{{end}}
+			<label class="check"><input type="checkbox" name="{{.Input}}" value="1" data-channel-declare{{if .Declared}} checked{{end}}{{if .Disabled}} disabled{{end}}> Declare {{.Family}}</label>
 		</div>
-		<fieldset class="bare-fieldset" data-channel-settings style="border:0;padding:0;margin:0;min-width:0"{{if or .Disabled .Removed}} disabled{{end}}{{if .Removed}} hidden{{end}}>
+		<fieldset class="bare-fieldset" data-channel-settings style="border:0;padding:0;margin:0;min-width:0"{{if .Disabled}} disabled{{end}}>
 		{{range .Controls}}{{template "builder-control" .}}{{end}}
 		{{range .Limits}}
 		<div class="field-row">
@@ -66,8 +54,8 @@
 			<div class="field">
 				<label for="{{.ActionInput}}">When exceeded</label>
 				{{$limit := .}}
-				<select id="{{.ActionInput}}" name="{{.ActionInput}}" data-limit-action{{if .Disabled}} disabled data-limit-locked{{end}}>
-					<option value=""{{if not .Action}} selected{{end}}>Choose an action</option>
+				<select id="{{.ActionInput}}" name="{{.ActionInput}}" data-limit-action{{if .Disabled}} disabled{{end}}>
+					<option value=""{{if not .Action}} selected{{end}}>Not set</option>
 					{{range .Actions}}<option value="{{.Value}}"{{if eq .Value $limit.Action}} selected{{end}}>{{.Label}}</option>{{end}}
 				</select>
 				{{with .ActionErr}}<div class="field-error">{{.}}</div>{{end}}
@@ -83,6 +71,54 @@
 		</details>
 		{{end}}
 		{{template "builder-control" .Extra}}
+		</fieldset>
+	</div>
+</details>
+{{end}}
+
+{{define "builder-channel-compact"}}
+<details class="card collapse-card" name="template-setup" data-channel-card="{{.Family}}">
+	<summary class="card-header"><span class="card-title">{{template "icon-filter"}}{{.Family}} channel</span></summary>
+	<div class="card-body">
+		<div class="checks">
+			<label class="check"><input type="checkbox" name="{{.Input}}" value="1" data-channel-declare{{if .Declared}} checked{{end}}{{if .Disabled}} disabled{{end}}> Declare {{.Family}}</label>
+		</div>
+		<fieldset class="bare-fieldset" data-channel-settings style="border:0;padding:0;margin:0;min-width:0"{{if .Disabled}} disabled{{end}}>
+			<div class="field-row peer-channel-policies">
+				{{if .Import.Prefix}}{{template "builder-direction" .Import}}{{end}}
+				{{if .Export.Prefix}}{{template "builder-direction" .Export}}{{end}}
+			</div>
+			<div class="field-row">
+				{{with .KeepFiltered}}{{template "builder-control" .}}{{end}}
+				{{with .NextHopSelf}}{{template "builder-control" .}}{{end}}
+			</div>
+			<div class="field-row">
+				{{with .Table}}{{template "builder-control" .}}{{end}}
+				{{with .NextHopAddress}}{{template "builder-control" .}}{{end}}
+			</div>
+			{{range .Limits}}
+			<div class="field-row">
+				<div class="field">
+					<label for="{{.ValueInput}}">{{.Label}}</label>
+					<input type="text" id="{{.ValueInput}}" name="{{.ValueInput}}" class="mono" inputmode="numeric" value="{{.Value}}" autocomplete="off" placeholder="routes, or off" data-limit-value{{if .Disabled}} disabled{{end}}>
+					{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
+				</div>
+				<div class="field">
+					<label for="{{.ActionInput}}">When exceeded</label>
+					{{$limit := .}}
+					<select id="{{.ActionInput}}" name="{{.ActionInput}}" data-limit-action{{if .Disabled}} disabled{{end}}>
+						<option value=""{{if not .Action}} selected{{end}}>Not set</option>
+						{{range .Actions}}<option value="{{.Value}}"{{if eq .Value $limit.Action}} selected{{end}}>{{.Label}}</option>{{end}}
+					</select>
+					{{with .ActionErr}}<div class="field-error">{{.}}</div>{{end}}
+				</div>
+			</div>
+			{{end}}
+			<details class="collapse-card">
+				<summary>Other statements</summary>
+				{{range .Statements}}{{template "builder-control" .}}{{end}}
+				{{template "builder-control" .Extra}}
+			</details>
 		</fieldset>
 	</div>
 </details>
@@ -129,7 +165,9 @@
 				</div>
 			</details>
 
-			{{range .Builder.ChannelCards}}{{template "builder-channel" .}}{{end}}
+			{{range .Builder.ChannelCards}}
+			{{if .Compact}}{{template "builder-channel-compact" .}}{{else}}{{template "builder-channel" .}}{{end}}
+			{{end}}
 			<details class="card collapse-card" name="template-setup">
 				<summary class="card-header"><span class="card-title">More channel types</span></summary>
 				<div class="card-body">

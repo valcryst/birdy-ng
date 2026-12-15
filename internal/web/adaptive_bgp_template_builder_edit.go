@@ -55,7 +55,7 @@ func (u *templateBodyEdit) options(add *[]string, family string, options []build
 
 func (u *templateBodyEdit) channelEdit(node *birdcfg.Node, old, post bgpTemplateChannel, form bgpTemplateBuilder) {
 	family := post.Family
-	if post.Remove {
+	if post.Remove || !post.Declared {
 		u.replace(node, "")
 		return
 	}

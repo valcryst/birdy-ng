@@ -45,34 +45,38 @@ type builderLimitControl struct {
 }
 
 type builderDirectionCard struct {
-	Prefix        string
-	Mode          string
-	ModeChoices   []builderChoiceView
-	ModeErr       string
-	Filter        string
-	FilterChoices []builderChoiceView
-	FilterErr     string
-	Chain         chainRulesView
-	ChainErr      string
-	Source        builderControl
-	Exports       bool
-	Disabled      bool
+	Prefix     string
+	Label      string
+	Value      string
+	EmptyLabel string
+	Choices    []builderChoiceView
+	Err        string
+	Chain      chainRulesView
+	ChainErr   string
+	Source     builderControl
+	Disabled   bool
 }
 
 type builderChannelCard struct {
-	Family     string
-	Input      string
-	Remove     string
-	Removed    bool
-	Declared   bool
-	Existing   bool
-	Controls   []builderControl
-	Limits     []builderLimitControl
-	Import     builderDirectionCard
-	Export     builderDirectionCard
-	Extra      builderControl
-	Statements []builderControl
-	Disabled   bool
+	Family         string
+	Input          string
+	Remove         string
+	Removed        bool
+	Declared       bool
+	Existing       bool
+	Compact        bool
+	Nested         bool
+	Controls       []builderControl
+	Table          builderControl
+	NextHopAddress builderControl
+	KeepFiltered   builderControl
+	NextHopSelf    builderControl
+	Limits         []builderLimitControl
+	Import         builderDirectionCard
+	Export         builderDirectionCard
+	Extra          builderControl
+	Statements     []builderControl
+	Disabled       bool
 }
 
 type bgpTemplateBuilderView struct {
@@ -209,7 +213,9 @@ func (v bgpTemplateBuilderView) AdditionalChannelCards() []builderChannelCard {
 	var cards []builderChannelCard
 	for _, channel := range v.State.Channels {
 		if !channel.Declared && !slices.Contains(adaptiveNewPeerFamilies, channel.Family) && (v.Edit == nil || v.Edit.channels[channel.Family] == nil) {
-			cards = append(cards, v.channelCard(channel))
+			card := v.channelCard(channel)
+			card.Nested = true
+			cards = append(cards, card)
 		}
 	}
 	return cards
@@ -220,12 +226,33 @@ func (v bgpTemplateBuilderView) channelCard(channel bgpTemplateChannel) builderC
 		Existing:   v.Edit != nil && v.Edit.channels[channel.Family] != nil,
 		Remove:     builderChannelInput(channel.Family, "remove"),
 		Removed:    channel.Remove,
+		Compact:    slices.Contains(adaptiveNewPeerFamilies, channel.Family),
 		Statements: v.Statements(channel.Family)}
 	for _, option := range bgpTemplateChannelOptions {
 		input := builderChannelInput(channel.Family, option.Input)
-		if !v.shadowed(input) {
-			card.Controls = append(card.Controls, v.control(option, input, channel.Options[option.Input]))
+		if v.shadowed(input) {
+			continue
 		}
+		control := v.control(option, input, channel.Options[option.Input])
+		switch option.Input {
+		case "keep_filtered":
+			control.Label = "Keep filtered " + channel.Family + " routes"
+			control.Choices = choiceViews(builderSwitchChoices)
+		case "next_hop_self":
+			control.Label = channel.Family + " next hop self"
+			control.Choices = choiceViews(nextHopSelfChoices)
+		case "table":
+			card.Table = control
+		case "next_hop_address":
+			card.NextHopAddress = control
+		}
+		if option.Input == "keep_filtered" {
+			card.KeepFiltered = control
+		}
+		if option.Input == "next_hop_self" {
+			card.NextHopSelf = control
+		}
+		card.Controls = append(card.Controls, control)
 	}
 	for _, limit := range bgpTemplateLimitOptions {
 		if !v.shadowed(builderChannelInput(channel.Family, limit.Input)) {
@@ -235,7 +262,7 @@ func (v bgpTemplateBuilderView) channelCard(channel bgpTemplateChannel) builderC
 	card.Import = v.directionCard(channel, "import", channel.Import)
 	card.Export = v.directionCard(channel, "export", channel.Export)
 	extra := builderChannelInput(channel.Family, "extra")
-	card.Extra = builderControl{Input: extra, Label: channel.Family + " extra statements", Value: channel.Extra, Err: v.Errs[extra], Rows: 3, Disabled: v.ReadOnly,
+	card.Extra = builderControl{Input: extra, Label: "Extra statements", Value: channel.Extra, Err: v.Errs[extra], Rows: 3, Disabled: v.ReadOnly,
 		Hint: "Written inside this channel as typed."}
 	return card
 }
@@ -244,7 +271,7 @@ func (v bgpTemplateBuilderView) limitControl(channel bgpTemplateChannel, limit b
 	value := builderChannelInput(channel.Family, limit.Input)
 	action := builderChannelInput(channel.Family, limit.Input, "action")
 	return builderLimitControl{
-		Label: limit.Label, ValueInput: value, Value: channel.Options[limit.Input],
+		Label: channel.Family + " " + limit.Label, ValueInput: value, Value: channel.Options[limit.Input],
 		ActionInput: action, Action: channel.Options[limit.Input+"_action"], Actions: choiceViews(builderLimitActions),
 		Err: v.Errs[value], ActionErr: v.Errs[action], Disabled: v.ReadOnly,
 	}
@@ -255,12 +282,23 @@ func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direct
 	if v.shadowed(prefix) {
 		return builderDirectionCard{}
 	}
+	value := d.Mode
+	if d.Mode == directionModeFilter {
+		value = directionModeFilter + " " + d.Filter
+	}
+	errText := v.Errs[prefix+"_mode"]
+	if filterErr := v.Errs[prefix+"_filter"]; filterErr != "" {
+		if errText != "" {
+			errText += "\n"
+		}
+		errText += filterErr
+	}
 	card := builderDirectionCard{
-		Prefix: prefix, Mode: d.Mode, Filter: d.Filter, Exports: direction == "export", Disabled: v.ReadOnly,
+		Prefix: prefix, Label: channel.Family + " " + direction, Value: value, EmptyLabel: "BIRD's default",
+		Err: errText, Disabled: v.ReadOnly,
 		Source: builderControl{Input: prefix + "_source", Label: "BIRD " + direction + " statement", Value: d.Source,
 			Rows: min(12, max(3, 1+strings.Count(d.Source, "\n"))), Err: v.Errs[prefix+"_source"], Disabled: v.ReadOnly},
-		ModeErr: v.Errs[prefix+"_mode"], FilterErr: v.Errs[prefix+"_filter"], ChainErr: v.Errs[prefix+"_chain_box"],
-		ModeChoices: directionModeChoices(direction),
+		ChainErr: v.Errs[prefix+"_chain_box"],
 		Chain: newChainRulesView(chainRulesRequest{
 			Prefix: prefix, Family: channel.Family, Direction: direction, Spec: d.Rules,
 			Functions: v.functionChoices(channel.Family, direction), Communities: v.communityChoices(),
@@ -270,11 +308,18 @@ func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direct
 			Locked:     v.ReadOnly,
 		}),
 	}
+	card.Choices = append(card.Choices,
+		builderChoiceView{Value: directionModeAll, Label: "all"},
+		builderChoiceView{Value: directionModeNone, Label: "none"},
+		builderChoiceView{Value: directionModeChain, Label: "Numbered chain"},
+	)
 	for _, filter := range v.Catalog.filtersFor(channel.Family, direction) {
-		card.FilterChoices = append(card.FilterChoices, v.choice(filter.Name, filter.Name, filter.Name, d.Filter))
+		optionValue := directionModeFilter + " " + filter.Name
+		card.Choices = append(card.Choices, v.choice(filter.Name, optionValue, filter.Name, value))
 	}
-	if d.Filter != "" && !slices.ContainsFunc(card.FilterChoices, func(choice builderChoiceView) bool { return choice.Value == d.Filter }) {
-		card.FilterChoices = append(card.FilterChoices, builderChoiceView{Value: d.Filter, Label: d.Filter})
+	card.Choices = append(card.Choices, builderChoiceView{Value: directionModeSource, Label: "BIRD statement"})
+	if d.Mode == directionModeFilter && d.Filter != "" && !slices.ContainsFunc(card.Choices, func(choice builderChoiceView) bool { return choice.Value == value }) {
+		card.Choices = append(card.Choices, builderChoiceView{Value: value, Label: d.Filter})
 	}
 	return card
 }
@@ -326,15 +371,4 @@ func (v bgpTemplateBuilderView) communityChoices() []builderChoiceView {
 		choices = append(choices, v.choice(community.Name, community.Name, community.Name, ""))
 	}
 	return choices
-}
-
-func directionModeChoices(direction string) []builderChoiceView {
-	verb := map[string]string{"import": "Accept", "export": "Announce"}[direction]
-	return []builderChoiceView{
-		{Value: directionModeChain, Label: "Numbered chain"},
-		{Value: directionModeFilter, Label: "Existing filter"},
-		{Value: directionModeSource, Label: "BIRD statement"},
-		{Value: directionModeNone, Label: "none: " + strings.ToLower(verb) + " nothing"},
-		{Value: directionModeAll, Label: "all: " + strings.ToLower(verb) + " everything"},
-	}
 }

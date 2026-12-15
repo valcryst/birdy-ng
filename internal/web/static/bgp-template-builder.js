@@ -17,14 +17,6 @@
 		});
 	}
 
-	function syncLimits() {
-		form.querySelectorAll("[data-limit-value]").forEach(function (value) {
-			var action = form.elements.namedItem(value.name + "_action");
-			var limit = value.value.trim();
-			if (action && !action.hasAttribute("data-limit-locked")) action.disabled = limit === "" || limit === "off";
-		});
-	}
-
 	// BIRD reads a symbol only below its declaration, so an object declared below the
 	// chosen file's template position is hidden. The current selection stays, so the
 	// refusal can name it.
@@ -42,7 +34,6 @@
 
 	function syncAll() {
 		form.querySelectorAll("[data-direction-card]").forEach(syncDirection);
-		syncLimits();
 		syncVisibility();
 	}
 
@@ -72,11 +63,6 @@
 		var target = event.target;
 		var card = target.closest ? target.closest("[data-channel-card]") : null;
 		if (target.matches && target.matches("[data-direction-mode]")) syncDirection(target.closest("[data-direction-card]"));
-		if (card && target.matches("[data-channel-remove]")) {
-			if (target.checked && !window.confirm("Remove this channel and its settings from the template?")) target.checked = false;
-			showPanel(card.querySelector("[data-channel-settings]"), !target.checked);
-			return;
-		}
 		if (card && target.matches("[data-channel-declare]") && !target.checked) {
 			clearCard(card);
 			return;
@@ -89,7 +75,6 @@
 		var target = event.target;
 		var card = target.closest ? target.closest("[data-channel-card]") : null;
 		if (card && controlHasValue(target)) declare(card);
-		syncLimits();
 	});
 
 	var nameInput = form.elements.namedItem("name");

@@ -1516,13 +1516,13 @@ details.collapse-card:not([open]) > summary.card-header { border-bottom: none; }
 .collapse-hint::before { content: "show"; }
 details[open] .collapse-hint::before { content: "hide"; }
 
-.collapse-card[name="peer-setup"]:has(~ .collapse-card[name="peer-setup"]:not([hidden])) {
+.collapse-card[name]:has(~ .collapse-card[name]:not([hidden])) {
 	margin-bottom: var(--space-2);
 }
-.collapse-card:is([name="peer-setup"], [name="peer-block"]) > summary { background: var(--surface-alt); }
-.collapse-card:is([name="peer-setup"], [name="peer-block"]) > summary:hover { background: var(--thead-bg); }
-.collapse-card:is([name="peer-setup"], [name="peer-block"]) > summary:focus-visible { outline-offset: -3px; }
-.collapse-card:is([name="peer-setup"], [name="peer-block"]) > summary::after {
+.collapse-card[name] > summary { background: var(--surface-alt); }
+.collapse-card[name] > summary:hover { background: var(--thead-bg); }
+.collapse-card[name] > summary:focus-visible { outline-offset: -3px; }
+.collapse-card[name] > summary::after {
 	content: "";
 	width: 7px;
 	height: 7px;
@@ -1531,8 +1531,8 @@ details[open] .collapse-hint::before { content: "hide"; }
 	border-width: 0 1.5px 1.5px 0;
 	transform: rotate(45deg);
 }
-.collapse-card:is([name="peer-setup"], [name="peer-block"])[open] > summary::after { transform: rotate(225deg); }
-.collapse-card[name="peer-setup"]:has(.field-error) > summary { color: var(--danger-deep); }
+.collapse-card[name][open] > summary::after { transform: rotate(225deg); }
+.collapse-card:is([name="peer-setup"], [name="template-setup"], [name="template-extra-channel"]):has(.field-error) > summary { color: var(--danger-deep); }
 
 /* ---------- motion ---------- */
 .btn, .icon-btn, .sidebar-nav a, .tab-btn {
