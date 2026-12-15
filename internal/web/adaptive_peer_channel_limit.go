@@ -18,15 +18,9 @@ const limitRangeProblem = "Enter a route limit between 1 and 2147483647, or off.
 // adaptiveLimitDirections is the order the form offers the three route limits in.
 var adaptiveLimitDirections = []string{"import", "receive", "export"}
 
-// limitOff and limitActionDefault are BIRD's own words for a limit that counts nothing
-// and for the action a number without one takes; the template builder writes the same.
-const (
-	limitOff           = builderLimitOff
-	limitActionDefault = "disable"
-)
-
-// limitActions keeps the builder's list, so both forms offer the same choices.
-var limitActions = builderLimitActions
+// limitOff is BIRD's own word for a limit that counts nothing; the template builder
+// writes the same.
+const limitOff = builderLimitOff
 
 type adaptiveChannelLimitField struct {
 	Family      string
@@ -59,7 +53,7 @@ func adaptiveChannelLimitFields(peer configmap.BGPSession, staged []configmap.Ch
 		stagedChannel := stagedChannelDraft(staged, channel.Family)
 		for _, direction := range adaptiveLimitDirections {
 			field := adaptiveChannelLimitField{
-				Family: channel.Family, Direction: direction, Actions: choiceViews(builderLimitActions),
+				Family: channel.Family, Direction: direction, Actions: choiceViews(configmap.LimitActions()),
 				Input:       adaptiveLimitInputName(channel.Family, direction),
 				ActionInput: adaptiveLimitActionInputName(channel.Family, direction),
 				ChannelOff:  !adaptiveChannelPresent(peer.Channels, channel.Family, stagedChannel),
@@ -121,7 +115,7 @@ func stagedLimitText(staged configmap.ChannelLimitDraft) (string, string) {
 // action.
 func adaptiveLimitAction(limit configmap.ChannelLimit) string {
 	if limit.Action.Value == "" {
-		return limitActionDefault
+		return configmap.LimitActionDefault
 	}
 	return limit.Action.Value
 }
@@ -150,7 +144,7 @@ func adaptiveLimitDraft(shownValue, shownAction, typedValue, typedAction string)
 		}
 	}
 	if typedAction != "" && typedAction != shownAction {
-		if !slices.Contains(limitActions, typedAction) {
+		if !slices.Contains(configmap.LimitActions(), typedAction) {
 			return configmap.ChannelLimitDraft{}, "Choose one of BIRD's limit actions, warn, block, restart or disable."
 		}
 		draft.Action = &typedAction

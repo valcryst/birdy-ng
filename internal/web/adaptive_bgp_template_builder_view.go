@@ -250,7 +250,7 @@ func (v bgpTemplateBuilderView) limitControl(channel bgpTemplateChannel, limit b
 	action := builderChannelInput(channel.Family, limit.Input, "action")
 	return builderLimitControl{
 		Label: channel.Family + " " + limit.Label, ValueInput: value, Value: channel.Options[limit.Input],
-		ActionInput: action, Action: channel.Options[limit.Input+"_action"], Actions: choiceViews(builderLimitActions),
+		ActionInput: action, Action: channel.Options[limit.Input+"_action"], Actions: choiceViews(configmap.LimitActions()),
 		Err: v.Errs[value], ActionErr: v.Errs[action], Disabled: v.ReadOnly,
 	}
 }

@@ -14,6 +14,12 @@ var limitDirections = []string{"import", "receive", "export"}
 // also what a limit that names none does.
 var limitActions = []string{"warn", "block", "restart", "disable"}
 
+// LimitActions returns a copy of the action vocabulary, so every form offers BIRD's
+// full list from one owner.
+func LimitActions() []string {
+	return append([]string(nil), limitActions...)
+}
+
 // ChannelLimitDraft is a number and its action, or "off", the only way a peer switches
 // off a template's limit. An empty action keeps the action the channel has, because BIRD
 // replaces the whole statement and would otherwise apply its default, disable.
@@ -186,15 +192,15 @@ func (c *channelEdit) limitStatement(direction string, draft ChannelLimitDraft) 
 	switch {
 	case action != "" && !slices.Contains(limitActions, action):
 		return "", reasonLimitAction
-	case action == "" || action == limitActionDefault:
+	case action == "" || action == LimitActionDefault:
 		return key + " " + number + ";", ""
 	}
 	return key + " " + number + " action " + action + ";", ""
 }
 
-// limitActionDefault is the action BIRD applies to a limit that names none. Writing it
+// LimitActionDefault is the action BIRD applies to a limit that names none. Writing it
 // out would say the same thing, so birdy leaves it off.
-const limitActionDefault = "disable"
+const LimitActionDefault = "disable"
 
 func (c *channelEdit) statedLimitAction(direction string) (string, bool) {
 	session, ok := c.statedSession()

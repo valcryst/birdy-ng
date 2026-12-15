@@ -135,7 +135,7 @@ func (v adaptivePeerNewView) limitInput(family, direction string) adaptiveNewPee
 	return adaptiveNewPeerLimitInput{
 		Input: input, ActionInput: adaptiveLimitActionInputName(family, direction), Label: family + " " + direction + " limit",
 		Value: v.Limits[input], Action: v.Limits[adaptiveLimitActionInputName(family, direction)],
-		Actions: choiceViews(builderLimitActions), Err: v.Errs[input], Disabled: !v.CanSave,
+		Actions: choiceViews(configmap.LimitActions()), Err: v.Errs[input], Disabled: !v.CanSave,
 	}
 }
 

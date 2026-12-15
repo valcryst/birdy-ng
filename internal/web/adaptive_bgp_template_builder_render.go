@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 const (
@@ -195,7 +197,7 @@ func (r *builderRender) limit(channel bgpTemplateChannel, limit builderLimitOpti
 		r.problems.add(field, "Enter a limit, or clear the action.")
 	case builderNumberProblem(value, 0, builderMaxLimit, false) != "":
 		r.problems.add(field, builderNumberProblem(value, 0, builderMaxLimit, false))
-	case !slices.Contains(builderLimitActions, action):
+	case !slices.Contains(configmap.LimitActions(), action):
 		r.problems.add(builderChannelInput(channel.Family, limit.Input, "action"), "Choose what happens when the limit is hit.")
 	default:
 		return []string{builderIndentChannel + limit.Statement + " " + value + " action " + action + ";"}

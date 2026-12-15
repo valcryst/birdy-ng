@@ -335,7 +335,7 @@ func projectLocalRole(src string, node *birdcfg.Node, session *BGPSession) {
 // The bare key is BIRD's own spelling of on, so it reads as that value instead of being
 // rewritten as a second statement.
 func projectSessionSwitch(src string, node *birdcfg.Node, key []string, target *ModelValue, session *BGPSession) {
-	value, ok := sessionSwitchValue(src, node, key)
+	value, ok := SessionSwitchValue(src, node, key)
 	if !ok {
 		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonSwitchForm))
 		takeValue(target, ModelValue{Origin: OriginUnsupported, Reason: reasonSwitchForm}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
@@ -346,7 +346,7 @@ func projectSessionSwitch(src string, node *birdcfg.Node, key []string, target *
 
 // The bare key means on; its other true and false spellings fold into the two words
 // birdy writes.
-func sessionSwitchValue(src string, node *birdcfg.Node, key []string) (string, bool) {
+func SessionSwitchValue(src string, node *birdcfg.Node, key []string) (string, bool) {
 	if isBlock(src, node) {
 		return "", false
 	}

@@ -53,7 +53,7 @@ func (e *bgpTemplateEdit) readChannel(c *bgpTemplateChannel, node *birdcfg.Node,
 	for _, limit := range bgpTemplateLimitOptions {
 		field := builderChannelInput(c.Family, limit.Input)
 		if n := e.uniqueOption(node.Body, field, limit.Statement); n != nil {
-			value, action, ok := readTemplateLimit(n)
+			value, action, ok := readTemplateLimit(e.file.Source.Text, n)
 			if ok && templateStatementComments(e.file.Source.Text, n, "") {
 				c.Options[limit.Input], c.Options[limit.Input+"_action"] = value, action
 				e.fields[field] = n
@@ -80,7 +80,7 @@ func (e *bgpTemplateEdit) readOptions(nodes []*birdcfg.Node, family string, opti
 			keys = append(keys, "direct")
 		}
 		if node := e.uniqueOption(nodes, field, keys...); node != nil {
-			if value, ok := readTemplateOption(option, node); ok && templateStatementComments(e.file.Source.Text, node, "") {
+			if value, ok := readTemplateOption(e.file.Source.Text, option, node); ok && templateStatementComments(e.file.Source.Text, node, "") {
 				values[option.Input], e.fields[field] = value, node
 			} else {
 				e.shadowed[field] = true
@@ -104,8 +104,17 @@ func (e *bgpTemplateEdit) uniqueOption(nodes []*birdcfg.Node, field string, keys
 	return result
 }
 
-func readTemplateOption(option builderOption, node *birdcfg.Node) (string, bool) {
-	if node.Braced || len(node.Values) > 1 || templateNodeKey(node) == "local" {
+func readTemplateOption(src string, option builderOption, node *birdcfg.Node) (string, bool) {
+	if templateNodeKey(node) == "local" {
+		return "", false
+	}
+	if option.Kind == builderSwitch || option.Input == "gracefulRestart" || option.Input == "next_hop_self" {
+		// A refused switch may still name an enum value such as aware or ibgp.
+		if value, ok := configmap.SessionSwitchValue(src, node, strings.Fields(option.Statement)); ok {
+			return value, option.problem(value) == ""
+		}
+	}
+	if node.Braced || len(node.Values) > 1 {
 		return "", false
 	}
 	value := ""
@@ -117,35 +126,29 @@ func readTemplateOption(option builderOption, node *birdcfg.Node) (string, bool)
 		value = "direct"
 	case option.Input == "multihop" && value == "":
 		value = "64"
-	case option.Kind == builderSwitch || option.Input == "gracefulRestart" || option.Input == "next_hop_self":
-		switch value {
-		case "", "yes", "true":
-			value = "on"
-		case "no", "false":
-			value = "off"
-		}
 	}
 	return value, value != "" && option.problem(value) == ""
 }
 
-func readTemplateLimit(node *birdcfg.Node) (string, string, bool) {
-	if node.Braced || len(node.Values) == 0 {
+func readTemplateLimit(src string, node *birdcfg.Node) (string, string, bool) {
+	if node.Braced {
 		return "", "", false
 	}
-	value := node.Values[0].Text
-	if len(node.Values) == 1 && value == builderLimitOff {
+	limit := configmap.ChannelLimitValue(src, node)
+	if limit.Value.Origin != configmap.OriginLocal {
+		return "", "", false
+	}
+	value := limit.Value.Value
+	if value == builderLimitOff {
 		return value, "", true
 	}
 	if builderNumberProblem(value, 0, builderMaxLimit, false) != "" {
 		return "", "", false
 	}
-	if len(node.Values) == 1 {
-		return value, "disable", true
+	if limit.Action.Value != "" {
+		return value, limit.Action.Value, true
 	}
-	if len(node.Values) == 3 && node.Values[1].Text == "action" && slices.Contains(builderLimitActions, node.Values[2].Text) {
-		return value, node.Values[2].Text, true
-	}
-	return "", "", false
+	return value, configmap.LimitActionDefault, true
 }
 
 func (e *bgpTemplateEdit) readDirection(nodes []*birdcfg.Node, family, direction string, reader peerChainReader) bgpTemplateDirection {

@@ -82,13 +82,13 @@ func projectChannelLimitOption(src string, node *birdcfg.Node, channel *Channel,
 	case "export":
 		target = &channel.ExportLimit
 	}
-	takeLimit(target, channelLimitValue(src, node), &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeLimit(target, ChannelLimitValue(src, node), &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
-// channelLimitValue keeps a symbol, a missing value, an unknown action or a tail beside
+// ChannelLimitValue keeps a symbol, a missing value, an unknown action or a tail beside
 // "off" unsupported, because rewriting the number alone would state a limit BIRD does
 // not read.
-func channelLimitValue(src string, node *birdcfg.Node) ChannelLimit {
+func ChannelLimitValue(src string, node *birdcfg.Node) ChannelLimit {
 	tokens := statementTokens(node)
 	value := ChannelLimit{Value: argumentValue(src, tokens, 2)}
 	if len(tokens) > 2 {

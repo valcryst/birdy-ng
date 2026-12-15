@@ -84,8 +84,6 @@ var bgpTemplateChannelOptions = []builderOption{
 // builderLimitOff is BIRD's spelling for no limit; it takes no action.
 const builderLimitOff = "off"
 
-var builderLimitActions = []string{"warn", "block", "restart", "disable"}
-
 // bgpTemplateChannelOptionAllowed reports whether BIRD's grammar takes the option on
 // this channel: neighbors and mpls parse the generic channel_item only, so the
 // BGP-specific next hop statements would be a syntax error there.

@@ -156,6 +156,30 @@ func TestBGPTemplateBuilderKeepsExistingChannelsUnlessRemoveIsChosen(t *testing.
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
 }
 
+func TestBGPTemplateBuilderReadsLimitOff(t *testing.T) {
+	env := localPeerEnv(t)
+	const path = "/peers/templates/limitoff/edit"
+	const block = `template bgp limitoff {
+  ipv4 {
+    import limit off;
+  };
+}`
+	original := adaptivePeerConf + "\n" + block + "\n"
+	writeAdaptiveFile(t, peerFile(env), original)
+	adoptValidAdaptiveConfig(t, env)
+
+	page := env.do(t, "GET", path, nil).Body.String()
+	if !strings.Contains(page, `id="ipv4_import_limit" name="ipv4_import_limit" class="mono" inputmode="numeric" value="off"`) {
+		t.Error("edit page does not show the off limit")
+	}
+	if strings.Contains(page, "An existing option cannot be changed in Builder. Use BIRD block.") {
+		t.Error("limit off is shadowed in Builder")
+	}
+	assertSeeOther(t, postAdaptiveForm(t, env, path, builderForm("deterministicMed", "on", "ipv4_import_limit", "off")), "stage unrelated change")
+	want := strings.Replace(original, "    import limit off;\n  };\n}", "    import limit off;\n  };\n  deterministic med on;\n}", 1)
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
+}
+
 func TestBGPTemplateBuilderPreservesUnmodeledStatements(t *testing.T) {
 	const body = `
   local 192.0.2.1 as LOCAL_AS;
