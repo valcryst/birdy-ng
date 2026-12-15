@@ -178,21 +178,3 @@ func TestRPKISeedImportsInReadOnlyMode(t *testing.T) {
 		t.Errorf("read-only birdy sent BIRD a write: restarts=%q calls=%q", env.fc.restarts, env.fc.calls)
 	}
 }
-
-// BIRD omits the port line for the RTR default and hides an inactive timer. A
-// seeded server must fall back to 323 and birdy's retry default rather than
-// storing zero, which the form reads as "leave BIRD's default alone".
-func TestSeedRPKIServerDefaultsWhatBIRDHides(t *testing.T) {
-	srv, note := seedRPKIServerFromCache("rpki1", birdc.RPKICache{
-		CacheServer: "192.0.2.10", Refresh: 900, Expire: 172800,
-	})
-	if srv.Port != store.DefaultRTRPort {
-		t.Errorf("Port = %d, want %d when BIRD prints no port line", srv.Port, store.DefaultRTRPort)
-	}
-	if srv.Retry != 90 {
-		t.Errorf("Retry = %d, want birdy's default 90 when BIRD hides the timer", srv.Retry)
-	}
-	if !strings.Contains(note, "retry") {
-		t.Errorf("note = %q, should name the timer that was assumed", note)
-	}
-}

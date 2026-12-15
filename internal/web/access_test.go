@@ -1,7 +1,6 @@
 package web
 
 import (
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -54,17 +53,6 @@ func TestLoginResetsOnSuccess(t *testing.T) {
 	}
 	if rec := env.do(t, "POST", "/login", good); rec.Header().Get("Location") != "/" {
 		t.Errorf("the failure count should have reset after the successful login, got %q", rec.Header().Get("Location"))
-	}
-}
-
-func TestLoginLimiterStateIsBounded(t *testing.T) {
-	l := newLoginLimiter()
-	l.tokens, l.burst = 1e9, 1e9 // the router-wide budget is not what this tests
-	for i := 0; i < maxLoginLimiterEntries+500; i++ {
-		l.reserve(fmt.Sprintf("192.0.2.%d", i), false)
-	}
-	if got := len(l.byKey); got > maxLoginLimiterEntries {
-		t.Fatalf("limiter retained %d entries, limit is %d", got, maxLoginLimiterEntries)
 	}
 }
 

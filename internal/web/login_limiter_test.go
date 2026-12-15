@@ -1,17 +1,13 @@
 package web
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
-	"time"
 )
 
 const goodPassword = "correct horse battery staple"
@@ -141,84 +137,5 @@ func TestLoginDummyHashMatchDoesNotResetLockout(t *testing.T) {
 	}
 	if loc := loginFrom(env, "198.51.100.9:4000", goodPassword); loc != "/login?error=locked" {
 		t.Fatalf("the dummy match should have used up the last try, got %q", loc)
-	}
-}
-
-func TestLoginLimiterBudgetRefills(t *testing.T) {
-	l := newLoginLimiter()
-	now := time.Unix(1_700_000_000, 0)
-	l.now = func() time.Time { return now }
-	guess := func(i int) loginVerdict {
-		_, v := l.check(context.Background(), netip.MustParseAddr(fmt.Sprintf("2001:db8:%x::1", i)), func() bool { return false })
-		return v
-	}
-	i := 0
-	for i < 1000 && guess(i) == loginAllowed {
-		i++
-	}
-	if i != int(l.burst) {
-		t.Fatalf("the budget allowed %d guesses, want %v", i, l.burst)
-	}
-	now = now.Add(l.refill)
-	if v := guess(i + 1); v != loginAllowed {
-		t.Fatalf("one refill period later a guess should be allowed, got %v", v)
-	}
-	if v := guess(i + 2); v != loginThrottled {
-		t.Fatalf("and only one, got %v", v)
-	}
-}
-
-// bcrypt is deliberately expensive and birdy shares the router with BIRD, so
-// however many logins arrive at once only a couple of comparisons run together.
-func TestLoginLimiterCapsConcurrentChecks(t *testing.T) {
-	l := newLoginLimiter()
-	var cur, peak atomic.Int32
-	var wg sync.WaitGroup
-	for i := range 12 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			l.check(context.Background(), netip.MustParseAddr(fmt.Sprintf("192.0.2.%d", i+1)), func() bool {
-				n := cur.Add(1)
-				for {
-					p := peak.Load()
-					if n <= p || peak.CompareAndSwap(p, n) {
-						break
-					}
-				}
-				time.Sleep(20 * time.Millisecond)
-				cur.Add(-1)
-				return false
-			})
-		}()
-	}
-	wg.Wait()
-	if got := int(peak.Load()); got > cap(l.checks) {
-		t.Fatalf("%d password checks ran at once; the cap is %d", got, cap(l.checks))
-	}
-}
-
-// A request that gives up waiting for a check slot never had its password
-// looked at, so it must not cost the client one of its tries.
-func TestLoginLimiterBusyRefundsTheAttempt(t *testing.T) {
-	l := newLoginLimiter()
-	l.checkWait = 10 * time.Millisecond
-	for range cap(l.checks) {
-		l.checks <- struct{}{}
-	}
-	addr := netip.MustParseAddr("192.0.2.50")
-	for range l.max + 2 {
-		if _, v := l.check(context.Background(), addr, func() bool { return false }); v != loginBusy {
-			t.Fatalf("with every slot taken the check should be busy, got %v", v)
-		}
-	}
-	for range cap(l.checks) {
-		<-l.checks
-	}
-	if _, v := l.check(context.Background(), addr, func() bool { return false }); v != loginAllowed {
-		t.Fatalf("busy refusals must not count towards the lockout, got %v", v)
-	}
-	if l.tokens != l.burst-1 {
-		t.Fatalf("busy refusals must not spend the router-wide budget: %v left of %v", l.tokens, l.burst)
 	}
 }

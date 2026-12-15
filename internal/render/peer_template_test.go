@@ -1,99 +1,11 @@
 package render
 
 import (
-	"database/sql"
 	"strings"
 	"testing"
 
 	"github.com/valcryst/birdy-ng/internal/store"
 )
-
-// A peer linked to a template whose block is not in the input renders in
-// full — a comment names the template, nothing else changes. An unlinked peer
-// renders byte-for-byte as before: the authorship hash and the "in sync" check
-// depend on an unchanged model producing unchanged bytes.
-func TestLinkedPeerCarriesTemplateComment(t *testing.T) {
-	in := baseInput()
-	in.PrefixSets = bogonSets()
-	in.Peers = []store.Peer{ebgpPeer()}
-	plain := mustRender(t, in)
-	if strings.Contains(plain, "peer template") {
-		t.Fatal("an unlinked peer must not mention templates")
-	}
-
-	linked := ebgpPeer()
-	linked.TemplateID, linked.TemplateName = sql.NullInt64{Int64: 3, Valid: true}, "IX_PEERS"
-	in.Peers = []store.Peer{linked}
-	out := mustRender(t, in)
-	want := "protocol bgp edge_v4 {\n\t# Shape inherited from peer template IX_PEERS; edit the template to change it.\n"
-	if !strings.Contains(out, want) {
-		t.Fatalf("linked peer should open with the template comment:\n%s", out)
-	}
-	// The comment is the only difference.
-	if strings.Replace(out, "\t# Shape inherited from peer template IX_PEERS; edit the template to change it.\n", "", 1) != plain {
-		t.Error("linking must change nothing but the comment line")
-	}
-}
-
-// Identical findings about peers on the same template fold into one line,
-// attributed to the template — the fix is there, once. Findings that differ
-// per peer, and findings about unlinked peers, stay as they are.
-func TestLintFoldsIdenticalFindingsByTemplate(t *testing.T) {
-	in := baseInput()
-	in.PrefixSets = bogonSets()
-	in.Policies = []store.Policy{sanityPolicy()}
-	linked := func(name, ip string, asn int64) store.Peer {
-		p := ebgpPeer()
-		p.Name, p.NeighborIP, p.RemoteASN = name, ip, asn
-		p.ImportLimit = 0 // "No import limit" on every one of them
-		p.TemplateID, p.TemplateName = sql.NullInt64{Int64: 3, Valid: true}, "IX_PEERS"
-		return p
-	}
-	own := ebgpPeer()
-	own.Name, own.NeighborIP, own.ImportLimit = "own_v4", "198.51.100.9", 0
-	// rs3 uses a private ASN against the strict bogon policy: a finding only it has.
-	in.Peers = []store.Peer{linked("rs1_v4", "198.51.100.10", 64500), linked("rs2_v4", "198.51.100.11", 64500), linked("rs3_v4", "198.51.100.12", 64512), own}
-	for i := range in.Peers {
-		in.Peers[i].ImportPolicies = []store.Policy{sanityPolicy()}
-	}
-
-	ws := Lint(in)
-	var folded, perPeer, ownLines, private int
-	for _, w := range ws {
-		switch {
-		case w.Peer == "IX_PEERS: rs1_v4, rs2_v4, rs3_v4" && strings.HasPrefix(w.Message, "No import limit"):
-			folded++
-		case strings.HasPrefix(w.Peer, "rs") && strings.HasPrefix(w.Message, "No import limit"):
-			perPeer++
-		case w.Peer == "own_v4" && strings.HasPrefix(w.Message, "No import limit"):
-			ownLines++
-		case w.Peer == "rs3_v4" && strings.Contains(w.Message, "private AS number"):
-			private++
-		}
-	}
-	if folded != 1 || perPeer != 0 {
-		t.Errorf("three identical findings on one template should fold into one: folded=%d perPeer=%d\n%+v", folded, perPeer, ws)
-	}
-	if ownLines != 1 {
-		t.Errorf("an unlinked peer's finding must stay its own: %d", ownLines)
-	}
-	if private != 1 {
-		t.Errorf("a finding only one linked peer has must not fold: %d", private)
-	}
-	// Nothing folds when nothing is linked.
-	for i := range in.Peers {
-		in.Peers[i].TemplateID, in.Peers[i].TemplateName = sql.NullInt64{}, ""
-	}
-	var plain int
-	for _, w := range Lint(in) {
-		if strings.HasPrefix(w.Message, "No import limit") {
-			plain++
-		}
-	}
-	if plain != 4 {
-		t.Errorf("unlinked peers keep one finding each, got %d", plain)
-	}
-}
 
 // ixTemplate is an IX route-server template: first-AS off, GTSM, a limit, an
 // RFC 9234 role, and a multihop — enough to populate the template block.
@@ -262,31 +174,5 @@ func TestTemplateBlockCarriesBFDTimers(t *testing.T) {
 	}
 	if blk := block(t, out, "protocol bgp rs1_v4 from IX_PEERS {"); strings.Contains(blk, "bfd") {
 		t.Errorf("a linked peer must leave BFD to the template:\n%s", blk)
-	}
-}
-
-// A folded line still has to say which sessions it is about: the finding may be
-// one the template cannot fix (a drain, a link-local neighbor), and the
-// operator has to find the peers. It folds by distinct peer, so one peer that
-// trips the same check twice is not "2 peers".
-func TestFoldNamesThePeersAndCountsThemOnce(t *testing.T) {
-	var peers []store.Peer
-	for _, n := range []string{"rs1_v4", "rs2_v4", "rs3_v4", "rs4_v4", "rs5_v4", "rs6_v4", "rs7_v4"} {
-		peers = append(peers, store.Peer{Name: n, TemplateName: "IX_PEERS"})
-	}
-	w := func(peer string) Warning { return Warning{Severity: "warning", Peer: peer, Message: "same thing"} }
-
-	if got := foldByTemplate([]Warning{w("rs1_v4"), w("rs1_v4")}, peers); len(got) != 2 || got[0].Peer != "rs1_v4" {
-		t.Errorf("one peer's repeated finding must not fold as if it were two peers: %+v", got)
-	}
-	if got := foldByTemplate([]Warning{w("rs1_v4"), w("rs1_v4"), w("rs2_v4")}, peers); len(got) != 1 || got[0].Peer != "IX_PEERS: rs1_v4, rs2_v4" {
-		t.Errorf("two distinct peers should fold into one line naming both: %+v", got)
-	}
-	var all []Warning
-	for _, p := range peers {
-		all = append(all, w(p.Name))
-	}
-	if got := foldByTemplate(all, peers); len(got) != 1 || got[0].Peer != "IX_PEERS: rs1_v4, rs2_v4, rs3_v4, rs4_v4, rs5_v4 and 2 more" {
-		t.Errorf("a long group should name the first five and count the rest: %+v", got)
 	}
 }

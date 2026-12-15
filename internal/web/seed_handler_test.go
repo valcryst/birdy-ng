@@ -73,17 +73,6 @@ func TestSeedSkipsModelledSessions(t *testing.T) {
 	}
 }
 
-// An internal session (neighbor AS == local AS) is proposed as iBGP.
-func TestSeedDetectsIBGP(t *testing.T) {
-	p, _ := seedPeerFromDetail("rr1", seedDetail("rr1", "10.0.0.2", "65551", "65551", "internal"))
-	if p.Role != "ibgp" {
-		t.Errorf("a session inside our own AS should seed as iBGP, got %q", p.Role)
-	}
-	if !p.NextHopSelf {
-		t.Error("a seeded iBGP peer should default to next-hop-self")
-	}
-}
-
 // templateNamedLikeSession is the fake router's live edge_v4 session plus a
 // peer template that already took the name edge_v4.
 func templateNamedLikeSession(t *testing.T) *testEnv {

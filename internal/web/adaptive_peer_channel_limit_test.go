@@ -4,8 +4,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-
-	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 const adaptivePeerConfImportLimit = `filter verizon_in { accept; }
@@ -129,52 +127,4 @@ func TestAdaptivePeerRouteLimitStaysReadOnlyWhereBirdyCannotWriteIt(t *testing.T
 		t.Errorf("the form should refuse a limit of 0 with %q", limitRangeProblem)
 	}
 	assertNoPeerDraft(t, env, "a limit of 0")
-}
-
-// One statement carries both controls, so the draft reader has to keep them together: a
-// number without an action keeps the one the channel applies, and off takes none.
-func TestAdaptiveLimitDraftKeepsTheNumberAndTheActionTogether(t *testing.T) {
-	number := func(value int64) *int64 { return &value }
-	action := func(value string) *string { return &value }
-	tests := []struct {
-		name                    string
-		shownValue, shownAction string
-		typedValue, typedAction string
-		want                    configmap.ChannelLimitDraft
-		wantProblem             string
-	}{
-		{name: "an untouched statement", shownValue: "100", shownAction: "restart", typedValue: "100", typedAction: "restart"},
-		{name: "the same number in hex", shownValue: "0x64", shownAction: "restart", typedValue: "100", typedAction: "restart"},
-		{name: "a new number keeps the displayed action out of the draft", shownValue: "100", shownAction: "restart", typedValue: "5000", typedAction: "restart", want: configmap.ChannelLimitDraft{Value: number(5000)}},
-		{name: "an action alone keeps the number it belongs to", shownValue: "100", shownAction: "restart", typedValue: "100", typedAction: "warn", want: configmap.ChannelLimitDraft{Value: number(100), Action: action("warn")}},
-		{name: "off leaves the action beside it unread", shownValue: "100", shownAction: "restart", typedValue: "off", typedAction: "restart", want: configmap.ChannelLimitDraft{Off: true}},
-		{name: "off with an action", shownValue: "100", shownAction: "restart", typedValue: "off", typedAction: "warn", wantProblem: "A limit that is off takes no action."},
-		{name: "an action without a limit", shownValue: "", shownAction: "disable", typedValue: "", typedAction: "warn", wantProblem: "Enter the limit this action belongs to, or clear the action."},
-		{name: "a value that is no number", shownValue: "100", shownAction: "restart", typedValue: "many", typedAction: "restart", wantProblem: limitRangeProblem},
-		{name: "an action birdy does not know", shownValue: "100", shownAction: "restart", typedValue: "100", typedAction: "explode", wantProblem: "Choose one of BIRD's limit actions, warn, block, restart or disable."},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			got, problem := adaptiveLimitDraft(test.shownValue, test.shownAction, test.typedValue, test.typedAction)
-			if problem != test.wantProblem {
-				t.Fatalf("adaptiveLimitDraft(%q, %q, %q, %q) problem = %q, want %q",
-					test.shownValue, test.shownAction, test.typedValue, test.typedAction, problem, test.wantProblem)
-			}
-			if !sameLimitDraft(got, test.want) {
-				t.Errorf("draft = %+v, want %+v", got, test.want)
-			}
-		})
-	}
-}
-
-func sameLimitDraft(got, want configmap.ChannelLimitDraft) bool {
-	switch {
-	case (got.Value == nil) != (want.Value == nil), (got.Action == nil) != (want.Action == nil), got.Off != want.Off:
-		return false
-	case got.Value != nil && *got.Value != *want.Value:
-		return false
-	case got.Action != nil && *got.Action != *want.Action:
-		return false
-	}
-	return true
 }

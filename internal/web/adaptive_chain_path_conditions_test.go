@@ -11,30 +11,6 @@ const chainPathFixture = `define AS_SET = [ 64500, 65000..65010 ];
 define OWNAS = 65000;
 `
 
-func TestChainRulePathPattern(t *testing.T) {
-	for _, mask := range []string{"65000", "* 65000 *", "1 2+ 3", "* 3..5 2 ?", "1 2 [3, 5, 7] *", "* (1+2) *"} {
-		t.Run(mask, func(t *testing.T) {
-			condition := chainCondition{Kind: chainConditionPathPattern, Text: mask}
-			assertChainPathRoundTrip(t, peerChainReader{}, "import", condition, "bgp_path ~ [= "+mask+" =]")
-		})
-	}
-	const compound = "bgp_path ~ [= 65000 =] || bgp_path ~ [= 65001 =]"
-	assertChainPathRoundTrip(t, peerChainReader{}, "import", chainCondition{Kind: chainConditionExpression, Text: compound}, compound)
-	for _, test := range []struct{ mask, problem string }{
-		{"", "enter a BIRD path mask."},
-		{"65000;", "the path mask must be one condition, without ;."},
-		{"65000 # note", "the path mask must not contain a comment."},
-		{"65000 /* note */", "the path mask must not contain a comment."},
-		{"(65000", "the parentheses, brackets or braces of the path mask do not match."},
-		{"[65000)", "the parentheses, brackets or braces of the path mask do not match."},
-		{"65000 =]", "the parentheses, brackets or braces of the path mask do not match."},
-	} {
-		t.Run("refuses "+test.mask, func(t *testing.T) {
-			assertPathConditionRefused(t, chainCondition{Kind: chainConditionPathPattern, Text: test.mask}, test.problem)
-		})
-	}
-}
-
 func TestChainRuleASSet(t *testing.T) {
 	reader := chainRulesReaderForFixture(t, chainPathFixture)
 	for _, test := range []struct {

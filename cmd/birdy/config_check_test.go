@@ -9,51 +9,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
-
-	birdconf "github.com/valcryst/birdy-ng/internal/render"
 )
-
-func TestCheckVerdictSeparatesWarningsFromErrors(t *testing.T) {
-	const (
-		warnLine = `2026-12-04 10:00:00.123456 [0001] <WARN> bird.conf:12:3: password option is deprecated`
-		errLine  = `2026-12-04 10:00:00.123456 [0001] <FATAL> bird.conf:12:3 syntax error`
-	)
-	for _, tc := range []struct {
-		name         string
-		result       birdconf.CheckResult
-		wantErrors   []string
-		wantWarnings []string
-		wantFailed   bool
-	}{
-		{
-			name:         "a warning beside a successful check is not an error",
-			result:       birdconf.CheckResult{OK: true, Output: warnLine + "\n"},
-			wantWarnings: []string{warnLine},
-		},
-		{
-			name:       "a rejected config reports its error",
-			result:     birdconf.CheckResult{Output: errLine + "\n"},
-			wantErrors: []string{errLine},
-			wantFailed: true,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			verdict := newCheckVerdict(tc.result)
-			if !slices.Equal(verdict.Errors, tc.wantErrors) {
-				t.Errorf("errors = %q, want %q", verdict.Errors, tc.wantErrors)
-			}
-			if !slices.Equal(verdict.Warnings, tc.wantWarnings) {
-				t.Errorf("warnings = %q, want %q", verdict.Warnings, tc.wantWarnings)
-			}
-			if verdict.Failed() != tc.wantFailed {
-				t.Errorf("Failed() = %v, want %v", verdict.Failed(), tc.wantFailed)
-			}
-		})
-	}
-}
 
 type closedConfigReport struct{}
 

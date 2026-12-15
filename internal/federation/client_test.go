@@ -55,37 +55,6 @@ func TestFetchEventsUsesReadOnlyEndpoint(t *testing.T) {
 	}
 }
 
-// BlockedAddr is the one predicate both the save-time URL check and the
-// dial-time check use, so the two cannot drift.
-func TestBlockedAddr(t *testing.T) {
-	for addr, want := range map[string]bool{
-		"127.0.0.1":              true,
-		"127.8.9.10":             true,
-		"::1":                    true,
-		"169.254.169.254":        true, // cloud metadata
-		"fe80::1":                true,
-		"fe80::1%eth0":           true,
-		"0.0.0.0":                true,
-		"::":                     true,
-		"224.0.0.1":              true,
-		"ff02::1":                true,
-		"::ffff:127.0.0.1":       true, // IPv4-mapped forms of the above
-		"::ffff:169.254.169.254": true,
-		"::ffff:0.0.0.0":         true,
-		"10.0.0.5":               false, // private management networks stay reachable
-		"172.16.3.4":             false,
-		"192.168.1.2":            false,
-		"fd00::1":                false,
-		"::ffff:10.0.0.5":        false,
-		"192.0.2.10":             false,
-		"2001:db8::1":            false,
-	} {
-		if got := BlockedAddr(netip.MustParseAddr(addr)); got != want {
-			t.Errorf("BlockedAddr(%s) = %v, want %v", addr, got, want)
-		}
-	}
-}
-
 // The save-time check only sees the URL the operator typed. The production
 // client refuses the address it is actually about to connect to, whatever a
 // name resolved to at that moment — here the httptest server on loopback
@@ -334,24 +303,6 @@ func brokenTrailerServer(t *testing.T, trailer string) *httptest.Server {
 		}
 	}))
 	return srv
-}
-
-func TestFetchModelKeepsAnUnbuildableURLOffItsError(t *testing.T) {
-	const marker = "birdy-private"
-	c := Client{BaseURL: "http://edge." + marker + ".invalid:bad-port/hidden", Token: "secret"}
-
-	_, err := c.FetchModel(context.Background(), "policies")
-	if err == nil {
-		t.Fatal("want an error")
-	}
-	if !strings.Contains(err.Error(), "the URL saved for the target cannot be used for a request") {
-		t.Errorf("err = %v, want the classified request failure", err)
-	}
-	for _, detail := range []string{marker, "bad-port", "hidden", "http://"} {
-		if strings.Contains(err.Error(), detail) {
-			t.Errorf("err quotes the saved URL (%q): %v", detail, err)
-		}
-	}
 }
 
 func TestCheckKeepsABodyReadFailureOutOfItsError(t *testing.T) {

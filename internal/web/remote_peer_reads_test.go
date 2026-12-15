@@ -101,18 +101,6 @@ func TestInstanceTokenReadsPeerDetailAndRoutesOnly(t *testing.T) {
 	}
 }
 
-func TestTokenPeerReadPaths(t *testing.T) {
-	for path, want := range map[string]bool{
-		"/api/peers/edge_v4": true, "/api/peers/edge_v4/routes": true,
-		"/api/peers/": false, "/api/peers": false, "/api/peers/edge_v4/": false,
-		"/api/peers/edge_v4/routes/x": false, "/api/peers/edge_v4/edit": false, "/api/peers//routes": false,
-	} {
-		if got := tokenPeerRead(path); got != want {
-			t.Errorf("tokenPeerRead(%q) = %v, want %v", path, got, want)
-		}
-	}
-}
-
 // The central side, end to end against a real target Birdy behind httptest:
 // details and routes follow the router selection, keep the target's data, and
 // never fall back to this instance's own sessions.

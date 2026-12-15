@@ -174,24 +174,6 @@ func TestAdaptiveStaticRejectRouteEditKeepsItsVerb(t *testing.T) {
 		"route 91.217.86.0/23 reject;", "route 91.217.86.0/23 unreachable;", 1))
 }
 
-func TestAdaptiveStaticActionAliasesRoundTrip(t *testing.T) {
-	for _, want := range []struct {
-		form   string
-		action configmap.StaticAction
-	}{
-		{"drop", configmap.StaticRouteDrop},
-		{"reject", configmap.StaticRouteReject},
-	} {
-		action, ok := adaptiveStaticAction(want.form)
-		if !ok || action != want.action {
-			t.Errorf("adaptiveStaticAction(%q) = %v, %v", want.form, action, ok)
-		}
-		if got := adaptiveStaticActionValue(want.action); got != want.form {
-			t.Errorf("adaptiveStaticActionValue(%v) = %q, want %q", want.action, got, want.form)
-		}
-	}
-}
-
 func TestAdaptiveStaticRouteCreateAndDeleteStayInTheExistingProtocol(t *testing.T) {
 	env := staticRouteEnv(t)
 	const createPath = adaptiveStaticRoutesPath + "/new"

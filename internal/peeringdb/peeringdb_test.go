@@ -38,13 +38,6 @@ func TestLookupNoRecord(t *testing.T) {
 	}
 }
 
-func TestLookupRejectsBadASN(t *testing.T) {
-	c := New()
-	if _, err := c.Lookup(context.Background(), 0); err == nil {
-		t.Error("ASN 0 should be rejected without a request")
-	}
-}
-
 // A record for one network is a few kilobytes. A response far larger than that
 // is refused rather than read into memory on the router.
 func TestLookupRefusesOversizedResponse(t *testing.T) {

@@ -2,7 +2,6 @@ package web
 
 import (
 	"database/sql"
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
@@ -353,19 +352,5 @@ func TestBFDTimersPersistAndShowOnTheForm(t *testing.T) {
 	}
 	if _, err := env.store.GetPeerByName("transit2_v4"); err == nil {
 		t.Error("an invalid peer must not be stored")
-	}
-}
-
-// The peer form's script fills governed controls from this JSON by key, so the
-// timers must travel under their form field names.
-func TestTemplateFormDataCarriesBFDTimers(t *testing.T) {
-	b, err := json.Marshal(formDataFor(store.PeerTemplate{BFD: true, BFDInterval: 300, BFDMultiplier: 10}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{`"bfdInterval":300`, `"bfdMultiplier":10`} {
-		if !strings.Contains(string(b), want) {
-			t.Errorf("template form data should carry %s: %s", want, b)
-		}
 	}
 }

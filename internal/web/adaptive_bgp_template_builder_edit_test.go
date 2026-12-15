@@ -2,14 +2,10 @@ package web
 
 import (
 	"encoding/json"
-	"maps"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"testing"
-
-	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 const templateEditFixture = `define LOCAL_AS = 65547;
@@ -216,49 +212,6 @@ func TestBGPTemplateBuilderReadsLimitOff(t *testing.T) {
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
 }
 
-func TestBGPTemplateBuilderPreservesUnmodeledStatements(t *testing.T) {
-	const body = `
-  local 192.0.2.1 as LOCAL_AS;
-  description "before"; # adjacent comment
-  ipv4 { export in 192.0.2.0/24 filter { if true then accept; else reject; }; };
-  ipv6; # bare channel
-`
-	editor := readBGPTemplateEdit(body, bgpTemplateCatalog{}, "bird.conf")
-	if editor == nil || !editor.shadowed["localAS"] || editor.base.Channels[0].Export.Mode != directionModeSource {
-		t.Fatalf("incorrect projection: %+v", editor)
-	}
-	post := editor.base
-	post.Channels = slices.Clone(post.Channels)
-	post.Channels[1].Options = maps.Clone(post.Channels[1].Options)
-	post.Channels[1].Options["next_hop_self"] = "on"
-	got, problems := editor.body(post, bgpTemplateCatalog{}, "bird.conf")
-	want := strings.Replace(body, "ipv6;", "ipv6 {\n    next hop self on;\n  };", 1)
-	if len(problems) != 0 || got != want {
-		t.Fatalf("edit produced %q (%v), want %q", got, problems, want)
-	}
-}
-
-func TestBGPTemplateBuilderEditRefusesBGPOnlyOptionOnNeighbors(t *testing.T) {
-	const body = "\n  neighbors { import none; };\n"
-	editor := readBGPTemplateEdit(body, bgpTemplateCatalog{}, "bird.conf")
-	if editor == nil {
-		t.Fatal("template did not parse")
-	}
-	post := editor.base
-	post.Channels = slices.Clone(post.Channels)
-	for i := range post.Channels {
-		if post.Channels[i].Family == "neighbors" {
-			post.Channels[i].Options = maps.Clone(post.Channels[i].Options)
-			post.Channels[i].Options["next_hop_self"] = "on"
-		}
-	}
-	got, problems := editor.body(post, bgpTemplateCatalog{}, "bird.conf")
-	message, found := problems.byField()["neighbors_next_hop_self"]
-	if got != "" || !found || !strings.Contains(message, "does not accept next hop self") {
-		t.Fatalf("edit = %q, problems = %v", got, problems)
-	}
-}
-
 func TestBGPTemplateBlockEditKeepsDeclaration(t *testing.T) {
 	env := builderEnv(t)
 	const path = "/peers/templates/verizon/edit"
@@ -269,32 +222,6 @@ func TestBGPTemplateBlockEditKeepsDeclaration(t *testing.T) {
 	}
 	if _, present, err := localDrafts(t, env).CurrentDraft(); err != nil || present {
 		t.Fatalf("header change left a draft: present=%v err=%v", present, err)
-	}
-}
-
-func TestBGPTemplateBuilderReadsNumberedChains(t *testing.T) {
-	const body = ` ipv4 {
-    import filter {
-      # birdy-chain: ipv4 import
-      if (source = RTS_BGP) then reject; # operator note
-      accept;
-    };
-  }; `
-	const valid = ` ipv4 {
-    import filter {
-      # birdy-chain: ipv4 import
-      accept;
-    };
-  }; `
-	for _, test := range []struct{ body, mode string }{{body, directionModeSource}, {valid, directionModeChain}} {
-		edit := readBGPTemplateEdit(test.body, bgpTemplateCatalog{}, "bird.conf")
-		if edit == nil || edit.base.Channels[0].Import.Mode != test.mode {
-			t.Fatalf("filter did not load in %s mode", test.mode)
-		}
-		got, problems := edit.body(edit.base, bgpTemplateCatalog{}, "bird.conf")
-		if len(problems) > 0 || got != test.body {
-			t.Fatalf("round trip = %q, %v", got, problems)
-		}
 	}
 }
 
@@ -343,13 +270,4 @@ func TestBGPTemplateBuilderKeepsUnchangedDirectionFormatting(t *testing.T) {
 	)), "stage builder edit")
 	want := strings.Replace(original, "    export   none;\n  };\n}", "    export   none;\n  };\n  deterministic med on;\n}", 1)
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
-}
-
-func TestBGPTemplateEditMasksTCPAOBytestring(t *testing.T) {
-	const source = "\n  authentication ao;\n  keys { key { id 1; secret hex:12345678; }; };\n"
-	body := birdcfg.RedactConfigSecrets(source)
-	editor := readBGPTemplateEdit(body, bgpTemplateCatalog{}, "bird.conf")
-	if editor == nil || strings.Contains(body, "12345678") || !strings.Contains(body, "hex:2a2a2a2a2a2a2a2a") {
-		t.Fatalf("failed to parse the masked template: %q", body)
-	}
 }

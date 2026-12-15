@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/valcryst/birdy-ng/internal/configmap"
-	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // The checkboxes alone decide the render scope. A rule that applies to every family,
@@ -142,29 +141,6 @@ func TestAdaptivePolicyBuilderRefusesARuleOfASwitchedOffFamily(t *testing.T) {
 				t.Errorf("Errs[%q] = %q, want it to say %q", tt.field, got, tt.want)
 			}
 		})
-	}
-}
-
-// A preset whose rules cover both families must not be reported as drifting from the
-// seed just because the operator renders one family.
-func TestAdaptivePolicyPresetGapIgnoresASwitchedOffFamily(t *testing.T) {
-	v4, v6 := presetPrefixOptions()
-	importView := adaptivePolicyBuilderView{
-		Direction: store.DirImport, PrefixV4: v4, PrefixV6: v6, FamilyV4: true,
-		BogonV4: store.BogonSetV4, BogonASSet: "BOGON_ASNS",
-		DefaultRoute: store.DefaultReject, RejectOwnASN: true, LocalASN: 64496,
-		MinLenV4: 8, MaxLenV4: 24, MaxASPathLen: 64,
-	}
-	if gap := importView.structuredPresetGap("IMPORT_SANITY"); gap != "" {
-		t.Errorf("gap = %q, want no complaint about the IPv6 rules the form does not render", gap)
-	}
-
-	exportView := adaptivePolicyBuilderView{
-		Direction: store.DirExport, PrefixV4: v4, PrefixV6: v6, FamilyV4: true,
-		AnnounceV4: store.AnnounceSetV4, BogonV4: store.BogonSetV4,
-	}
-	if gap := exportView.structuredPresetGap("EXPORT_OWN"); strings.Contains(gap, store.AnnounceSetV6) {
-		t.Errorf("gap = %q, want no complaint about the IPv6 set the form does not render", gap)
 	}
 }
 

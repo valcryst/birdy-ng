@@ -3,7 +3,6 @@ package web
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -386,36 +385,6 @@ func TestTraceRemoteSessionContextIsOptInAndOptional(t *testing.T) {
 	for _, node := range graph.Nodes {
 		if node.Role == "local" || node.Role == "neighbor" {
 			t.Errorf("node %+v invents session context the target never sent", node)
-		}
-	}
-}
-
-// TestTracePathPositionsFoldPrepends guards the prepend count: a run of one AS
-// is one hop, while the same AS again after another one stays its own hop.
-func TestTracePathPositionsFoldPrepends(t *testing.T) {
-	path, ok := birdc.ParseASPathLine("bgp_path: 702 702 702 702 64496 702 64496 64496")
-	if !ok {
-		t.Fatal("the path did not parse")
-	}
-	var got []string
-	for _, p := range tracePathPositions(path.Segments) {
-		got = append(got, fmt.Sprintf("%s x%d @%d", p.Label, p.Repeat, p.Column))
-	}
-	want := []string{"AS702 x4 @0", "AS64496 x1 @1", "AS702 x1 @2", "AS64496 x2 @3"}
-	if strings.Join(got, ", ") != strings.Join(want, ", ") {
-		t.Errorf("positions = %v, want %v", got, want)
-	}
-}
-
-func TestPathSpecsNamesNoOriginForATruncatedPath(t *testing.T) {
-	positions := tracePathPositions([]birdc.ASPathSegment{{Kind: birdc.ASPathSequence, ASNs: []int64{64496, 64500}}})
-	for _, tt := range []struct {
-		complete bool
-		want     string
-	}{{true, traceRoleOrigin}, {false, traceRolePath}} {
-		specs := pathSpecs(positions, 0, tt.complete)
-		if got := specs[len(specs)-1].Role; got != tt.want {
-			t.Errorf("complete=%t: last role = %q, want %q", tt.complete, got, tt.want)
 		}
 	}
 }

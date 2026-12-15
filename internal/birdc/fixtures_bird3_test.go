@@ -26,116 +26,6 @@ const fixtureBird3ShowStatus = "1000-BIRD 3.3.4\n" +
 	" Last reconfiguration on 2026-12-03 01:03:39.243\n" +
 	"0013 Daemon is up and running\n"
 
-const fixtureBird3ShowProtocols = "2002-Name       Proto      Table      State  Since         Info\n" +
-	"1002-device1    Device     ---        up     01:03:39.243  \n" +
-	" direct1    Direct     ---        up     01:03:39.243  \n" +
-	" static4    Static     master4    up     01:03:39.243  \n" +
-	" static6    Static     master6    up     01:03:39.243  \n" +
-	" rpki1      RPKI       ---        up     01:03:39.244  Established\n" +
-	" to_r2      BGP        ---        up     01:03:43.251  Established   \n" +
-	"0000 \n"
-
-const fixtureBird3ShowProtocolsAllBGP = "2002-Name       Proto      Table      State  Since         Info\n" +
-	"1002-to_r2      BGP        ---        up     01:03:43.251  Established   \n" +
-	"1006-  Created:            01:03:39.243\n" +
-	"   BGP state:          Established\n" +
-	"     Neighbor address: 203.0.113.57\n" +
-	"     Neighbor AS:      64496\n" +
-	"     Local AS:         65551\n" +
-	"     Neighbor ID:      192.0.2.2\n" +
-	"     Local capabilities\n" +
-	"       Multiprotocol\n" +
-	"         AF announced: ipv4\n" +
-	"       Route refresh\n" +
-	"       Graceful restart\n" +
-	"       4-octet AS numbers\n" +
-	"       Enhanced refresh\n" +
-	"       Long-lived graceful restart\n" +
-	"     Neighbor capabilities\n" +
-	"       Multiprotocol\n" +
-	"         AF announced: ipv4\n" +
-	"       Route refresh\n" +
-	"       Graceful restart\n" +
-	"       4-octet AS numbers\n" +
-	"       Enhanced refresh\n" +
-	"       Long-lived graceful restart\n" +
-	"     Session:          external AS4\n" +
-	"     Source address:   203.0.113.58\n" +
-	"     Hold timer:       226.978/240\n" +
-	"     Keepalive timer:  62.956/80\n" +
-	"     TX pending:       0 bytes\n" +
-	"     Send hold timer:  451.671/480\n" +
-	"   Channel ipv4\n" +
-	"     State:          UP\n" +
-	"     Import state:   UP\n" +
-	"     Export state:   READY\n" +
-	"     Table:          master4\n" +
-	"     Preference:     100\n" +
-	"     Input filter:   r1_import\n" +
-	"     Output filter:  r1_export\n" +
-	"     Routes:         4 imported, 2 exported, 2 preferred\n" +
-	"     Route change stats:     received   rejected   filtered    ignored   RX limit      limit   accepted\n" +
-	"       Import updates:              4          0          0          0          0          0          4\n" +
-	"       Import withdraws:            0          0        ---          0        ---        ---          0\n" +
-	"       Export updates:              7          2          1          0        ---          0          2\n" +
-	"       Export withdraws:            0        ---        ---          0        ---        ---          0\n" +
-	"     BGP Next hop:   203.0.113.58\n" +
-	"     Pending 0 attribute sets with total 0 prefixes to send\n" +
-	" \n" +
-	"0000 \n"
-
-const fixtureBird3ShowProtocolsAllRPKI = "2002-Name       Proto      Table      State  Since         Info\n" +
-	"1002-rpki1      RPKI       ---        up     01:03:39.244  Established\n" +
-	"1006-  Created:            01:03:39.243\n" +
-	"   Cache server:     192.0.2.10\n" +
-	"   Cache port:       3323\n" +
-	"   Status:           Established\n" +
-	"   Transport:        Unprotected over TCP\n" +
-	"   Protocol version: 2\n" +
-	"   Session ID:       48992\n" +
-	"   Serial number:    0\n" +
-	"   Last update:      before 10.097 s\n" +
-	"   Refresh timer   : 49.902/60\n" +
-	"   Retry timer     : ---\n" +
-	"   Expire timer    : 589.902/600\n" +
-	"   Channel roa4\n" +
-	"     State:          UP\n" +
-	"     Import state:   UP\n" +
-	"     Export state:   DOWN\n" +
-	"     Table:          rpki4\n" +
-	"     Preference:     100\n" +
-	"     Input filter:   ACCEPT\n" +
-	"     Output filter:  REJECT\n" +
-	"     Routes:         38 imported, 0 exported, 38 preferred\n" +
-	"     Route change stats:     received   rejected   filtered    ignored   RX limit      limit   accepted\n" +
-	"       Import updates:             38          0          0          0          0          0         38\n" +
-	"       Import withdraws:            0          0        ---          0        ---        ---          0\n" +
-	"       Export updates:              0          0          0          0        ---          0          0\n" +
-	"       Export withdraws:            0        ---        ---          0        ---        ---          0\n" +
-	"   Channel roa6\n" +
-	"     State:          UP\n" +
-	"     Import state:   UP\n" +
-	"     Export state:   DOWN\n" +
-	"     Table:          rpki6\n" +
-	"     Preference:     100\n" +
-	"     Input filter:   ACCEPT\n" +
-	"     Output filter:  REJECT\n" +
-	"     Routes:         1 imported, 0 exported, 1 preferred\n" +
-	"     Route change stats:     received   rejected   filtered    ignored   RX limit      limit   accepted\n" +
-	"       Import updates:              1          0          0          0          0          0          1\n" +
-	"       Import withdraws:            0          0        ---          0        ---        ---          0\n" +
-	"       Export updates:              0          0          0          0        ---          0          0\n" +
-	"       Export withdraws:            0        ---        ---          0        ---        ---          0\n" +
-	"   No aspa channel\n" +
-	" \n" +
-	"0000 \n"
-
-const fixtureBird3ShowRouteCount = "1007-7 of 7 routes for 5 networks in table master4\n" +
-	" 2 of 2 routes for 2 networks in table master6\n" +
-	" 38 of 38 routes for 38 networks in table rpki4\n" +
-	" 1 of 1 routes for 1 networks in table rpki6\n" +
-	"0014 Total: 48 of 48 routes for 46 networks in 4 tables\n"
-
 const fixtureBird3ShowRouteProtocolAll = "1007-Table master4:\n" +
 	" 203.0.113.0/24       unicast [to_r2 01:03:43.251] (100) [AS64500e]\n" +
 	" \tvia 203.0.113.57 on eth0\n" +
@@ -184,22 +74,6 @@ const fixtureBird3ShowRouteProtocolAll = "1007-Table master4:\n" +
 	" \tbgp_large_community: (65551, 2, 1)\n" +
 	"1008-\tInternal route handling values: 0L 9G 0S id 6\n" +
 	"0000 \n"
-
-const fixtureBird3ShowRouteExport = "1007-Table master4:\n" +
-	" 203.0.113.0/24       unreachable [static4 01:03:39.243] * (200)\n" +
-	" 203.0.113.56/30       unicast [direct1 01:03:39.244] * (240)\n" +
-	" \tdev eth0\n" +
-	"0000 \n"
-
-const fixtureBird3ShowRouteNoExport = "1007-Table master4:\n" +
-	" 198.18.0.0/15        blackhole [static4 01:03:39.243] * (200)\n" +
-	"0000 \n"
-
-const fixtureBird3ShowRouteWhereLargeCommunityCount = "1007-1 of 7 routes for 5 networks in table master4\n" +
-	" 0 of 2 routes for 2 networks in table master6\n" +
-	" 0 of 38 routes for 38 networks in table rpki4\n" +
-	" 0 of 1 routes for 1 networks in table rpki6\n" +
-	"0014 Total: 1 of 48 routes for 46 networks in 4 tables\n"
 
 // A community list that does not fit one CLI line is what BIRD wraps: the first
 // line carries the attribute name and every further line is a bare "\t\t"

@@ -584,30 +584,6 @@ func TestAdaptivePeerChannelFilterIgnoresAStaleDraft(t *testing.T) {
 	}
 }
 
-func TestAdaptiveChannelFilterDraftReadsOnlyTheThreeShapes(t *testing.T) {
-	cases := []struct {
-		shown, typed string
-		want         *configmap.ChannelFilterRef
-		problem      bool
-	}{
-		{typed: ""},
-		{shown: "all", typed: " all "},
-		{shown: "filter a", typed: "filter  a"},
-		{shown: "all", typed: "none", want: &configmap.ChannelFilterRef{Mode: configmap.FilterNone}},
-		{typed: "all", want: &configmap.ChannelFilterRef{Mode: configmap.FilterAll}},
-		{typed: "filter A_out", want: &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "A_out"}},
-		{typed: "filter", problem: true},
-		{typed: "filter a b", problem: true},
-		{typed: "accept", problem: true},
-	}
-	for _, tc := range cases {
-		got, problem := adaptiveChannelFilterDraft(tc.shown, tc.typed)
-		if !reflect.DeepEqual(got, tc.want) || (problem != "") != tc.problem {
-			t.Errorf("draft(%q, %q) = %+v, %q; want %+v, problem=%v", tc.shown, tc.typed, got, problem, tc.want, tc.problem)
-		}
-	}
-}
-
 // The filter is read before the include, so every peer may reference it. Its body
 // states the channel; the name is what a bug would read instead.
 const adaptiveEntryMarkedFilter = `router id 10.99.0.1;

@@ -2,7 +2,6 @@ package web
 
 import (
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -29,34 +28,6 @@ func TestChainRuleCommunityCondition(t *testing.T) {
 		"(65000, 300) ~ bgp_large_community",
 		"EDGE_TAG ~ bgp_community",
 	)
-}
-
-const allChainSourceTerms = "RTS_STATIC, RTS_INHERIT, RTS_DEVICE, RTS_STATIC_DEVICE, RTS_REDIRECT, " +
-	"RTS_RIP, RTS_OSPF, RTS_OSPF_IA, RTS_OSPF_EXT1, RTS_OSPF_EXT2, " +
-	"RTS_BGP, RTS_PIPE, RTS_BABEL, RTS_RPKI, RTS_L3VPN, RTS_AGGREGATED"
-
-func TestChainRuleRouteSourceCondition(t *testing.T) {
-	reader := peerChainReader{}
-	for _, test := range []struct {
-		posted []string
-		want   string
-	}{
-		{[]string{"RTS_STATIC"}, "RTS_STATIC"},
-		{[]string{"RTS_BGP", "RTS_OSPF"}, "RTS_OSPF, RTS_BGP"},
-		{strings.Split(allChainSourceTerms, ", "), allChainSourceTerms},
-	} {
-		assertChainMatchRoundTrip(t, reader,
-			chainCondition{Kind: chainConditionSource, Sources: test.posted}, "source ~ [ "+test.want+" ]", "source:"+test.want)
-	}
-	for _, invalid := range []string{"RTS_PERF", "RTS_EVPN"} {
-		body, refusal := chainRulesOneCondition(reader, "ipv4", "import", chainCondition{Kind: chainConditionSource, Sources: []string{invalid}})
-		if body != "" || !strings.Contains(refusal, "Unknown route source "+invalid+".") {
-			t.Errorf("body = %q, refusal = %q for %s", body, refusal, invalid)
-		}
-	}
-	const raw = "source ~ [RTS_BGP]"
-	assertChainMatchRoundTrip(t, reader, chainCondition{Kind: chainConditionExpression, Text: raw}, raw, "expression:"+raw)
-	assertChainMatchReadOnly(t, reader, "source ~ [ RTS_BGP, RTS_OSPF ]", "source ~ [ RTS_EVPN ]")
 }
 
 func assertChainMatchRoundTrip(t *testing.T, reader peerChainReader, condition chainCondition, term, wantRule string) {

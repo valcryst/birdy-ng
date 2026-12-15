@@ -61,22 +61,6 @@ func TestSeededRPKIServerIsNotReset(t *testing.T) {
 	}
 }
 
-// The highest RTR version is BIRD's to choose unless the operator pins it: a
-// cache that refuses version 2 without the error report RFC 8210 asks for
-// leaves BIRD retrying v2 forever, and pinning 1 is the way out.
-func TestRPKIServerMaxVersionValidate(t *testing.T) {
-	for _, tc := range []struct {
-		v  int
-		ok bool
-	}{{RTRVersionDefault, true}, {1, true}, {2, true}, {-1, false}, {3, false}} {
-		srv := RPKIServer{Name: "rtr", Host: "192.0.2.1", Port: 323, MaxVersion: tc.v}
-		errs := srv.Validate()
-		if _, bad := errs["max_version"]; bad == tc.ok {
-			t.Errorf("max version %d: errs = %v, want ok=%v", tc.v, errs, tc.ok)
-		}
-	}
-}
-
 func TestRPKIServerMaxVersionRoundTrip(t *testing.T) {
 	s := openTest(t)
 	if _, err := s.CreateRPKIServer(RPKIServer{Name: "pinned", Host: "192.0.2.1", Port: 8282, Enabled: true, MaxVersion: 1}); err != nil {

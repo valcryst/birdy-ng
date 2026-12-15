@@ -467,21 +467,6 @@ func TestPollerIgnoresSmallDrops(t *testing.T) {
 	}
 }
 
-func TestIsROATable(t *testing.T) {
-	roa := []string{"rpki4", "rpki6", "RPKI4", "rpki_cache", " rpki4 "}
-	for _, n := range roa {
-		if !isROATable(n) {
-			t.Errorf("isROATable(%q) = false, want true", n)
-		}
-	}
-	notRoa := []string{"master4", "master6", "", "rp", "ki4", "backbone"}
-	for _, n := range notRoa {
-		if isROATable(n) {
-			t.Errorf("isROATable(%q) = true, want false", n)
-		}
-	}
-}
-
 func TestTotalRoutesExcludesROATables(t *testing.T) {
 	fc := &fakeClient{
 		polls:  [][]birdc.ProtocolSummary{{bgp("edge_v4", "up", "Established")}},

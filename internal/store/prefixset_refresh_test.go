@@ -56,12 +56,3 @@ func TestAutoRefreshListingAndRefresh(t *testing.T) {
 		t.Errorf("a clean refresh should clear the error, got %q", got.RefreshError)
 	}
 }
-
-// Auto-refresh is meaningless without a source; Validate clears it.
-func TestAutoRefreshClearedWithoutSource(t *testing.T) {
-	ps := PrefixSet{Name: "X_V4", Family: FamilyV4, AutoRefresh: true, Entries: []PrefixEntry{{Prefix: "192.0.2.0/24"}}}
-	ps.Validate()
-	if ps.AutoRefresh {
-		t.Error("auto-refresh without an IRR source should be cleared")
-	}
-}

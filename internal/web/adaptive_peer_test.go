@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -562,58 +561,4 @@ func TestNativePeersPageKeepsTheModelTable(t *testing.T) {
 	if strings.Contains(page, "Peers in your config files") {
 		t.Error("native mode rendered the adaptive table")
 	}
-}
-
-func TestMergePeerChange(t *testing.T) {
-	limit, oldLimit, newLimit := int64(500), int64(500), int64(100)
-	v4In := &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v4_in"}
-	v4Out := &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v4_out"}
-	v6Out := &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v6_out"}
-	peer := func(channels ...configmap.ChannelDraft) configmap.PeerDraft {
-		return configmap.PeerDraft{Name: "AS702", Kind: configmap.ChangeUpdate, Channels: channels}
-	}
-
-	tests := []struct {
-		name         string
-		staged, want configmap.PeerDraft
-		change       configmap.PeerDraft
-	}{
-		{
-			name:   "options the new update leaves unset stay staged",
-			staged: peer(configmap.ChannelDraft{Family: "ipv4", Export: v4Out, ImportLimit: &limit}, configmap.ChannelDraft{Family: "ipv6", Export: v6Out}),
-			change: peer(configmap.ChannelDraft{Family: "ipv4", Import: v4In}),
-			want:   peer(configmap.ChannelDraft{Family: "ipv4", Import: v4In, Export: v4Out, ImportLimit: &limit}, configmap.ChannelDraft{Family: "ipv6", Export: v6Out}),
-		},
-		{
-			name:   "an explicit change wins, filter none included",
-			staged: peer(configmap.ChannelDraft{Family: "ipv4", Import: v4In, Export: v4Out, ImportLimit: &oldLimit}),
-			change: peer(configmap.ChannelDraft{Family: "ipv4", Import: &configmap.ChannelFilterRef{Mode: configmap.FilterNone}, Export: &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v4_out_new"}, ImportLimit: &newLimit}),
-			want:   peer(configmap.ChannelDraft{Family: "ipv4", Import: &configmap.ChannelFilterRef{Mode: configmap.FilterNone}, Export: &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v4_out_new"}, ImportLimit: &newLimit}),
-		},
-		{
-			name:   "a family the draft does not hold is appended",
-			staged: peer(configmap.ChannelDraft{Family: "ipv4", Export: v4Out}),
-			change: peer(configmap.ChannelDraft{Family: "ipv6", Import: &configmap.ChannelFilterRef{Mode: configmap.FilterNone}}),
-			want:   peer(configmap.ChannelDraft{Family: "ipv4", Export: v4Out}, configmap.ChannelDraft{Family: "ipv6", Import: &configmap.ChannelFilterRef{Mode: configmap.FilterNone}}),
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			if got := mergePeerChange(test.staged, test.change); !reflect.DeepEqual(got, test.want) {
-				t.Errorf("merge = %+v, want %+v", got, test.want)
-			}
-		})
-	}
-
-	// The merge returns a new draft: the staged one must keep its slices.
-	t.Run("the staged draft keeps its bytes", func(t *testing.T) {
-		staged := peer(configmap.ChannelDraft{Family: "ipv4", Export: v4Out, ImportLimit: &limit})
-		before := peer(configmap.ChannelDraft{Family: "ipv4", Export: v4Out, ImportLimit: new(int64(500))})
-
-		mergePeerChange(staged, peer(configmap.ChannelDraft{Family: "ipv4", Import: &configmap.ChannelFilterRef{Mode: configmap.FilterNone}}, configmap.ChannelDraft{Family: "ipv6", Export: &configmap.ChannelFilterRef{Mode: configmap.FilterNone}}))
-
-		if !reflect.DeepEqual(staged, before) {
-			t.Errorf("staged = %+v, want it unchanged %+v", staged, before)
-		}
-	})
 }

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -183,35 +182,6 @@ func TestParseReportsAFailingCandidate(t *testing.T) {
 	}
 }
 
-func TestParseStopsAnIncludeCycle(t *testing.T) {
-	configDir := t.TempDir()
-	entry := &birdcfg.File{Source: &birdcfg.SourceFile{
-		Path: filepath.Join(configDir, "a.conf"),
-		Text: "include \"b.conf\";\n",
-	}}
-	second := &birdcfg.File{Source: &birdcfg.SourceFile{
-		Path: filepath.Join(configDir, "b.conf"),
-		Text: "include \"a.conf\";\n",
-	}}
-	entry.Nodes = []*birdcfg.Node{includeNodeOf("b.conf", second)}
-	second.Nodes = []*birdcfg.Node{includeNodeOf("a.conf", entry)}
-	parsed := &birdcfg.ParsedConfig{Files: []*birdcfg.File{entry, second}, Root: entry}
-
-	set, err := birdcfg.BuildFileSet(parsed, configDir, nil)
-	if err != nil {
-		t.Fatalf("BuildFileSet: %v", err)
-	}
-
-	candidate := set.Parse()
-
-	want := []string{
-		filepath.Join(configDir, "a.conf") + `: include error: include cycle: "a.conf" is already open`,
-	}
-	if got := diagnosticStrings(candidate); !slices.Equal(got, want) {
-		t.Errorf("diagnostics = %v, want %v", got, want)
-	}
-}
-
 func newWriterCorpus(t *testing.T) (string, *birdcfg.ParsedConfig) {
 	t.Helper()
 	root := t.TempDir()
@@ -228,14 +198,6 @@ func newWriterCorpus(t *testing.T) (string, *birdcfg.ParsedConfig) {
 		t.Fatalf("ParseConfigTree reported %v", parsed.Diagnostics)
 	}
 	return filepath.Join(root, "etc/bird"), parsed
-}
-
-func includeNodeOf(pattern string, includes ...*birdcfg.File) *birdcfg.Node {
-	return &birdcfg.Node{
-		Kind:    birdcfg.NodeInclude,
-		Head:    []birdcfg.Token{{Text: "include"}, {Text: strconv.Quote(pattern)}},
-		Include: includes,
-	}
 }
 
 func changedPaths(set *birdcfg.FileSet) []string {

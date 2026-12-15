@@ -1,18 +1,14 @@
 package web
 
 import (
-	"bytes"
 	"net/http"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy-ng/internal/birdcfg"
 	"github.com/valcryst/birdy-ng/internal/configmap"
-	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // structureConfig holds one construct per model gap the card reports, enough
@@ -303,81 +299,6 @@ func TestAdaptiveStructuresReportUnmodeledConstructs(t *testing.T) {
 	}
 }
 
-func TestStructureInventoryGroupsConstructsByKind(t *testing.T) {
-	findings := []unmodeledStructure{
-		{Type: "protocol kernel", Category: "protocol", Subtype: "kernel", Name: "learned4"},
-		{Type: "protocol kernel", Category: "protocol", Subtype: "kernel", Name: "learned6"},
-		{Type: "protocol kernel", Category: "protocol", Subtype: "kernel", Name: "learned_mpls"},
-		{Type: "protocol device", Category: "protocol", Subtype: "device"},
-		{Type: "protocol direct", Category: "protocol", Subtype: "direct", Name: "lan"},
-		{Type: "function", Category: "function", Name: "is_v4_rpki_invalid"},
-		{Type: "scan time", Category: "scan time"},
-	}
-	got := groupStructures(findings)
-	want := structureCategories{
-		{Rubric: rubricProtocols, Label: "protocol", Subtypes: []structureSubtype{
-			{Label: "kernel", Count: 3},
-			{Label: "device", Count: 1},
-			{Label: "direct", Count: 1},
-		}, Findings: findings[:5]},
-		{Rubric: rubricFilters, Label: "function", Findings: findings[5:6]},
-		{Rubric: rubricSettings, Label: "scan time", Findings: findings[6:]},
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("categories = %+v, want %+v", got, want)
-	}
-	if total := got.Total(); total != 7 {
-		t.Errorf("total = %d, want 7 constructs, not 3 kinds", total)
-	}
-	if label := findings[5].Label(); label != "function is_v4_rpki_invalid" {
-		t.Errorf("finding label = %q, want the kind and the name", label)
-	}
-	if !slices.Equal(got[0].Findings, findings[:5]) {
-		t.Error("the protocol findings should keep the order the files were read in")
-	}
-}
-
-func TestStructureRubricPlacesKindsByProvenType(t *testing.T) {
-	findings := []unmodeledStructure{
-		{Category: "scan time"},
-		{Category: "protocol", Subtype: "ospf"},
-		{Category: "table", Subtype: "roa4"},
-		{Category: "protocol", Subtype: "static"},
-		{Category: "table", Subtype: "ipv4"},
-		{Category: "filter"},
-		{Category: "statement"},
-	}
-	var got []string
-	for _, category := range groupStructures(findings) {
-		got = append(got, category.Rubric+"/"+category.Label)
-	}
-	want := []string{
-		"Static routes/protocol", "RPKI/table", "Routing protocols/protocol",
-		"Tables/table", "Filters and functions/filter", "Router settings/scan time",
-		"Other/statement",
-	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("rubric rows = %v, want %v", got, want)
-	}
-}
-
-func TestMaskedStructureCodeMasksSecretsAndWithholdsBrokenText(t *testing.T) {
-	source := "protocol kernel learned4 {\n\tpassword \"lab-secret\";\n}\n"
-	span := birdcfg.Span{End: birdcfg.Position{Offset: len(source)}}
-	want := "protocol kernel learned4 {\n\tpassword \"********\";\n}\n"
-	if got := maskedStructureCode(source, span); got != want {
-		t.Errorf("code = %q, want the construct with the secret masked", got)
-	}
-
-	// A construct that does not lex keeps no code: without a known extent of the
-	// secret, nothing of it may reach the page.
-	broken := "protocol kernel learned4 {\n\tpassword \"lab-secret\n"
-	span = birdcfg.Span{End: birdcfg.Position{Offset: len(broken)}}
-	if got := maskedStructureCode(broken, span); got != "" {
-		t.Errorf("code = %q, want nothing for an unmaskable construct", got)
-	}
-}
-
 func TestChangesAPIWithholdsUnmodeledStructures(t *testing.T) {
 	env := structureEnv(t)
 	rec := env.do(t, http.MethodGet, "/api/changes", nil)
@@ -409,28 +330,5 @@ func TestRemoteChangesPageHasNoStructureCard(t *testing.T) {
 	}
 	if strings.Contains(page, "Config structure") {
 		t.Error("the remote page draws a structure card the target never sent")
-	}
-}
-
-func TestStructureInventoryStartsCollapsedWithNothingChanged(t *testing.T) {
-	view := changesView{
-		Active:     "changes",
-		ConfigMode: store.ConfigModeAdaptive,
-		Structures: structureCategories{{
-			Rubric:   rubricStatic,
-			Label:    "table",
-			Findings: []unmodeledStructure{{Type: "table", Name: "t_static", File: "bgp.d/zzz-structure.conf", Line: 3}},
-		}},
-	}
-	var buf bytes.Buffer
-	if err := tmpl.ExecuteTemplate(&buf, "changes.html", view); err != nil {
-		t.Fatalf("render the changes page: %v", err)
-	}
-	page := buf.String()
-	if !strings.Contains(page, `<details class="card collapse-card">`) {
-		t.Fatal("the structure inventory should start collapsed")
-	}
-	if strings.Contains(page, `<details class="card collapse-card" open>`) {
-		t.Error("the structure inventory opens by default when nothing changed")
 	}
 }

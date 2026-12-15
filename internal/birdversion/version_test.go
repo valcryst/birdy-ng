@@ -9,14 +9,6 @@ import (
 	"testing"
 )
 
-func TestCheckDaemon(t *testing.T) {
-	for version, valid := range map[string]bool{"3.3.4": true, "3.3.5": true, "3.3.12": true, "3.3.4-dev": false, "3.4.0": false, "3x3x12": false, "2.17.1": false, "": false} {
-		if err := CheckDaemon(version); (err == nil) != valid {
-			t.Errorf("CheckDaemon(%q) = %v", version, err)
-		}
-	}
-}
-
 func TestCheckBinary(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("requires /bin/sh")

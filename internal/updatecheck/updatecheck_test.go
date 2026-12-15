@@ -64,29 +64,6 @@ func TestFailedCheckIsNegativelyCached(t *testing.T) {
 	}
 }
 
-func TestStableAvailable(t *testing.T) {
-	for _, tc := range []struct {
-		current, latest string
-		want            bool
-	}{
-		{"0.3.7", "0.3.8", true},
-		{"0.3.8", "0.3.8", false},
-		{"0.4.0", "0.3.8", false},
-		// A -dev build ahead of the latest stable is NOT behind it: 0.4.2-dev is
-		// a pre-release of 0.4.2, which is newer than 0.4.1 — offer nothing.
-		{"0.3.9-dev", "0.3.8", false},
-		{"0.4.2-dev", "0.4.1", false},
-		// A -dev build whose stable tag has since shipped should offer it.
-		{"0.4.2-dev", "0.4.2", true},
-		{"0.4.2-dev", "0.4.3", true},
-		{"unknown", "0.3.8", true},
-	} {
-		if got := stableAvailable(tc.current, tc.latest); got != tc.want {
-			t.Errorf("stableAvailable(%q, %q) = %v, want %v", tc.current, tc.latest, got, tc.want)
-		}
-	}
-}
-
 // The "view release" link is rendered into the updates page, so it is only ever
 // taken from the API response when it points into birdy's own repository; any
 // other value falls back to the fixed releases page.

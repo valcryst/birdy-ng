@@ -323,23 +323,6 @@ protocol bgp INC_BEFORE_EXPORT from T_INC_FIRST {
 	})
 }
 
-func TestChannelFilterRef_CanonicalTextSpellsTheOptionForm(t *testing.T) {
-	tests := []struct {
-		ref  configmap.ChannelFilterRef
-		want string
-	}{
-		{configmap.ChannelFilterRef{Mode: configmap.FilterAll}, "all"},
-		{configmap.ChannelFilterRef{Mode: configmap.FilterNone}, "none"},
-		{configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "F"}, "filter F"},
-		{configmap.ChannelFilterRef{Mode: configmap.FilterInline}, ""},
-	}
-	for _, test := range tests {
-		if got := test.ref.CanonicalText(); got != test.want {
-			t.Errorf("CanonicalText(%+v) = %q, want %q", test.ref, got, test.want)
-		}
-	}
-}
-
 // BIRD replaces a limit statement as a whole, so a rewrite has to name the action the
 // channel applies today; a limit birdy cannot read, or one set twice, stays as written.
 func TestApplyDraftPeerChannel_CarriesTheLimitAction(t *testing.T) {

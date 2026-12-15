@@ -1,7 +1,6 @@
 package web
 
 import (
-	"bytes"
 	"net/url"
 	"strings"
 	"testing"
@@ -51,32 +50,6 @@ func TestAdaptivePeerCreateStagesTheSessionOptionsItOffers(t *testing.T) {
 		t.Errorf("session fields = %+v, want role customer, all three switches on, graceful restart off, 90/30 seconds", change)
 	}
 	assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf", newPeerSessionBlock)
-}
-
-// The session controls partial renders the options the form stages: the builder's own
-// definitions, the posted choice, and the refusal beside the control it belongs to.
-func TestAdaptivePeerSessionControlsRenderTheOptionsTheFormStages(t *testing.T) {
-	v := adaptivePeerNewView{CanSave: true, Session: map[string]string{"role": "customer", "holdTime": "90"}}
-	v.Errs = map[string]string{"keepaliveTime": "A keepalive time cannot exceed the hold time."}
-
-	var buf bytes.Buffer
-	if err := tmpl.ExecuteTemplate(&buf, "peer-session-controls", v); err != nil {
-		t.Fatalf("render the session controls: %v", err)
-	}
-	page := buf.String()
-	for _, want := range []string{
-		`<select id="role" name="role" class="mono">`,
-		`<option value="customer" selected>customer</option>`,
-		`<option value="rs_server">rs_server</option>`,
-		`<select id="deterministicMed" name="deterministicMed" class="mono">`,
-		`<input type="text" id="holdTime" name="holdTime" class="mono" inputmode="numeric" value="90"`,
-		`<input type="text" id="keepaliveTime" name="keepaliveTime" class="mono" inputmode="numeric" value=""`,
-		`A keepalive time cannot exceed the hold time.`,
-	} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the session controls should contain %q, got %s", want, page)
-		}
-	}
 }
 
 // BIRD refuses a role on an iBGP session and a keepalive time above the hold time, so

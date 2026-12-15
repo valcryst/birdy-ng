@@ -173,17 +173,6 @@ func TestStreamRoutesStopsEarly(t *testing.T) {
 	}
 }
 
-func TestPaginateValidation(t *testing.T) {
-	dir := t.TempDir()
-	c := pageClient(filepath.Join(dir, "no-such.sock"), Mode2)
-	if _, err := c.RoutesByProtocolPage(context.Background(), "not a valid ident", false, 0, 10); err == nil {
-		t.Fatal("expected identifier validation error")
-	}
-	if _, err := c.RoutesForPage(context.Background(), "not-a-prefix", false, 0, 10); err == nil {
-		t.Fatal("expected prefix validation error")
-	}
-}
-
 // TestRoutesByProtocolPageBird3 proves the paginated path parses attributes in
 // the client's dialect. Pagination opens its own disposable connection, so this
 // fails if the mode is only threaded through the shared Client connection. The

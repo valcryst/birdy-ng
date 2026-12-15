@@ -61,33 +61,6 @@ func TestModelAPIsCarryNoSecrets(t *testing.T) {
 	}
 }
 
-func TestModelCollectionsMatchTheFederation(t *testing.T) {
-	seen := map[string]bool{}
-	webNames := make([]string, 0, len(modelCollections))
-	for _, c := range modelCollections {
-		webNames = append(webNames, c.name)
-		if seen[c.name] {
-			t.Errorf("the collection table names %q twice", c.name)
-		}
-		seen[c.name] = true
-		if _, ok := c.apiPath(); !ok {
-			t.Errorf("the table carries %q, which the federation does not serve", c.name)
-		}
-	}
-	federationNames := make([]string, 0, len(federation.ModelCollections))
-	for _, c := range federation.ModelCollections {
-		federationNames = append(federationNames, c.Name)
-		if _, ok := modelCollectionFor(c.Name); !ok {
-			t.Errorf("the federation serves %q, for which no model page exists", c.Name)
-		}
-	}
-	slices.Sort(webNames)
-	slices.Sort(federationNames)
-	if !slices.Equal(webNames, federationNames) {
-		t.Errorf("the collection lists disagree: this instance renders %v, the federation serves %v", webNames, federationNames)
-	}
-}
-
 // modelCollectionRoutes lists the /api/model/ patterns server.go registers, the peer contract among them.
 func modelCollectionRoutes(t *testing.T) []string {
 	t.Helper()

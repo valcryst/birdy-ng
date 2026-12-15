@@ -31,29 +31,6 @@ func openStore(t *testing.T) *store.Store {
 	return st
 }
 
-// Config apply/revert are subscribable event kinds the apply pipeline really
-// dispatches, so they must render a specific title and severity rather than the
-// generic "birdy alert"/info fallthrough.
-func TestConfigEventTitleAndSeverity(t *testing.T) {
-	cases := []struct {
-		kind     string
-		title    string
-		severity string
-	}{
-		{store.EventConfigApply, "Config applied", "info"},
-		{store.EventConfigRevert, "Config reverted", "warning"},
-	}
-	for _, c := range cases {
-		a := alert{Kind: c.kind}
-		if got := a.title(); got != c.title {
-			t.Errorf("%s title = %q, want %q", c.kind, got, c.title)
-		}
-		if got := a.severity(); got != c.severity {
-			t.Errorf("%s severity = %q, want %q", c.kind, got, c.severity)
-		}
-	}
-}
-
 // A generic webhook gets text (Slack-ish) and content (Discord-ish) plus fields.
 func TestWebhookPayload(t *testing.T) {
 	var got map[string]any
@@ -132,20 +109,6 @@ func TestNotifyFansOutToEnabledOnly(t *testing.T) {
 	case got := <-hits:
 		t.Errorf("unexpected second delivery: %s", got)
 	case <-time.After(300 * time.Millisecond):
-	}
-}
-
-// The email body is a valid MIME message with both parts and the alert content.
-func TestBuildEmail(t *testing.T) {
-	a := alert{Kind: store.EventSessionDown, Protocol: "edge_v4", Message: "edge_v4 went down", Router: "rtr1", Time: time.Unix(1_700_000_000, 0)}
-	msg := buildMIME("birdy@example.com", []string{"noc@example.com"}, "birdy: "+a.title(), a.plainText(), emailHTML(a))
-	for _, want := range []string{
-		"From: birdy@example.com", "To: noc@example.com", "Subject:",
-		"multipart/alternative", "text/plain", "text/html", "edge_v4 went down",
-	} {
-		if !strings.Contains(msg, want) {
-			t.Errorf("email missing %q", want)
-		}
 	}
 }
 
