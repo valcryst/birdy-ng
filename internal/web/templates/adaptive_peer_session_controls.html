@@ -1,17 +1,20 @@
 {{define "peer-session-controls"}}
 <div class="hint peer-session-hint">{{.SessionHint}}</div>
-{{$controls := .SessionControls}}
+{{template "bgp-session-option-rows" .SessionControls}}
+{{end}}
+
+{{define "bgp-session-option-rows"}}
 <div class="field-row peer-session-row">
-	{{template "builder-control" $controls.role}}
-	{{template "builder-control" $controls.requireRoles}}
+	{{with .role}}{{template "builder-control" .}}{{end}}
+	{{with .requireRoles}}{{template "builder-control" .}}{{end}}
 </div>
 <div class="field-row peer-session-options">
-	{{template "builder-control" $controls.enforceFirstAS}}
-	{{template "builder-control" $controls.deterministicMed}}
-	{{template "builder-control" $controls.gracefulRestart}}
+	{{with .enforceFirstAS}}{{template "builder-control" .}}{{end}}
+	{{with .deterministicMed}}{{template "builder-control" .}}{{end}}
+	{{with .gracefulRestart}}{{template "builder-control" .}}{{end}}
 </div>
 <div class="field-row peer-session-row">
-	{{template "builder-control" $controls.holdTime}}
-	{{template "builder-control" $controls.keepaliveTime}}
+	{{with .holdTime}}{{template "builder-control" .}}{{end}}
+	{{with .keepaliveTime}}{{template "builder-control" .}}{{end}}
 </div>
 {{end}}

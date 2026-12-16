@@ -1116,6 +1116,8 @@ summary.inherited-policy::-webkit-details-marker { display: none; }
 .peer-session-switches legend { padding: 0; color: var(--text-muted); font-size: var(--fs-xs); font-weight: 600; }
 .peer-session-switches .checks { flex-direction: row; flex-wrap: wrap; column-gap: var(--space-5); align-items: flex-start; }
 .peer-session-switches .check { min-height: 24px; }
+[data-session-switch] [hidden] { display: none; }
+[data-session-switch] { margin-bottom: 0; }
 .rtr-form { max-width: 54rem; }
 .rtr-form input[inputmode=numeric], .rtr-form input[type=number] { max-width: 12rem; }
 .rtr-form .rtr-timers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }

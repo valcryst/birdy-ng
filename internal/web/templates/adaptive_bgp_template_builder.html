@@ -2,16 +2,29 @@
 <div class="field">
 	<label for="{{.Input}}">{{.Label}}</label>
 	{{if .Choices}}
-	<select id="{{.Input}}" name="{{.Input}}" class="mono"{{if .Disabled}} disabled{{end}}>
-		<option value=""{{if not .Value}} selected{{end}}>{{.EmptyLabel}}</option>
-		{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
-	</select>
+	{{template "builder-select" .}}
 	{{else if .Rows}}
 	<textarea id="{{.Input}}" name="{{.Input}}" rows="{{.Rows}}" class="mono" spellcheck="false"{{if .Disabled}} disabled{{end}}>{{.Value}}</textarea>
 	{{else}}
 	<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" inputmode="{{.InputMode}}" value="{{.Value}}" autocomplete="off"{{if .Disabled}} disabled{{end}}>
 	{{end}}
 	{{with .Hint}}<div class="hint">{{.}}</div>{{end}}
+	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
+</div>
+{{end}}
+
+{{define "builder-select"}}
+<select id="{{.Input}}" name="{{.Input}}" class="mono"{{if .Disabled}} disabled{{end}}>
+	<option value=""{{if not .Value}} selected{{end}}>{{.EmptyLabel}}</option>
+	{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
+</select>
+{{end}}
+
+{{define "builder-session-switch"}}
+<div class="field" data-session-switch>
+	<label for="{{.Input}}">{{.Label}}</label>
+	{{template "builder-select" .}}
+	<label class="check" hidden><input type="checkbox" aria-describedby="template-switch-hint{{if .Hint}} {{.Input}}-hint{{end}}"{{if .Disabled}} disabled{{end}}> {{.Label}}</label>
 	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
 </div>
 {{end}}
@@ -147,16 +160,27 @@
 
 		<div data-builder-panel="builder"{{if .Builder.SourceMode}} hidden{{end}}>
 			<details class="card collapse-card" name="template-setup" open>
-				<summary class="card-header"><span class="card-title">{{template "icon-shield"}}Session</span></summary>
+				<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Session</span></summary>
 				<div class="card-body">
-					{{range .Builder.SessionControls "session"}}{{template "builder-control" .}}{{end}}
-				</div>
-			</details>
-
-			<details class="card collapse-card" name="template-setup">
-				<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Transport &amp; timers</span></summary>
-				<div class="card-body">
-					{{range .Builder.SessionControls "transport"}}{{template "builder-control" .}}{{end}}
+					{{$controls := .Builder.SessionControls}}
+					<div class="field-row peer-session-row">
+						{{with $controls.localAS}}{{template "builder-control" .}}{{end}}
+						{{with $controls.multihop}}{{template "builder-control" .}}{{end}}
+					</div>
+					{{template "bgp-session-option-rows" $controls}}
+					{{if or $controls.passive $controls.bfd $controls.rrClient $controls.ttlSecurity}}
+					<fieldset class="peer-session-switches">
+						<legend>Session switches</legend>
+						<div class="checks">
+							{{with $controls.passive}}{{template "builder-session-switch" .}}{{end}}
+							{{with $controls.bfd}}{{template "builder-session-switch" .}}{{end}}
+							{{with $controls.rrClient}}{{template "builder-session-switch" .}}{{end}}
+							{{with $controls.ttlSecurity}}{{template "builder-session-switch" .}}{{end}}
+						</div>
+						<div id="template-switch-hint" class="hint" data-switch-hint hidden>Click or press Space to cycle: Not set, On, Off.</div>
+						{{with $controls.bfd}}{{with .Hint}}<div id="bfd-hint" class="hint">{{.}}</div>{{end}}{{end}}
+					</fieldset>
+					{{end}}
 				</div>
 			</details>
 

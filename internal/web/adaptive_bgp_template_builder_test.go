@@ -46,6 +46,31 @@ func TestBGPTemplateBuilderPageOffersConfigObjectsAndSeedsNothing(t *testing.T) 
 	}
 }
 
+func TestBGPTemplateBuilderGroupsSessionControls(t *testing.T) {
+	env := builderEnv(t)
+	for _, path := range []string{"/peers/templates/new", "/peers/templates/verizon/edit"} {
+		t.Run(path, func(t *testing.T) {
+			page := env.do(t, "GET", path, nil).Body.String()
+			start := strings.Index(page, ">Session</span></summary>")
+			if start == -1 {
+				t.Fatal("missing Session section")
+			}
+			session, _, _ := strings.Cut(page[start:], "</details>")
+			for _, name := range []string{"localAS", "multihop", "role", "requireRoles", "enforceFirstAS", "deterministicMed", "gracefulRestart", "holdTime", "keepaliveTime", "passive", "bfd", "rrClient", "ttlSecurity"} {
+				if !strings.Contains(session, `name="`+name+`"`) {
+					t.Errorf("Session lacks %s", name)
+				}
+			}
+			if count := strings.Count(session, `type="checkbox"`); count != 4 {
+				t.Errorf("Session has %d checkboxes, want 4", count)
+			}
+			if strings.Contains(page, "Transport &amp; timers") {
+				t.Error("Session options are still split into two sections")
+			}
+		})
+	}
+}
+
 func TestBGPTemplateBuilderSeedsEditAndLeavesCloneSeparate(t *testing.T) {
 	env := builderEnv(t)
 	page := env.do(t, "GET", "/peers/templates/verizon/edit", nil).Body.String()

@@ -12,11 +12,6 @@ const (
 )
 
 const (
-	builderGroupSession   = "session"
-	builderGroupTransport = "transport"
-)
-
-const (
 	builderModeBuilder = "builder"
 	builderModeSource  = "source"
 )
@@ -38,7 +33,6 @@ type builderOption struct {
 	Statement string
 	Label     string
 	Hint      string
-	Group     string
 	Kind      builderOptionKind
 	Choices   []string
 	Min, Max  int64
@@ -49,27 +43,27 @@ type builderOption struct {
 var builderSwitchChoices = []string{"on", "off"}
 
 var bgpTemplateSessionOptions = []builderOption{
-	{Input: "localAS", Group: builderGroupSession, Statement: "local as", Label: "Local AS", Kind: builderASReference,
+	{Input: "localAS", Statement: "local as", Label: "Local AS", Kind: builderASReference,
 		Hint: "A number or a define such as OWNAS. Leave empty when each peer states its own."},
-	{Input: "role", Group: builderGroupSession, Statement: "local role", Label: "BGP role (RFC 9234)", Kind: builderEnum,
+	{Input: "role", Statement: "local role", Label: "BGP role (RFC 9234)", Kind: builderEnum,
 		Choices: []string{"provider", "rs_server", "rs_client", "customer", "peer"},
 		Hint:    "Our side of the relationship. A transit provider sells us transit, so we are the customer there. Not valid on iBGP sessions."},
-	{Input: "requireRoles", Group: builderGroupSession, Statement: "require roles", Label: "Require roles", Kind: builderSwitch,
+	{Input: "requireRoles", Statement: "require roles", Label: "Require roles", Kind: builderSwitch,
 		Hint: "On makes the session fail when the neighbor sends no role. Needs a role."},
-	{Input: "multihop", Group: builderGroupTransport, Statement: "multihop", Label: "Multihop TTL", Kind: builderNumber, Min: 1, Max: 255,
+	{Input: "multihop", Statement: "multihop", Label: "Multihop TTL", Kind: builderNumber, Min: 1, Max: 255,
 		Hint: "Empty for a directly connected neighbor."},
-	{Input: "passive", Group: builderGroupTransport, Statement: "passive", Label: "Passive", Kind: builderSwitch},
-	{Input: "ttlSecurity", Group: builderGroupTransport, Statement: "ttl security", Label: "TTL security (GTSM)", Kind: builderSwitch},
-	{Input: "bfd", Group: builderGroupTransport, Statement: "bfd", Label: "BFD", Kind: builderSwitch,
+	{Input: "passive", Statement: "passive", Label: "Passive", Kind: builderSwitch},
+	{Input: "ttlSecurity", Statement: "ttl security", Label: "TTL security", Kind: builderSwitch},
+	{Input: "bfd", Statement: "bfd", Label: "BFD", Kind: builderSwitch,
 		Hint: "A multihop session with BFD needs a local address, which a peer supplies."},
-	{Input: "deterministicMed", Group: builderGroupSession, Statement: "deterministic med", Label: "Deterministic MED", Kind: builderSwitch},
-	{Input: "enforceFirstAS", Group: builderGroupSession, Statement: "enforce first as", Label: "Enforce first AS", Kind: builderSwitch,
+	{Input: "deterministicMed", Statement: "deterministic med", Label: "Deterministic MED", Kind: builderSwitch},
+	{Input: "enforceFirstAS", Statement: "enforce first as", Label: "Enforce first AS", Kind: builderSwitch,
 		Hint: "Off for route servers, which do not put their own AS first."},
-	{Input: "gracefulRestart", Group: builderGroupTransport, Statement: "graceful restart", Label: "Graceful restart", Kind: builderEnum,
+	{Input: "gracefulRestart", Statement: "graceful restart", Label: "Graceful restart", Kind: builderEnum,
 		Choices: []string{"on", "off", "aware"}},
-	{Input: "holdTime", Group: builderGroupTransport, Statement: "hold time", Label: "Hold time (s)", Kind: builderNumber, Min: 3, Max: 65535, AllowZero: true},
-	{Input: "keepaliveTime", Group: builderGroupTransport, Statement: "keepalive time", Label: "Keepalive time (s)", Kind: builderNumber, Min: 1, Max: 65535},
-	{Input: "rrClient", Group: builderGroupTransport, Statement: "rr client", Label: "Route reflector client", Kind: builderSwitch},
+	{Input: "holdTime", Statement: "hold time", Label: "Hold time (s)", Kind: builderNumber, Min: 3, Max: 65535, AllowZero: true},
+	{Input: "keepaliveTime", Statement: "keepalive time", Label: "Keepalive time (s)", Kind: builderNumber, Min: 1, Max: 65535},
+	{Input: "rrClient", Statement: "rr client", Label: "RR client", Kind: builderSwitch},
 }
 
 var bgpTemplateChannelOptions = []builderOption{

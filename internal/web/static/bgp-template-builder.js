@@ -90,6 +90,28 @@
 		});
 	}
 
+	form.querySelectorAll("[data-session-switch]").forEach(function (field) {
+		var select = field.querySelector("select");
+		var checkbox = field.querySelector('input[type="checkbox"]');
+		var label = checkbox.closest("label");
+		field.querySelector("label[for]").hidden = true;
+		select.hidden = true;
+		label.hidden = false;
+
+		function showState() {
+			checkbox.checked = select.value === "on";
+			checkbox.indeterminate = select.value === "";
+		}
+
+		// An unset statement can inherit; it must not be submitted as an explicit off.
+		checkbox.addEventListener("change", function () {
+			select.value = select.value === "" ? "on" : select.value === "on" ? "off" : "";
+			showState();
+		});
+		showState();
+	});
+	form.querySelectorAll("[data-switch-hint]").forEach(function (hint) { hint.hidden = false; });
+
 	var panels = form.querySelectorAll("[data-builder-panel]");
 	var source = form.querySelector("[data-template-source]");
 	var rawEdited = form.elements.namedItem("rawEdited");

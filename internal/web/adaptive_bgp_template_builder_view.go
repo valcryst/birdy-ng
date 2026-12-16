@@ -137,11 +137,11 @@ func (v bgpTemplateBuilderView) SourceMode() bool {
 	return v.State.Mode == builderModeSource
 }
 
-func (v bgpTemplateBuilderView) SessionControls(group string) []builderControl {
-	var controls []builderControl
+func (v bgpTemplateBuilderView) SessionControls() map[string]builderControl {
+	controls := make(map[string]builderControl, len(bgpTemplateSessionOptions))
 	for _, option := range bgpTemplateSessionOptions {
-		if option.Group == group && !v.shadowed(option.Input) {
-			controls = append(controls, v.control(option, option.Input, v.State.Session[option.Input]))
+		if !v.shadowed(option.Input) {
+			controls[option.Input] = v.control(option, option.Input, v.State.Session[option.Input])
 		}
 	}
 	return controls
