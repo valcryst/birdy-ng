@@ -2,7 +2,10 @@
 <div class="field">
 	<label for="{{.Input}}">{{.Label}}</label>
 	{{if .Choices}}
-	{{template "builder-select" .}}
+	<select id="{{.Input}}" name="{{.Input}}" class="mono"{{if .Disabled}} disabled{{end}}>
+		<option value=""{{if not .Value}} selected{{end}}>{{.EmptyLabel}}</option>
+		{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
+	</select>
 	{{else if .Rows}}
 	<textarea id="{{.Input}}" name="{{.Input}}" rows="{{.Rows}}" class="mono" spellcheck="false"{{if .Disabled}} disabled{{end}}>{{.Value}}</textarea>
 	{{else}}
@@ -13,18 +16,10 @@
 </div>
 {{end}}
 
-{{define "builder-select"}}
-<select id="{{.Input}}" name="{{.Input}}" class="mono"{{if .Disabled}} disabled{{end}}>
-	<option value=""{{if not .Value}} selected{{end}}>{{.EmptyLabel}}</option>
-	{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
-</select>
-{{end}}
-
 {{define "builder-session-switch"}}
 <div class="field" data-session-switch>
-	<label for="{{.Input}}">{{.Label}}</label>
-	{{template "builder-select" .}}
-	<label class="check" hidden><input type="checkbox" aria-describedby="template-switch-hint{{if .Hint}} {{.Input}}-hint{{end}}"{{if .Disabled}} disabled{{end}}> {{.Label}}</label>
+	<input type="hidden" name="{{.Input}}" value="{{.Value}}"{{if .Disabled}} disabled{{end}}>
+	<label class="check"><input type="checkbox"{{if .Hint}} aria-describedby="{{.Input}}-hint"{{end}}{{if eq .Value "on"}} checked{{end}} disabled> {{.Label}}</label>
 	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
 </div>
 {{end}}
@@ -177,7 +172,6 @@
 							{{with $controls.rrClient}}{{template "builder-session-switch" .}}{{end}}
 							{{with $controls.ttlSecurity}}{{template "builder-session-switch" .}}{{end}}
 						</div>
-						<div id="template-switch-hint" class="hint" data-switch-hint hidden>Click or press Space to cycle: Not set, On, Off.</div>
 						{{with $controls.bfd}}{{with .Hint}}<div id="bfd-hint" class="hint">{{.}}</div>{{end}}{{end}}
 					</fieldset>
 					{{end}}
