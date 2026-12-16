@@ -22,7 +22,6 @@ const (
 	directionModeAll    = "all"
 	directionModeFilter = "filter"
 	directionModeChain  = "chain"
-	directionModeSource = "source"
 )
 
 // builderOption is one BIRD statement of the form "<Statement> <value>;". The

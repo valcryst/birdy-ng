@@ -155,8 +155,7 @@ func (e *bgpTemplateEdit) readDirection(nodes []*birdcfg.Node, family, direction
 	field := builderChannelInput(family, direction)
 	keys := []string{direction, direction + " filter"}
 	if direction == "export" {
-		// "export in PREFIX" stays opaque source text: the form does not model the
-		// prefix prefilter, so replacing the direction drops it.
+		// A plain export filter cannot express the prefix prefilter.
 		keys = append(keys, "export in")
 	}
 	node := e.uniqueOption(nodes, field, keys...)
@@ -166,14 +165,12 @@ func (e *bgpTemplateEdit) readDirection(nodes []*birdcfg.Node, family, direction
 	e.fields[field] = node
 	src := e.file.Source.Text
 	key := templateNodeKey(node)
-	if key == direction+" filter" && templateStatementComments(src, node, configmap.InlineChainComment(family, direction)) {
-		if body, ok := configmap.InlineChainBody(src, node); ok {
-			if chain, ok := reader.chainSpec(body, family, direction); ok {
-				return chain
-			}
+	if key == direction+" filter" && node.Braced || key == direction && node.Expr != nil {
+		if chain, ok := reader.codec(family, direction).templateChain(src, node); ok {
+			return chain
 		}
 	}
-	if !node.Braced && len(node.Values) == 1 && templateStatementComments(src, node, "") {
+	if !node.Braced && len(node.Values) == 1 {
 		value := node.Values[0].Text
 		switch {
 		case key == direction && (value == directionModeAll || value == directionModeNone):
@@ -182,7 +179,34 @@ func (e *bgpTemplateEdit) readDirection(nodes []*birdcfg.Node, family, direction
 			return bgpTemplateDirection{Mode: directionModeFilter, Filter: value}
 		}
 	}
-	return bgpTemplateDirection{Mode: directionModeSource, Source: templateNodeText(src, node)}
+	e.shadowed[field] = true
+	return bgpTemplateDirection{}
+}
+
+func (e *bgpTemplateEdit) directionHasComments(field, family, direction string) bool {
+	node := e.fields[field]
+	return node != nil && !templateStatementComments(e.file.Source.Text, node, configmap.InlineChainComment(family, direction))
+}
+
+// Browsers omit disabled controls, so absence does not mean removal.
+func (e *bgpTemplateEdit) lockCommentedPolicies(post *bgpTemplateBuilder) builderProblems {
+	var problems builderProblems
+	for i := range post.Channels {
+		old, channel := e.base.Channels[i], &post.Channels[i]
+		for _, direction := range []struct {
+			name        string
+			old, posted *bgpTemplateDirection
+		}{{"import", &old.Import, &channel.Import}, {"export", &old.Export, &channel.Export}} {
+			if !e.directionHasComments(builderChannelInput(channel.Family, direction.name), channel.Family, direction.name) {
+				continue
+			}
+			if !direction.posted.empty() && !sameTemplateDirection(*direction.old, *direction.posted) {
+				problems.add("", "Use BIRD block to edit a policy that contains comments.")
+			}
+			*direction.posted = *direction.old
+		}
+	}
+	return problems
 }
 
 func templateNodeKey(node *birdcfg.Node) string {
@@ -191,16 +215,6 @@ func templateNodeKey(node *birdcfg.Node) string {
 		words = append(words, token.Text)
 	}
 	return strings.Join(words, " ")
-}
-
-func templateNodeDirection(node *birdcfg.Node) string {
-	switch templateNodeKey(node) {
-	case "import", "import filter":
-		return "import"
-	case "export", "export filter", "export in":
-		return "export"
-	}
-	return ""
 }
 
 func templateNodeText(src string, node *birdcfg.Node) string {
@@ -217,25 +231,4 @@ func templateStatementComments(src string, node *birdcfg.Node, allowed string) b
 		}
 	}
 	return true
-}
-
-func templateBuilderStatements(text, family string) (*birdcfg.File, []*birdcfg.Node, bool) {
-	const end = "\n}"
-	text = "\n" + text + "\n"
-	if family != "" {
-		text = "\n" + family + " {" + text + "};"
-	}
-	file, diagnostics := birdcfg.ParseFile("template statements", templateEditPrefix+text+end)
-	if len(diagnostics) != 0 || len(file.Nodes) != 1 || !file.Nodes[0].Braced || file.Nodes[0].Span.End.Offset != len(file.Source.Text) {
-		return nil, nil, false
-	}
-	nodes := file.Nodes[0].Body
-	if family != "" {
-		if len(nodes) != 1 || templateNodeKey(nodes[0]) != family || !nodes[0].Braced ||
-			nodes[0].Span.End.Offset != len(file.Source.Text)-len(end) {
-			return nil, nil, false
-		}
-		nodes = nodes[0].Body
-	}
-	return file, nodes, true
 }

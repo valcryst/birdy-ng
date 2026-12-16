@@ -28,7 +28,6 @@ type builderControl struct {
 	Choices    []builderChoiceView
 	EmptyLabel string
 	InputMode  string
-	Rows       int
 	Disabled   bool
 }
 
@@ -45,16 +44,17 @@ type builderLimitControl struct {
 }
 
 type builderDirectionCard struct {
-	Prefix     string
-	Label      string
-	Value      string
-	EmptyLabel string
-	Choices    []builderChoiceView
-	Err        string
-	Chain      chainRulesView
-	ChainErr   string
-	Source     builderControl
-	Disabled   bool
+	Prefix      string
+	Label       string
+	Value       string
+	EmptyLabel  string
+	Choices     []builderChoiceView
+	Err         string
+	Chain       chainRulesView
+	ChainErr    string
+	Unmodeled   bool
+	HasComments bool
+	Disabled    bool
 }
 
 type builderChannelCard struct {
@@ -258,7 +258,7 @@ func (v bgpTemplateBuilderView) limitControl(channel bgpTemplateChannel, limit b
 func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direction string, d bgpTemplateDirection) builderDirectionCard {
 	prefix := builderChannelInput(channel.Family, direction)
 	if v.shadowed(prefix) {
-		return builderDirectionCard{}
+		return builderDirectionCard{Prefix: prefix, Label: channel.Family + " " + direction, Unmodeled: true}
 	}
 	value := d.Mode
 	if d.Mode == directionModeFilter {
@@ -271,11 +271,11 @@ func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direct
 		}
 		errText += filterErr
 	}
+	hasComments := v.Edit != nil && v.Edit.directionHasComments(prefix, channel.Family, direction)
+	disabled := v.ReadOnly || hasComments
 	card := builderDirectionCard{
 		Prefix: prefix, Label: channel.Family + " " + direction, Value: value, EmptyLabel: "BIRD's default",
-		Err: errText, Disabled: v.ReadOnly,
-		Source: builderControl{Input: prefix + "_source", Label: "BIRD " + direction + " statement", Value: d.Source,
-			Rows: min(12, max(3, 1+strings.Count(d.Source, "\n"))), Err: v.Errs[prefix+"_source"], Disabled: v.ReadOnly},
+		Err: errText, Disabled: disabled, HasComments: hasComments,
 		ChainErr: v.Errs[prefix+"_chain_box"],
 		Chain: newChainRulesView(chainRulesRequest{
 			Prefix: prefix, Family: channel.Family, Direction: direction, Spec: d.Rules,
@@ -283,7 +283,7 @@ func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direct
 			PrefixSets: v.prefixSetChoices(channel.Family),
 			ASSets:     v.chainSymbolChoices(v.Catalog.ASSets),
 			ASNDefines: v.chainSymbolChoices(v.Catalog.ASNDefines),
-			Locked:     v.ReadOnly,
+			Locked:     disabled,
 		}),
 	}
 	card.Choices = append(card.Choices,
@@ -295,7 +295,6 @@ func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direct
 		optionValue := directionModeFilter + " " + filter.Name
 		card.Choices = append(card.Choices, v.choice(filter.Name, optionValue, filter.Name, value))
 	}
-	card.Choices = append(card.Choices, builderChoiceView{Value: directionModeSource, Label: "BIRD statement"})
 	if d.Mode == directionModeFilter && d.Filter != "" && !slices.ContainsFunc(card.Choices, func(choice builderChoiceView) bool { return choice.Value == value }) {
 		card.Choices = append(card.Choices, builderChoiceView{Value: value, Label: d.Filter})
 	}

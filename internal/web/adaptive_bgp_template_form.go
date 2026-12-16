@@ -276,7 +276,10 @@ func (v *adaptiveBGPTemplateView) postedBody(r *http.Request) (string, bool) {
 	if v.IsNew {
 		body, problems = v.Builder.State.body(v.Builder.Catalog, v.File)
 	} else if v.Builder.Edit != nil {
-		body, problems = v.Builder.Edit.body(v.Builder.State, v.Builder.Catalog, v.File)
+		problems = v.Builder.Edit.lockCommentedPolicies(&v.Builder.State)
+		var editProblems builderProblems
+		body, editProblems = v.Builder.Edit.body(v.Builder.State, v.Builder.Catalog, v.File)
+		problems = append(problems, editProblems...)
 	} else {
 		v.Err = "The template could not be loaded into Builder."
 		return "", false

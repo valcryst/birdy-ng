@@ -531,10 +531,11 @@ allows every route not matched earlier. Default `reject` drops every unmatched
 route explicitly. RFC 8212 requires default-deny for eBGP without a policy;
 here the `reject` is part of the filter itself.
 
-The rules editor opens only filters that round-trip in its canonical form.
-Other filters, including hand-written inline filters outside that form, stay
-read-only in the structured editor. To change one, use **BIRD block** where it
-is defined.
+The template builder reads inline filters and `where` expressions as numbered
+chains when their logic fits ordered rules and a default, even if they were
+written by hand. Unchanged filters keep their original text. The peer editor
+still requires its generated chain format. To edit a filter that does not fit
+the rules editor, use **BIRD block** where the filter is defined.
 
 For RPKI, select `is_<family>_rpki_invalid()` as a **Function** and reject when
 it returns `true`, without negating the condition. Check the function body:

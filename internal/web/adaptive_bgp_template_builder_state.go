@@ -33,7 +33,6 @@ type bgpTemplateDirection struct {
 	Mode   string
 	Filter string
 	Rules  chainSpec
-	Source string
 }
 
 // chainSpec is one channel direction as an ordered list of rules and the default that
@@ -247,12 +246,11 @@ func parseBGPTemplateDirection(form url.Values, family, direction string) bgpTem
 		Mode:   mode,
 		Filter: filter,
 		Rules:  parseChainFields(form, prefix),
-		Source: strings.ReplaceAll(form.Get(prefix+"_source"), "\r\n", "\n"),
 	}
 }
 
 func (d bgpTemplateDirection) empty() bool {
-	return d.Mode == "" && d.Filter == "" && d.Rules.empty() && d.Source == ""
+	return d.Mode == "" && d.Filter == "" && d.Rules.empty()
 }
 
 // hasValues is what declares a channel without its box: a channel option can only
@@ -269,10 +267,5 @@ func (c bgpTemplateChannel) hasValues() bool {
 func (b *bgpTemplateBuilder) maskEditSources() {
 	for key, value := range b.Session {
 		b.Session[key] = birdcfg.RedactConfigSecrets(value)
-	}
-	for i := range b.Channels {
-		channel := &b.Channels[i]
-		channel.Import.Source = birdcfg.RedactConfigSecrets(channel.Import.Source)
-		channel.Export.Source = birdcfg.RedactConfigSecrets(channel.Export.Source)
 	}
 }

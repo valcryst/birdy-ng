@@ -42,24 +42,9 @@ func (r *builderRender) direction(channel bgpTemplateChannel, direction string, 
 		return r.filterDirection(channel.Family, direction, d)
 	case directionModeChain:
 		return r.chainDirection(channel.Family, direction, d)
-	case directionModeSource:
-		text, ok := builderDirectionSource(d.Source, channel.Family, direction)
-		if !ok || d.Filter != "" || d.hasChainInput() {
-			r.problems.add(prefix+"_source", "Enter one BIRD "+direction+" statement.")
-			return nil
-		}
-		return builderIndentLines(text, builderIndentChannel)
 	}
 	r.problems.add(prefix+"_mode", "Choose one of the offered modes.")
 	return nil
-}
-
-func builderDirectionSource(text, family, direction string) (string, bool) {
-	file, nodes, ok := templateBuilderStatements(text, family)
-	if !ok || len(nodes) != 1 || templateNodeDirection(nodes[0]) != direction {
-		return "", false
-	}
-	return templateNodeText(file.Source.Text, nodes[0]), true
 }
 
 func (r *builderRender) filterDirection(family, direction string, d bgpTemplateDirection) []string {
@@ -106,9 +91,7 @@ func (r *builderRender) chainBody(family, direction string, d bgpTemplateDirecti
 	return body
 }
 
-// renderChainBody writes one direction's canonical body, the marker that makes it
-// birdy's own included: a form reads the rules back from a body that says so, and never
-// from code an operator wrote by hand. Every refusal lands on the codec.
+// The peer editor still requires the marker before it can replace an inline filter.
 func renderChainBody(codec *chainRulesCodec, spec chainSpec) ([]string, bool) {
 	body, ok := codec.render(spec)
 	if !ok {

@@ -6,8 +6,6 @@
 		<option value=""{{if not .Value}} selected{{end}}>{{.EmptyLabel}}</option>
 		{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
 	</select>
-	{{else if .Rows}}
-	<textarea id="{{.Input}}" name="{{.Input}}" rows="{{.Rows}}" class="mono" spellcheck="false"{{if .Disabled}} disabled{{end}}>{{.Value}}</textarea>
 	{{else}}
 	<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" inputmode="{{.InputMode}}" value="{{.Value}}" autocomplete="off"{{if .Disabled}} disabled{{end}}>
 	{{end}}
@@ -25,6 +23,12 @@
 {{end}}
 
 {{define "builder-direction"}}
+{{if .Unmodeled}}
+<div class="field">
+	<div>{{.Label}}</div>
+	<p class="hint">This policy is not editable as a numbered chain. Use BIRD block to edit it.</p>
+</div>
+{{else}}
 <div class="field" data-direction-card>
 	<label for="{{.Prefix}}_mode">{{.Label}}</label>
 	<select id="{{.Prefix}}_mode" name="{{.Prefix}}_mode" class="mono" data-direction-mode{{if .Disabled}} disabled{{end}}>
@@ -32,15 +36,14 @@
 		{{$card := .}}
 		{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $card.Value}} selected{{end}}>{{.Label}}</option>{{end}}
 	</select>
+	{{if .HasComments}}<p class="hint">Use BIRD block to edit this policy without losing its comments.</p>{{end}}
 	{{with .Err}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
-	<fieldset class="bare-fieldset" data-mode-panel="source"{{if or .Disabled (ne .Value "source")}} disabled{{end}}{{if ne .Value "source"}} hidden{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
-		{{template "builder-control" .Source}}
-	</fieldset>
 	<fieldset class="bare-fieldset" data-mode-panel="chain"{{if .Disabled}} disabled{{end}}{{if ne .Value "chain"}} hidden{{if not .Disabled}} disabled{{end}}{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
 		{{template "chain-rules" .Chain}}
 		{{with .ChainErr}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
 	</fieldset>
 </div>
+{{end}}
 {{end}}
 
 {{define "builder-channel"}}

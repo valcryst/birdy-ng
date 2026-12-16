@@ -135,6 +135,15 @@ func (p *configParser) parseWordStatement(ctx blockContext) *Node {
 		case t.Kind == TokenInvalid:
 			p.next()
 			continue
+		case t.Text == "where" && opensWhereClause(ctx, head):
+			if clause, ok := p.parseWhereClause(); ok {
+				node.Expr = clause.expr
+				head = append(head, clause.tokens...)
+				return p.finishStatement(node, head, nil, false, ctx)
+			}
+			head = append(head, p.next())
+			sawBlock = false
+			continue
 		case isSymbol(t, "{"):
 			p.next()
 			nodes, closed := p.parseBlock(t.Span, childContext(ctx, head))

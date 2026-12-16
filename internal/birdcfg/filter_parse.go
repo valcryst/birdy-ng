@@ -195,3 +195,36 @@ func (p *configParser) endCommand(node *Node) *Node {
 func atCommandEnd(t Token) bool {
 	return t.Kind == TokenEOF || isSymbol(t, ";") || isSymbol(t, "}")
 }
+
+func opensWhereClause(ctx blockContext, head []Token) bool {
+	inPipe := ctx.kind == kindProtocol && ctx.proto == protocolPipe
+	if ctx.kind != kindChannel && !inPipe || len(head) == 0 {
+		return false
+	}
+	switch head[0].Text {
+	case "import":
+		return len(head) == 1 || inPipe && len(head) >= 3 && head[1].Text == "in"
+	case "export":
+		return len(head) == 1 || len(head) >= 3 && head[1].Text == "in"
+	}
+	return false
+}
+
+type whereClause struct {
+	tokens []Token
+	expr   Expr
+}
+
+// An expression outside our grammar must not make an otherwise valid config unreadable.
+func (p *configParser) parseWhereClause() (whereClause, bool) {
+	start, reported := p.index, len(p.diagnostics)
+	p.next()
+	expr := p.parseExpr(0)
+	if expr != nil && len(p.diagnostics) == reported && isSymbol(p.peek(), ";") {
+		clause := whereClause{tokens: append([]Token(nil), p.tokens[start:p.index]...), expr: expr}
+		p.next()
+		return clause, true
+	}
+	p.index, p.diagnostics = start, p.diagnostics[:reported]
+	return whereClause{}, false
+}

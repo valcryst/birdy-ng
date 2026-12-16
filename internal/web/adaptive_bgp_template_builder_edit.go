@@ -70,12 +70,8 @@ func (u *templateBodyEdit) channelEdit(node *birdcfg.Node, old, post bgpTemplate
 			u.set(&add, builderChannelInput(family, limit.Input), u.limit(post, limit), builderIndentChannel)
 		}
 	}
-	if !sameTemplateDirection(old.Import, post.Import) {
-		u.set(&add, builderChannelInput(family, "import"), u.direction(post, "import", post.Import), builderIndentChannel)
-	}
-	if !sameTemplateDirection(old.Export, post.Export) {
-		u.set(&add, builderChannelInput(family, "export"), u.direction(post, "export", post.Export), builderIndentChannel)
-	}
+	u.editDirection(&add, post, "import", old.Import, post.Import)
+	u.editDirection(&add, post, "export", old.Export, post.Export)
 	if len(add) == 0 {
 		return
 	}
@@ -90,6 +86,20 @@ func (u *templateBodyEdit) channelEdit(node *birdcfg.Node, old, post bgpTemplate
 		return
 	}
 	u.insert(node, add, builderIndentChannel)
+}
+
+func (u *templateBodyEdit) editDirection(add *[]string, channel bgpTemplateChannel, direction string, old, post bgpTemplateDirection) {
+	if sameTemplateDirection(old, post) {
+		return
+	}
+	field := builderChannelInput(channel.Family, direction)
+	if u.base.directionHasComments(field, channel.Family, direction) {
+		if !post.empty() {
+			u.problems.add("", "Use BIRD block to edit a policy that contains comments.")
+		}
+		return
+	}
+	u.set(add, field, u.direction(channel, direction, post), builderIndentChannel)
 }
 
 func (u *templateBodyEdit) set(add *[]string, field string, lines []string, indent string) {
@@ -166,7 +176,7 @@ func templateRelativeLines(lines []string, from, to string) string {
 }
 
 func sameTemplateDirection(a, b bgpTemplateDirection) bool {
-	if a.Mode != b.Mode || a.Filter != b.Filter || !sameTemplateFormText(strings.ReplaceAll(b.Source, "\r\n", "\n"), a.Source) {
+	if a.Mode != b.Mode || a.Filter != b.Filter {
 		return false
 	}
 	if a.Rules.Default.Decision != b.Rules.Default.Decision || !slices.Equal(a.Rules.Default.Actions, b.Rules.Default.Actions) {

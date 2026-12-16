@@ -204,15 +204,3 @@ func (r *builderRender) limit(channel bgpTemplateChannel, limit builderLimitOpti
 	}
 	return nil
 }
-
-func builderIndentLines(text, indent string) []string {
-	lines := strings.Split(text, "\n")
-	for at, line := range lines {
-		if strings.TrimSpace(line) != "" {
-			lines[at] = indent + strings.TrimRight(line, " \t")
-		} else {
-			lines[at] = ""
-		}
-	}
-	return lines
-}

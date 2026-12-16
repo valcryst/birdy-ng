@@ -46,7 +46,7 @@ func TestBGPTemplateBuilderEditRoundTrip(t *testing.T) {
 	page := env.do(t, "GET", path, nil).Body.String()
 	for _, want := range []string{
 		`value="LOCAL_AS"`, `name="deterministicMed"`, `value="64"`, `value="transit4"`, `value="192.0.2.1"`,
-		`value="source" selected`, `value="disable" selected`,
+		`value="chain" selected`, `value="disable" selected`,
 		`data-channel-card="flow4"`, `template bgp inherited from verizon {`,
 		`id="name" name="name" class="mono" value="inherited"`,
 	} {
@@ -66,8 +66,9 @@ func TestBGPTemplateBuilderEditRoundTrip(t *testing.T) {
 
 	form := builderForm(
 		"localAS", "LOCAL_AS", "gracefulRestart", "on", "deterministicMed", "on", "multihop", "64",
-		"ipv4_channel", "1", "ipv4_table", "transit4", "ipv4_import_mode", "source",
-		"ipv4_import_source", "import filter { if net ~ [ 192.0.2.0/24+ ] then reject; else accept; };",
+		"ipv4_channel", "1", "ipv4_table", "transit4", "ipv4_import_mode", "chain",
+		"ipv4_import_rule_0_action", "reject", "ipv4_import_default_action", "accept",
+		"ipv4_import_rule_0_cond_0_kind", "expression", "ipv4_import_rule_0_cond_0_text", "net ~ [ 192.0.2.0/24+ ]",
 		"ipv4_export_mode", "filter", "ipv4_export_filter", "late_v4", "ipv4_next_hop_address", "192.0.2.1",
 		"ipv4_import_limit", "100", "ipv4_import_limit_action", "disable",
 		"flow4_channel", "1", "flow4_table", "flows4", "flow4_import_mode", "none", "flow4_export_mode", "none",
@@ -79,7 +80,8 @@ func TestBGPTemplateBuilderEditRoundTrip(t *testing.T) {
 	}
 
 	form.Set("deterministicMed", "off")
-	form.Set("ipv4_import_source", "import where net ~ [ 192.0.2.0/24+ ];")
+	form.Set("ipv4_import_rule_0_action", "accept")
+	form.Set("ipv4_import_default_action", "reject")
 	form.Set("draftView", shownDraftView(t, env, path))
 	var preview bgpTemplatePreviewResp
 	if err := json.Unmarshal(env.do(t, "POST", path+"/preview", form).Body.Bytes(), &preview); err != nil {
@@ -96,9 +98,13 @@ func TestBGPTemplateBuilderEditRoundTrip(t *testing.T) {
 		t.Fatal("an unchanged password reached the draft")
 	}
 	want := strings.Replace(templateEditFixture, "deterministic med yes;", "deterministic med off;", 1)
-	want = strings.Replace(want, "import filter { if net ~ [ 192.0.2.0/24+ ] then reject; else accept; };", "import where net ~ [ 192.0.2.0/24+ ];", 1)
+	want = strings.Replace(want, "import filter { if net ~ [ 192.0.2.0/24+ ] then reject; else accept; };", `import filter {
+      # birdy-chain: ipv4 import
+      if (net ~ [ 192.0.2.0/24+ ]) then accept;
+      reject;
+    };`, 1)
 	assertAdaptiveCandidateExact(t, env, changes, "bgp.d/verizon.conf", want)
-	if page := env.do(t, "GET", path, nil).Body.String(); !strings.Contains(page, "import where net ~ [ 192.0.2.0/24&#43; ];") && !strings.Contains(page, "import where net ~ [ 192.0.2.0/24+ ];") {
+	if page := env.do(t, "GET", path, nil).Body.String(); !strings.Contains(page, `name="ipv4_import_rule_0_action"`) {
 		t.Fatal("edit page did not reload the staged filter")
 	}
 
@@ -175,7 +181,7 @@ func TestBGPTemplateBuilderKeepsExistingChannelsUnlessRemoveIsChosen(t *testing.
 
 	form := builderForm(
 		"deterministicMed", "on",
-		"ipv4_import_mode", "source", "ipv4_import_source", "import filter { accept; };",
+		"ipv4_import_mode", "chain", "ipv4_import_default_action", "accept",
 		"ipv4_import_limit", "100", "ipv4_import_limit_action", "warn",
 	)
 	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "stage without removing channels")
@@ -266,7 +272,7 @@ func TestBGPTemplateBuilderKeepsUnchangedDirectionFormatting(t *testing.T) {
 	writeAdaptiveFile(t, peerFile(env), original)
 	adoptValidAdaptiveConfig(t, env)
 	assertSeeOther(t, postAdaptiveForm(t, env, path, builderForm(
-		"ipv4_channel", "1", "ipv4_import_mode", "source", "ipv4_import_source", "import filter {\n      accept;\n    };", "ipv4_export_mode", "none", "deterministicMed", "on",
+		"ipv4_channel", "1", "ipv4_import_mode", "chain", "ipv4_import_default_action", "accept", "ipv4_export_mode", "none", "deterministicMed", "on",
 	)), "stage builder edit")
 	want := strings.Replace(original, "    export   none;\n  };\n}", "    export   none;\n  };\n  deterministic med on;\n}", 1)
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)

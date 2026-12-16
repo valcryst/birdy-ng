@@ -38,7 +38,10 @@ func chainsOperators(op string) bool {
 // parseExpr returns nil only after reporting, so callers resynchronise instead of
 // reporting a cascade. minLevel is the lowest operator level still absorbed.
 func (p *configParser) parseExpr(minLevel int) Expr {
-	left := p.parseOperand()
+	return p.parseOperatorTail(p.parseOperand(), minLevel)
+}
+
+func (p *configParser) parseOperatorTail(left Expr, minLevel int) Expr {
 	blocked := 0
 	for left != nil {
 		level, ok := expressionLevels[p.peek().Text]
@@ -85,7 +88,7 @@ func (p *configParser) parsePrimary() Expr {
 	t := p.peek()
 	switch {
 	case isSymbol(t, "("):
-		return p.parseGroupOrTuple()
+		return p.parseGroupOrTuple(false)
 	case isSymbol(t, "["):
 		return p.parseSet()
 	case isSymbol(t, "[="):
@@ -146,10 +149,27 @@ func (p *configParser) parseName() Expr {
 	return &ExprIdent{exprBase: exprBase{Span: t.Span}, Name: t.Text}
 }
 
+// A wildcard must occupy an entire tuple item, not an arithmetic operand.
+func (p *configParser) parseTupleItem(wildcards bool, index int) Expr {
+	t := p.peek()
+	if wildcards && isSymbol(t, "*") && (isSymbol(p.peekAt(1), ")") && index > 0 || isSymbol(p.peekAt(1), ",")) {
+		p.next()
+		return &ExprLiteral{exprBase: exprBase{Span: t.Span}, Kind: t.Kind, Text: t.Text}
+	}
+	return p.parseExpr(0)
+}
+
+func (p *configParser) parseSetItem() Expr {
+	if !isSymbol(p.peek(), "(") {
+		return p.parseExpr(0)
+	}
+	return p.parseOperatorTail(p.parseGroupOrTuple(true), 0)
+}
+
 // A one-element list is a group, so the author's parentheses survive.
-func (p *configParser) parseGroupOrTuple() Expr {
+func (p *configParser) parseGroupOrTuple(wildcards bool) Expr {
 	open := p.next()
-	first := p.parseExpr(0)
+	first := p.parseTupleItem(wildcards, 0)
 	if !isSymbol(p.peek(), ",") {
 		closeSpan, ok := p.expectSymbol(")", "to close the expression")
 		if !ok || first == nil {
@@ -160,7 +180,7 @@ func (p *configParser) parseGroupOrTuple() Expr {
 	items := []Expr{first}
 	for isSymbol(p.peek(), ",") {
 		p.next()
-		items = append(items, p.parseExpr(0))
+		items = append(items, p.parseTupleItem(wildcards, len(items)))
 	}
 	closeSpan, ok := p.expectSymbol(")", "to close the list")
 	if !ok {
@@ -171,7 +191,7 @@ func (p *configParser) parseGroupOrTuple() Expr {
 
 func (p *configParser) parseSet() Expr {
 	open := p.next()
-	items, closeSpan, ok := p.parseList("]", "to close the set")
+	items, closeSpan, ok := p.parseList("]", "to close the set", p.parseSetItem)
 	if !ok {
 		return nil
 	}
@@ -228,14 +248,14 @@ func tokenRangeText(tokens []Token) string {
 // The opening parenthesis must be the token at the cursor.
 func (p *configParser) parseArguments() ([]Expr, Span, bool) {
 	p.next()
-	return p.parseList(")", "to close the argument list")
+	return p.parseList(")", "to close the argument list", p.parseValue)
 }
 
 // A missing closing token is reported and the items read so far come back with false.
-func (p *configParser) parseList(closing, expectation string) ([]Expr, Span, bool) {
+func (p *configParser) parseList(closing, expectation string, parseItem func() Expr) ([]Expr, Span, bool) {
 	var items []Expr
 	for !isSymbol(p.peek(), closing) {
-		item := p.parseExpr(0)
+		item := parseItem()
 		if item == nil {
 			return items, p.peek().Span, false
 		}
@@ -247,6 +267,10 @@ func (p *configParser) parseList(closing, expectation string) ([]Expr, Span, boo
 	}
 	closeSpan, ok := p.expectSymbol(closing, expectation)
 	return items, closeSpan, ok
+}
+
+func (p *configParser) parseValue() Expr {
+	return p.parseExpr(0)
 }
 
 func isLiteralToken(kind TokenKind) bool {
