@@ -403,8 +403,8 @@ body.sidebar-collapsed .nav-status-dot { position:absolute; right:7px; top:7px; 
 .target-banner a { font-weight: 600; }
 .card:has(#session-table) { overflow: visible; }
 .dashboard-table-head { border-radius: var(--radius-card) var(--radius-card) 0 0; }
-.dashboard-filters { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.dashboard-filters select { width: auto; min-width: 112px; padding: 5px 30px 5px 10px; font-size: var(--fs-xs); }
+.dashboard-filters, .lg-results-filters { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+:is(.dashboard-filters, .lg-results-filters) select { width: auto; min-width: 112px; max-width: 100%; padding: 5px 30px 5px 10px; font-size: var(--fs-xs); }
 .dashboard-filters input[type=search] { width: 170px; min-width: 130px; padding: 5px 10px; font-size: var(--fs-xs); }
 .column-menu { position: relative; }
 .column-menu summary { list-style: none; }
@@ -1432,7 +1432,7 @@ textarea {
 .policy-setup { flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); }
 .policy-type-picker { display: grid; gap: var(--space-2); }
 .policy-type-options, .lg-query-options { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-:is(.policy-type-options, .lg-query-options) .btn { min-height: 38px; }
+.policy-type-options .btn { min-height: 38px; }
 .policy-type-options .btn[aria-current="page"], .lg-query-options .btn:has(:checked) {
 	border-color: var(--primary-deep);
 	background: color-mix(in srgb, var(--primary-deep) 12%, var(--surface));
@@ -1760,8 +1760,8 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 
 @media (max-width: 560px) {
 	.hero-sub span + span { padding-inline-start: 0; border-inline-start: 0; }
-	.dashboard-filters { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.dashboard-filters select, .dashboard-filters input[type=search] { width: 100%; min-width: 0; }
+	.dashboard-filters, .lg-results-filters { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	:is(.dashboard-filters, .lg-results-filters) select, .dashboard-filters input[type=search] { width: 100%; min-width: 0; }
 	.column-menu { justify-self: end; }
 }
 
@@ -1839,35 +1839,32 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 .subnav a:hover { color: var(--text); text-decoration: none; }
 .subnav a.active { color: var(--primary-deep); border-bottom-color: var(--primary-deep); font-weight: 600; }
 
-/* ---------- looking glass: AS-path trace ----------
-   The topology is drawn from the AS_PATH BIRD reported. Columns are path
-   positions, so a prepended AS appears once per prepend; an AS_SET or a
-   confederation segment is one dashed node because the path gives no order
-   inside it. */
-.lg-routes-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); container: lg-routes / inline-size; }
-.lg-query-entry { display: flex; align-items: flex-end; gap: var(--space-2); min-width: 0; max-width: 100%; }
-.lg-query-picker { min-width: 0; max-width: 100%; margin: 0; padding: 0; border: 0; }
+/* ---------- looking glass: routes ---------- */
+.lg-routes-form { display: grid; gap: var(--space-3); container: lg-routes / inline-size; }
+.lg-query-entry { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); min-width: 0; }
+.lg-query-picker { min-width: 0; margin: 0; padding: 0; border: 0; }
 .lg-query-picker legend { padding: 0; margin-bottom: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-muted); }
 .lg-query-options .btn { position: relative; margin: 0; white-space: normal; }
+.lg-query-options .btn svg { width: 12px; height: 12px; }
 .lg-query-options .btn:has(:focus-visible) { outline: 2px solid var(--primary-deep); outline-offset: 2px; }
 .lg-query-options .btn:not(:has(:checked)) svg { display: none; }
-.lg-query-icon { width: 14px; height: 14px; flex: none; background: currentColor; mask: var(--query-icon) center / contain no-repeat; }
+.lg-query-icon { width: 12px; height: 12px; flex: none; background: currentColor; mask: var(--query-icon) center / contain no-repeat; }
 .lg-query-options .btn:has([value="for"]) { --query-icon: url("/static/icons/prefix.svg"); }
 .lg-query-options .btn:has([value="protocol"]) { --query-icon: url("/static/icons/import.svg"); }
 .lg-query-options .btn:has([value="export"]) { --query-icon: url("/static/icons/export.svg"); }
 .lg-query-options .btn:has([value="noexport"]) { --query-icon: url("/static/icons/warning.svg"); }
 .lg-query-target { width: 280px; min-width: 0; margin: 0; }
 .lg-query-entry :is(.btn, .check) { flex: none; }
-.lg-query-target input, .lg-query-entry :is(.btn, .check) { min-height: 38px; }
+.lg-query-entry :is(.lg-query-target input[type=text], .btn, .check) { min-height: max(var(--control-height), 35px); }
 .lg-query-entry .check { margin-inline-start: var(--space-1); }
 @container lg-routes (max-width: 430px) {
-	.lg-query-entry { flex-wrap: wrap; }
 	.lg-query-target { flex: 1 1 calc(100% - 6rem); max-width: 280px; }
 	.lg-query-entry .check { flex-basis: 100%; margin-inline-start: 0; }
 }
-@container lg-routes (min-width: 1240px) {
-	.lg-query-entry { border-inline-end: 1px solid var(--border); padding-inline-end: var(--space-3); }
-}
+.lg-results-label { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.lg-results-label .hint { margin: 0; }
+.lg-results-filters { min-width: 0; max-width: 100%; }
+[data-lg-route]:not([hidden]) ~ [data-lg-route]:not([hidden]) tr:first-child td { border-top: 1px solid var(--border); }
 .lg-trace-link { text-decoration: underline; text-underline-offset: .18em; }
 .lg-peer-picker {
 	position: fixed; inset: auto; margin: 0; padding: var(--space-1); overflow: auto;
@@ -1880,6 +1877,7 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 .lg-peer-status { color: var(--text-muted); }
 .lg-peer-status:empty { padding: 0; }
 
+/* ---------- looking glass: AS-path trace ---------- */
 .trace-form { display: flex; gap: var(--space-3); align-items: flex-end; flex-wrap: wrap; }
 .trace-form .field { margin: 0; }
 .trace-form .trace-target-field { flex: 0 1 26rem; min-width: 240px; }
@@ -1910,6 +1908,8 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 .trace-zoom-label {
 	font-size: var(--fs-2xs); color: var(--text-muted); min-width: 3.1rem; text-align: center;
 }
+/* Columns are AS_PATH positions: prepends get one node per occurrence, but an
+   AS_SET or confederation segment occupies one dashed node. */
 .trace-graph-wrap {
 	position: relative;
 	border-bottom: 1px solid var(--border);

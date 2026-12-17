@@ -166,3 +166,51 @@
     if (event.target !== picker) closePicker();
   }, true);
 })();
+
+(() => {
+  const controls = document.getElementById('lg-results-controls');
+  if (!controls) return;
+
+  const tables = [...document.querySelectorAll('[data-lg-table]')].map((card) => ({
+    card,
+    routes: [...card.querySelectorAll('[data-lg-route]')].map((row) => ({ row, text: row.textContent.toLowerCase() })),
+  }));
+  const routes = tables.flatMap(({ routes }) => routes);
+  const filters = [...controls.querySelectorAll('[data-route-filter]')];
+  const search = document.getElementById('topbar-search-input');
+  const count = document.getElementById('lg-route-count');
+  const empty = document.getElementById('lg-no-filter-matches');
+
+  for (const select of filters) {
+    const values = new Set(routes.map(({ row }) => row.dataset[select.dataset.routeFilter]).filter(Boolean));
+    for (const value of [...values].sort((a, b) => a.localeCompare(b))) select.add(new Option(value, value));
+    select.disabled = values.size === 0;
+  }
+
+  function applyFilters() {
+    const query = search?.value.trim().toLowerCase() ?? '';
+    const selected = filters.filter((select) => select.value).map((select) => [select.dataset.routeFilter, select.value]);
+    let shown = 0;
+    for (const { card, routes } of tables) {
+      let visible = 0;
+      for (const { row, text } of routes) {
+        const match = text.includes(query) && selected.every(([key, value]) => row.dataset[key] === value);
+        row.hidden = !match;
+        if (match) visible++;
+      }
+      card.hidden = visible === 0;
+      shown += visible;
+    }
+    count.textContent = `${shown} of ${routes.length} on this page`;
+    empty.hidden = shown !== 0;
+  }
+
+  controls.addEventListener('change', applyFilters);
+  search?.addEventListener('input', applyFilters);
+  search?.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') applyFilters();
+  });
+  window.addEventListener('pageshow', applyFilters);
+  applyFilters();
+  controls.hidden = false;
+})();

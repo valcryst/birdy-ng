@@ -21,9 +21,15 @@ type lgRoute struct {
 	Comms []commChip
 }
 
-func (r lgRoute) HasIPPrefix() bool {
-	_, err := netip.ParsePrefix(r.Network)
-	return err == nil
+func (r lgRoute) AddressFamily() string {
+	prefix, err := netip.ParsePrefix(r.Network)
+	if err != nil {
+		return ""
+	}
+	if prefix.Addr().Is4() {
+		return "IPv4"
+	}
+	return "IPv6"
 }
 
 // lgTable groups decorated routes for one BIRD table.

@@ -17,8 +17,8 @@ func TestLookingGlassPrefixLinksRunTraceWithDefaultTables(t *testing.T) {
 	env.fc.routes["protocol:edge_v4"] = []birdc.RouteTable{{
 		Name: "vrf_a",
 		Routes: []birdc.RouteEntry{
-			{Network: "192.0.2.0/24"},
-			{Network: "2001:db8::/32"},
+			{Network: "192.0.2.0/24", Protocol: "edge_v4", Type: "unicast", Primary: true, LocalPref: "100"},
+			{Network: "2001:db8::/32", Protocol: "edge_v6", Type: "blackhole"},
 			{Network: "64496"},
 		},
 	}}
@@ -26,7 +26,17 @@ func TestLookingGlassPrefixLinksRunTraceWithDefaultTables(t *testing.T) {
 	if page.Code != http.StatusOK {
 		t.Fatalf("Routes page: %d", page.Code)
 	}
-	links := regexp.MustCompile(`class="lg-trace-link" href="([^"]+)"`).FindAllStringSubmatch(page.Body.String(), -1)
+	body := page.Body.String()
+	for _, want := range []string{
+		`data-lg-route data-type="unicast" data-protocol="edge_v4" data-family="IPv4" data-best="Best only"`,
+		`data-lg-route data-type="blackhole" data-protocol="edge_v6" data-family="IPv6" data-best="Non-best only"`,
+		`data-lg-route data-type="" data-protocol="" data-family="" data-best="Non-best only"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing route filter data: %s", want)
+		}
+	}
+	links := regexp.MustCompile(`class="lg-trace-link" href="([^"]+)"`).FindAllStringSubmatch(body, -1)
 	if len(links) != 2 {
 		t.Fatalf("got %d trace links, want one per IP prefix", len(links))
 	}

@@ -30,6 +30,27 @@
 					<div class="card-body">
 						<form method="get" action="/lg" class="lg-routes-form">
 							<input type="hidden" name="tab" value="routes">
+							<fieldset class="lg-query-picker">
+								<legend>Query type</legend>
+								<div class="lg-query-options">
+									<label class="btn btn-sm">
+										<input class="sr-only" type="radio" name="type" value="for" {{if not (or (eq .Type "protocol") (eq .Type "export") (eq .Type "noexport"))}}checked{{end}}>
+										<span class="lg-query-icon" aria-hidden="true"></span>Prefix / IP{{template "icon-check"}}
+									</label>
+									<label class="btn btn-sm">
+										<input class="sr-only" type="radio" name="type" value="protocol" {{if eq .Type "protocol"}}checked{{end}}>
+										<span class="lg-query-icon" aria-hidden="true"></span>Imported{{template "icon-check"}}
+									</label>
+									<label class="btn btn-sm">
+										<input class="sr-only" type="radio" name="type" value="export" {{if eq .Type "export"}}checked{{end}}>
+										<span class="lg-query-icon" aria-hidden="true"></span>Exported{{template "icon-check"}}
+									</label>
+									<label class="btn btn-sm">
+										<input class="sr-only" type="radio" name="type" value="noexport" {{if eq .Type "noexport"}}checked{{end}}>
+										<span class="lg-query-icon" aria-hidden="true"></span>Rejected on export{{template "icon-check"}}
+									</label>
+								</div>
+							</fieldset>
 							<div class="lg-query-entry">
 								<div class="field lg-query-target">
 									{{$peerQuery := or (eq .Type "protocol") (eq .Type "export") (eq .Type "noexport")}}
@@ -45,27 +66,6 @@
 									<input type="checkbox" name="all" value="1" {{if .All}}checked{{end}}> show all attributes
 								</label>
 							</div>
-							<fieldset class="lg-query-picker">
-								<legend>Query</legend>
-								<div class="lg-query-options">
-									<label class="btn">
-										<input class="sr-only" type="radio" name="type" value="for" {{if not (or (eq .Type "protocol") (eq .Type "export") (eq .Type "noexport"))}}checked{{end}}>
-										<span class="lg-query-icon" aria-hidden="true"></span>Route for prefix / IP{{template "icon-check"}}
-									</label>
-									<label class="btn">
-										<input class="sr-only" type="radio" name="type" value="protocol" {{if eq .Type "protocol"}}checked{{end}}>
-										<span class="lg-query-icon" aria-hidden="true"></span>Imported from peer{{template "icon-check"}}
-									</label>
-									<label class="btn">
-										<input class="sr-only" type="radio" name="type" value="export" {{if eq .Type "export"}}checked{{end}}>
-										<span class="lg-query-icon" aria-hidden="true"></span>Exported to peer{{template "icon-check"}}
-									</label>
-									<label class="btn">
-										<input class="sr-only" type="radio" name="type" value="noexport" {{if eq .Type "noexport"}}checked{{end}}>
-										<span class="lg-query-icon" aria-hidden="true"></span>Rejected on export to peer{{template "icon-check"}}
-									</label>
-								</div>
-							</fieldset>
 						</form>
 					</div>
 				</div>
@@ -77,17 +77,31 @@
 				{{if .Ran}}
 					{{if not .Tables}}
 					<div class="card"><div class="empty">No matching routes. Check the peer name or prefix, or try &ldquo;show all&rdquo; to include non-best paths.</div></div>
+					{{else}}
+					<div class="card" id="lg-results-controls" hidden>
+						<div class="card-header">
+							<div class="lg-results-label"><span class="card-title">{{template "icon-route"}}Routes</span><span class="hint" id="lg-route-count" role="status"></span></div>
+							<div class="lg-results-filters">
+								<select data-route-filter="type" aria-label="Filter by route type"><option value="">All route types</option></select>
+								<select data-route-filter="protocol" aria-label="Filter by protocol"><option value="">All protocols</option></select>
+								<select data-route-filter="family" aria-label="Filter by address family"><option value="">All families</option></select>
+								<select data-route-filter="best" aria-label="Filter by best route status"><option value="">All paths</option></select>
+							</div>
+						</div>
+					</div>
+					<div class="card" id="lg-no-filter-matches" hidden><div class="empty">No routes on this page match the current filters.</div></div>
 					{{end}}
 					{{range .Tables}}
-					<div class="card">
+					<div class="card" data-lg-table>
 						<div class="card-header mono">{{.Name}}</div>
 						<div class="table-scroll">
 						<table>
 							<thead><tr><th>Network</th><th>Type</th><th>Protocol</th><th>Since</th><th>Best</th><th class="num">Pref</th><th>AS path</th><th>Next hop</th></tr></thead>
-							<tbody data-search-target>
-								{{range .Routes}}
+							{{range .Routes}}
+							{{$family := .AddressFamily}}
+							<tbody data-lg-route data-type="{{.Type}}" data-protocol="{{.Protocol}}" data-family="{{$family}}" data-best="{{if .Primary}}Best only{{else}}Non-best only{{end}}">
 								<tr>
-									<td class="mono">{{if .HasIPPrefix}}<a class="lg-trace-link" href="/lg?tab=trace&amp;target={{.Network}}" aria-label="Trace AS paths for {{.Network}}">{{.Network}}</a>{{else}}{{.Network}}{{end}}</td>
+									<td class="mono">{{if $family}}<a class="lg-trace-link" href="/lg?tab=trace&amp;target={{.Network}}" aria-label="Trace AS paths for {{.Network}}">{{.Network}}</a>{{else}}{{.Network}}{{end}}</td>
 									<td>{{.Type}}</td>
 									<td class="mono">{{.Protocol}}</td>
 									<td class="mono">{{.Since}}</td>
@@ -109,8 +123,8 @@
 									</td>
 								</tr>
 								{{end}}
-								{{end}}
 							</tbody>
+							{{end}}
 						</table>
 						</div>
 					</div>
@@ -311,7 +325,7 @@
 	</div>
 </div>
 <script src="/static/tabs.js"></script>
-<script src="/static/explore.js"></script>
+<script src="/static/explore.js?v=dev-ui1"></script>
 <script src="/static/trace.js?v=dev-ui9"></script>
 </body>
 </html>
