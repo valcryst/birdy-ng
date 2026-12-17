@@ -20,8 +20,8 @@
 
 			<nav class="page-tabs" data-tabs role="tablist">
 				{{if remoteLink . "/lg"}}<a href="/lg?tab=routes" data-tab="routes" role="tab" aria-selected="{{if eq .Tab "routes"}}true{{else}}false{{end}}">{{template "icon-search"}}Routes</a>{{end}}
-				{{if not (remoteView .)}}<a href="/lg?tab=diag" data-tab="diag" role="tab" aria-selected="{{if eq .Tab "diag"}}true{{else}}false{{end}}">{{template "icon-activity"}}Diagnostics</a>{{end}}
 				{{if remoteLink . "/lg"}}<a href="/lg?tab=trace" data-tab="trace" role="tab" aria-selected="{{if eq .Tab "trace"}}true{{else}}false{{end}}">{{template "icon-route"}}AS-path trace</a>{{end}}
+				{{if not (remoteView .)}}<a href="/lg?tab=diag" data-tab="diag" role="tab" aria-selected="{{if eq .Tab "diag"}}true{{else}}false{{end}}">{{template "icon-activity"}}Diagnostics</a>{{end}}
 			</nav>
 
 			<section data-tab-panel="routes" {{if ne .Tab "routes"}}hidden{{end}} class="tab-panel">
