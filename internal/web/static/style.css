@@ -1498,10 +1498,7 @@ textarea {
 
 .row-link { cursor: pointer; }
 .row-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* Session-name link inside a dashboard row: inherits the cell's look, so the
-   row still reads as one unit, but is a real focusable, no-JS-safe link. */
-.cell-link { color: inherit; text-decoration: none; }
-.cell-link:hover, .cell-link:focus-visible { color: var(--primary); text-decoration: underline; }
+.cell-link:focus-visible { text-decoration: underline; }
 .mono, td.num, .stat-value { font-variant-numeric: tabular-nums; }
 
 /* Two key/value pairs per row once the full-width page has room for it. The

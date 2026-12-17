@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -168,7 +169,13 @@ func buildProtoRows(snap poller.Snapshot) (rows []protoRow, up, down int) {
 		}
 		if ok && len(st.Channels) > 0 {
 			row.HasCounts = true
+			// BIRD may report no main table even though its channels each have one.
+			useChannelTables := row.Table == "" || row.Table == "---"
+			var tables []string
 			for _, ch := range st.Channels {
+				if useChannelTables && ch.Table != "" && ch.Table != "---" && !slices.Contains(tables, ch.Table) {
+					tables = append(tables, ch.Table)
+				}
 				row.Imported += ch.RoutesImported
 				row.Filtered += ch.RoutesFiltered
 				row.Exported += ch.RoutesExported
@@ -181,6 +188,9 @@ func buildProtoRows(snap poller.Snapshot) (rows []protoRow, up, down int) {
 					row.LimitPct = pct
 					row.LimitText = fmt.Sprintf("%s / %s (%s)", comma(ch.RoutesImported), comma(limit), ch.AFI)
 				}
+			}
+			if len(tables) > 0 {
+				row.Table = strings.Join(tables, ", ")
 			}
 		}
 		rows = append(rows, row)
