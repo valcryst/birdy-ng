@@ -1,0 +1,127 @@
+
+/* ---------- forms ---------- */
+/* number is in the list deliberately: without it, every AS number and route
+   limit renders in a browser-default box a third the width of its neighbour. */
+input[type=text], input[type=password], input[type=number], input[type=search],
+input[type=email], input[type=url], input[type=tel], select {
+	width: 100%;
+	padding: 8px 10px;
+	border-radius: var(--radius-control);
+	border: 1px solid var(--border);
+	background: var(--surface-alt);
+	color: var(--text);
+	font-size: var(--fs-sm);
+	font-family: var(--font-sans);
+}
+/* One consistent dropdown chevron with room to breathe — the native arrow crowds
+   the text and differs per browser and OS. */
+select {
+	appearance: none; -webkit-appearance: none;
+	padding-right: 34px;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237a847e' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 12px center;
+	background-size: 12px;
+}
+/* Normalise the search input: drop the native magnifier / clear affordances. */
+input[type=search] { -webkit-appearance: none; appearance: none; }
+input[type=search]::-webkit-search-cancel-button,
+input[type=search]::-webkit-search-decoration { -webkit-appearance: none; display: none; }
+input[type=text]:focus, input[type=password]:focus, input[type=number]:focus,
+input[type=search]:focus, input[type=email]:focus, input[type=url]:focus, input[type=tel]:focus,
+select:focus, textarea:focus {
+	border-color: var(--primary-deep);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+	outline: none;
+}
+label { display: block; font-size: var(--fs-xs); color: var(--text-muted); margin-bottom: 4px; font-weight: 600; }
+/* A control the form does not write has to look like it: the help says why. */
+input:disabled, select:disabled, textarea:disabled { opacity: 0.55; cursor: not-allowed; }
+.field { margin-bottom: 14px; }
+/* A channel policy the template supplies is not an input until the operator asks to
+   override it: an empty select would make "inherit" and "accept everything" look alike. */
+.inherited-policy {
+	width: 100%;
+	min-height: var(--control-height);
+	padding: 8px 10px;
+	border-radius: var(--radius-control);
+	border: 1px dashed var(--border);
+	background: transparent;
+	color: var(--text-muted);
+	font-size: var(--fs-sm);
+	font-family: var(--font-sans);
+	text-align: left;
+	cursor: pointer;
+}
+.inherited-policy:hover { border-color: var(--primary-deep); color: var(--text); }
+summary.inherited-policy { display: block; list-style: none; font-weight: 400; }
+summary.inherited-policy::-webkit-details-marker { display: none; }
+.inherited-policy-details > select { margin-top: 6px; }
+
+/* ---------- forms ---------- */
+/* Not scoped to .field: some hints sit beside a checkbox, outside any field. */
+.hint { font-size: var(--fs-xs); color: var(--text-muted); margin-top: 4px; font-weight: 400; }
+/* A card whose controls come from a peer template says so, once, at the top. */
+.inherit-note { padding: 8px 12px; border-left: 3px solid var(--primary); background: var(--surface-alt); border-radius: 0 6px 6px 0; }
+.inherit-note[hidden] { display: none; }
+/* The peers list's bulk "attach to template" bar, under the table. */
+.bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.bulk-bar select { width: auto; min-width: 16rem; }
+.bulk-bar [data-selected-count] { min-width: 7rem; font-size: var(--fs-xs); }
+.bulk-bar .hint { flex-basis: 100%; margin-top: 0; }
+.inherit-note a { font-weight: 600; }
+.field-error { font-size: var(--fs-xs); color: var(--danger-deep); margin-top: 4px; font-weight: 500; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.peer-channel-policies, .peer-session-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.peer-session-hint { margin: 0 0 var(--space-3); }
+.peer-session-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+:is(.peer-session-row, .peer-session-options, .peer-session-switches) { overflow-wrap: anywhere; }
+.peer-session-switches { min-width: 0; margin: 0; padding: 0; border: 0; }
+.peer-session-switches legend { padding: 0; color: var(--text-muted); font-size: var(--fs-xs); font-weight: 600; }
+.peer-session-switches .checks { flex-direction: row; flex-wrap: wrap; column-gap: var(--space-5); align-items: flex-start; }
+.peer-session-switches .check { min-height: 24px; }
+[data-session-switch] { margin-bottom: 0; }
+.rtr-form { max-width: 54rem; }
+.rtr-form input[inputmode=numeric], .rtr-form input[type=number] { max-width: 12rem; }
+.rtr-form .rtr-timers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+.checks { display: flex; flex-direction: column; gap: var(--space-2); margin-top: 4px; }
+/* The peer form hides the other role's checkbox group with the hidden attribute. */
+.checks[hidden] { display: none; }
+.check { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--text); font-weight: 400; text-transform: none; margin: 0; }
+.check input { width: auto; margin: 0; }
+.form-actions { display: flex; gap: var(--space-2); margin-bottom: 20px; }
+textarea {
+	width: 100%; padding: 10px; border-radius: var(--radius-control);
+	border: 1px solid var(--border); background: var(--surface); color: var(--text);
+	font-size: var(--fs-sm); line-height: 1.6; resize: vertical;
+}
+/* A body textarea edits only what stands between the braces. These lines show the
+   declaration head and the closing brace the file keeps around it. */
+.source-head, .source-tail { font-size: var(--fs-sm); color: var(--text-muted); }
+.source-head { margin-bottom: 4px; }
+.source-tail { margin-top: 4px; }
+.btn-danger { color: var(--danger-deep); border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); }
+.btn-danger:hover { background: color-mix(in srgb, var(--danger) 10%, var(--surface)); }
+.row-actions { text-align: right; white-space: nowrap; }
+.row-actions form { display: inline-block; margin: 0; }
+
+.flash {
+	background: color-mix(in srgb, var(--success) 12%, var(--surface));
+	border: 1px solid color-mix(in srgb, var(--success) 35%, var(--border));
+	color: var(--success-deep);
+	border-radius: var(--radius-control);
+	padding: 10px 14px; margin-bottom: 16px; font-size: var(--fs-sm); font-weight: 500;
+}
+.flash-error {
+	background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+	border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+	color: var(--danger-deep);
+}
+
+/* Form on the left, live BIRD-code preview on the right. */
+.split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+@media (min-width: 1200px) {
+	.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+	.split-chain-editor { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
+	.sticky-preview { position: sticky; top: 78px; }
+}

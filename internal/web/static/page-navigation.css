@@ -1,0 +1,64 @@
+
+/* ---------- page tabs: switch the view without leaving the page ----------
+   Anchors, not buttons: the server honours ?tab=, so a tab survives a reload,
+   can be bookmarked, and works with JavaScript off. tabs.js upgrades them into
+   instant, history-aware swaps. */
+.page-tabs {
+	display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: 18px;
+	border-bottom: 1px solid var(--border);
+}
+.page-tabs a {
+	display: flex; align-items: center; gap: var(--space-2); white-space: nowrap;
+	padding: 9px 15px; font-size: var(--fs-sm); font-weight: 500; color: var(--text-muted);
+	border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.page-tabs a:hover { color: var(--text); text-decoration: none; }
+.page-tabs a[aria-selected="true"] { color: var(--primary-deep); border-bottom-color: var(--primary-deep); font-weight: 600; }
+.page-tabs svg { width: 15px; height: 15px; }
+.tab-panel[hidden] { display: none; }
+
+.settings-help .help-button:not(:hover) { color: var(--info-deep); }
+.settings-general .kv dd, .settings-general .token-row > span { overflow-wrap: anywhere; }
+/* max-content, not 1fr: a value as long as Config mode's hint would otherwise
+   take the row and leave the labels one character wide. */
+.settings-general .kv { grid-template-columns: max-content minmax(0, 1fr); }
+@media (min-width: 1100px) {
+	.settings-general .kv { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
+}
+.settings-router-identity input[name="kernelNetlinkRxBufferMb"] { max-width: 10rem; }
+@media (min-width: 1160px) {
+	.settings-general:not([hidden]) {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
+		gap: var(--space-4);
+	}
+	.settings-general-details .kv { grid-template-columns: max-content minmax(0, 1fr); }
+	.settings-general-details .kv dd:nth-of-type(odd) { margin-right: 0; }
+	.settings-general-details .kv :is(dt, dd):nth-of-type(even) { background: none; }
+	.settings-general-details .kv :is(dt, dd):nth-of-type(odd) { background: var(--surface-alt); }
+}
+
+/* ---------- line-numbered config ----------
+   bird -p reports errors by line, so the candidate config is numbered. The
+   gutter lives in ::before and is unselectable, so a drag-select or the Copy
+   button yields the config and nothing else. */
+.code-numbered { padding-left: 0; padding-right: 0; counter-reset: cl; }
+.code-numbered .cl { display: block; min-height: 1.6em; padding-right: 18px; }
+.code-numbered .cl::before {
+	content: counter(cl); counter-increment: cl;
+	display: inline-block; width: 40px; margin-right: 16px;
+	text-align: right; color: var(--text-muted); opacity: 0.5;
+	user-select: none; -webkit-user-select: none;
+}
+.code-numbered .cl:hover { background: var(--surface); }
+.code-numbered .cl:target { background: color-mix(in srgb, var(--warning) 18%, var(--surface)); }
+
+/* ---------- section sub-navigation (Library) ---------- */
+.subnav { display: flex; gap: var(--space-1); margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+.subnav a {
+	padding: 8px 14px; font-size: var(--fs-sm); font-weight: 500; color: var(--text-muted);
+	border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.subnav a:hover { color: var(--text); text-decoration: none; }
+.subnav a.active { color: var(--primary-deep); border-bottom-color: var(--primary-deep); font-weight: 600; }
