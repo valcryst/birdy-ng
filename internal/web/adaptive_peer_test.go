@@ -102,7 +102,7 @@ func TestAdaptivePeerTemplatesListsConfigDeclarations(t *testing.T) {
 	for _, want := range []string{
 		"/peers/AS702_SR3_V4/edit",
 		"/peers/templates/new",
-		"/peers/templates/verizon/edit",
+		`<td class="mono"><a href="/peers/templates/verizon/edit">verizon</a>`,
 		"/peers/templates/new?clone=verizon",
 		"/peers/templates/verizon/delete",
 	} {
