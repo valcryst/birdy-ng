@@ -230,7 +230,7 @@ func (s *Server) handleAdaptiveFunctionDelete(w http.ResponseWriter, r *http.Req
 // adaptiveFunctionForm reads the files once and builds the page of one function; an
 // empty name is the create form.
 func (s *Server) adaptiveFunctionForm(name string) (adaptiveFunctionFormView, error) {
-	v := adaptiveFunctionFormView{Active: "policies/all", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Errs: map[string]string{}}
+	v := adaptiveFunctionFormView{Active: "policies/functions", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()

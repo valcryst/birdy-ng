@@ -38,6 +38,7 @@ func TestAdaptivePoliciesListShowsCustomFiltersAndTheirActions(t *testing.T) {
 	for _, want := range []string{
 		"Filters in your config files",
 		`href="/policies/new"`,
+		"Add Filter</a>",
 		`href="/policies?tab=functions"`,
 		`href="/policies/orphan_export/edit"`,
 		`action="/policies/orphan_export/delete"`,
@@ -48,6 +49,8 @@ func TestAdaptivePoliciesListShowsCustomFiltersAndTheirActions(t *testing.T) {
 		}
 	}
 	for _, unwanted := range []string{
+		`class="subnav"`,
+		"Add policy</a>",
 		"Declared at",
 		"birdy stages no new filter",
 		"A filter body is code",
@@ -159,7 +162,7 @@ func TestAdaptivePoliciesListSortsFiltersByMarkerThenByAssignment(t *testing.T) 
 	}
 }
 
-func TestAdaptivePolicyFunctionsTabListsDeclarationsWithRealCallers(t *testing.T) {
+func TestAdaptivePolicyFunctionsPageListsDeclarationsWithRealCallers(t *testing.T) {
 	env := policyEnv(t)
 	writeAdaptiveFile(t, env.confPath, `router id 10.99.0.1;
 function helper_used() -> bool { return true; }
@@ -179,6 +182,7 @@ cli "/run/birdy/bird.ctl";
 	page := env.do(t, "GET", "/policies?tab=functions", nil).Body.String()
 	for _, want := range []string{
 		`href="/policies/functions/new"`,
+		"Add function</a>",
 		`href="/policies/functions/helper_idle/edit"`,
 		`action="/policies/functions/helper_idle/delete"`,
 		`name="draftView"`,

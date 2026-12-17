@@ -221,7 +221,7 @@ func TestPreview(t *testing.T) {
 		Exports: append(append([]store.Policy{}, formV.Exports...), expFull)}
 	leakyV.Preview, leakyV.PreviewErr, leakyV.Warnings = previewPeer(leaky, previewLibrary{sets: sets, policies: append(allPolicies, expFull), localASN: 65551})
 
-	policiesV := policiesView{Active: "policies/all", Imports: formV.Imports, Exports: formV.Exports,
+	policiesV := policiesView{Active: "policies/filters", Imports: formV.Imports, Exports: formV.Exports,
 		InUse: map[int64]int{100: 2, 110: 1}, SetNames: map[int64]string{3: "ANNOUNCE_V4", 1: "BOGONS_V4"}}
 
 	// Peer templates: the list, a peer linked to one, and the template editor.
@@ -255,9 +255,9 @@ func TestPreview(t *testing.T) {
 	templateFormV.Preview, templateFormV.PreviewErr, templateFormV.Warnings = previewPeer(templateSample, previewLibrary{sets: sets, policies: allPolicies, templates: []store.PeerTemplate{ixTemplate}, localASN: 65551})
 	templateFormV.Warnings = attributeToTemplate(templateFormV.Warnings, templateSample.Name, ixTemplate.Name)
 
-	polFormV := policyFormView{Active: "policies/all", Policy: impSanity, Sets: []store.PrefixSet{announce}}
+	polFormV := policyFormView{Active: "policies/filters", Policy: impSanity, Sets: []store.PrefixSet{announce}}
 	polFormV.Preview, polFormV.PreviewErr = previewPolicy(impSanity, sets, nil, nil, nil, 65551)
-	expFormV := policyFormView{Active: "policies/all", Policy: expDownstream, Sets: []store.PrefixSet{announce}}
+	expFormV := policyFormView{Active: "policies/filters", Policy: expDownstream, Sets: []store.PrefixSet{announce}}
 	expFormV.Preview, expFormV.PreviewErr = previewPolicy(expDownstream, sets, nil, nil, nil, 65551)
 
 	setsV := prefixSetsView{Active: "library/prefix-sets", Sets: []store.PrefixSet{announce}, InUse: map[int64]int{3: 1}}

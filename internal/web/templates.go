@@ -51,6 +51,16 @@ var funcs = template.FuncMap{
 		}
 		return template.HTMLAttr(` class="active" aria-current="page"`)
 	},
+	"policyFunctionsAvailable": func(v any) bool {
+		switch v := v.(type) {
+		case adaptivePoliciesView, adaptivePolicyFormView, adaptivePolicyBuilderView, adaptiveFunctionFormView:
+			return true
+		case pipePage:
+			return v.Adaptive
+		default:
+			return false
+		}
+	},
 	// libraryNav bundles the tab and the page's view: a template invocation takes
 	// one argument, and every tab has to be gated by the view it renders.
 	"libraryNav": func(v any, tab string) libraryNavView {

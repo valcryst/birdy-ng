@@ -18,7 +18,8 @@ func TestSidebarMarksThePageYouAreOn(t *testing.T) {
 		{"/peers/templates", "Peers", "/peers/templates"},
 		{"/peers/templates/new", "Peers", "/peers/templates"},
 		{"/policies", "Policies", "/policies"},
-		{"/policies/new", "Policies", "/policies/new"},
+		{"/policies/new", "Policies", "/policies"},
+		{"/policies/pipes", "Policies", "/policies/pipes"},
 		{"/library/prefix-sets", "Library", "/library/prefix-sets"},
 		{"/library/prefix-sets/new", "Library", "/library/prefix-sets"},
 		{"/library/as-sets", "Library", "/library/as-sets"},
@@ -47,6 +48,44 @@ func TestSidebarMarksThePageYouAreOn(t *testing.T) {
 			}
 			if !strings.Contains(subnav, `href="`+tt.entry+`" class="active" aria-current="page"`) {
 				t.Errorf("%s does not mark %s as the current entry: %s", tt.path, tt.entry, subnav)
+			}
+		})
+	}
+}
+
+func TestAdaptivePolicySidebar(t *testing.T) {
+	env := policyEnv(t)
+	for _, tt := range []struct{ path, current string }{
+		{"/policies", "/policies"},
+		{"/policies/new", "/policies"},
+		{"/policies/new?custom=1", "/policies"},
+		{"/policies/orphan_export/edit", "/policies"},
+		{"/policies?tab=functions", "/policies?tab=functions"},
+		{"/policies/functions/new", "/policies?tab=functions"},
+		{"/policies/functions/lab_helper/edit", "/policies?tab=functions"},
+		{"/policies/pipes", "/policies/pipes"},
+	} {
+		t.Run(tt.path, func(t *testing.T) {
+			rec := env.do(t, http.MethodGet, tt.path, nil)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200", rec.Code)
+			}
+			subnav := sidebarSubnav(t, rec.Body.String())
+			for _, entry := range []struct{ path, label string }{
+				{"/policies", "Filters"},
+				{"/policies?tab=functions", "Functions"},
+				{"/policies/pipes", "Pipes"},
+			} {
+				link := `href="` + entry.path + `"`
+				if entry.path == tt.current {
+					link += ` class="active" aria-current="page"`
+				}
+				if !strings.Contains(subnav, link+">"+entry.label+"</a>") {
+					t.Errorf("missing %s link: %s", entry.label, subnav)
+				}
+			}
+			if strings.Count(subnav, "<a ") != 3 {
+				t.Errorf("unexpected Policy sidebar entries: %s", subnav)
 			}
 		})
 	}

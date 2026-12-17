@@ -29,8 +29,7 @@ type adaptivePolicyRow struct {
 	PendingRemoval bool
 }
 
-// adaptivePolicySection is one table of the filters tab. Param is its own offset
-// query parameter, so paging one table does not move another.
+// Each table needs its own offset parameter so paging one does not move another.
 type adaptivePolicySection struct {
 	Title string
 	Param string
@@ -40,7 +39,6 @@ type adaptivePolicySection struct {
 
 type adaptivePoliciesView struct {
 	Active    string
-	Tab       string
 	ReadOnly  bool
 	Flash     string
 	Err       string
@@ -65,7 +63,7 @@ func (v adaptivePoliciesView) HasFilters() bool {
 
 func (s *Server) handleAdaptivePoliciesList(w http.ResponseWriter, r *http.Request) {
 	v := adaptivePoliciesView{
-		Active: "policies/all", Tab: tabParam(r, policiesTabFilters, policiesTabFunctions),
+		Active:   "policies/" + tabParam(r, policiesTabFilters, policiesTabFunctions),
 		ReadOnly: s.readOnly, Flash: s.flashMsg(w, r),
 	}
 	source, err := s.readAdaptiveConfig()
@@ -85,7 +83,7 @@ func (s *Server) handleAdaptivePoliciesList(w http.ResponseWriter, r *http.Reque
 	}
 	v.DraftView = held.Status.ViewToken
 	v.CanEdit = err == nil && adaptiveObjectRefusal(v.Draft) == ""
-	if v.Tab == policiesTabFunctions {
+	if v.Active == "policies/functions" {
 		v.Functions = pageModelRowsRecovering(r, "offset", adaptiveFunctionRows(source.parsed, held.Pending), &v.Pager)
 	} else {
 		v.Sections = pagedPolicySections(r, adaptivePolicySections(source, held.Pending))

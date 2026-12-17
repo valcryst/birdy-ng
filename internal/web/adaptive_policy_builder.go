@@ -12,7 +12,7 @@ const adaptivePolicyBuilderTemplate = "adaptive_policy_new.html"
 
 func (s *Server) adaptivePolicyBuilder() adaptivePolicyBuilderView {
 	v := adaptivePolicyBuilderView{adaptivePolicyFormView: adaptivePolicyFormView{
-		Active: "policies/new", ReadOnly: s.readOnly, IsNew: true, Errs: make(map[string]string),
+		Active: "policies/filters", ReadOnly: s.readOnly, IsNew: true, Errs: make(map[string]string),
 	}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
