@@ -1,19 +1,168 @@
-(function () {
-	var type = document.getElementById("type");
-	var label = document.getElementById("target-label");
-	var target = document.getElementById("target");
-	if (!type || !label || !target) return;
-	var hints = {
-		"for": ["Prefix or IP", "e.g. 192.0.2.0/24 or 8.8.8.8"],
-		"protocol": ["Peer name", "e.g. edge_v4"],
-		"export": ["Peer name", "e.g. edge_v4"],
-		"noexport": ["Peer name", "e.g. edge_v4"]
-	};
-	function apply() {
-		var hint = hints[type.value] || hints["for"];
-		label.textContent = hint[0];
-		target.placeholder = hint[1];
-	}
-	type.addEventListener("change", apply);
-	apply();
+(() => {
+  const form = document.querySelector('.lg-routes-form');
+  if (!form) return;
+
+  const target = document.getElementById('target');
+  const label = document.getElementById('target-label');
+  const picker = document.getElementById('lg-peer-picker');
+  const options = document.getElementById('lg-peer-options');
+  const status = picker.querySelector('[role="status"]');
+  const supportsPicker = typeof picker.showPopover === 'function';
+  let peerQuery;
+  const values = new Map();
+  let peers;
+  let loading = false;
+  let loadFailed = false;
+  let filter = '';
+  let matches = [];
+  let active = -1;
+
+  function isOpen() {
+    return supportsPicker && picker.matches(':popover-open');
+  }
+
+  function closePicker() {
+    if (!isOpen()) return;
+    picker.hidePopover();
+    target.setAttribute('aria-expanded', 'false');
+    target.removeAttribute('aria-activedescendant');
+  }
+
+  function syncQuery() {
+    const next = form.elements.type.value !== 'for';
+    if (peerQuery === next) return;
+    if (peerQuery !== undefined) {
+      values.set(peerQuery, target.value);
+      target.value = values.get(next) || '';
+    }
+    peerQuery = next;
+    label.textContent = next ? 'Peer name' : 'Prefix or IP';
+    target.placeholder = next ? 'Select or type a peer' : 'e.g. 192.0.2.0/24 or 8.8.8.8';
+    if (!supportsPicker) return;
+    if (next) {
+      target.setAttribute('role', 'combobox');
+      target.setAttribute('aria-autocomplete', 'list');
+      target.setAttribute('aria-controls', options.id);
+      target.setAttribute('aria-expanded', 'false');
+    } else {
+      closePicker();
+      ['role', 'aria-autocomplete', 'aria-controls', 'aria-expanded'].forEach((attr) => target.removeAttribute(attr));
+    }
+  }
+
+  function renderPicker() {
+    const names = peers ?? [];
+    matches = names.filter((name) => name.toLowerCase().includes(filter));
+    active = -1;
+    target.removeAttribute('aria-activedescendant');
+    options.replaceChildren(...matches.map((name, index) => {
+      const option = document.createElement('div');
+      option.id = `${options.id}-${index}`;
+      option.dataset.index = index;
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
+      option.textContent = name;
+      return option;
+    }));
+    status.textContent = loading ? 'Loading peers…' : loadFailed ? 'Could not load peers. You can still type a peer name.' :
+      !names.length ? 'No BGP peers reported by this router.' : !matches.length ? 'No matching peers.' : '';
+    picker.scrollTop = 0;
+
+    const rect = target.getBoundingClientRect();
+    const below = window.innerHeight - rect.bottom - 6;
+    const above = rect.top - 6;
+    picker.style.width = `${rect.width}px`;
+    picker.style.left = `${rect.left}px`;
+    picker.style.top = `${rect.bottom + 2}px`;
+    picker.style.maxHeight = 'min(18rem, 42vh)';
+    const flip = picker.offsetHeight > below && above > below;
+    picker.style.maxHeight = `min(18rem, 42vh, ${Math.max(0, flip ? above : below)}px)`;
+    if (flip) picker.style.top = `${rect.top - picker.offsetHeight - 2}px`;
+  }
+
+  async function loadPeers() {
+    loading = true;
+    loadFailed = false;
+    try {
+      // The dashboard endpoint follows the selected instance, including remote routers.
+      const response = await fetch('/api/dashboard');
+      if (!response.ok) throw new Error('Dashboard unavailable');
+      const dashboard = await response.json();
+      if (dashboard.pollErr && !dashboard.protocols?.length) throw new Error('Peer inventory unavailable');
+      const names = (dashboard.protocols || [])
+        .filter((row) => row?.proto?.toUpperCase() === 'BGP' && typeof row.name === 'string' && row.name && row.name !== 'all')
+        .map((row) => row.name);
+      peers = [...new Set(names)].sort((a, b) => a.localeCompare(b));
+    } catch (_) {
+      loadFailed = true;
+    } finally {
+      loading = false;
+      if (isOpen()) renderPicker();
+    }
+  }
+
+  function openPicker(query) {
+    if (!peerQuery || !supportsPicker) return;
+    filter = query.trim().toLowerCase();
+    if (!isOpen()) {
+      if (!peers && !loading) loadPeers();
+      picker.showPopover();
+      target.setAttribute('aria-expanded', 'true');
+    }
+    renderPicker();
+  }
+
+  function selectPeer(index) {
+    target.value = matches[index];
+    closePicker();
+  }
+
+  form.addEventListener('change', (event) => {
+    if (event.target.name === 'type') syncQuery();
+  });
+  window.addEventListener('pageshow', syncQuery);
+  syncQuery();
+  if (!supportsPicker) return;
+
+  target.addEventListener('focus', () => openPicker(''));
+  target.addEventListener('click', () => {
+    if (!isOpen()) openPicker('');
+  });
+  target.addEventListener('input', () => openPicker(target.value));
+  target.addEventListener('blur', closePicker);
+  target.addEventListener('keydown', (event) => {
+    if (!peerQuery || event.isComposing) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (!isOpen()) openPicker('');
+      if (!matches.length) return;
+      event.preventDefault();
+      const down = event.key === 'ArrowDown';
+      options.children[active]?.setAttribute('aria-selected', 'false');
+      active = active < 0 ? (down ? 0 : matches.length - 1) :
+        Math.max(0, Math.min(matches.length - 1, active + (down ? 1 : -1)));
+      const option = options.children[active];
+      option.setAttribute('aria-selected', 'true');
+      target.setAttribute('aria-activedescendant', option.id);
+      option.scrollIntoView({ block: 'nearest' });
+    } else if (isOpen() && event.key === 'Enter' && active >= 0) {
+      event.preventDefault();
+      selectPeer(active);
+    } else if (isOpen() && event.key === 'Escape') {
+      event.preventDefault();
+      closePicker();
+    }
+  });
+  picker.addEventListener('mousedown', (event) => {
+    if (event.target.closest('[role="option"]')) event.preventDefault();
+  });
+  picker.addEventListener('click', (event) => {
+    const option = event.target.closest('[role="option"]');
+    if (option) selectPeer(Number(option.dataset.index));
+  });
+  document.querySelector('[data-tabs]')?.addEventListener('click', closePicker);
+  window.addEventListener('popstate', closePicker);
+  window.addEventListener('resize', closePicker);
+  document.addEventListener('scroll', (event) => {
+    if (event.target !== picker) closePicker();
+  }, true);
 })();

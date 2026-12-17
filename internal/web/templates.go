@@ -20,7 +20,7 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
-//go:embed static/*.css static/*.js static/fonts/*.woff2 static/brand/*.svg
+//go:embed static/*.css static/*.js static/fonts/*.woff2 static/brand/*.svg static/icons/*.svg
 var staticFS embed.FS
 
 type configDetailsView struct {

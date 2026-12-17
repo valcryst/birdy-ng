@@ -1431,15 +1431,16 @@ textarea {
 .preset-control select { min-width: 210px; }
 .policy-setup { flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); }
 .policy-type-picker { display: grid; gap: var(--space-2); }
-.policy-type-options { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.policy-type-options .btn { min-height: 38px; }
-.policy-type-options .btn[aria-current="page"] {
+.policy-type-options, .lg-query-options { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+:is(.policy-type-options, .lg-query-options) .btn { min-height: 38px; }
+.policy-type-options .btn[aria-current="page"], .lg-query-options .btn:has(:checked) {
 	border-color: var(--primary-deep);
 	background: color-mix(in srgb, var(--primary-deep) 12%, var(--surface));
 	color: var(--text);
 }
-.policy-type-options .btn[aria-current="page"] svg { color: var(--primary-deep); }
-.policy-type-options .btn[aria-current="page"]:hover {
+.policy-type-options .btn[aria-current="page"] svg,
+.lg-query-options .btn:has(:checked) :is(svg, .lg-query-icon) { color: var(--primary-deep); }
+.policy-type-options .btn[aria-current="page"]:hover, .lg-query-options .btn:has(:checked):hover {
 	background: color-mix(in srgb, var(--primary-deep) 20%, var(--surface));
 }
 .policy-setup .preset-control { flex-wrap: wrap; flex: 0 1 430px; }
@@ -1843,7 +1844,41 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
    positions, so a prepended AS appears once per prepend; an AS_SET or a
    confederation segment is one dashed node because the path gives no order
    inside it. */
+.lg-routes-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); container: lg-routes / inline-size; }
+.lg-query-entry { display: flex; align-items: flex-end; gap: var(--space-2); min-width: 0; max-width: 100%; }
+.lg-query-picker { min-width: 0; max-width: 100%; margin: 0; padding: 0; border: 0; }
+.lg-query-picker legend { padding: 0; margin-bottom: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-muted); }
+.lg-query-options .btn { position: relative; margin: 0; white-space: normal; }
+.lg-query-options .btn:has(:focus-visible) { outline: 2px solid var(--primary-deep); outline-offset: 2px; }
+.lg-query-options .btn:not(:has(:checked)) svg { display: none; }
+.lg-query-icon { width: 14px; height: 14px; flex: none; background: currentColor; mask: var(--query-icon) center / contain no-repeat; }
+.lg-query-options .btn:has([value="for"]) { --query-icon: url("/static/icons/prefix.svg"); }
+.lg-query-options .btn:has([value="protocol"]) { --query-icon: url("/static/icons/import.svg"); }
+.lg-query-options .btn:has([value="export"]) { --query-icon: url("/static/icons/export.svg"); }
+.lg-query-options .btn:has([value="noexport"]) { --query-icon: url("/static/icons/warning.svg"); }
+.lg-query-target { width: 280px; min-width: 0; margin: 0; }
+.lg-query-entry :is(.btn, .check) { flex: none; }
+.lg-query-target input, .lg-query-entry :is(.btn, .check) { min-height: 38px; }
+.lg-query-entry .check { margin-inline-start: var(--space-1); }
+@container lg-routes (max-width: 430px) {
+	.lg-query-entry { flex-wrap: wrap; }
+	.lg-query-target { flex: 1 1 calc(100% - 6rem); max-width: 280px; }
+	.lg-query-entry .check { flex-basis: 100%; margin-inline-start: 0; }
+}
+@container lg-routes (min-width: 1240px) {
+	.lg-query-entry { border-inline-end: 1px solid var(--border); padding-inline-end: var(--space-3); }
+}
 .lg-trace-link { text-decoration: underline; text-underline-offset: .18em; }
+.lg-peer-picker {
+	position: fixed; inset: auto; margin: 0; padding: var(--space-1); overflow: auto;
+	background: var(--surface-alt); color: var(--text); border: 1px solid var(--border);
+	border-radius: var(--radius-control); box-shadow: var(--shadow-card); font-size: var(--fs-sm);
+}
+.lg-peer-picker :is([role="option"], .lg-peer-status) { padding: var(--space-1) var(--space-2); overflow-wrap: anywhere; }
+.lg-peer-picker [role="option"] { cursor: pointer; border-radius: var(--radius-control); }
+.lg-peer-picker [role="option"]:is(:hover, [aria-selected="true"]) { background: color-mix(in srgb, var(--primary) 16%, var(--surface-alt)); }
+.lg-peer-status { color: var(--text-muted); }
+.lg-peer-status:empty { padding: 0; }
 
 .trace-form { display: flex; gap: var(--space-3); align-items: flex-end; flex-wrap: wrap; }
 .trace-form .field { margin: 0; }

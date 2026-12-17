@@ -28,25 +28,44 @@
 				{{with .LG}}
 				<div class="card">
 					<div class="card-body">
-						<form method="get" action="/lg" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+						<form method="get" action="/lg" class="lg-routes-form">
 							<input type="hidden" name="tab" value="routes">
-							<div class="field" style="margin:0;min-width:220px">
-								<label for="type">Query</label>
-								<select id="type" name="type">
-									<option value="for" {{if eq .Type "for"}}selected{{end}}>Route for prefix / IP</option>
-									<option value="protocol" {{if eq .Type "protocol"}}selected{{end}}>Imported from peer</option>
-									<option value="export" {{if eq .Type "export"}}selected{{end}}>Exported to peer</option>
-									<option value="noexport" {{if eq .Type "noexport"}}selected{{end}}>Rejected on export to peer</option>
-								</select>
+							<div class="lg-query-entry">
+								<div class="field lg-query-target">
+									{{$peerQuery := or (eq .Type "protocol") (eq .Type "export") (eq .Type "noexport")}}
+									<label for="target" id="target-label">{{if $peerQuery}}Peer name{{else}}Prefix or IP{{end}}</label>
+									<input type="text" id="target" name="target" value="{{.Target}}" placeholder="{{if $peerQuery}}Select or type a peer{{else}}e.g. 192.0.2.0/24 or 8.8.8.8{{end}}" autocomplete="off" spellcheck="false" required>
+									<div class="lg-peer-picker" id="lg-peer-picker" popover="manual">
+										<div id="lg-peer-options" role="listbox" aria-labelledby="target-label"></div>
+										<div class="lg-peer-status" role="status"></div>
+									</div>
+								</div>
+								<button class="btn btn-primary" type="submit">{{template "icon-search"}}Query</button>
+								<label class="check">
+									<input type="checkbox" name="all" value="1" {{if .All}}checked{{end}}> show all attributes
+								</label>
 							</div>
-							<div class="field" style="margin:0;flex:1;min-width:220px">
-								<label for="target" id="target-label">Target</label>
-								<input type="text" id="target" name="target" value="{{.Target}}" placeholder="e.g. 192.0.2.0/24 or edge_v4" required>
-							</div>
-							<label class="check" style="min-height:38px">
-								<input type="checkbox" name="all" value="1" {{if .All}}checked{{end}}> show all + attributes (communities, local-pref)
-							</label>
-							<button class="btn btn-primary" type="submit">{{template "icon-search"}}Query</button>
+							<fieldset class="lg-query-picker">
+								<legend>Query</legend>
+								<div class="lg-query-options">
+									<label class="btn">
+										<input class="sr-only" type="radio" name="type" value="for" {{if not (or (eq .Type "protocol") (eq .Type "export") (eq .Type "noexport"))}}checked{{end}}>
+										<span class="lg-query-icon" aria-hidden="true"></span>Route for prefix / IP{{template "icon-check"}}
+									</label>
+									<label class="btn">
+										<input class="sr-only" type="radio" name="type" value="protocol" {{if eq .Type "protocol"}}checked{{end}}>
+										<span class="lg-query-icon" aria-hidden="true"></span>Imported from peer{{template "icon-check"}}
+									</label>
+									<label class="btn">
+										<input class="sr-only" type="radio" name="type" value="export" {{if eq .Type "export"}}checked{{end}}>
+										<span class="lg-query-icon" aria-hidden="true"></span>Exported to peer{{template "icon-check"}}
+									</label>
+									<label class="btn">
+										<input class="sr-only" type="radio" name="type" value="noexport" {{if eq .Type "noexport"}}checked{{end}}>
+										<span class="lg-query-icon" aria-hidden="true"></span>Rejected on export to peer{{template "icon-check"}}
+									</label>
+								</div>
+							</fieldset>
 						</form>
 					</div>
 				</div>
