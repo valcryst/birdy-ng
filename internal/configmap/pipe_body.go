@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strconv"
+	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
@@ -13,12 +14,39 @@ type Pipe struct {
 	File      string
 	FileHash  string
 	Offset    int
-	Line      int
 	Name      string
 	Template  string
 	Body      string
 	Table     string
 	PeerTable string
+}
+
+func (p Pipe) BlockText() string {
+	head := "protocol pipe"
+	if p.Name != "" {
+		head += " " + p.Name
+	}
+	if p.Template != "" {
+		head += " from " + p.Template
+	}
+	head += " {"
+	if p.Body == "" {
+		return head + "\n}"
+	}
+	return peerBodyBlockText(head, p.Body)
+}
+
+// ParsePipeBlock accepts one declaration so the editor can keep using body-only drafts.
+func ParsePipeBlock(text string) (Pipe, bool) {
+	file, diagnostics := birdcfg.ParseFile("pipe editor", strings.TrimSpace(text))
+	if len(diagnostics) != 0 || len(file.Nodes) != 1 {
+		return Pipe{}, false
+	}
+	node := file.Nodes[0]
+	if node.Span.Start.Offset != 0 || node.Span.End.Offset != len(file.Source.Text) {
+		return Pipe{}, false
+	}
+	return projectPipe(file, node)
 }
 
 // Templates and brace-less declarations have no body this editor can replace.
@@ -57,7 +85,6 @@ func projectPipe(file *birdcfg.File, node *birdcfg.Node) (Pipe, bool) {
 	pipe := Pipe{
 		File:     file.Source.Path,
 		Offset:   node.Span.Start.Offset,
-		Line:     node.Span.Start.Line,
 		Name:     name,
 		Template: template,
 		Body:     body,
@@ -86,10 +113,10 @@ func pipeIdentity(node *birdcfg.Node) (name, template string, ok bool) {
 	if len(rest) > 0 && rest[0] != "from" {
 		name, rest = rest[0], rest[1:]
 	}
-	if len(rest) >= 2 && rest[0] == "from" {
-		template = rest[1]
+	if len(rest) == 2 && rest[0] == "from" {
+		return name, rest[1], true
 	}
-	return name, template, true
+	return name, "", len(rest) == 0
 }
 
 func (u *draftBuilder) applyPipes(pipes []PipeDraft) {

@@ -34,9 +34,7 @@
 							<dt>Export</dt><dd class="mono">{{.Primary}} &rarr; {{.Secondary}}{{if .ExportFilter}} <span class="text-muted">&middot; {{.ExportFilter}}</span>{{end}}</dd>
 							<dt>Import</dt><dd class="mono">{{.Secondary}} &rarr; {{.Primary}}{{if .ImportFilter}} <span class="text-muted">&middot; {{.ImportFilter}}</span>{{end}}</dd>
 							{{end}}
-							{{if .Config}}<dt>Source</dt><dd class="mono">{{.Config.Location}}</dd>{{end}}
 						</dl>
-						{{if and .Adaptive (not .Config)}}<p class="hint">No config block has this exact name. Anonymous declarations are listed separately under <a href="/policies/pipes#configured-pipes">Configured pipes</a>.</p>{{end}}
 					</div>
 				</div>
 			</section>
@@ -48,26 +46,20 @@
 			</section>
 			{{else if .Config}}
 			<div class="page-header"><div>
-				<h1>{{if .New}}New pipe{{else if .ConfirmDelete}}Remove {{.Config.Label}}{{else}}{{.Config.Label}}{{end}}</h1>
-				{{if .Config.Location}}<div class="page-sub mono">{{.Config.Location}}</div>{{end}}
+				<h1>{{if .New}}New pipe{{else if .ConfirmDelete}}Remove {{.EditLabel}}{{else}}{{.EditLabel}}{{end}}</h1>
 			</div></div>
 			<form method="post" action="{{if .New}}/policies/pipes/new{{else}}/policies/pipes/config/{{.Config.ID}}{{end}}">
 				<input type="hidden" name="draftView" value="{{.DraftView}}">
 				<div class="card"><div class="card-body">
 					{{if .ConfirmDelete}}
 					<p>Stage the removal of this pipe. BIRD keeps it until you apply the draft under <a href="/changes">Changes</a>.</p>
-					{{else if .New}}
-					<div class="field"><label for="pipe-name">Name</label><input type="text" id="pipe-name" name="name" class="mono" value="{{.Config.Name}}" autocomplete="off" required {{if not .CanWrite}}disabled{{end}}></div>
-					<p class="hint">The new block is appended to the main configuration file.</p>
 					{{end}}
 					{{if .Config.Pending}}<p><span class="badge badge-warning">{{.Config.Pending}}</span></p>{{end}}
 					{{if not .ConfirmDelete}}
 					<div class="field">
-						<label for="pipe-body">Pipe body</label>
-						<div class="source-head mono">protocol pipe{{if .Config.Name}} {{.Config.Name}}{{end}}{{if .Config.Template}} from {{.Config.Template}}{{end}} {</div>
-						<textarea id="pipe-body" name="body" class="mono" rows="14" spellcheck="false" {{if .New}}placeholder="table master4;&#10;peer table my_table;&#10;import none;&#10;export none;"{{end}} {{if or (not .CanWrite) (eq .Config.Pending "pending removal")}}readonly{{end}}>{{.Config.Body}}</textarea>
-						<div class="source-tail mono">}</div>
-						<div class="hint">Export goes from <code>table</code> to <code>peer table</code>; import goes the other way.</div>
+						<label for="pipe-block">Pipe configuration</label>
+						<textarea id="pipe-block" name="block" class="mono" rows="14" spellcheck="false" {{if .New}}aria-describedby="pipe-new-hint"{{end}} {{if or (not .CanWrite) (eq .Config.Pending "pending removal")}}readonly{{end}}>{{.Block}}</textarea>
+						{{if .New}}<div id="pipe-new-hint" class="hint">Add a name after <code>protocol pipe</code>.</div>{{end}}
 					</div>
 					{{end}}
 				</div></div>
@@ -86,24 +78,20 @@
 				{{if .CanWrite}}<div class="page-header-actions"><a class="btn btn-success" href="/policies/pipes/new">{{template "icon-plus"}}Add pipe</a></div>{{end}}
 			</div>
 			<div class="card">
-				<div class="card-header"><h2 class="card-title">Live pipes</h2></div>
 				<div class="table-scroll"><table>
 					<thead><tr><th>Name</th><th>Tables</th><th>State</th><th>Since</th></tr></thead>
-					<tbody data-search-target>{{range .Live}}
-					<tr><td class="mono"><a href="/policies/pipes/live/{{.Name}}">{{.Name}}</a></td><td class="mono">{{if .Info}}{{.Info}}{{else}}-{{end}}</td><td>{{sessionBadge .Up .State}}</td><td class="mono">{{.Since}}</td></tr>
-					{{else}}<tr><td class="empty" colspan="4">BIRD reported no live pipes.</td></tr>{{end}}</tbody>
-				</table></div>
-			</div>
-			{{if and .Adaptive (not .Err)}}<div class="card" id="configured-pipes">
-				<div class="card-header"><h2 class="card-title">Configured pipes</h2></div>
-				<div class="table-scroll"><table>
-					<thead><tr><th>Name</th><th>Primary table</th><th>Peer table</th><th>Source</th></tr></thead>
-					<tbody data-search-target>{{range .Configured}}
-					<tr><td><a class="mono" href="/policies/pipes/config/{{.ID}}">{{.Label}}</a>{{if .Pending}} <span class="badge badge-warning">{{.Pending}}</span>{{end}}</td><td class="mono">{{if .Table}}{{.Table}}{{else}}-{{end}}</td><td class="mono">{{if .PeerTable}}{{.PeerTable}}{{else}}-{{end}}</td><td class="mono">{{.Location}}</td></tr>
-					{{else}}<tr><td class="empty" colspan="4">No pipe blocks were found in the config files.</td></tr>{{end}}</tbody>
+					<tbody data-search-target>{{range .Rows}}
+					<tr>
+						<td>{{if .Live}}<a class="mono" href="/policies/pipes/live/{{.Live.Name}}">{{.Live.Name}}</a>{{else}}<a class="mono" href="/policies/pipes/config/{{.Config.ID}}">{{.Config.Label}}</a>{{end}}{{if and .Config .Config.Pending}} <span class="badge badge-warning">{{.Config.Pending}}</span>{{end}}</td>
+						<td class="mono">{{if .Tables}}{{.Tables}}{{else}}-{{end}}</td>
+						<td>{{if .Live}}{{sessionBadge .Live.Up .Live.State}}{{else}}<span class="text-muted">No live state</span>{{end}}</td>
+						<td class="mono">{{if .Live}}{{.Live.Since}}{{else}}-{{end}}</td>
+					</tr>
+					{{else}}<tr><td class="empty" colspan="4">No pipes found.</td></tr>{{end}}</tbody>
 				</table></div>
 				{{if .PendingCreates}}<div class="card-body">Pending creation: {{range .PendingCreates}}<span class="chip mono">{{.}}</span> {{end}}<a href="/changes">Review draft</a></div>{{end}}
-			</div>{{else if not .Adaptive}}<p class="hint">Pipes can be managed in Adaptive mode. Native mode shows live state only.</p>{{end}}
+			</div>
+			{{if not .Adaptive}}<p class="hint">Pipes can be managed in Adaptive mode. Native mode shows live state only.</p>{{end}}
 			{{end}}
 		</div>
 	</div>

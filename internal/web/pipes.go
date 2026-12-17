@@ -3,10 +3,10 @@ package web
 import (
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/valcryst/birdy-ng/internal/birdc"
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
 	"github.com/valcryst/birdy-ng/internal/configmap"
 	birdconf "github.com/valcryst/birdy-ng/internal/render"
@@ -17,19 +17,20 @@ const pipesPath = "/policies/pipes"
 type pipePage struct {
 	Active, Flash, Err, Why, DraftView string
 	ReadOnly, Adaptive, CanWrite       bool
-	Live                               []protoRow
+	Rows                               []pipeRow
 	Configured                         []pipeConfigRow
 	PendingCreates                     []string
 	Config                             *pipeConfigRow
 	Detail                             *protoRow
 	Output, Primary, Secondary, Tab    string
+	Block, EditLabel                   string
 	ImportFilter, ExportFilter         string
 	New, ConfirmDelete                 bool
 }
 
 type pipeConfigRow struct {
 	configmap.Pipe
-	ID, Location, Pending string
+	ID, Pending string
 }
 
 func (p pipeConfigRow) Label() string {
@@ -37,6 +38,75 @@ func (p pipeConfigRow) Label() string {
 		return p.Name
 	}
 	return "Anonymous pipe"
+}
+
+type pipeRow struct {
+	Live   *protoRow
+	Config *pipeConfigRow
+	Tables string
+}
+
+type pipeTables struct{ primary, peer string }
+
+func (p pipeTables) complete() bool { return p.primary != "" && p.peer != "" }
+
+func livePipeTables(live protoRow) pipeTables {
+	primary, peer, _ := strings.Cut(live.Info, " <=> ")
+	return pipeTables{primary, peer}
+}
+
+func autoPipeName(name string) bool {
+	suffix, ok := strings.CutPrefix(name, "pipe")
+	return ok && suffix != "" && suffix[0] != '0' && strings.Trim(suffix, "0123456789") == ""
+}
+
+func pipeRows(live []protoRow, config []pipeConfigRow) []pipeRow {
+	rows := make([]pipeRow, len(live))
+	named := make(map[string]int)
+	for i := range live {
+		rows[i] = pipeRow{Live: &live[i], Tables: live[i].Info}
+		named[live[i].Name] = i
+	}
+	matched := make([]bool, len(config))
+	anonymous := make(map[pipeTables][]int)
+	for i, p := range config {
+		if p.Name != "" {
+			if j, ok := named[p.Name]; ok {
+				rows[j].Config = &config[i]
+				matched[i] = true
+			}
+		} else if tables := (pipeTables{p.Table, p.PeerTable}); tables.complete() {
+			anonymous[tables] = append(anonymous[tables], i)
+		}
+	}
+	// Auto names depend on parse order. Link only an unambiguous ordered table pair.
+	candidates := make(map[pipeTables][]int)
+	for i, row := range rows {
+		if row.Config == nil && autoPipeName(row.Live.Name) {
+			tables := livePipeTables(*row.Live)
+			candidates[tables] = append(candidates[tables], i)
+		}
+	}
+	for tables, indices := range anonymous {
+		if live := candidates[tables]; len(indices) == 1 && len(live) == 1 {
+			i := indices[0]
+			rows[live[0]].Config = &config[i]
+			matched[i] = true
+		}
+	}
+	for i, p := range config {
+		if !matched[i] {
+			tables := p.Table
+			if p.PeerTable != "" {
+				if tables == "" {
+					tables = "?"
+				}
+				tables += " <=> " + p.PeerTable
+			}
+			rows = append(rows, pipeRow{Config: &config[i], Tables: tables})
+		}
+	}
+	return rows
 }
 
 func (s *Server) pipePage(w http.ResponseWriter) (pipePage, bool) {
@@ -71,11 +141,7 @@ func (s *Server) loadPipeConfig(v *pipePage) {
 	}
 	for _, pipe := range configmap.Pipes(source.parsed) {
 		key := pipeDraftKey(configmap.PipeDraft{File: pipe.File, Offset: pipe.Offset})
-		path, err := filepath.Rel(s.configDir(), pipe.File)
-		if err != nil {
-			path = pipe.File
-		}
-		row := pipeConfigRow{Pipe: pipe, ID: hashBytes([]byte(key + "\x00" + pipe.FileHash)), Location: fmt.Sprintf("%s:%d", path, pipe.Line)}
+		row := pipeConfigRow{Pipe: pipe, ID: hashBytes([]byte(key + "\x00" + pipe.FileHash))}
 		if change, ok := staged[key]; ok {
 			if change.Kind == configmap.ChangeDelete {
 				row.Pending = "pending removal"
@@ -89,6 +155,17 @@ func (s *Server) loadPipeConfig(v *pipePage) {
 	}
 }
 
+func livePipes(protocols []birdc.ProtocolSummary) []protoRow {
+	var rows []protoRow
+	for _, protocol := range protocols {
+		if row := protoRowFromSummary(protocol); row.IsPipe() {
+			row.Up = row.State == "up"
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}
+
 func (s *Server) handlePipes(w http.ResponseWriter, r *http.Request) {
 	v, ok := s.pipePage(w)
 	if !ok {
@@ -99,12 +176,7 @@ func (s *Server) handlePipes(w http.ResponseWriter, r *http.Request) {
 		s.loadPipeConfig(&v)
 	}
 	snap := s.poller.Snapshot()
-	rows, _, _ := buildProtoRows(snap)
-	for _, row := range rows {
-		if row.IsPipe() {
-			v.Live = append(v.Live, row)
-		}
-	}
+	v.Rows = pipeRows(livePipes(snap.Protocols), v.Configured)
 	if snap.Err != nil {
 		v.Why = strings.TrimSpace(v.Why + " BIRD poll failed: " + snap.Err.Error())
 	}
@@ -117,14 +189,16 @@ func (s *Server) handlePipeLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.PathValue("name")
-	live, found := s.liveStates()[name]
-	if !found || !live.IsPipe() {
+	live := livePipes(s.poller.Snapshot().Protocols)
+	i := slices.IndexFunc(live, func(row protoRow) bool { return row.Name == name })
+	if i < 0 {
 		http.NotFound(w, r)
 		return
 	}
-	v.Detail = &live
+	v.Detail = &live[i]
 	v.Tab = tabParam(r, "general", "bird")
-	v.Primary, v.Secondary, _ = strings.Cut(live.Info, " <=> ")
+	tables := livePipeTables(*v.Detail)
+	v.Primary, v.Secondary = tables.primary, tables.peer
 	if detail, err := s.client.ProtocolDetail(r.Context(), name); err != nil {
 		v.Err = "BIRD could not provide pipe details: " + err.Error()
 	} else if detail.Summary.Name == name && strings.EqualFold(detail.Summary.Proto, "Pipe") {
@@ -142,12 +216,7 @@ func (s *Server) handlePipeLive(w http.ResponseWriter, r *http.Request) {
 	}
 	if v.Adaptive {
 		s.loadPipeConfig(&v)
-		for i := range v.Configured {
-			if v.Configured[i].Name == name {
-				v.Config = &v.Configured[i]
-				break
-			}
-		}
+		v.Config = pipeRows(live, v.Configured)[i].Config
 	}
 	render(w, s.log, "pipes.html", v)
 }
@@ -194,6 +263,18 @@ func (s *Server) handlePipeConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if v.Config != nil {
+		v.Block = strings.ReplaceAll(v.Config.BlockText(), "\r\n", "\n")
+		v.EditLabel = v.Config.Label()
+		if !v.New && v.Config.Name == "" {
+			for _, row := range pipeRows(livePipes(s.poller.Snapshot().Protocols), v.Configured) {
+				if row.Config == v.Config && row.Live != nil {
+					v.EditLabel = row.Live.Name
+					break
+				}
+			}
+		}
+	}
 	if r.Method == http.MethodPost && v.CanWrite && shown != v.DraftView {
 		v.Err = staleDraftViewRefusal
 		v.CanWrite = false
@@ -216,13 +297,6 @@ func (s *Server) stagePipe(w http.ResponseWriter, r *http.Request, v pipePage, s
 	switch action := r.PostForm.Get("action"); {
 	case v.New && action == "save":
 		change.Kind = configmap.ChangeCreate
-		change.Name = strings.TrimSpace(r.PostForm.Get("name"))
-		row.Name = change.Name
-		if slices.Contains(v.PendingCreates, change.Name) {
-			v.Err = "A pending draft already creates this pipe. Apply or discard it under Changes first."
-			render(w, s.log, "pipes.html", v)
-			return
-		}
 		message = "New pipe staged."
 	case !v.New && action == "save":
 		change.Kind = configmap.ChangeUpdate
@@ -235,24 +309,40 @@ func (s *Server) stagePipe(w http.ResponseWriter, r *http.Request, v pipePage, s
 		return
 	}
 	if change.Kind != configmap.ChangeDelete {
-		body := strings.ReplaceAll(r.PostForm.Get("body"), "\r\n", "\n")
-		if len(body) > maxRawConfig {
+		block := strings.ReplaceAll(r.PostForm.Get("block"), "\r\n", "\n")
+		if len(block) > maxRawConfig {
 			v.Err = "The pipe block is too large."
 			render(w, s.log, "pipes.html", v)
 			return
 		}
-		masked, err := birdcfg.MaskConfigSecrets(body)
+		masked, err := birdcfg.MaskConfigSecrets(block)
 		if err != nil {
-			v.Err = "The pipe body contains an invalid token."
+			v.Err = "The pipe block contains an invalid token."
 			render(w, s.log, "pipes.html", v)
 			return
 		}
-		if change.Kind == configmap.ChangeUpdate && body == row.Body {
+		v.Block = masked
+		submitted, ok := configmap.ParsePipeBlock(block)
+		switch {
+		case !ok:
+			v.Err = "Enter exactly one complete protocol pipe block."
+		case v.New && (submitted.Name == "" || submitted.Template != ""):
+			v.Err = "Give the new pipe a name and omit the from clause."
+		case v.New && slices.Contains(v.PendingCreates, submitted.Name):
+			v.Err = "A pending draft already creates this pipe. Apply or discard it under Changes first."
+		case !v.New && (submitted.Name != row.Name || submitted.Template != row.Template):
+			v.Err = "Keep the pipe name and from clause unchanged."
+		case !v.New && submitted.Body == strings.ReplaceAll(row.Body, "\r\n", "\n"):
 			v.Err = "The pipe did not change."
+		}
+		if v.Err != "" {
 			render(w, s.log, "pipes.html", v)
 			return
 		}
-		change.Body, row.Body = body, masked
+		change.Body = submitted.Body
+		if v.New {
+			change.Name = submitted.Name
+		}
 	}
 	fresh := configmap.Draft{Pipes: []configmap.PipeDraft{change}}
 	staged, outcome, err := s.stagedConfigChange(fresh, func(pending configmap.Draft) configmap.Draft {

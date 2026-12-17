@@ -29,13 +29,36 @@ func TestPipesProjectAnonymousAndNamedBlocks(t *testing.T) {
 		t.Fatalf("Pipes = %+v, want 2 blocks", pipes)
 	}
 	anonymous, named := pipes[0], pipes[1]
-	if anonymous.Name != "" || anonymous.Offset != 0 || anonymous.Line != 1 ||
+	if anonymous.Name != "" || anonymous.Offset != 0 ||
 		anonymous.Table != "master4" || anonymous.PeerTable != "t_edge" ||
 		anonymous.Body != "  table master4;\n  peer table t_edge;\n  import all;" {
 		t.Errorf("anonymous pipe = %+v", anonymous)
 	}
 	if named.Name != "P_EDGE" || named.Template != "pipe_base" || named.Table != "master6" || named.PeerTable != "" {
 		t.Errorf("named pipe = %+v", named)
+	}
+}
+
+func TestParsePipeBlock(t *testing.T) {
+	parsed, _ := parseConfigFiles(t, birdConf(pipeConfig))
+	for _, pipe := range configmap.Pipes(parsed) {
+		block := pipe.BlockText()
+		got, ok := configmap.ParsePipeBlock(block)
+		if !ok || got.Name != pipe.Name || got.Template != pipe.Template || got.Body != pipe.Body {
+			t.Errorf("round trip of %q returned %+v, %v", block, got, ok)
+		}
+	}
+	for _, text := range []string{
+		"protocol pipe { import filter { accept; };",
+		"protocol pipe P from T extra {}",
+		"protocol pipe P;",
+		"template pipe P {}",
+		"protocol pipe {}\nprotocol pipe {}",
+		"protocol pipe {}\ninclude \"other.conf\";",
+	} {
+		if _, ok := configmap.ParsePipeBlock(text); ok {
+			t.Errorf("accepted %q", text)
+		}
 	}
 }
 
