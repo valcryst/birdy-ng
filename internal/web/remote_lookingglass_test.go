@@ -88,8 +88,8 @@ func TestRemoteLookingGlassForwardsTheQueryAndNothingElse(t *testing.T) {
 	}
 
 	body := w.Body.String()
-	if !strings.Contains(body, "203.0.113.0/24") {
-		t.Error("the page does not show the target's route")
+	if !strings.Contains(body, `href="/lg?tab=trace&amp;target=203.0.113.0%2f24"`) {
+		t.Error("the target's route does not link to its AS-path trace")
 	}
 	for _, absent := range []string{"Diagnostics", `data-tab-panel="diag"`} {
 		if strings.Contains(body, absent) {

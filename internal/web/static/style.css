@@ -1843,6 +1843,8 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
    positions, so a prepended AS appears once per prepend; an AS_SET or a
    confederation segment is one dashed node because the path gives no order
    inside it. */
+.lg-trace-link { text-decoration: underline; text-underline-offset: .18em; }
+
 .trace-form { display: flex; gap: var(--space-3); align-items: flex-end; flex-wrap: wrap; }
 .trace-form .field { margin: 0; }
 .trace-form .trace-target-field { flex: 0 1 26rem; min-width: 240px; }

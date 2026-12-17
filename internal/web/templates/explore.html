@@ -68,7 +68,7 @@
 							<tbody data-search-target>
 								{{range .Routes}}
 								<tr>
-									<td class="mono">{{.Network}}</td>
+									<td class="mono">{{if .HasIPPrefix}}<a class="lg-trace-link" href="/lg?tab=trace&amp;target={{.Network}}" aria-label="Trace AS paths for {{.Network}}">{{.Network}}</a>{{else}}{{.Network}}{{end}}</td>
 									<td>{{.Type}}</td>
 									<td class="mono">{{.Protocol}}</td>
 									<td class="mono">{{.Since}}</td>

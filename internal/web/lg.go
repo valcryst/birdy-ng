@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -18,6 +19,11 @@ import (
 type lgRoute struct {
 	birdc.RouteEntry
 	Comms []commChip
+}
+
+func (r lgRoute) HasIPPrefix() bool {
+	_, err := netip.ParsePrefix(r.Network)
+	return err == nil
 }
 
 // lgTable groups decorated routes for one BIRD table.
