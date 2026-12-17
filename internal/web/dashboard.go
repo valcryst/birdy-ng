@@ -16,13 +16,14 @@ import (
 )
 
 type protoRow struct {
-	Name  string `json:"name"`
-	Proto string `json:"proto"`
-	Table string `json:"table"`
-	State string `json:"state"`
-	Since string `json:"since"`
-	Info  string `json:"info"`
-	Up    bool   `json:"up"`
+	Name          string `json:"name"`
+	Proto         string `json:"proto"`
+	Table         string `json:"table"`
+	DefaultTables bool   `json:"defaultTables,omitempty"`
+	State         string `json:"state"`
+	Since         string `json:"since"`
+	Info          string `json:"info"`
+	Up            bool   `json:"up"`
 
 	// Route counts summed across the session's channels. HasCounts is
 	// false when no detail is available: non-BGP protocols and sessions
@@ -195,6 +196,7 @@ func buildProtoRows(snap poller.Snapshot) (rows []protoRow, up, down int) {
 				row.Table = strings.Join(tables, ", ")
 			}
 		}
+		row.DefaultTables = row.IsBGP() && (row.Table == "master4, master6" || row.Table == "master6, master4")
 		rows = append(rows, row)
 	}
 	return rows, up, down

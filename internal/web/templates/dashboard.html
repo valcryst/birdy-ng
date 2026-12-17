@@ -87,7 +87,7 @@
 						{{range .Sessions}}
 						<tr class="{{if not $.InstanceRemote}}row-link{{end}}" {{if not $.InstanceRemote}}data-href="/peers/{{.Name}}"{{end}}>
 							<td class="mono">{{if $.InstanceRemote}}<a class="cell-link" href="/peer/{{.Name}}">{{.Name}}</a>{{else}}<a class="cell-link" href="/peers/{{.Name}}">{{.Name}}</a>{{end}}</td>
-							<td class="mono" data-col="table">{{.Table}}</td>
+							<td class="mono" data-col="table">{{if .DefaultTables}}default{{else}}{{.Table}}{{end}}</td>
 							{{/* A peer switched off in birdy is not a session that failed. BIRD calls both
 							     "down"; painting them the same red is how you learn to ignore red. */}}
 							<td>{{if and .Disabled (not .Up)}}<span class="badge" title="Switched off in birdy, so BIRD is not trying to connect.">disabled</span>{{else}}{{sessionBadge .Up .BGPState}}{{end}}</td>
@@ -157,7 +157,7 @@
 		</div>
 	</div>
 </div>
-<script src="/static/dashboard.js?v=remote5"></script>
+<script src="/static/dashboard.js?v=remote6"></script>
 <script src="/static/spark-hover.js?v=dev-ui7"></script>
 </body>
 </html>

@@ -182,7 +182,7 @@
 			return (
 				rowStart +
 				'<td class="mono">' + nameCell + "</td>" +
-				'<td class="mono" data-col="table">' + esc(p.table) + "</td>" +
+				'<td class="mono" data-col="table">' + esc(p.defaultTables ? "default" : p.table) + "</td>" +
 				'<td><span class="badge ' + badgeClass + '"><span class="dot"></span>' + esc(state) + "</span></td>" +
 				'<td class="mono" data-col="since">' + esc(p.since) + "</td>" +
 				countCells(p) +
