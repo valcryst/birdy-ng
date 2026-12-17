@@ -54,6 +54,8 @@ type protoRow struct {
 // needs to function (device, kernel, static, direct).
 func (p protoRow) IsBGP() bool { return strings.EqualFold(p.Proto, "BGP") }
 
+func (p protoRow) IsPipe() bool { return strings.EqualFold(p.Proto, "Pipe") }
+
 // BGPState is the state BIRD itself names — Established, Active, Connect, Idle —
 // which "show protocols" reports in the Info column. State is only up/down/start,
 // and an operator reading a BGP table expects BIRD's vocabulary.

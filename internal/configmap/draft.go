@@ -25,6 +25,7 @@ type Draft struct {
 	StaticRoutes []StaticRouteDraft
 	RPKIServers  []RPKIServerDraft
 	BMPStations  []BMPStationDraft
+	Pipes        []PipeDraft
 }
 
 // PeerDraft rejects removing a switch set by the template: omission would inherit it.
@@ -73,6 +74,18 @@ type PeerDraft struct {
 	KeepaliveTime    *int64
 
 	Channels []ChannelDraft
+}
+
+// PipeDraft guards offset-based writes with a file digest: different include
+// layouts can expand to the same logical config. A create names a new block
+// and uses the entry file when File is empty.
+type PipeDraft struct {
+	Kind     ChangeKind
+	File     string
+	FileHash string
+	Offset   int
+	Name     string
+	Body     string
 }
 
 // BGPTemplateDraft keeps source code separate from the peer option model.

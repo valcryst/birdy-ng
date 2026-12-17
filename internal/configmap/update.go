@@ -38,6 +38,7 @@ func ApplyDraft(parsed *birdcfg.ParsedConfig, draft Draft) ([]birdcfg.Edit, erro
 	builder.applyStaticRoutes(draft.StaticRoutes)
 	builder.applyRPKIServers(draft.RPKIServers)
 	builder.applyBMPStations(draft.BMPStations)
+	builder.applyPipes(draft.Pipes)
 	edits := builder.finish()
 	builder.refuseSurvivingFunctionReferences(edits)
 	if len(builder.blocked) != 0 {

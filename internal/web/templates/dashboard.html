@@ -133,7 +133,7 @@
 					<tbody>
 						{{range .Infra}}
 						<tr>
-							<td class="mono">{{.Name}}</td>
+							<td class="mono">{{if and .IsPipe (not $.InstanceRemote)}}<a href="/policies/pipes/live/{{.Name}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td>
 							<td>{{.Proto}}</td>
 							<td class="mono">{{.Table}}</td>
 							<td>{{sessionBadge .Up .State}}</td>

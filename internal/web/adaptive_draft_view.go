@@ -57,5 +57,9 @@ func withoutStagedPasswords(changes configmap.Draft) configmap.Draft {
 			masked.Peers[at].RawBody = &blank
 		}
 	}
+	masked.Pipes = append([]configmap.PipeDraft(nil), changes.Pipes...)
+	for at := range masked.Pipes {
+		masked.Pipes[at].Body = ""
+	}
 	return masked
 }

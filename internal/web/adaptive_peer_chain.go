@@ -621,7 +621,7 @@ func draftStagesNothing(draft configmap.Draft) bool {
 	return draft.RouterID == nil && len(draft.Peers) == 0 && len(draft.BGPTemplates) == 0 &&
 		len(draft.Policies) == 0 && len(draft.Functions) == 0 && len(draft.PrefixSets) == 0 &&
 		len(draft.ASSets) == 0 && len(draft.Communities) == 0 && len(draft.StaticRoutes) == 0 &&
-		len(draft.RPKIServers) == 0 && len(draft.BMPStations) == 0
+		len(draft.RPKIServers) == 0 && len(draft.BMPStations) == 0 && len(draft.Pipes) == 0
 }
 
 func peerChainInputs(r *http.Request) map[string]bgpTemplateDirection {

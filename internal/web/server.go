@@ -571,6 +571,12 @@ func (s *Server) routes() {
 
 	// Policies
 	s.mux.Handle("GET /policies", s.requireAuth(s.handlePoliciesList))
+	s.mux.Handle("GET /policies/pipes", s.requireAuth(s.handlePipes))
+	s.mux.Handle("GET /policies/pipes/live/{name}", s.requireAuth(s.handlePipeLive))
+	s.mux.Handle("GET /policies/pipes/new", s.requireAuth(s.handlePipeConfig))
+	s.mux.Handle("POST /policies/pipes/new", s.requireAuth(s.handlePipeConfig))
+	s.mux.Handle("GET /policies/pipes/config/{id}", s.requireAuth(s.handlePipeConfig))
+	s.mux.Handle("POST /policies/pipes/config/{id}", s.requireAuth(s.handlePipeConfig))
 	s.mux.Handle("GET /policies/new", s.requireAuth(s.handlePolicyNew))
 	s.mux.Handle("POST /policies/new", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePolicySave)))
 	s.mux.Handle("GET /policies/{name}/edit", s.requireAuth(s.handlePolicyEdit))

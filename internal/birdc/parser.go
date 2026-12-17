@@ -161,6 +161,12 @@ func ParseProtocolDetail(r Reply) (ProtocolDetail, error) {
 				curChannel.State = strings.TrimSpace(strings.TrimPrefix(trimmed, "State:"))
 			case curChannel != nil && strings.HasPrefix(trimmed, "Table:"):
 				curChannel.Table = strings.TrimSpace(strings.TrimPrefix(trimmed, "Table:"))
+			case curChannel != nil && strings.HasPrefix(trimmed, "Peer table:"):
+				curChannel.PeerTable = strings.TrimSpace(strings.TrimPrefix(trimmed, "Peer table:"))
+			case curChannel != nil && strings.HasPrefix(trimmed, "Import filter:"):
+				curChannel.ImportFilter = strings.TrimSpace(strings.TrimPrefix(trimmed, "Import filter:"))
+			case curChannel != nil && strings.HasPrefix(trimmed, "Export filter:"):
+				curChannel.ExportFilter = strings.TrimSpace(strings.TrimPrefix(trimmed, "Export filter:"))
 			case curChannel != nil && strings.HasPrefix(trimmed, "Preference:"):
 				curChannel.Preference = strings.TrimSpace(strings.TrimPrefix(trimmed, "Preference:"))
 			case curChannel != nil && strings.HasPrefix(trimmed, "Input filter:"):

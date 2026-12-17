@@ -28,6 +28,7 @@ type ChannelDetail struct {
 	AFI               string // "ipv4" or "ipv6"
 	State             string
 	Table             string
+	PeerTable         string `json:",omitempty"`
 	Preference        string
 	ImportFilter      string
 	ExportFilter      string
