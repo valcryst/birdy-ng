@@ -216,14 +216,11 @@
 	});
 	applyColumnVisibility();
 
+	var lastEventMarkup;
 	function renderEvents(events) {
 		var el = document.getElementById("recent-events");
 		if (!el) return;
-		if (!events || events.length === 0) {
-			el.innerHTML = '<tr><td colspan="4" class="text-muted">No events yet.</td></tr>';
-			return;
-		}
-		el.innerHTML = events.map(function (e) {
+		var markup = (events || []).map(function (e) {
 			var who = e.actor ? " by " + e.actor : "";
 			return (
 				'<tr class="event-row" data-event-id="' + escAttr(e.id) + '">' +
@@ -234,7 +231,19 @@
 					(e.actor ? ' <span class="text-muted">by ' + esc(e.actor) + "</span>" : "") + "</td>" +
 				"</tr>"
 			);
-		}).join("");
+		}).join("") || '<tr><td colspan="4" class="text-muted">No events yet.</td></tr>';
+		if (markup === lastEventMarkup) return;
+
+		var selection = window.getSelection();
+		var touchesFeed = selection && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(el);
+		if (touchesFeed) {
+			if (selection.toString()) return;
+			// A textless range at the end of the tbody can expand over the replacement rows.
+			selection.collapseToEnd();
+		}
+
+		el.innerHTML = markup;
+		lastEventMarkup = markup;
 	}
 
 	var pollInflight = null;
