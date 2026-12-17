@@ -43,7 +43,8 @@
 				<div class="{{if .RenderErr}}is-blocked{{else}}is-ready{{end}}"><span>1</span><strong>{{if .Adaptive}}Files{{else}}Render{{end}}</strong><small>{{if .RenderErr}}Blocked{{else if .Adaptive}}Parsed{{else}}Complete{{end}}</small></div>
 				<div class="{{if .Check.OK}}is-ready{{else if .Check.Skipped}}is-warning{{else}}is-blocked{{end}}"><span>2</span><strong>Syntax</strong><small>{{if .Check.OK}}Passed{{else if .Check.Skipped}}Not checked{{else}}Failed{{end}}</small></div>
 				<div class="{{if .Dangers}}is-blocked{{else if .DraftErrs}}is-blocked{{else if .Warnings}}is-warning{{else}}is-ready{{end}}"><span>3</span><strong>Policy</strong><small>{{if .Dangers}}{{.Dangers}} serious{{else if .DraftErrs}}Draft refused{{else if .Warnings}}Review{{else if .Adaptive}}not linted{{else}}Clear{{end}}</small></div>
-				<div class="{{if .Pending}}is-warning{{else if .DraftErrs}}is-blocked{{else if .InSync}}is-ready{{else if or .RenderErr (not .Check.OK)}}is-blocked{{else if .Dangers}}is-warning{{else}}is-ready{{end}}"><span>4</span><strong>Apply</strong><small>{{if .Pending}}Confirm{{else if .DraftErrs}}Blocked{{else if .InSync}}In sync{{else if or .RenderErr (not .Check.OK)}}Blocked{{else if .Dangers}}Review{{else}}Ready{{end}}</small></div>
+				{{$inSync := and .InSync (or .Check.OK .Check.Skipped)}}
+				<div class="{{if .Pending}}is-warning{{else if .DraftErrs}}is-blocked{{else if $inSync}}is-ready{{else if or .RenderErr (not .Check.OK)}}is-blocked{{else if .Dangers}}is-warning{{else}}is-ready{{end}}"><span>4</span><strong>Apply</strong><small>{{if .Pending}}Confirm{{else if .DraftErrs}}Blocked{{else if $inSync}}In sync{{else if or .RenderErr (not .Check.OK)}}Blocked{{else if .Dangers}}Review{{else}}Ready{{end}}</small></div>
 			</div>
 
 			{{if and .PendingDraft (not .ReadOnly)}}
@@ -201,17 +202,12 @@
 					checks it with <span class="chip">bird -p</span>, and diffs it against the running file. Drop <span class="mono">--read-only</span> to enable apply.
 				</div>
 			</div>
-			{{else if and .InSync (not .DraftErrs)}}
-			<div class="card panel-success">
-				<div class="panel-head">{{template "icon-check"}}In sync</div>
-				<div class="card-body">{{if .Adaptive}}The config files already are what the pending draft would write. Nothing to apply.{{else}}The running config already matches what birdy would write. Nothing to apply.{{end}}</div>
-			</div>
 			{{else if and (not .RenderErr) (not .Check.OK) (not .Check.Skipped)}}
 			<div class="card panel-danger">
 				<div class="panel-head">{{template "icon-alert"}}Fix the syntax error before applying</div>
 				<div class="card-body"><span class="mono">bird -p</span> rejected the rendered config, so applying is blocked: BIRD would refuse it. The error is in the syntax check below.</div>
 			</div>
-			{{else if and (not (remoteView .)) (not .RenderErr) (not .DraftErrs)}}
+			{{else if and (not (remoteView .)) (not .InSync) (not .RenderErr) (not .DraftErrs)}}
 			<div class="card panel-info">
 				<div class="panel-head">{{template "icon-bolt"}}Ready to apply</div>
 				<div class="card-body">
@@ -334,25 +330,43 @@
 			</div>
 			{{end}}
 
-			<div class="card">
-				<div class="card-header">
-					<span class="card-title">{{template "icon-check"}}Candidate and running config</span>
-					{{if and .CandidateHash .RunningHash}}
-						{{if eq .CandidateHash .RunningHash}}<span class="badge badge-success">matches</span>
-						{{else}}<span class="badge badge-warning">diverges</span>{{end}}
-					{{else}}<span class="badge">not compared</span>{{end}}
-				</div>
-				<div class="card-body">
-					<div class="kv" style="margin:0">
-						<dt>Config mode</dt><dd>{{if .Adaptive}}<span class="badge">Adaptive</span>{{else if .ConfigMode}}<span class="badge">Native</span>{{else}}reported by the target{{end}}</dd>
-						<dt>Candidate hash</dt><dd class="mono">{{if .CandidateHash}}{{shortsha .CandidateHash}}{{else}}no candidate{{end}}</dd>
-						<dt>Running hash</dt><dd class="mono">{{if .RunningHash}}{{shortsha .RunningHash}}{{else}}no config readable{{end}}</dd>
-						<dt>{{if .Adaptive}}Parsed{{else}}Model{{end}}</dt><dd>{{.PeerCount}} peers, {{.SetCount}} prefix sets, {{.PolicyCount}} policies</dd>
+			<div class="changes-checks">
+				<div class="card">
+					<div class="card-header">
+						<h2 class="card-title">{{template "icon-check"}}Candidate and running config</h2>
+						{{if and .CandidateHash .RunningHash}}
+							{{if eq .CandidateHash .RunningHash}}<span class="badge badge-success">matches</span>
+							{{else}}<span class="badge badge-warning">diverges</span>{{end}}
+						{{else}}<span class="badge">not compared</span>{{end}}
 					</div>
-					{{if not (and .CandidateHash .RunningHash)}}
-					<p class="text-muted" style="margin:10px 0 0;font-size:0.8125rem">birdy has nothing to compare: {{if not .CandidateHash}}{{if .Adaptive}}the config files could not be read{{else}}the model did not render a config{{end}}{{else}}the running config could not be read{{end}}.</p>
-					{{end}}
+					<div class="card-body">
+						<div class="kv" style="margin:0">
+							<dt>Config mode</dt><dd>{{if .Adaptive}}<span class="badge">Adaptive</span>{{else if .ConfigMode}}<span class="badge">Native</span>{{else}}reported by the target{{end}}</dd>
+							<dt>Candidate hash</dt><dd class="mono">{{if .CandidateHash}}{{shortsha .CandidateHash}}{{else}}no candidate{{end}}</dd>
+							<dt>Running hash</dt><dd class="mono">{{if .RunningHash}}{{shortsha .RunningHash}}{{else}}no config readable{{end}}</dd>
+							<dt>{{if .Adaptive}}Parsed{{else}}Model{{end}}</dt><dd>{{.PeerCount}} peers, {{.SetCount}} prefix sets, {{.PolicyCount}} policies</dd>
+						</div>
+						{{if not (and .CandidateHash .RunningHash)}}
+						<p class="text-muted" style="margin:10px 0 0;font-size:0.8125rem">birdy has nothing to compare: {{if not .CandidateHash}}{{if .Adaptive}}the config files could not be read{{else}}the model did not render a config{{end}}{{else}}the running config could not be read{{end}}.</p>
+						{{end}}
+					</div>
 				</div>
+				{{if not .RenderErr}}
+				<div class="card {{if .Check.Skipped}}card-warning{{else if not .Check.OK}}card-danger{{end}}">
+					<div class="card-header"><h2 class="card-title">{{template "icon-check"}}Syntax check</h2></div>
+					<div class="card-body">
+						{{if .Check.Skipped}}
+							<div><span class="badge badge-warning">skipped</span> {{.Check.Skipped}}</div>
+							<div class="text-muted" style="margin-top:8px;font-size:0.8125rem">The candidate config has not been validated. It is rendered below regardless.</div>
+						{{else if .Check.OK}}
+							<div><span class="badge badge-success">passed</span></div>
+						{{else}}
+							<div><span class="badge badge-danger">failed</span> <span class="mono">bird -p</span> rejected the candidate config.</div>
+						{{end}}
+						{{if .Check.Output}}<pre class="code-block" style="margin-top:12px">{{.Check.Output}}</pre>{{end}}
+					</div>
+				</div>
+				{{end}}
 			</div>
 
 			{{if and .Adaptive .Structures}}
@@ -422,23 +436,6 @@
 				<div class="card-body error-text">{{.RenderErr}}</div>
 			</div>
 			{{else}}
-
-			<div class="section-head">
-				<h2 class="section-title">{{template "icon-check"}}Syntax check</h2>
-			</div>
-			<div class="card {{if .Check.Skipped}}card-warning{{else if not .Check.OK}}card-danger{{end}}">
-				<div class="card-body">
-					{{if .Check.Skipped}}
-						<div><span class="badge badge-warning">skipped</span> {{.Check.Skipped}}</div>
-						<div class="text-muted" style="margin-top:8px;font-size:0.8125rem">The candidate config has not been validated. It is rendered below regardless.</div>
-					{{else if .Check.OK}}
-						<div><span class="badge badge-success">passed</span></div>
-					{{else}}
-						<div><span class="badge badge-danger">failed</span> <span class="mono">bird -p</span> rejected the candidate config.</div>
-					{{end}}
-					{{if .Check.Output}}<pre class="code-block" style="margin-top:12px">{{.Check.Output}}</pre>{{end}}
-				</div>
-			</div>
 
 			{{if not (remoteView .)}}
 			{{/* The candidate and the diff are this router's file; a remote view has neither. */}}

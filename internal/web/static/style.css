@@ -1480,6 +1480,23 @@ textarea {
 .config-readiness .is-ready span { border-color: var(--success); color: var(--success-deep); }
 .config-readiness .is-warning span { border-color: var(--warning); color: var(--warning-deep); }
 .config-readiness .is-blocked span { border-color: var(--danger); color: var(--danger-deep); }
+.changes-checks { display: grid; gap: var(--space-4); margin-bottom: var(--space-4); }
+.changes-checks > .card { min-width: 0; margin-bottom: 0; }
+.changes-checks .kv { grid-template-columns: max-content minmax(0, 1fr); }
+.changes-checks .kv dd { min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 960px) {
+	.changes-checks { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+	.changes-checks > :only-child { grid-column: 1 / -1; }
+}
+@media (min-width: 1200px) {
+	.changes-checks .kv { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 2fr); }
+	.changes-checks .kv dd:nth-of-type(odd) { margin-right: var(--space-3); }
+}
+@media (1100px <= width < 1200px) {
+	.changes-checks .kv dd:nth-of-type(odd) { margin-right: 0; }
+	.changes-checks .kv dt:nth-of-type(odd), .changes-checks .kv dd:nth-of-type(odd) { background: var(--surface-alt); }
+	.changes-checks .kv dt:nth-of-type(even), .changes-checks .kv dd:nth-of-type(even) { background: none; }
+}
 .unsaved-bar {
 	position: sticky; z-index: 20; bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
 	margin: 18px auto 0; width: min(680px, calc(100% - 20px)); padding: 10px 12px 10px 15px;
