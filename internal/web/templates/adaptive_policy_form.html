@@ -17,9 +17,11 @@
 			<div class="page-header">
 				<div>
 					<h1>{{if .IsNew}}New policy{{else}}Edit {{.Name}}{{end}}</h1>
-					{{if .IsNew}}<div class="page-sub">The block goes in front of the first statement of the file you choose. <a href="/policies/new">Use the policy builder</a>.</div>{{end}}
+					{{if .IsNew}}<div class="page-sub">The block goes in front of the first statement of the file you choose.</div>{{end}}
 				</div>
 			</div>
+
+			{{if .IsNew}}<div class="setup-assistant policy-setup">{{template "policy-type-picker" "custom"}}</div>{{end}}
 
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 			{{if .Err}}<div class="card card-danger"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}

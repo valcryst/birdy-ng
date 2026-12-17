@@ -417,13 +417,21 @@ func TestAdaptivePolicyBuilderPageRenders(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d: %s", path, rec.Code, rec.Body.String())
 		}
+		if !strings.Contains(rec.Body.String(), `href="`+path+`" aria-current="page"`) {
+			t.Errorf("%s does not mark its policy type as current", path)
+		}
 		for _, want := range []string{
 			`name="clearCommunities"`, `name="clearLargeCommunities"`, `name="definitionName"`,
+			`class="btn btn-primary">Use preset</button>`, `href="/policies/new?custom=1"`,
 		} {
 			if !strings.Contains(rec.Body.String(), want) {
 				t.Errorf("%s does not render %s", path, want)
 			}
 		}
+	}
+	custom := env.do(t, "GET", "/policies/new?custom=1", nil)
+	if custom.Code != http.StatusOK || !strings.Contains(custom.Body.String(), `href="/policies/new?custom=1" aria-current="page"`) {
+		t.Errorf("custom filter does not render its policy type as current (status %d)", custom.Code)
 	}
 }
 
