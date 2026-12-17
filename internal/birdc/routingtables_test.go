@@ -34,20 +34,66 @@ func TestRoutingTablesListsOnlyRoutingTableSymbols(t *testing.T) {
 
 func TestRoutesForTablePageSendsTheTableToBird(t *testing.T) {
 	srv := startFakeBirdServer(t, buildRouteReply(1))
-	if _, err := pageClient(srv.path, Mode2).RoutesForTablePage(context.Background(), "10.0.0.0/24", "master4", true, 0, 10); err != nil {
+	query := RoutePageQuery{All: true, Limit: 10}
+	if _, err := pageClient(srv.path, Mode2).RoutesForTablePage(context.Background(), "10.0.0.0/24", "master4", query); err != nil {
 		t.Fatal(err)
 	}
 	if cmd, want := <-srv.cmds, "show route for 10.0.0.0/24 table master4 all"; cmd != want {
 		t.Errorf("sent %q, want %q", cmd, want)
 	}
 
-	if _, err := pageClient(srv.path, Mode2).RoutesForTablePage(context.Background(), "10.0.0.0/24", "master4 protocol x", true, 0, 10); err == nil {
+	if _, err := pageClient(srv.path, Mode2).RoutesForTablePage(context.Background(), "10.0.0.0/24", "master4 protocol x", query); err == nil {
 		t.Error("a table name with a space reached the command line")
 	}
-	if _, err := pageClient(srv.path, Mode2).RoutesForTablePage(context.Background(), "10.0.0.0/24", "all", true, 0, 10); err == nil {
+	if _, err := pageClient(srv.path, Mode2).RoutesForTablePage(context.Background(), "10.0.0.0/24", "all", query); err == nil {
 		t.Error("the keyword all reached the command line as a table name")
 	}
 	if err := ValidateRoutingTableName("ALL"); err != nil {
 		t.Errorf("ALL is an ordinary table name: %v", err)
+	}
+}
+
+func TestRoutePagesFilterFamilyInBird(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name string
+		call func(*Client) error
+		want string
+	}{
+		{
+			name: "protocol ipv4",
+			call: func(c *Client) error {
+				_, err := c.RoutesByProtocolPage(ctx, "edge", RoutePageQuery{All: true, Family: RouteFamilyIPv4, Limit: 10})
+				return err
+			},
+			want: "show route protocol edge where net.type = NET_IP4 all",
+		},
+		{
+			name: "for ipv6",
+			call: func(c *Client) error {
+				_, err := c.RoutesForPage(ctx, "2001:db8::/32", RoutePageQuery{Family: RouteFamilyIPv6, Limit: 10})
+				return err
+			},
+			want: "show route for 2001:db8::/32 where net.type = NET_IP6",
+		},
+		{
+			name: "for table ipv4",
+			call: func(c *Client) error {
+				_, err := c.RoutesForTablePage(ctx, "192.0.2.0/24", "master4", RoutePageQuery{All: true, Family: RouteFamilyIPv4, Limit: 10})
+				return err
+			},
+			want: "show route for 192.0.2.0/24 table master4 where net.type = NET_IP4 all",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := startFakeBirdServer(t, buildRouteReply(1))
+			if err := tc.call(pageClient(srv.path, Mode2)); err != nil {
+				t.Fatal(err)
+			}
+			if got := <-srv.cmds; got != tc.want {
+				t.Errorf("sent %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

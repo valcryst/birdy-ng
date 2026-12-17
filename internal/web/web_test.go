@@ -74,7 +74,11 @@ type fakeClient struct {
 	// answered from the poller snapshot without a new query.
 	detailCalls int
 	// routeCalls proves a page answered without asking this router's BIRD.
-	routeCalls []string
+	routeCalls   []string
+	routeQueries []birdc.RoutePageQuery
+	// routeLookup replaces the keyed route fixtures for tests that need a
+	// filtered or paginated answer.
+	routeLookup func(key string, query birdc.RoutePageQuery) (birdc.RoutePage, error)
 }
 
 func (f *fakeClient) RestartProtocol(_ context.Context, name string) error {
@@ -167,26 +171,26 @@ type notFoundErr struct{ name string }
 
 func (e *notFoundErr) Error() string { return "unknown protocol " + e.name }
 
-func (f *fakeClient) RoutesForPage(_ context.Context, prefixOrIP string, all bool, offset, limit int) (birdc.RoutePage, error) {
-	return f.lookup("for:" + prefixOrIP)
+func (f *fakeClient) RoutesForPage(_ context.Context, prefixOrIP string, query birdc.RoutePageQuery) (birdc.RoutePage, error) {
+	return f.lookup("for:"+prefixOrIP, query)
 }
-func (f *fakeClient) RoutesForTablePage(_ context.Context, prefixOrIP, table string, all bool, offset, limit int) (birdc.RoutePage, error) {
-	return f.lookup("for:" + prefixOrIP + "@" + table)
+func (f *fakeClient) RoutesForTablePage(_ context.Context, prefixOrIP, table string, query birdc.RoutePageQuery) (birdc.RoutePage, error) {
+	return f.lookup("for:"+prefixOrIP+"@"+table, query)
 }
 func (f *fakeClient) RoutingTables(_ context.Context) ([]string, error) {
 	return f.tables, f.tablesErr
 }
-func (f *fakeClient) RoutesByProtocolPage(_ context.Context, name string, all bool, offset, limit int) (birdc.RoutePage, error) {
-	return f.lookup("protocol:" + name)
+func (f *fakeClient) RoutesByProtocolPage(_ context.Context, name string, query birdc.RoutePageQuery) (birdc.RoutePage, error) {
+	return f.lookup("protocol:"+name, query)
 }
-func (f *fakeClient) RoutesExportPage(_ context.Context, name string, all bool, offset, limit int) (birdc.RoutePage, error) {
-	return f.lookup("export:" + name)
+func (f *fakeClient) RoutesExportPage(_ context.Context, name string, query birdc.RoutePageQuery) (birdc.RoutePage, error) {
+	return f.lookup("export:"+name, query)
 }
-func (f *fakeClient) RoutesNoExportPage(_ context.Context, name string, all bool, offset, limit int) (birdc.RoutePage, error) {
-	return f.lookup("noexport:" + name)
+func (f *fakeClient) RoutesNoExportPage(_ context.Context, name string, query birdc.RoutePageQuery) (birdc.RoutePage, error) {
+	return f.lookup("noexport:"+name, query)
 }
 func (f *fakeClient) RoutesRPKIInvalidPage(_ context.Context, localASN int64, offset, limit int) (birdc.RoutePage, error) {
-	return f.lookup("rpki-invalid")
+	return f.lookup("rpki-invalid", birdc.RoutePageQuery{Offset: offset, Limit: limit})
 }
 func (f *fakeClient) RoutesRPKIInvalidCount(_ context.Context, localASN int64) ([]birdc.RouteCountEntry, error) {
 	if f.routeErr != nil {
@@ -194,10 +198,14 @@ func (f *fakeClient) RoutesRPKIInvalidCount(_ context.Context, localASN int64) (
 	}
 	return f.invalidCounts, nil
 }
-func (f *fakeClient) lookup(key string) (birdc.RoutePage, error) {
+func (f *fakeClient) lookup(key string, query birdc.RoutePageQuery) (birdc.RoutePage, error) {
 	f.routeCalls = append(f.routeCalls, key)
+	f.routeQueries = append(f.routeQueries, query)
 	if f.routeErr != nil {
 		return birdc.RoutePage{}, f.routeErr
+	}
+	if f.routeLookup != nil {
+		return f.routeLookup(key, query)
 	}
 	return birdc.RoutePage{Tables: f.routes[key]}, nil
 }

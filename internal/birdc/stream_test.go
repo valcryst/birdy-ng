@@ -181,7 +181,7 @@ func TestStreamRoutesStopsEarly(t *testing.T) {
 // have produced the attributes it asserts on.
 func TestRoutesByProtocolPageBird3(t *testing.T) {
 	srv := startFakeBirdServer(t, fixtureBird3ShowRouteProtocolAllWrapped)
-	page, err := pageClient(srv.path, Mode3).RoutesByProtocolPage(context.Background(), "static4", true, 0, 10)
+	page, err := pageClient(srv.path, Mode3).RoutesByProtocolPage(context.Background(), "static4", RoutePageQuery{All: true, Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}

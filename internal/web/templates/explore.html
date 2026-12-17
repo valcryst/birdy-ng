@@ -61,6 +61,14 @@
 										<div class="lg-peer-status" role="status"></div>
 									</div>
 								</div>
+								<div class="field lg-query-family">
+									<label for="family">Address family</label>
+									<select id="family" name="family">
+										<option value="">All families</option>
+										<option value="ipv4" {{if eq .Family "ipv4"}}selected{{end}}>IPv4</option>
+										<option value="ipv6" {{if eq .Family "ipv6"}}selected{{end}}>IPv6</option>
+									</select>
+								</div>
 								<button class="btn btn-primary" type="submit">{{template "icon-search"}}Query</button>
 								<label class="check">
 									<input type="checkbox" name="all" value="1" {{if .All}}checked{{end}}> show all attributes
@@ -74,9 +82,9 @@
 				<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>
 				{{end}}
 
-				{{if .Ran}}
+				{{if and .Ran (not .Err)}}
 					{{if not .Tables}}
-					<div class="card"><div class="empty">No matching routes. Check the peer name or prefix, or try &ldquo;show all&rdquo; to include non-best paths.</div></div>
+					<div class="card"><div class="empty">No matching routes. {{if .Family}}Try All families, or check the peer name or prefix.{{else}}Check the peer name or prefix, or try &ldquo;show all&rdquo; to include non-best paths.{{end}}</div></div>
 					{{else}}
 					<div class="card" id="lg-results-controls" hidden>
 						<div class="card-header">
@@ -84,7 +92,6 @@
 							<div class="lg-results-filters">
 								<select data-route-filter="type" aria-label="Filter by route type"><option value="">All route types</option></select>
 								<select data-route-filter="protocol" aria-label="Filter by protocol"><option value="">All protocols</option></select>
-								<select data-route-filter="family" aria-label="Filter by address family"><option value="">All families</option></select>
 								<select data-route-filter="best" aria-label="Filter by best route status"><option value="">All paths</option></select>
 							</div>
 						</div>
@@ -98,10 +105,9 @@
 						<table>
 							<thead><tr><th>Network</th><th>Type</th><th>Protocol</th><th>Since</th><th>Best</th><th class="num">Pref</th><th>AS path</th><th>Next hop</th></tr></thead>
 							{{range .Routes}}
-							{{$family := .AddressFamily}}
-							<tbody data-lg-route data-type="{{.Type}}" data-protocol="{{.Protocol}}" data-family="{{$family}}" data-best="{{if .Primary}}Best only{{else}}Non-best only{{end}}">
+							<tbody data-lg-route data-type="{{.Type}}" data-protocol="{{.Protocol}}" data-best="{{if .Primary}}Best only{{else}}Non-best only{{end}}">
 								<tr>
-									<td class="mono">{{if $family}}<a class="lg-trace-link" href="/lg?tab=trace&amp;target={{.Network}}" aria-label="Trace AS paths for {{.Network}}">{{.Network}}</a>{{else}}{{.Network}}{{end}}</td>
+									<td class="mono">{{if .HasIPPrefix}}<a class="lg-trace-link" href="/lg?tab=trace&amp;target={{.Network}}" aria-label="Trace AS paths for {{.Network}}">{{.Network}}</a>{{else}}{{.Network}}{{end}}</td>
 									<td>{{.Type}}</td>
 									<td class="mono">{{.Protocol}}</td>
 									<td class="mono">{{.Since}}</td>
@@ -325,7 +331,7 @@
 	</div>
 </div>
 <script src="/static/tabs.js"></script>
-<script src="/static/explore.js?v=dev-ui1"></script>
+<script src="/static/explore.js?v=dev-ui2"></script>
 <script src="/static/trace.js?v=dev-ui9"></script>
 </body>
 </html>

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // lgRoute is a route decorated with its decoded communities for display.
@@ -21,15 +22,9 @@ type lgRoute struct {
 	Comms []commChip
 }
 
-func (r lgRoute) AddressFamily() string {
-	prefix, err := netip.ParsePrefix(r.Network)
-	if err != nil {
-		return ""
-	}
-	if prefix.Addr().Is4() {
-		return "IPv4"
-	}
-	return "IPv6"
+func (r lgRoute) HasIPPrefix() bool {
+	_, err := netip.ParsePrefix(r.Network)
+	return err == nil
 }
 
 // lgTable groups decorated routes for one BIRD table.
@@ -46,6 +41,9 @@ type LGView struct {
 	Remote bool   `json:"-"`
 	Type   string `json:"type"`
 	Target string `json:"target"`
+	// Family is "ipv4", "ipv6" or empty for all; a target echoes it so an older
+	// peer that ignores the filter is caught.
+	Family string `json:"family,omitempty"`
 	All    bool   `json:"all"`
 	// Table restricts a prefix lookup to one routing table; empty keeps BIRD's
 	// default tables. A target echoes it back so a node that ignores it is caught.
@@ -82,6 +80,7 @@ func (s *Server) runLookingGlass(r *http.Request) LGView {
 		ReadOnly: s.readOnly,
 		Type:     r.URL.Query().Get("type"),
 		Target:   strings.TrimSpace(r.URL.Query().Get("target")),
+		Family:   r.URL.Query().Get("family"),
 		All:      r.URL.Query().Get("all") == "1",
 		Table:    strings.TrimSpace(r.URL.Query().Get("table")),
 		Offset:   offset,
@@ -112,6 +111,12 @@ func (s *Server) answerLookingGlass(r *http.Request, v LGView) LGView {
 		v.Err = "unknown query type"
 		return v
 	}
+	switch v.Family {
+	case "", store.FamilyV4, store.FamilyV6:
+	default:
+		v.Err = "unknown address family"
+		return v
+	}
 	if v.Table != "" {
 		if v.Type != "for" {
 			v.Err = "a routing table applies to a prefix lookup only"
@@ -128,22 +133,39 @@ func (s *Server) answerLookingGlass(r *http.Request, v LGView) LGView {
 	return s.localLookingGlass(r, v)
 }
 
+func routeFamily(family string) birdc.RouteFamily {
+	switch family {
+	case store.FamilyV4:
+		return birdc.RouteFamilyIPv4
+	case store.FamilyV6:
+		return birdc.RouteFamilyIPv6
+	default:
+		return birdc.RouteFamilyAny
+	}
+}
+
 func (s *Server) localLookingGlass(r *http.Request, v LGView) LGView {
+	query := birdc.RoutePageQuery{
+		All:    v.All,
+		Family: routeFamily(v.Family),
+		Offset: v.Offset,
+		Limit:  v.Limit,
+	}
 	var page birdc.RoutePage
 	var err error
 	switch v.Type {
 	case "for":
 		if v.Table != "" {
-			page, err = s.client.RoutesForTablePage(r.Context(), v.Target, v.Table, v.All, v.Offset, v.Limit)
+			page, err = s.client.RoutesForTablePage(r.Context(), v.Target, v.Table, query)
 			break
 		}
-		page, err = s.client.RoutesForPage(r.Context(), v.Target, v.All, v.Offset, v.Limit)
+		page, err = s.client.RoutesForPage(r.Context(), v.Target, query)
 	case "protocol":
-		page, err = s.client.RoutesByProtocolPage(r.Context(), v.Target, v.All, v.Offset, v.Limit)
+		page, err = s.client.RoutesByProtocolPage(r.Context(), v.Target, query)
 	case "export":
-		page, err = s.client.RoutesExportPage(r.Context(), v.Target, v.All, v.Offset, v.Limit)
+		page, err = s.client.RoutesExportPage(r.Context(), v.Target, query)
 	case "noexport":
-		page, err = s.client.RoutesNoExportPage(r.Context(), v.Target, v.All, v.Offset, v.Limit)
+		page, err = s.client.RoutesNoExportPage(r.Context(), v.Target, query)
 	}
 	v.Ran = true
 	if err != nil {
@@ -174,6 +196,7 @@ var errRemoteLGView = errors.New("the remote Birdy returned invalid looking-glas
 type remoteLGAnswer struct {
 	Type    *string          `json:"type"`
 	Target  *string          `json:"target"`
+	Family  *string          `json:"family"`
 	All     *bool            `json:"all"`
 	Table   *string          `json:"table"`
 	Offset  *int             `json:"offset"`
@@ -258,6 +281,9 @@ func decodeRemoteLG(body []byte, sent LGView) (remoteLGAnswer, error) {
 	if sent.Table != "" && (answer.Table == nil || *answer.Table != sent.Table) {
 		return remoteLGAnswer{}, errors.New("the answer does not echo the routing table")
 	}
+	if sent.Family != "" && (answer.Family == nil || *answer.Family != sent.Family) {
+		return remoteLGAnswer{}, errors.New("the answer does not echo the address family")
+	}
 	if !*answer.Ran {
 		return remoteLGAnswer{}, errors.New("the answer reports no finished query")
 	}
@@ -287,8 +313,8 @@ func (a remoteLGAnswer) tables() []lgTable {
 	return out
 }
 
-// Only the five query-form parameters travel: a tab marker or a stray parameter
-// from the browser never reaches the target.
+// Only query-form parameters travel: a tab marker or a stray parameter from
+// the browser never reaches the target.
 func lookingGlassQuery(v LGView) url.Values {
 	all := "0"
 	if v.All {
@@ -297,6 +323,9 @@ func lookingGlassQuery(v LGView) url.Values {
 	q := url.Values{}
 	q.Set("type", v.Type)
 	q.Set("target", v.Target)
+	if v.Family != "" {
+		q.Set("family", v.Family)
+	}
 	q.Set("all", all)
 	q.Set("offset", strconv.Itoa(v.Offset))
 	q.Set("limit", strconv.Itoa(v.Limit))

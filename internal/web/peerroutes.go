@@ -43,15 +43,16 @@ func (s *Server) apiPeerRoutes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	query := birdc.RoutePageQuery{Offset: offset, Limit: limit}
 	var page birdc.RoutePage
 	var err error
 	switch dir {
 	case "protocol":
-		page, err = s.client.RoutesByProtocolPage(r.Context(), name, false, offset, limit)
+		page, err = s.client.RoutesByProtocolPage(r.Context(), name, query)
 	case "export":
-		page, err = s.client.RoutesExportPage(r.Context(), name, false, offset, limit)
+		page, err = s.client.RoutesExportPage(r.Context(), name, query)
 	case "noexport":
-		page, err = s.client.RoutesNoExportPage(r.Context(), name, false, offset, limit)
+		page, err = s.client.RoutesNoExportPage(r.Context(), name, query)
 	}
 	if err != nil {
 		v.Err = err.Error()

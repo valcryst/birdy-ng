@@ -119,6 +119,10 @@
 
   form.addEventListener('change', (event) => {
     if (event.target.name === 'type') syncQuery();
+    if (event.target.name === 'family') {
+      if (typeof form.requestSubmit === 'function') form.requestSubmit();
+      else form.submit();
+    }
   });
   window.addEventListener('pageshow', syncQuery);
   syncQuery();

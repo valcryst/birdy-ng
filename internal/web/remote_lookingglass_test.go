@@ -33,9 +33,9 @@ func newRecordingLookingGlassTarget(t *testing.T) (*httptest.Server, chan url.Va
 		offset, _ := strconv.Atoi(q.Get("offset"))
 		limit, _ := strconv.Atoi(q.Get("limit"))
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"type":%q,"target":%q,"all":%t,"ran":true,"offset":%d,"limit":%d,"hasMore":false,`+
+		fmt.Fprintf(w, `{"type":%q,"target":%q,"family":%q,"all":%t,"ran":true,"offset":%d,"limit":%d,"hasMore":false,`+
 			`"tables":[{"Name":"master4","Routes":[{"Network":"203.0.113.0/24","Protocol":"remote_v4"}]}]}`,
-			q.Get("type"), q.Get("target"), q.Get("all") == "1", offset, limit)
+			q.Get("type"), q.Get("target"), q.Get("family"), q.Get("all") == "1", offset, limit)
 	}))
 	t.Cleanup(target.Close)
 	return target, queries
@@ -98,6 +98,44 @@ func TestRemoteLookingGlassForwardsTheQueryAndNothingElse(t *testing.T) {
 	}
 }
 
+func TestRemoteLookingGlassFamilyFilterStaysInPager(t *testing.T) {
+	target, queries := newRecordingLookingGlassTarget(t)
+	env := newRemoteSelectionEnv(t, target)
+
+	w := env.do(t, http.MethodGet, "/lg?tab=routes&type=protocol&target=remote_v4&all=1&family=ipv6&offset=50&limit=10")
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /lg: %d", w.Code)
+	}
+	wantQuery := url.Values{
+		"type": {"protocol"}, "target": {"remote_v4"}, "family": {"ipv6"},
+		"all": {"1"}, "offset": {"50"}, "limit": {"10"},
+	}
+	select {
+	case got := <-queries:
+		if got.Encode() != wantQuery.Encode() {
+			t.Errorf("the target was asked %q, want %q", got.Encode(), wantQuery.Encode())
+		}
+	default:
+		t.Fatal("the remote page never asked the target")
+	}
+
+	body := w.Body.String()
+	for _, want := range []string{
+		"203.0.113.0/24",
+		"rows 51–51",
+		"<option value=\"ipv6\" selected>IPv6</option>",
+		"<option value=\"ipv4\" >IPv4</option>",
+		"href=\"/lg?all=1&amp;family=ipv6&amp;limit=10&amp;offset=0&amp;tab=routes&amp;target=remote_v4&amp;type=protocol\"",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the remote page lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "card-danger") {
+		t.Error("the active family query is reported as an error")
+	}
+}
+
 func TestRemoteLookingGlassFormChecksComeFirst(t *testing.T) {
 	target, queries := newRecordingLookingGlassTarget(t)
 	env := newRemoteSelectionEnv(t, target)
@@ -110,6 +148,7 @@ func TestRemoteLookingGlassFormChecksComeFirst(t *testing.T) {
 	}{
 		{name: "no target", path: "/lg?type=protocol&offset=50&limit=10", value: ""},
 		{name: "unknown type", path: "/lg?type=bogus&target=remote_v4", value: "remote_v4", wantErr: "unknown query type"},
+		{name: "unknown family", path: "/lg?type=protocol&target=remote_v4&family=v4", value: "remote_v4", wantErr: "unknown address family"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := len(env.env.fc.routeCalls)
@@ -149,18 +188,20 @@ func TestRemoteLookingGlassFormChecksComeFirst(t *testing.T) {
 }
 
 func TestRemoteLookingGlassRejectsAnAnswerThatIsNotTheQuery(t *testing.T) {
-	for _, tc := range []struct{ name, body string }{
+	for _, tc := range []struct{ name, body, query string }{
 		{name: "another target", body: `{"type":"protocol","target":"other_v4","all":false,"offset":50,"limit":10,"ran":true,"hasMore":false,"tables":[]}`},
 		{name: "another offset", body: `{"type":"protocol","target":"remote_v4","all":false,"offset":0,"limit":10,"ran":true,"hasMore":false,"tables":[]}`},
 		{name: "missing paging fields", body: `{"type":"protocol","target":"remote_v4","all":false,"ran":true,"hasMore":false,"tables":[]}`},
 		{name: "ran false", body: `{"type":"protocol","target":"remote_v4","all":false,"offset":50,"limit":10,"ran":false,"hasMore":false,"tables":[]}`},
 		{name: "null table", body: `{"type":"protocol","target":"remote_v4","all":false,"offset":50,"limit":10,"ran":true,"hasMore":false,"tables":[null]}`},
 		{name: "null route", body: `{"type":"protocol","target":"remote_v4","all":false,"offset":50,"limit":10,"ran":true,"hasMore":false,"tables":[{"Name":"master4","Routes":[null]}]}`},
+		{name: "missing family echo", body: `{"type":"protocol","target":"remote_v4","all":false,"offset":50,"limit":10,"ran":true,"hasMore":false,"tables":[]}`, query: "&family=ipv6"},
+		{name: "another family echo", body: `{"type":"protocol","target":"remote_v4","family":"ipv4","all":false,"offset":50,"limit":10,"ran":true,"hasMore":false,"tables":[]}`, query: "&family=ipv6"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newRemoteSelectionEnv(t, newAnsweringLookingGlassTarget(t, tc.body))
 			before := len(env.env.fc.routeCalls)
-			page := env.do(t, http.MethodGet, "/lg?type=protocol&target=remote_v4&offset=50&limit=10").Body.String()
+			page := env.do(t, http.MethodGet, "/lg?type=protocol&target=remote_v4&offset=50&limit=10"+tc.query).Body.String()
 			if !strings.Contains(page, remoteLGFailure) || !strings.Contains(page, errRemoteLGView.Error()) {
 				t.Error("the page does not report the invalid answer")
 			}

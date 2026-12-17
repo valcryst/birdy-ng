@@ -33,12 +33,12 @@ import (
 // loading millions of routes into memory to answer one query.
 type birdClient interface {
 	ProtocolDetail(ctx context.Context, name string) (birdc.ProtocolDetail, error)
-	RoutesForPage(ctx context.Context, prefixOrIP string, all bool, offset, limit int) (birdc.RoutePage, error)
-	RoutesForTablePage(ctx context.Context, prefixOrIP, table string, all bool, offset, limit int) (birdc.RoutePage, error)
+	RoutesForPage(ctx context.Context, prefixOrIP string, query birdc.RoutePageQuery) (birdc.RoutePage, error)
+	RoutesForTablePage(ctx context.Context, prefixOrIP, table string, query birdc.RoutePageQuery) (birdc.RoutePage, error)
 	RoutingTables(ctx context.Context) ([]string, error)
-	RoutesByProtocolPage(ctx context.Context, name string, all bool, offset, limit int) (birdc.RoutePage, error)
-	RoutesExportPage(ctx context.Context, name string, all bool, offset, limit int) (birdc.RoutePage, error)
-	RoutesNoExportPage(ctx context.Context, name string, all bool, offset, limit int) (birdc.RoutePage, error)
+	RoutesByProtocolPage(ctx context.Context, name string, query birdc.RoutePageQuery) (birdc.RoutePage, error)
+	RoutesExportPage(ctx context.Context, name string, query birdc.RoutePageQuery) (birdc.RoutePage, error)
+	RoutesNoExportPage(ctx context.Context, name string, query birdc.RoutePageQuery) (birdc.RoutePage, error)
 	RoutesRPKIInvalidPage(ctx context.Context, localASN int64, offset, limit int) (birdc.RoutePage, error)
 	// RoutesRPKIInvalidCount is how many there are in total — BIRD counts them, so
 	// the dry run can answer "how many would I drop" without listing them all.

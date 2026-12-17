@@ -245,6 +245,43 @@ func (c *Client) runRouteQuery(ctx context.Context, cmd string) ([]RouteTable, e
 	return ParseRoutesWithMode(r, c.mode)
 }
 
+// RouteFamily selects one address family for a paginated route query. BIRD
+// applies the condition before sending routes, so offset and limit count only
+// matching entries.
+type RouteFamily uint8
+
+const (
+	RouteFamilyAny RouteFamily = iota
+	RouteFamilyIPv4
+	RouteFamilyIPv6
+)
+
+type RoutePageQuery struct {
+	All    bool
+	Family RouteFamily
+	Offset int
+	Limit  int
+}
+
+func (f RouteFamily) whereClause() string {
+	switch f {
+	case RouteFamilyIPv4:
+		return " where net.type = NET_IP4"
+	case RouteFamilyIPv6:
+		return " where net.type = NET_IP6"
+	default:
+		return ""
+	}
+}
+
+func (q RoutePageQuery) commandArgs() string {
+	args := q.Family.whereClause()
+	if q.All {
+		args += " all"
+	}
+	return args
+}
+
 // The Page variants below back paginated UI (peer route listings, looking
 // glass). Each opens its own short-lived connection via streamRoutes and
 // stops reading as soon as it has the requested page — a peer carrying a
@@ -252,32 +289,26 @@ func (c *Client) runRouteQuery(ctx context.Context, cmd string) ([]RouteTable, e
 // show page one.
 
 // RoutesForPage is the paginated form of RoutesFor.
-func (c *Client) RoutesForPage(ctx context.Context, prefixOrIP string, all bool, offset, limit int) (RoutePage, error) {
+func (c *Client) RoutesForPage(ctx context.Context, prefixOrIP string, query RoutePageQuery) (RoutePage, error) {
 	if err := validPrefixOrIP(prefixOrIP); err != nil {
 		return RoutePage{}, err
 	}
-	cmd := fmt.Sprintf("show route for %s", prefixOrIP)
-	if all {
-		cmd += " all"
-	}
-	return c.paginate(ctx, cmd, offset, limit)
+	cmd := fmt.Sprintf("show route for %s", prefixOrIP) + query.commandArgs()
+	return c.paginate(ctx, cmd, query.Offset, query.Limit)
 }
 
 // RoutesForTablePage is RoutesForPage asked of one routing table. BIRD does the
 // restriction ("show route for <prefix> table <name> all"); filtering a default
 // answer afterwards would page through the wrong routes.
-func (c *Client) RoutesForTablePage(ctx context.Context, prefixOrIP, table string, all bool, offset, limit int) (RoutePage, error) {
+func (c *Client) RoutesForTablePage(ctx context.Context, prefixOrIP, table string, query RoutePageQuery) (RoutePage, error) {
 	if err := validPrefixOrIP(prefixOrIP); err != nil {
 		return RoutePage{}, err
 	}
 	if err := ValidateRoutingTableName(table); err != nil {
 		return RoutePage{}, err
 	}
-	cmd := fmt.Sprintf("show route for %s table %s", prefixOrIP, table)
-	if all {
-		cmd += " all"
-	}
-	return c.paginate(ctx, cmd, offset, limit)
+	cmd := fmt.Sprintf("show route for %s table %s", prefixOrIP, table) + query.commandArgs()
+	return c.paginate(ctx, cmd, query.Offset, query.Limit)
 }
 
 // RoutingTables runs "show symbols table", the one answer that lists every
@@ -296,19 +327,19 @@ func (c *Client) RoutingTables(ctx context.Context) ([]string, error) {
 // RoutesByProtocolPage is the paginated form of RoutesByProtocol. With all=true
 // it requests per-route attributes ("show route protocol X all"), so the caller
 // can see communities and path attributes.
-func (c *Client) RoutesByProtocolPage(ctx context.Context, name string, all bool, offset, limit int) (RoutePage, error) {
+func (c *Client) RoutesByProtocolPage(ctx context.Context, name string, query RoutePageQuery) (RoutePage, error) {
 	if err := ValidateProtocolName(name); err != nil {
 		return RoutePage{}, err
 	}
-	return c.paginate(ctx, routeCmd("show route protocol %s", name, all), offset, limit)
+	return c.paginate(ctx, routeCmd("show route protocol %s", name, query), query.Offset, query.Limit)
 }
 
 // RoutesExportPage is the paginated form of RoutesExport.
-func (c *Client) RoutesExportPage(ctx context.Context, name string, all bool, offset, limit int) (RoutePage, error) {
+func (c *Client) RoutesExportPage(ctx context.Context, name string, query RoutePageQuery) (RoutePage, error) {
 	if err := ValidateProtocolName(name); err != nil {
 		return RoutePage{}, err
 	}
-	return c.paginate(ctx, routeCmd("show route export %s", name, all), offset, limit)
+	return c.paginate(ctx, routeCmd("show route export %s", name, query), query.Offset, query.Limit)
 }
 
 // RoutesRPKIInvalidPage pages the routes carrying the RPKI_INVALID large
@@ -345,19 +376,13 @@ func (c *Client) RoutesRPKIInvalidCount(ctx context.Context, localASN int64) ([]
 }
 
 // RoutesNoExportPage is the paginated form of RoutesNoExport.
-func (c *Client) RoutesNoExportPage(ctx context.Context, name string, all bool, offset, limit int) (RoutePage, error) {
+func (c *Client) RoutesNoExportPage(ctx context.Context, name string, query RoutePageQuery) (RoutePage, error) {
 	if err := ValidateProtocolName(name); err != nil {
 		return RoutePage{}, err
 	}
-	return c.paginate(ctx, routeCmd("show route noexport %s", name, all), offset, limit)
+	return c.paginate(ctx, routeCmd("show route noexport %s", name, query), query.Offset, query.Limit)
 }
 
-// routeCmd formats a "show route ..." command, appending " all" to request the
-// per-route attribute block when wanted.
-func routeCmd(format, name string, all bool) string {
-	cmd := fmt.Sprintf(format, name)
-	if all {
-		cmd += " all"
-	}
-	return cmd
+func routeCmd(format, name string, query RoutePageQuery) string {
+	return fmt.Sprintf(format, name) + query.commandArgs()
 }

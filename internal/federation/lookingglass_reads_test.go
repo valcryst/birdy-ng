@@ -22,7 +22,7 @@ func TestFetchLookingGlassForwardsTheLookingGlassQuery(t *testing.T) {
 	defer srv.Close()
 
 	query := url.Values{
-		"type": {"protocol"}, "target": {"remote_v4"}, "all": {"1"},
+		"type": {"protocol"}, "target": {"remote_v4"}, "family": {"ipv6"}, "all": {"1"},
 		"offset": {"50"}, "limit": {"50"},
 		// Neither of these is the looking glass's: they stay here.
 		"tab": {"diag"}, "junk": {"1"},
@@ -35,7 +35,7 @@ func TestFetchLookingGlassForwardsTheLookingGlassQuery(t *testing.T) {
 	if got.path != "/api/lg" {
 		t.Errorf("requested %q, want /api/lg", got.path)
 	}
-	if want := "all=1&limit=50&offset=50&target=remote_v4&type=protocol"; got.rawQuery != want {
+	if want := "all=1&family=ipv6&limit=50&offset=50&target=remote_v4&type=protocol"; got.rawQuery != want {
 		t.Errorf("forwarded %q, want %q", got.rawQuery, want)
 	}
 	if got.auth != "Bearer secret" || got.accept != "application/json" || got.cookie != "" || got.fetchSite != "" {

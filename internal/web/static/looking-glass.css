@@ -14,8 +14,9 @@
 .lg-query-options .btn:has([value="export"]) { --query-icon: url("/static/icons/export.svg"); }
 .lg-query-options .btn:has([value="noexport"]) { --query-icon: url("/static/icons/warning.svg"); }
 .lg-query-target { width: 280px; min-width: 0; margin: 0; }
+.lg-query-family { width: 150px; min-width: 0; margin: 0; }
 .lg-query-entry :is(.btn, .check) { flex: none; }
-.lg-query-entry :is(.lg-query-target input[type=text], .btn, .check) { min-height: max(var(--control-height), 35px); }
+.lg-query-entry :is(.lg-query-target input[type=text], .lg-query-family select, .btn, .check) { min-height: max(var(--control-height), 35px); }
 .lg-query-entry .check { margin-inline-start: var(--space-1); }
 @container lg-routes (max-width: 430px) {
 	.lg-query-target { flex: 1 1 calc(100% - 6rem); max-width: 280px; }
