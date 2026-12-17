@@ -125,8 +125,8 @@
 		{{if remoteLink . "/timeline"}}<a href="/timeline" title="Timeline" class="{{if eq .Active "timeline"}}active{{end}}">{{template "icon-clock"}}<span class="nav-copy">Timeline</span></a>{{end}}
 
 		<div class="nav-label">Manage</div>
-		{{if remoteLink . "/peers"}}<a href="/peers" title="Peers" class="{{if eq (navGroup .Active) "peers"}}active{{end}}">{{template "icon-peers"}}<span class="nav-copy">Peers</span></a>{{end}}
-		{{if and (eq (navGroup .Active) "peers") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/peers"{{subnavCurrent .Active "peers/all"}}>All peers</a><a href="/peers/templates"{{subnavCurrent .Active "peers/templates"}}>Templates</a><a href="/peers/new"{{subnavCurrent .Active "peers/new"}}>Add peer</a></div>{{end}}
+		{{if remoteLink . "/peers"}}<a href="/peers" title="BGP Peers" class="{{if eq (navGroup .Active) "peers"}}active{{end}}">{{template "icon-peers"}}<span class="nav-copy">BGP Peers</span></a>{{end}}
+		{{if and (eq (navGroup .Active) "peers") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/peers"{{subnavCurrent .Active "peers/all"}}>Peers</a><a href="/peers/templates"{{subnavCurrent .Active "peers/templates"}}>Templates</a></div>{{end}}
 		{{if remoteLink . "/policies"}}
 		<a href="/policies" title="Policies" class="{{if eq (navGroup .Active) "policies"}}active{{end}}">{{template "icon-filter"}}<span class="nav-copy">Policies</span></a>
 		{{if and (eq (navGroup .Active) "policies") (not (remoteView .))}}

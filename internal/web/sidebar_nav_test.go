@@ -6,17 +6,16 @@ import (
 	"testing"
 )
 
-// The sidebar sub-navigation is markup, but which entry it marks is a page's
-// declaration: every page names its entry in Active, and a page that forgets
-// leaves the operator without a marker. This crawls one page per entry.
+// Check the section highlight separately from the current link: a form can
+// belong to a section without having its own sidebar entry.
 func TestSidebarMarksThePageYouAreOn(t *testing.T) {
 	tests := []struct {
 		path, group, entry string
 	}{
-		{"/peers", "Peers", "/peers"},
-		{"/peers/new", "Peers", "/peers/new"},
-		{"/peers/templates", "Peers", "/peers/templates"},
-		{"/peers/templates/new", "Peers", "/peers/templates"},
+		{"/peers", "BGP Peers", "/peers"},
+		{"/peers/new", "BGP Peers", ""},
+		{"/peers/templates", "BGP Peers", "/peers/templates"},
+		{"/peers/templates/new", "BGP Peers", "/peers/templates"},
 		{"/policies", "Policies", "/policies"},
 		{"/policies/new", "Policies", "/policies"},
 		{"/policies/pipes", "Policies", "/policies/pipes"},
@@ -43,6 +42,12 @@ func TestSidebarMarksThePageYouAreOn(t *testing.T) {
 				t.Errorf("%s does not tint the %s group", tt.path, tt.group)
 			}
 			subnav := sidebarSubnav(t, body)
+			if tt.entry == "" {
+				if strings.Contains(subnav, `aria-current="page"`) {
+					t.Errorf("%s has no sidebar entry to mark as current: %s", tt.path, subnav)
+				}
+				return
+			}
 			if got := strings.Count(subnav, `aria-current="page"`); got != 1 {
 				t.Fatalf("%s marks %d entries as current, want 1: %s", tt.path, got, subnav)
 			}
@@ -96,9 +101,16 @@ func TestAdaptivePolicySidebar(t *testing.T) {
 func TestPeersSubnavStaysInsideThePeersGroup(t *testing.T) {
 	env := newTestEnv(t, false)
 	rec := env.do(t, http.MethodGet, "/peers", nil)
-	subnav := sidebarSubnav(t, rec.Body.String())
+	body := rec.Body.String()
+	subnav := sidebarSubnav(t, body)
 	if strings.Contains(subnav, `href="/changes"`) {
 		t.Errorf("the peers sub-navigation links into the changes group: %s", subnav)
+	}
+	if !strings.Contains(subnav, `>Peers</a>`) || strings.Contains(subnav, `href="/peers/new"`) {
+		t.Errorf("unexpected Peers sidebar entries: %s", subnav)
+	}
+	if !strings.Contains(body, `class="btn btn-success" href="/peers/new"`) {
+		t.Error("the Peers page is missing its Add peer button")
 	}
 }
 
