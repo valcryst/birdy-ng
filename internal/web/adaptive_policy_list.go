@@ -82,7 +82,7 @@ func (s *Server) handleAdaptivePoliciesList(w http.ResponseWriter, r *http.Reque
 		v.Draft = &held.Status
 	}
 	v.DraftView = held.Status.ViewToken
-	v.CanEdit = err == nil && adaptiveObjectRefusal(v.Draft) == ""
+	v.CanEdit = !v.ReadOnly && err == nil && adaptiveObjectRefusal(v.Draft) == ""
 	if v.Active == "policies/functions" {
 		v.Functions = pageModelRowsRecovering(r, "offset", adaptiveFunctionRows(source.parsed, held.Pending), &v.Pager)
 	} else {

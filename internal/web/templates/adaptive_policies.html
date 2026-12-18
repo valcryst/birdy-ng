@@ -65,7 +65,8 @@
 							<td class="row-actions">
 								{{if and $.CanEdit (not .ReadOnlyReason) (not .PendingRemoval)}}
 								<a class="icon-action a-primary" href="/policies/functions/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
-								{{if not .PendingCreate}}<form method="post" action="/policies/functions/{{.Name}}/delete" data-confirm="Stage the removal of function {{.Name}}?">
+								{{if not .PendingCreate}}<a class="icon-action" href="/policies/functions/new?clone={{.Name}}" title="Clone {{.Name}}" aria-label="Clone {{.Name}}">{{template "icon-copy"}}</a>
+								<form method="post" action="/policies/functions/{{.Name}}/delete" data-confirm="Stage the removal of function {{.Name}}?">
 									<input type="hidden" name="draftView" value="{{$.DraftView}}">
 									<button type="submit" class="icon-action a-danger" title="Stage the removal of {{.Name}}" aria-label="Remove {{.Name}}">{{template "icon-trash"}}</button>
 								</form>{{end}}
@@ -109,6 +110,7 @@
 							<td class="row-actions">
 								{{if and $.CanEdit (not .ReadOnlyReason)}}
 								<a class="icon-action a-primary" href="/policies/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
+								{{if not .PendingRemoval}}<a class="icon-action" href="/policies/new?clone={{.Name}}" title="Clone {{.Name}}" aria-label="Clone {{.Name}}">{{template "icon-copy"}}</a>{{end}}
 								<form method="post" action="/policies/{{.Name}}/delete" data-confirm="Stage the removal of filter {{.Name}}?">
 									<input type="hidden" name="draftView" value="{{$.DraftView}}">
 									<button type="submit" class="icon-action a-danger" title="Stage the removal of {{.Name}}" aria-label="Remove {{.Name}}">{{template "icon-trash"}}</button>

@@ -18,6 +18,7 @@ type FunctionDraft struct {
 	File      string
 	Signature *string
 	Body      *string
+	CloneFrom string `json:",omitempty"`
 }
 
 // applyFunctions writes or removes the named functions a draft changes. The text is
@@ -59,11 +60,15 @@ func (u *draftBuilder) createFunction(draft FunctionDraft, object string, polici
 	if !ok {
 		return
 	}
+	block := FunctionBlockText(draft.Name, signature, body)
+	if draft.CloneFrom != "" {
+		u.insertPolicyClone(declaration{kind: declareFunction, name: draft.CloneFrom}, object, tierFunction, block)
+		return
+	}
 	file, ok := u.filterTargetFile(draft.File, object)
 	if !ok {
 		return
 	}
-	block := FunctionBlockText(draft.Name, signature, body)
 	if anchor, ok := u.firstCallerAnchor(file, draft.Name, policies); ok {
 		u.planAt(anchor).addBlock(tierFunction, block+"\n")
 		return

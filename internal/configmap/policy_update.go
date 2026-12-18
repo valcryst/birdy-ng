@@ -2,6 +2,32 @@ package configmap
 
 import "github.com/valcryst/birdy-ng/internal/birdcfg"
 
+func (u *draftBuilder) checkPolicyCloneSources(draft Draft) {
+	removed := make(map[declaration]bool)
+	for _, function := range draft.Functions {
+		if function.Kind == ChangeDelete {
+			removed[declaration{kind: declareFunction, name: function.Name}] = true
+		}
+	}
+	for _, filter := range draft.Policies {
+		if filter.Kind == ChangeDelete {
+			removed[declaration{kind: declareFilter, name: filter.Name}] = true
+		}
+	}
+	for _, function := range draft.Functions {
+		if function.Kind == ChangeCreate && removed[declaration{kind: declareFunction, name: function.CloneFrom}] {
+			u.block("function "+function.Name, "", reasonCloneSourceRemoved, birdcfg.Span{})
+		}
+	}
+	for _, filter := range draft.Policies {
+		if filter.Kind == ChangeCreate && removed[declaration{kind: declareFilter, name: filter.CloneFrom}] {
+			u.block("filter "+filter.Name, "", reasonCloneSourceRemoved, birdcfg.Span{})
+		}
+	}
+}
+
+const reasonCloneSourceRemoved = "apply the clone before removing its source; the copy is placed next to the original"
+
 // applyPolicies writes or removes the named filters a draft changes. The body is
 // code the operator entered, so it is written verbatim and only after the parser
 // has read it back as exactly one filter block.
@@ -38,6 +64,10 @@ func (u *draftBuilder) createFilter(draft PolicyDraft, object string) {
 	if !ok {
 		return
 	}
+	if draft.CloneFrom != "" {
+		u.insertPolicyClone(declaration{kind: declareFilter, name: draft.CloneFrom}, object, tierFilter, FilterBlockText(draft.Name, body))
+		return
+	}
 	file, ok := u.filterTargetFile(draft.File, object)
 	if !ok {
 		return
@@ -47,6 +77,15 @@ func (u *draftBuilder) createFilter(draft PolicyDraft, object string) {
 		return
 	}
 	u.planAt(beforeFirstStatement(file)).addBlock(tierFilter, FilterBlockText(draft.Name, body)+"\n")
+}
+
+func (u *draftBuilder) insertPolicyClone(source declaration, object string, tier blockTier, block string) {
+	ref, ok := u.resolve(source, object, "", "the clone source is no longer declared")
+	if !ok {
+		return
+	}
+	// The source declaration is where the copied code's dependencies are already in scope.
+	u.planAt(beforeStatement(ref.file, ref.node)).addBlock(tier, block+"\n")
 }
 
 // writeStructuredFilter puts a filter in front of the file's first BGP protocol or

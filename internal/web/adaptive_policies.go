@@ -31,11 +31,12 @@ type adaptivePolicyFile struct {
 }
 
 type adaptivePolicyFormView struct {
-	Active   string
-	ReadOnly bool
-	Flash    string
-	IsNew    bool
-	Name     string
+	Active    string
+	ReadOnly  bool
+	Flash     string
+	IsNew     bool
+	Name      string
+	CloneFrom string
 	// Files and File are the create-only placement choice: a filter has to be
 	// read after the functions it calls and before the channels that name it.
 	Files []adaptivePolicyFile
@@ -64,7 +65,7 @@ type adaptivePolicyFormView struct {
 // form for a filter the files declare. The body is the config's code, not a set of
 // model fields: nothing here turns the native policy model into filter code.
 func (s *Server) handleAdaptivePolicyForm(w http.ResponseWriter, r *http.Request, name string) {
-	v, err := s.adaptivePolicyForm(name)
+	v, err := s.adaptivePolicyForm(name, r.URL.Query().Get("clone"))
 	switch {
 	case errors.Is(err, errAdaptivePolicyMissing):
 		http.NotFound(w, r)
@@ -91,7 +92,7 @@ func (s *Server) handleAdaptivePolicySave(w http.ResponseWriter, r *http.Request
 		s.flashRedirect(w, r, adaptivePoliciesPath, remoteModelPeerPinChanged, true)
 		return
 	}
-	v, err := s.adaptivePolicyForm(r.PathValue("name"))
+	v, err := s.adaptivePolicyForm(r.PathValue("name"), r.PostFormValue("clone"))
 	switch {
 	case errors.Is(err, errAdaptivePolicyMissing):
 		http.NotFound(w, r)
@@ -134,8 +135,12 @@ func (s *Server) saveCheckedPolicyDraft(w http.ResponseWriter, r *http.Request, 
 	// The check runs on the masked candidate, and so does the line report: a
 	// password near the refused statement must not reach the form.
 	masked := birdconf.MaskPasswords(staged.candidate.parsed.Logical)
-	if res := birdconf.Check(r.Context(), s.birdBinary, masked); !res.OK && res.Skipped == "" {
-		v.Err = policyCheckFailure(res, masked)
+	if res := birdconf.Check(r.Context(), s.birdBinary, masked); !res.OK && (res.Skipped == "" || change.CloneFrom != "") {
+		if res.Skipped != "" {
+			v.Err = "Cannot verify the filter with bird -p: " + res.Skipped
+		} else {
+			v.Err = policyCheckFailure(res, masked)
+		}
 		render(w, s.log, "adaptive_policy_form.html", v)
 		return
 	}
@@ -260,7 +265,7 @@ func (s *Server) handleAdaptivePolicyDelete(w http.ResponseWriter, r *http.Reque
 
 // adaptivePolicyForm reads the files once and builds the page of one filter; an
 // empty name is the create form.
-func (s *Server) adaptivePolicyForm(name string) (adaptivePolicyFormView, error) {
+func (s *Server) adaptivePolicyForm(name, clone string) (adaptivePolicyFormView, error) {
 	v := adaptivePolicyFormView{Active: "policies/filters", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
@@ -268,6 +273,9 @@ func (s *Server) adaptivePolicyForm(name string) (adaptivePolicyFormView, error)
 		return v, nil
 	}
 	v.Files, v.File = adaptivePolicyFiles(source)
+	if v.IsNew {
+		v.CloneFrom = clone
+	}
 	held, err := s.readAdaptiveObjectDraft(source)
 	if err != nil {
 		v.Why = "The pending config draft cannot be read: " + err.Error()
@@ -277,8 +285,8 @@ func (s *Server) adaptivePolicyForm(name string) (adaptivePolicyFormView, error)
 	}
 	v.DraftView = held.Status.ViewToken
 	v.staged = stagedPolicies(held.Pending)
-	if !v.IsNew {
-		if err := fillPolicyFormBody(&v, source); err != nil {
+	if !v.IsNew || v.CloneFrom != "" {
+		if err := fillPolicyFormBody(&v, source, policyFormSource(v.Name, v.CloneFrom)); err != nil {
 			return v, err
 		}
 		v.functionSources = adaptiveFunctionSources(source.parsed)
@@ -289,9 +297,9 @@ func (s *Server) adaptivePolicyForm(name string) (adaptivePolicyFormView, error)
 	if v.Why == "" && v.PendingRemoval {
 		v.Why = "A pending draft removes this filter. Apply or discard that draft under Changes first."
 	}
-	v.CanSave = v.Why == ""
-	if v.Name != "" {
-		v.Block = configmap.FilterBlockText(v.Name, v.Body)
+	v.CanSave = !v.ReadOnly && v.Why == ""
+	if name := policyFormSource(v.Name, v.CloneFrom); name != "" {
+		v.Block = configmap.FilterBlockText(name, v.Body)
 	}
 	return v, nil
 }
@@ -300,8 +308,8 @@ func (s *Server) adaptivePolicyForm(name string) (adaptivePolicyFormView, error)
 // already stages for it. A name the files do not declare comes back as
 // errAdaptivePolicyMissing, so the page answers 404 rather than offering a save the
 // updater would refuse.
-func fillPolicyFormBody(v *adaptivePolicyFormView, source adaptiveConfig) error {
-	policy, found, problem := adaptivePolicyIn(source, v.Name)
+func fillPolicyFormBody(v *adaptivePolicyFormView, source adaptiveConfig, name string) error {
+	policy, found, problem := adaptivePolicyIn(source, name)
 	switch {
 	case problem != "":
 		v.Why = problem
@@ -309,8 +317,11 @@ func fillPolicyFormBody(v *adaptivePolicyFormView, source adaptiveConfig) error 
 		return errAdaptivePolicyMissing
 	default:
 		v.Body = policy.Text
+		if v.CloneFrom != "" {
+			v.File = policy.Span.File
+		}
 	}
-	if change, staged := v.staged[v.Name]; staged {
+	if change, staged := v.staged[name]; staged {
 		v.PendingRemoval = change.Kind == configmap.ChangeDelete
 		if change.Kind == configmap.ChangeUpdate && change.Body != nil {
 			v.Body = *change.Body
@@ -326,7 +337,9 @@ func adaptivePolicyChangeFromForm(r *http.Request, v *adaptivePolicyFormView) (c
 	if v.IsNew {
 		v.Body = configmap.TrimFilterBody(r.FormValue("body"))
 		v.Name = strings.TrimSpace(r.FormValue("name"))
-		v.File = strings.TrimSpace(r.FormValue("file"))
+		if v.CloneFrom == "" {
+			v.File = strings.TrimSpace(r.FormValue("file"))
+		}
 		if problem := newFilterNameProblem(v); problem != "" {
 			v.Errs["name"] = problem
 		}
@@ -352,9 +365,16 @@ func adaptivePolicyChangeFromForm(r *http.Request, v *adaptivePolicyFormView) (c
 	body := v.Body
 	change = configmap.PolicyDraft{Name: v.Name, Kind: configmap.ChangeUpdate, Body: &body}
 	if v.IsNew {
-		change.Kind, change.File = configmap.ChangeCreate, v.File
+		change.Kind, change.File, change.CloneFrom = configmap.ChangeCreate, v.File, v.CloneFrom
 	}
 	return change, false, true
+}
+
+func policyFormSource(name, clone string) string {
+	if clone != "" {
+		return clone
+	}
+	return name
 }
 
 // Only the body can be staged without changing the existing symbol contract.

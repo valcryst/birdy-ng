@@ -21,11 +21,12 @@ const adaptiveFunctionsPath = adaptivePoliciesPath + "?tab=" + policiesTabFuncti
 var errAdaptiveFunctionMissing = errors.New("adaptive function not found")
 
 type adaptiveFunctionFormView struct {
-	Active   string
-	ReadOnly bool
-	Flash    string
-	IsNew    bool
-	Name     string
+	Active    string
+	ReadOnly  bool
+	Flash     string
+	IsNew     bool
+	Name      string
+	CloneFrom string
 	// Files and File are the create-only placement choice.
 	Files []adaptivePolicyFile
 	File  string
@@ -61,7 +62,7 @@ func (s *Server) handleAdaptiveFunctionForm(w http.ResponseWriter, r *http.Reque
 		http.NotFound(w, r)
 		return
 	}
-	v, err := s.adaptiveFunctionForm(r.PathValue("name"))
+	v, err := s.adaptiveFunctionForm(r.PathValue("name"), r.URL.Query().Get("clone"))
 	switch {
 	case errors.Is(err, errAdaptiveFunctionMissing):
 		http.NotFound(w, r)
@@ -89,7 +90,7 @@ func (s *Server) handleAdaptiveFunctionSave(w http.ResponseWriter, r *http.Reque
 	if s.refuseRemotePinOnLocalSelection(w, r, adaptiveFunctionsPath) {
 		return
 	}
-	v, err := s.adaptiveFunctionForm(r.PathValue("name"))
+	v, err := s.adaptiveFunctionForm(r.PathValue("name"), r.PostFormValue("clone"))
 	switch {
 	case errors.Is(err, errAdaptiveFunctionMissing):
 		http.NotFound(w, r)
@@ -223,7 +224,7 @@ func (s *Server) handleAdaptiveFunctionDelete(w http.ResponseWriter, r *http.Req
 
 // adaptiveFunctionForm reads the files once and builds the page of one function; an
 // empty name is the create form.
-func (s *Server) adaptiveFunctionForm(name string) (adaptiveFunctionFormView, error) {
+func (s *Server) adaptiveFunctionForm(name, clone string) (adaptiveFunctionFormView, error) {
 	v := adaptiveFunctionFormView{Active: "policies/functions", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
@@ -231,6 +232,9 @@ func (s *Server) adaptiveFunctionForm(name string) (adaptiveFunctionFormView, er
 		return v, nil
 	}
 	v.Files, v.File = adaptivePolicyFiles(source)
+	if v.IsNew {
+		v.CloneFrom = clone
+	}
 	held, err := s.readAdaptiveObjectDraft(source)
 	if err != nil {
 		v.Why = "The pending config draft cannot be read: " + err.Error()
@@ -241,9 +245,9 @@ func (s *Server) adaptiveFunctionForm(name string) (adaptiveFunctionFormView, er
 	v.DraftView = held.Status.ViewToken
 	v.staged = stagedFunctions(held.Pending)
 	v.functionSources = adaptiveFunctionSources(source.parsed)
-	if v.IsNew {
+	if v.IsNew && v.CloneFrom == "" {
 		v.Signature = defaultFunctionSignature
-	} else if err := fillFunctionFormBody(&v, source); err != nil {
+	} else if err := fillFunctionFormBody(&v, source, policyFormSource(v.Name, v.CloneFrom)); err != nil {
 		return v, err
 	}
 	if v.Why == "" {
@@ -252,9 +256,11 @@ func (s *Server) adaptiveFunctionForm(name string) (adaptiveFunctionFormView, er
 	if v.Why == "" && v.PendingRemoval {
 		v.Why = "A pending draft removes this function. Apply or discard that draft under Changes first."
 	}
-	v.CanSave = v.Why == ""
+	v.CanSave = !v.ReadOnly && v.Why == ""
 	if v.Name != "" {
 		v.Block = configmap.FunctionBlockText(v.Name, v.Signature, v.Body)
+	} else if v.CloneFrom != "" {
+		v.Block = configmap.FunctionBlockText(v.CloneFrom, v.Signature, v.Body)
 	}
 	return v, nil
 }
@@ -263,17 +269,23 @@ func (s *Server) adaptiveFunctionForm(name string) (adaptiveFunctionFormView, er
 // already stages for it. A name the files do not declare is
 // errAdaptiveFunctionMissing, so the page answers 404 rather than offering a save the
 // updater would refuse.
-func fillFunctionFormBody(v *adaptiveFunctionFormView, source adaptiveConfig) error {
-	function, found, problem := adaptiveFunctionIn(source, v.Name)
+func fillFunctionFormBody(v *adaptiveFunctionFormView, source adaptiveConfig, name string) error {
+	function, found, problem := adaptiveFunctionIn(source, name)
 	switch {
 	case problem != "":
 		v.Why = problem
 	case !found:
+		if v.CloneFrom != "" {
+			return errAdaptiveFunctionMissing
+		}
 		return fillPendingCreate(v)
 	default:
 		v.Signature, v.Body = function.Signature, function.Text
+		if v.CloneFrom != "" {
+			v.File = function.Span.File
+		}
 	}
-	if change, staged := v.staged[v.Name]; staged {
+	if change, staged := v.staged[name]; staged {
 		v.PendingRemoval = change.Kind == configmap.ChangeDelete
 		if change.Kind == configmap.ChangeUpdate && change.Body != nil {
 			v.Body = *change.Body
@@ -290,7 +302,7 @@ func fillPendingCreate(v *adaptiveFunctionFormView) error {
 		return errAdaptiveFunctionMissing
 	}
 	v.PendingCreate = true
-	v.Signature, v.Body, v.File = *change.Signature, *change.Body, change.File
+	v.Signature, v.Body, v.File, v.CloneFrom = *change.Signature, *change.Body, change.File, change.CloneFrom
 	return nil
 }
 
@@ -302,7 +314,9 @@ func adaptiveFunctionChangeFromForm(r *http.Request, v *adaptiveFunctionFormView
 	if v.IsNew {
 		v.Body = configmap.TrimFilterBody(r.FormValue("body"))
 		v.Name = strings.TrimSpace(r.FormValue("name"))
-		v.File = strings.TrimSpace(r.FormValue("file"))
+		if v.CloneFrom == "" {
+			v.File = strings.TrimSpace(r.FormValue("file"))
+		}
 		v.Signature = strings.TrimSpace(r.FormValue("signature"))
 		recordFieldProblem(v.Errs, "name", newFunctionNameProblem(v))
 		recordFieldProblem(v.Errs, "file", functionTargetFileProblem(v))
@@ -326,7 +340,7 @@ func adaptiveFunctionChangeFromForm(r *http.Request, v *adaptiveFunctionFormView
 	change = configmap.FunctionDraft{Name: v.Name, Kind: configmap.ChangeUpdate, Body: &body}
 	if v.IsNew || v.PendingCreate {
 		signature := v.Signature
-		change.Kind, change.File, change.Signature = configmap.ChangeCreate, v.File, &signature
+		change.Kind, change.File, change.Signature, change.CloneFrom = configmap.ChangeCreate, v.File, &signature, v.CloneFrom
 	}
 	return change, false, true
 }

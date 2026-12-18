@@ -16,12 +16,12 @@
 			</div>
 			<div class="page-header">
 				<div>
-					<h1>{{if .IsNew}}New policy{{else}}Edit {{.Name}}{{end}}</h1>
-					{{if .IsNew}}<div class="page-sub">The block goes in front of the first statement of the file you choose.</div>{{end}}
+					<h1>{{if and .IsNew .CloneFrom}}Clone {{.CloneFrom}}{{else if .IsNew}}New policy{{else}}Edit {{.Name}}{{end}}</h1>
+					{{if and .IsNew .CloneFrom}}<div class="page-sub">Give the copy a new name. It will be placed next to the original.</div>{{else if .IsNew}}<div class="page-sub">The block goes in front of the first statement of the file you choose.</div>{{end}}
 				</div>
 			</div>
 
-			{{if .IsNew}}<div class="setup-assistant policy-setup">{{template "policy-type-picker" "custom"}}</div>{{end}}
+			{{if and .IsNew (not .CloneFrom)}}<div class="setup-assistant policy-setup">{{template "policy-type-picker" "custom"}}</div>{{end}}
 
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 			{{if .Err}}<div class="card card-danger"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}
@@ -50,6 +50,7 @@
 
 			<form method="post" action="{{if .IsNew}}/policies/new{{else}}/policies/{{.Name}}/edit{{end}}" data-filter-form>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
+			{{if and .IsNew .CloneFrom}}<input type="hidden" name="clone" value="{{.CloneFrom}}">{{end}}
 			<div class="split">
 				<div>
 					<div class="card">
@@ -57,10 +58,11 @@
 							{{if .IsNew}}
 							<div class="field">
 								<label for="name">Name</label>
-								<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+								<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off"{{if and .CloneFrom (not .Name)}} autofocus{{end}} required{{if not .CanSave}} disabled{{end}}>
 								<div class="hint">Becomes a BIRD <code class="mono">filter</code>. It has to be a name the config does not declare yet.</div>
 								{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
+							{{if not .CloneFrom}}
 							<div class="field">
 								<label for="file">File</label>
 								<select id="file" name="file"{{if not .CanSave}} disabled{{end}}>
@@ -69,6 +71,7 @@
 								<div class="hint">A filter can call only functions read before it, and only channels read after it can name it. A placement BIRD rejects is refused when you save.</div>
 								{{with index .Errs "file"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
+							{{end}}
 							{{end}}
 							<div class="field">
 								{{if .IsNew}}

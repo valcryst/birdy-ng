@@ -150,7 +150,7 @@ func (s *Server) handlePolicyNew(w http.ResponseWriter, r *http.Request) {
 	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
 		return
 	} else if adaptive {
-		if r.URL.Query().Get("custom") == "1" {
+		if r.URL.Query().Get("custom") == "1" || r.URL.Query().Get("clone") != "" {
 			s.handleAdaptivePolicyForm(w, r, "")
 		} else {
 			s.handleAdaptivePolicyBuilder(w, r)

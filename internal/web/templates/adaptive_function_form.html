@@ -16,8 +16,8 @@
 			</div>
 			<div class="page-header">
 				<div>
-					<h1>{{if .IsNew}}New function{{else}}Edit {{.Name}}{{end}}</h1>
-					{{if .IsNew}}<div class="page-sub">The block goes in front of the first BGP session of the file you choose.</div>{{end}}
+					<h1>{{if and .IsNew .CloneFrom}}Clone {{.CloneFrom}}{{else if .IsNew}}New function{{else}}Edit {{.Name}}{{end}}</h1>
+					{{if and .IsNew .CloneFrom}}<div class="page-sub">Give the copy a new name. It will be placed next to the original.</div>{{else if .IsNew}}<div class="page-sub">The block goes in front of the first BGP session of the file you choose.</div>{{end}}
 					{{if .PendingCreate}}<div class="page-sub"><span class="badge badge-info">pending new function</span> Only the pending draft declares this function. Saving changes its body in that draft.</div>{{end}}
 				</div>
 			</div>
@@ -49,6 +49,7 @@
 
 			<form method="post" action="{{if .IsNew}}/policies/functions/new{{else}}/policies/functions/{{.Name}}/edit{{end}}">
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
+			{{if and .IsNew .CloneFrom}}<input type="hidden" name="clone" value="{{.CloneFrom}}">{{end}}
 			<div class="split">
 				<div>
 					<div class="card">
@@ -56,16 +57,17 @@
 							{{if .IsNew}}
 							<div class="field">
 								<label for="name">Name</label>
-								<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+								<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off"{{if and .CloneFrom (not .Name)}} autofocus{{end}} required{{if not .CanSave}} disabled{{end}}>
 								<div class="hint">Becomes a BIRD <code class="mono">function</code>. It has to be a name the config does not use yet.</div>
 								{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							<div class="field">
 								<label for="signature">Signature</label>
-								<input type="text" id="signature" name="signature" class="mono" value="{{.Signature}}" autocomplete="off" spellcheck="false" required{{if not .CanSave}} disabled{{end}}>
+								{{if .CloneFrom}}<textarea id="signature" name="signature" rows="3" class="mono" spellcheck="false" required{{if not .CanSave}} disabled{{end}}>{{.Signature}}</textarea>{{else}}<input type="text" id="signature" name="signature" class="mono" value="{{.Signature}}" autocomplete="off" spellcheck="false" required{{if not .CanSave}} disabled{{end}}>{{end}}
 								<div class="hint">Everything between the name and the body, for example <code class="mono">(int a; prefix p) -&gt; bool</code>. A signature cannot be changed on an existing function.</div>
 								{{with index .Errs "signature"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
+							{{if not .CloneFrom}}
 							<div class="field">
 								<label for="file">File</label>
 								<select id="file" name="file"{{if not .CanSave}} disabled{{end}}>
@@ -74,6 +76,7 @@
 								<div class="hint">A function can call only what is read before it, and only filters read after it can call it. A placement BIRD rejects is refused when you save.</div>
 								{{with index .Errs "file"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
+							{{end}}
 							{{end}}
 							<div class="field">
 								{{if .IsNew}}

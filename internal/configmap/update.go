@@ -31,6 +31,7 @@ func ApplyDraft(parsed *birdcfg.ParsedConfig, draft Draft) ([]birdcfg.Edit, erro
 	builder.applyRouterID(draft.RouterID)
 	builder.applyBGPTemplates(draft.BGPTemplates)
 	builder.applyPeers(draft.Peers)
+	builder.checkPolicyCloneSources(draft)
 	builder.applyFunctions(draft.Functions, draft.Policies)
 	builder.applyPolicies(draft.Policies)
 	builder.applySets(draft.PrefixSets, setPrefixes)
