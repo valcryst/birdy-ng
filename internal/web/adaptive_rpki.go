@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/valcryst/birdy-ng/internal/birdcfg"
 	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
@@ -87,16 +86,6 @@ type adaptiveRPKITimerField struct {
 	staged *int64
 }
 
-// adaptiveRPKIChannel is one roa4/roa6 statement of the block: the table the channel
-// fills and where that binding is written. The channel itself stays as the files write
-// it, so the row has no input of its own.
-type adaptiveRPKIChannel struct {
-	Family string
-	Table  string
-	Where  string
-	Note   string
-}
-
 type adaptiveRPKIFormView struct {
 	Active   string
 	ReadOnly bool
@@ -128,20 +117,10 @@ type adaptiveRPKIFormView struct {
 	PortEditable bool
 	Timers       []adaptiveRPKITimerField
 
-	// ROAChannels are the roa4/roa6 statements the block carries, each with the table
-	// it fills. No draft rewrites a channel, so they stay read-only; Unsupported holds
-	// the rest of what the model cannot carry.
-	ROAChannels []adaptiveRPKIChannel
-	Unsupported []adaptiveConstruct
-
-	// ROA4Choices and ROA6Choices are the declared tables a new block may bind, one
-	// name per declaration. ROATableProblems names a declaration birdy will not
-	// offer, and ROA4Table/ROA6Table are what the form has selected so far.
-	ROA4Choices      []string
-	ROA6Choices      []string
-	ROA4Table        string
-	ROA6Table        string
+	ROAChannels      []adaptiveRPKIChannelField
 	ROATableProblems []string
+	HasASPA          bool
+	Unsupported      []adaptiveConstruct
 	// Err stops the form because the files cannot be read; Why is a refusal that leaves
 	// the page readable.
 	Err       string
@@ -303,7 +282,7 @@ func (s *Server) adaptiveRPKIForm(segment string) (adaptiveRPKIFormView, error) 
 		return v, errAdaptiveRPKIServerMissing
 	}
 	birdName := adaptiveRPKILiveNames(servers, s.poller.RPKIState().Protocols)[server.Span.String()]
-	adaptiveRPKIFormServer(&v, server, birdName, source.parsed)
+	adaptiveRPKIFormServer(&v, server, birdName)
 	adaptiveRPKIFormDraft(s, &v, source, server)
 	return v, nil
 }
@@ -319,14 +298,11 @@ func adaptiveRPKIFormShell(segment string, readOnly bool) adaptiveRPKIFormView {
 		Errs: map[string]string{}}
 }
 
-func adaptiveRPKIFormServer(v *adaptiveRPKIFormView, server configmap.RPKIServer, birdName string,
-	parsed *birdcfg.ParsedConfig) {
+func adaptiveRPKIFormServer(v *adaptiveRPKIFormView, server configmap.RPKIServer, birdName string) {
 	v.Name = server.Name
 	v.Display = adaptiveRPKIDisplayName(server.Name, birdName)
 	v.Title = adaptiveRPKISubject(server.Name, birdName)
 	v.server = server
-	channels, _ := rpkiROAChannels(server.Unsupported)
-	v.ROAChannels = adaptiveRPKIChannelsOf(channels, server, parsed)
 }
 
 // adaptiveRPKIFormDraft fills what the pending draft and the files let the form show
@@ -359,74 +335,21 @@ func adaptiveRPKIFormDraft(s *Server, v *adaptiveRPKIFormView, source adaptiveCo
 		v.Timers[at].Editable = v.CanSave && v.Timers[at].Editable
 	}
 	v.Unsupported = adaptiveRPKIUnsupported(server, v.NameEditable)
+	v.fillExistingRPKIChannels(source.parsed, server, stagedFields)
 }
 
 // adaptiveRPKIUnsupported lists what the model cannot carry. A block whose protocol
 // states no name is not one of them while the form offers the name field: that field
 // is the answer to it, and the list would only repeat the warning.
 func adaptiveRPKIUnsupported(server configmap.RPKIServer, nameEditable bool) []adaptiveConstruct {
-	_, rest := rpkiROAChannels(server.Unsupported)
-	kept := make([]configmap.UnsupportedConstruct, 0, len(rest))
-	for _, construct := range rest {
+	kept := make([]configmap.UnsupportedConstruct, 0, len(server.Unsupported))
+	for _, construct := range server.Unsupported {
 		if nameEditable && construct.AnonymousProtocol() {
 			continue
 		}
 		kept = append(kept, construct)
 	}
 	return adaptiveConstructsOf(kept)
-}
-
-// adaptiveRPKIChannelsOf reads the ROA channels of one block. A channel that states no
-// table fills the first table of its family the config declares: BIRD keeps that
-// declaration as its default of the type, so a filter reads the same name without the
-// block ever spelling it.
-func adaptiveRPKIChannelsOf(constructs []configmap.UnsupportedConstruct, server configmap.RPKIServer,
-	parsed *birdcfg.ParsedConfig) []adaptiveRPKIChannel {
-	defaults := declaredROATables(parsed)
-	channels := make([]adaptiveRPKIChannel, 0, len(constructs))
-	for _, construct := range constructs {
-		channel := adaptiveRPKIChannel{Family: construct.Keyword, Where: construct.Span.String()}
-		if stated := rpkiChannelTable(server, construct.Keyword); stated.Origin != 0 {
-			channel.Table, channel.Where = stated.Value, stated.Span.String()
-		} else {
-			channel.Table = defaults[construct.Keyword]
-			channel.Note = rpkiDefaultChannelNote(construct.Keyword, channel.Table)
-		}
-		channels = append(channels, channel)
-	}
-	return channels
-}
-
-func rpkiChannelTable(server configmap.RPKIServer, family string) configmap.ModelValue {
-	if family == "roa6" {
-		return server.ROA6
-	}
-	return server.ROA4
-}
-
-// declaredROATables names the table each family is declared with first. BIRD keeps the
-// first declaration of a type as that type's default, which is what a channel without a
-// table statement fills.
-func declaredROATables(parsed *birdcfg.ParsedConfig) map[string]string {
-	defaults := make(map[string]string, 2)
-	for _, declaration := range configmap.TableDeclarations(parsed) {
-		if declaration.Family != "roa4" && declaration.Family != "roa6" {
-			continue
-		}
-		if _, held := defaults[declaration.Family]; !held {
-			defaults[declaration.Family] = declaration.Name
-		}
-	}
-	return defaults
-}
-
-func rpkiDefaultChannelNote(family, table string) string {
-	if table == "" {
-		return "The channel names no table and the config declares no " + family +
-			" table, so BIRD has no table to fill from it."
-	}
-	return "The channel names no table, so BIRD fills the first " + family +
-		" table the config declares."
 }
 
 // adaptiveRPKIFormDraftState puts the pending draft on the form and returns what it
@@ -553,28 +476,15 @@ func adaptiveRPKITimerText(value configmap.ModelValue) string {
 	return value.Value + "s"
 }
 
-// rpkiChannelText names the ROA channels a block binds. The projection keeps those
-// statements as unsupported constructs, and their table name is not part of the model.
 func rpkiChannelText(server configmap.RPKIServer) string {
-	channels, _ := rpkiROAChannels(server.Unsupported)
-	keywords := make([]string, 0, len(channels))
-	for _, channel := range channels {
-		keywords = append(keywords, channel.Keyword)
+	var families []string
+	if server.ROA4.Span.File != "" {
+		families = append(families, "roa4")
 	}
-	return strings.Join(keywords, ", ")
-}
-
-// rpkiROAChannels splits a block's listed statements into the ROA channels it binds and
-// everything else the model cannot carry.
-func rpkiROAChannels(constructs []configmap.UnsupportedConstruct) (channels, rest []configmap.UnsupportedConstruct) {
-	for _, construct := range constructs {
-		if construct.Keyword == "roa4" || construct.Keyword == "roa6" {
-			channels = append(channels, construct)
-			continue
-		}
-		rest = append(rest, construct)
+	if server.ROA6.Span.File != "" {
+		families = append(families, "roa6")
 	}
-	return channels, rest
+	return strings.Join(families, ", ")
 }
 
 // stagedRPKIServers indexes what the pending draft stages, keyed by the block's draft
@@ -607,13 +517,18 @@ func adaptiveRPKIAudit(revision int64, change configmap.RPKIServerDraft) string 
 		return message + " removed"
 	case configmap.ChangeCreate:
 		message += " created"
-		for _, binding := range []struct {
-			family string
-			table  *string
-		}{{"roa4", change.ROA4Table}, {"roa6", change.ROA6Table}} {
-			if binding.table != nil {
-				message += " " + binding.family + " " + *binding.table
-			}
+	}
+	for _, binding := range []struct {
+		family string
+		table  *string
+	}{{"roa4", change.ROA4Table}, {"roa6", change.ROA6Table}} {
+		if binding.table == nil {
+			continue
+		}
+		if *binding.table == "" {
+			message += " " + binding.family + " removed"
+		} else {
+			message += " " + binding.family + " " + *binding.table
 		}
 	}
 	if change.NewName != nil {

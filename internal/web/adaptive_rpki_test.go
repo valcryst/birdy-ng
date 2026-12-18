@@ -116,16 +116,14 @@ func assertStagedRPKIServer(t *testing.T, draft configdraft.Draft, want configma
 	}
 }
 
-// assertRPKIFormShowsTheStagedChange reads one block's page after a save: the staged number
-// shows in its field, and the ROA channels stay without an input of their own.
 func assertRPKIFormShowsTheStagedChange(t *testing.T, env *testEnv, segment string) {
 	t.Helper()
 	form := env.do(t, "GET", "/rpki/"+segment+"/edit", nil).Body.String()
 	if !strings.Contains(form, `name="refresh" class="mono" value="1800"`) {
 		t.Error("the form does not show the staged refresh")
 	}
-	if !strings.Contains(form, `<span class="mono">r4</span>`) || strings.Contains(form, `name="roa4"`) {
-		t.Error("the form must show the ROA channels without offering an input for them")
+	if !strings.Contains(form, `<select id="roa4" name="roa4">`) || !strings.Contains(form, `<option value="r4" selected>`) {
+		t.Error("the form must offer the currently bound table")
 	}
 }
 
@@ -745,9 +743,6 @@ cli "/run/birdy/bird.ctl";
 	}
 }
 
-// A channel that names no table still fills one: BIRD keeps the first declaration of
-// a type as that type's default, so the form names the table a filter has to match
-// instead of leaving the channel without a binding.
 func TestAdaptiveRPKIChannelShowsTheTableBIRDDefaultsTo(t *testing.T) {
 	const conf = `router id 10.99.0.1;
 roa4 table r4;
@@ -764,11 +759,8 @@ cli "/run/birdy/bird.ctl";
 	if !strings.Contains(form, "the first roa4 table the config declares") {
 		t.Errorf("the form does not say why it names a table the channel never states: %s", form)
 	}
-	if !strings.Contains(form, ">r4<") {
-		t.Errorf("the form does not name the table BIRD fills: %s", form)
-	}
-	if strings.Contains(form, "r_alt") {
-		t.Error("the form names a table the channel does not fill")
+	if !strings.Contains(form, `<option value="r4" selected>`) || !strings.Contains(form, `<option value="r_alt">`) {
+		t.Errorf("the form does not select the default table and offer the alternative: %s", form)
 	}
 }
 

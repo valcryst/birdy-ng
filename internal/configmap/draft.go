@@ -251,9 +251,7 @@ type RPKIServerDraft struct {
 	Refresh *int64
 	Expire  *int64
 
-	// ROA4Table and ROA6Table name the table a new block's channel fills. A nil
-	// value writes no channel of that family; a create needs at least one of the
-	// two, because BIRD refuses a protocol rpki without a channel.
+	// Nil leaves a channel unchanged (or absent on create); an empty string removes it on update.
 	ROA4Table *string
 	ROA6Table *string
 }

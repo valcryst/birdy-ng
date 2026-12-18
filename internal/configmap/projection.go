@@ -264,8 +264,13 @@ type StaticRoute struct {
 	Unsupported []UnsupportedConstruct
 }
 
-// RPKIServer is one protocol rpki block and the RTR endpoint it configures; the
-// ROA tables it feeds are rendered by birdy and not modelled.
+type RPKIROAChannel struct {
+	Span           birdcfg.Span
+	Table          ModelValue
+	Problem        string
+	RemovalProblem string
+}
+
 type RPKIServer struct {
 	Name string
 	Span birdcfg.Span
@@ -275,11 +280,8 @@ type RPKIServer struct {
 	Retry   ModelValue
 	Refresh ModelValue
 	Expire  ModelValue
-	// ROA4 and ROA6 are the tables the block's channels fill. A channel that states
-	// no table leaves Origin zero: BIRD then fills the first table of that family the
-	// config declares, so the name is nowhere in the block.
-	ROA4 ModelValue
-	ROA6 ModelValue
+	ROA4    RPKIROAChannel
+	ROA6    RPKIROAChannel
 
 	Unsupported []UnsupportedConstruct
 }

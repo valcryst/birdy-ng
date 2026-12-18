@@ -22,10 +22,6 @@ func (u *draftBuilder) applyRPKIServers(servers []RPKIServerDraft) {
 		}
 		switch draft.Kind {
 		case ChangeUpdate:
-			if draft.ROA4Table != nil || draft.ROA6Table != nil {
-				u.block(object, "roa4", reasonUpdateCreateField, ref.node.Span)
-				continue
-			}
 			if !u.nameRPKIServer(draft, ref, object) {
 				continue
 			}
@@ -81,11 +77,10 @@ func (u *draftBuilder) newRPKIChannels(draft RPKIServerDraft, object string) ([]
 		if channel.table == nil {
 			continue
 		}
-		statement, ok := u.newRPKIChannel(channel.family, *channel.table, object)
-		if !ok {
+		if !u.checkRPKITable(channel.family, *channel.table, object, u.index.endOfFileLimit(u.index.entry())) {
 			return nil, false
 		}
-		channels = append(channels, statement)
+		channels = append(channels, rpkiChannelStatement(channel.family, *channel.table))
 	}
 	if len(channels) == 0 {
 		u.block(object, "roa4", reasonCreateNeedsChannel, birdcfg.Span{})
@@ -94,24 +89,29 @@ func (u *draftBuilder) newRPKIChannels(draft RPKIServerDraft, object string) ([]
 	return channels, true
 }
 
-// newRPKIChannel binds one declared table. BIRD resolves the name where the
-// channel stands and refuses a name another table type already took, so the
-// declaration has to be the only one of that name and of this network type.
-func (u *draftBuilder) newRPKIChannel(family, name, object string) (string, bool) {
+func rpkiChannelStatement(family, table string) string {
+	return family + " { table " + table + "; };"
+}
+
+func (u *draftBuilder) checkRPKITable(family, name, object string, limit int) bool {
 	refs := u.index.blocks(declaration{kind: declareTable, name: name})
 	switch len(refs) {
 	case 0:
 		u.block(object, family, reasonTableUndeclared, birdcfg.Span{})
-		return "", false
+		return false
 	case 1:
 		if declared, _ := tableDeclaration(refs[0].node); declared != family {
 			u.block(object, family, reasonTableFamily, refs[0].node.Span)
-			return "", false
+			return false
 		}
-		return family + " { table " + name + "; };", true
+		if !u.index.readsBefore(refs[0].node, limit) {
+			u.block(object, family, "BIRD must read the table declaration before the protocol", refs[0].node.Span)
+			return false
+		}
+		return true
 	}
 	u.block(object, family, reasonNameDuplicate, refs[0].node.Span)
-	return "", false
+	return false
 }
 
 // newRPKIRemote renders the cache server a new block dials. BIRD refuses a block
@@ -282,6 +282,7 @@ func (u *draftBuilder) updateRPKIServer(draft RPKIServerDraft, ref blockRef, obj
 	u.updateRPKITimer(ref, object, "retry", draft.Retry)
 	u.updateRPKITimer(ref, object, "refresh", draft.Refresh)
 	u.updateRPKITimer(ref, object, "expire", draft.Expire)
+	u.updateRPKIChannels(draft, ref, object)
 }
 
 // updateRemote rewrites the address and the port of an RTR endpoint. The projection

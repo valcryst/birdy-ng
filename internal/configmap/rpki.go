@@ -79,23 +79,42 @@ func projectRPKIChild(src string, node *birdcfg.Node, server *RPKIServer) {
 	case "expire":
 		projectRPKITimer(src, node, &server.Expire, &server.Unsupported)
 	case "roa4":
-		server.ROA4 = projectRPKIChannel(src, node, &server.Unsupported)
+		projectRPKIChannel(src, node, &server.ROA4)
 	case "roa6":
-		server.ROA6 = projectRPKIChannel(src, node, &server.Unsupported)
+		projectRPKIChannel(src, node, &server.ROA6)
 	default:
 		server.Unsupported = append(server.Unsupported, unsupportedOption(src, node, reasonNotModeled))
 	}
 }
 
-// projectRPKIChannel keeps a ROA channel read-only and reads the table it fills. No
-// draft rewrites a channel: the table name is what a filter's roa_check has to match.
-func projectRPKIChannel(src string, node *birdcfg.Node, unsupported *[]UnsupportedConstruct) ModelValue {
-	*unsupported = append(*unsupported, unsupportedOption(src, node, reasonRoATable))
-	channel, ok := parseChannel(src, node)
-	if !ok {
-		return ModelValue{}
+func projectRPKIChannel(src string, node *birdcfg.Node, channel *RPKIROAChannel) {
+	if channel.Span.File != "" {
+		channel.Problem = reasonDuplicateOption
+		return
 	}
-	return channel.Table
+	channel.Span = node.Span
+	if len(statementTokens(node)) != 1 {
+		channel.Problem = reasonOptionShape
+		return
+	}
+	if carriesComment(src, node.Span) {
+		channel.RemovalProblem = reasonCommentInSpan
+	}
+	for _, child := range node.Body {
+		if headKey(child) != "table" {
+			channel.RemovalProblem = "removing the channel would also remove its settings"
+			continue
+		}
+		tokens := statementTokens(child)
+		switch {
+		case channel.Table.Origin != 0:
+			channel.Problem = reasonDuplicateOption
+		case len(tokens) != 2 || tokens[1].Kind != birdcfg.TokenIdentifier:
+			channel.Problem = reasonOptionShape
+		default:
+			channel.Table = argumentValue(src, tokens, 1)
+		}
+	}
 }
 
 func projectRPKIRemote(src string, node *birdcfg.Node, server *RPKIServer) {

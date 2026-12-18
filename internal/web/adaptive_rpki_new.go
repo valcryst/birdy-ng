@@ -70,7 +70,7 @@ func (s *Server) adaptiveRPKINewForm() adaptiveRPKIFormView {
 	if _, draftOK := s.adaptiveRPKIFormDraftState(source, &v); draftOK && v.Why == "" {
 		v.Why = adaptiveObjectRefusal(v.Draft)
 	}
-	if v.Why == "" && len(v.ROA4Choices) == 0 && len(v.ROA6Choices) == 0 {
+	if v.Why == "" && len(v.ROAChannels[0].Choices) == 0 && len(v.ROAChannels[1].Choices) == 0 {
 		v.Why = adaptiveRPKINoROATable
 	}
 	v.CanSave = v.Err == "" && v.Why == ""
@@ -84,9 +84,12 @@ func (v *adaptiveRPKIFormView) fillNewRPKIServer(parsed *birdcfg.ParsedConfig) {
 	v.HostOrigin = "The address of the RTR cache; birdy writes an IPv4 or IPv6 address literal."
 	v.PortOrigin = "The port the cache listens on; RTR over TCP is " + strconv.Itoa(defaults.Port) + "."
 	v.Timers = newRPKITimerFields(defaults)
-	v.ROA4Choices, v.ROA6Choices, v.ROATableProblems = adaptiveRPKIChannelChoices(parsed)
-	v.ROA4Table = adaptiveRPKISingleChoice(v.ROA4Choices)
-	v.ROA6Table = adaptiveRPKISingleChoice(v.ROA6Choices)
+	roa4, roa6, problems := adaptiveRPKIChannelChoices(parsed)
+	v.ROATableProblems = problems
+	v.ROAChannels = []adaptiveRPKIChannelField{
+		{Family: "roa4", Choices: roa4, Table: adaptiveRPKISingleChoice(roa4)},
+		{Family: "roa6", Choices: roa6, Table: adaptiveRPKISingleChoice(roa6)},
+	}
 }
 
 // newRPKITimerFields is the three timer inputs of a new block, filled with the
@@ -193,15 +196,19 @@ func adaptiveRPKICreateEndpoint(r *http.Request, v *adaptiveRPKIFormView, change
 }
 
 func adaptiveRPKICreateChannels(r *http.Request, v *adaptiveRPKIFormView, change *configmap.RPKIServerDraft) {
-	v.ROA4Table = strings.TrimSpace(r.FormValue("roa4"))
-	roa4, problem := adaptiveRPKIChannelChoice(v.ROA4Table, v.ROA4Choices)
-	recordFieldProblem(v.Errs, "roa4", problem)
-	change.ROA4Table = roa4
-	v.ROA6Table = strings.TrimSpace(r.FormValue("roa6"))
-	roa6, problem := adaptiveRPKIChannelChoice(v.ROA6Table, v.ROA6Choices)
-	recordFieldProblem(v.Errs, "roa6", problem)
-	change.ROA6Table = roa6
-	if v.ROA4Table == "" && v.ROA6Table == "" {
+	for i := range v.ROAChannels {
+		field := &v.ROAChannels[i]
+		field.Table = strings.TrimSpace(r.FormValue(field.Family))
+		if field.Table == "" {
+			continue
+		}
+		if !slices.Contains(field.Choices, field.Table) {
+			v.Errs[field.Family] = adaptiveRPKITableChoiceProblem
+			continue
+		}
+		setRPKIChannel(change, field.Family, &field.Table)
+	}
+	if change.ROA4Table == nil && change.ROA6Table == nil && len(v.Errs) == 0 {
 		v.Errs["roa4"] = adaptiveRPKIChannelMissing
 	}
 }
@@ -219,16 +226,4 @@ func adaptiveRPKICreateTimers(r *http.Request, v *adaptiveRPKIFormView, change *
 			setRPKITimer(change, field.Keyword, value)
 		}
 	}
-}
-
-// adaptiveRPKIChannelChoice reads one channel field: empty stages no channel of
-// that family, a name is a table the page offered.
-func adaptiveRPKIChannelChoice(typed string, choices []string) (*string, string) {
-	if typed == "" {
-		return nil, ""
-	}
-	if !slices.Contains(choices, typed) {
-		return nil, adaptiveRPKITableChoiceProblem
-	}
-	return &typed, ""
 }

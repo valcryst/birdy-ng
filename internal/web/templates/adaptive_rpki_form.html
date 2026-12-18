@@ -99,47 +99,30 @@
 				</div>
 			</div>
 
-			{{if .IsNew}}
+			{{if .ROAChannels}}
 			<div class="card">
 				<div class="card-header"><span class="card-title">{{template "icon-info"}}ROA channels</span></div>
 				<div class="card-body">
 					<p class="text-muted">
-						A channel binds a ROA table your config already declares; birdy writes the
-						<span class="mono">roa4</span>/<span class="mono">roa6</span> statement and never the table. Pick at least one.
+						{{if .IsNew}}Choose at least one ROA table already declared in the config.
+						{{else}}If you change or remove a binding, check that your <span class="mono">roa_check()</span> filters still use a table fed by an RTR server.{{end}}
 					</p>
+					{{range .ROAChannels}}
 					<div class="field">
-						<label for="roa4">roa4 channel</label>
-						<select id="roa4" name="roa4"{{if not .CanSave}} disabled{{end}}>
-							<option value="">no roa4 channel</option>
-							{{$selected := .ROA4Table}}{{range .ROA4Choices}}<option value="{{.}}"{{if eq . $selected}} selected{{end}}>{{.}}</option>{{end}}
+						<div class="field-label">
+							<label for="{{.Family}}">{{.Family}} channel</label>{{template "config-details" (configDetails (printf "rtr-%s" .Family) (printf "%s channel" .Family) .Where .Note)}}
+						</div>
+						<select id="{{.Family}}" name="{{.Family}}"{{if or (not $.CanSave) .Problem}} disabled{{end}}>
+							<option value=""{{if eq .Table ""}} selected{{end}}{{if and .RemovalProblem .Table}} disabled{{end}}>no {{.Family}} channel</option>
+							{{if .Unlisted}}<option value="{{.Table}}" selected>{{.Table}}</option>{{end}}
+							{{$selected := .Table}}{{range .Choices}}<option value="{{.}}"{{if eq . $selected}} selected{{end}}>{{.}}</option>{{end}}
 						</select>
-						{{with index .Errs "roa4"}}<div class="field-error">{{.}}</div>{{end}}
+						{{if .Problem}}<div class="hint">{{.Problem}}</div>{{else if .RemovalProblem}}<div class="hint">This channel cannot be removed: {{.RemovalProblem}}.</div>{{end}}
+						{{with index $.Errs .Family}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
-					<div class="field">
-						<label for="roa6">roa6 channel</label>
-						<select id="roa6" name="roa6"{{if not .CanSave}} disabled{{end}}>
-							<option value="">no roa6 channel</option>
-							{{$selected := .ROA6Table}}{{range .ROA6Choices}}<option value="{{.}}"{{if eq . $selected}} selected{{end}}>{{.}}</option>{{end}}
-						</select>
-						{{with index .Errs "roa6"}}<div class="field-error">{{.}}</div>{{end}}
-					</div>
+					{{end}}
 					{{if .ROATableProblems}}
 					<ul class="lint-list">{{range .ROATableProblems}}<li class="lint-warning mono">{{.}}</li>{{end}}</ul>
-					{{end}}
-				</div>
-			</div>
-			{{end}}
-
-			{{if .ROAChannels}}
-			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-info"}}ROA channels {{template "config-details" (configDetails "rtr-channels" "ROA channels" "" "Changing a binding can leave filters checking a table this server no longer fills. Edit the binding and affected filters in the config files together.")}}</span></div>
-				<div class="card-body">
-					{{range $i, $_ := .ROAChannels}}
-					<div class="field">
-						<span class="mono">{{.Family}}</span>
-						{{if .Table}}<span class="text-muted">&rarr;</span> <span class="mono">{{.Table}}</span>{{else}}<span class="text-muted">fills no table</span>{{end}}
-						<span class="badge">read-only</span>{{template "config-details" (configDetails (printf "rtr-channel-%d" $i) (printf "%s channel" .Family) .Where .Note)}}
-					</div>
 					{{end}}
 				</div>
 			</div>

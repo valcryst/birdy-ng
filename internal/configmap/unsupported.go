@@ -54,7 +54,6 @@ const (
 	reasonBFDBlock          = "birdy models BFD timers as peer fields, not as a bfd block"
 	reasonRPKIReload        = "birdy does not model the rpki reload option"
 	reasonNextHopForm       = "birdy rewrites only next hop self, with on, off, ibgp or ebgp; another next hop option stays as written"
-	reasonRoATable          = "ROA channel bindings are not rewritten"
 	reasonStaticRouteShape  = "birdy's static route model needs a prefix and an action"
 	reasonStaticAction      = "birdy's static route model takes via, blackhole, drop, unreachable, reject or prohibit"
 	reasonStaticExtra       = "birdy's static route model carries only a prefix, an action and a next hop"

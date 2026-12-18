@@ -255,6 +255,7 @@ func adaptiveRPKIChangeFromForm(r *http.Request, v *adaptiveRPKIFormView) (chang
 		}
 	}
 	changed = adaptiveTimerChanges(r, v, &change) || changed
+	changed = adaptiveRPKIChannelChanges(r, v, &change) || changed
 	if len(v.Errs) != 0 {
 		return configmap.RPKIServerDraft{}, false, false
 	}
@@ -398,6 +399,12 @@ func combineRPKIServerDrafts(staged, change configmap.RPKIServerDraft) configmap
 	}
 	if change.NewName == nil {
 		change.NewName = staged.NewName
+	}
+	if change.ROA4Table == nil {
+		change.ROA4Table = staged.ROA4Table
+	}
+	if change.ROA6Table == nil {
+		change.ROA6Table = staged.ROA6Table
 	}
 	return change
 }

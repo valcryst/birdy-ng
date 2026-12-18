@@ -285,7 +285,8 @@ func assertRPKIServer(t *testing.T, projection *configmap.Projection) {
 	if server.Retry.Value != "90" || server.Refresh.Value != "900" || server.Expire.Value != "172800" {
 		t.Errorf("RPKI timers = %q/%q/%q, want 90/900/172800", server.Retry.Value, server.Refresh.Value, server.Expire.Value)
 	}
-	assertEqual(t, "roa4 line", findUnsupported(t, server.Unsupported, "roa4").Span.Start.Line, 10)
+	assertEqual(t, "roa4 line", server.ROA4.Span.Start.Line, 10)
+	assertEqual(t, "roa4 table", server.ROA4.Table.Value, "r4")
 	_ = findUnsupported(t, server.Unsupported, "protocol rpki")
 }
 

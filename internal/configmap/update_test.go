@@ -257,14 +257,6 @@ protocol bgp P {
 			}}},
 			reason: "a new protocol rpki block needs at least one roa4 or roa6 channel",
 		},
-		{
-			name:  "update carrying a channel binding only a create writes",
-			files: birdConf(serverConfig),
-			draft: configmap.Draft{RPKIServers: []configmap.RPKIServerDraft{{
-				Kind: configmap.ChangeUpdate, ROA4Table: pointer("r4"),
-			}}},
-			reason: "an update cannot carry a field only a create writes",
-		},
 	}
 }
 

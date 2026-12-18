@@ -15,26 +15,37 @@ type TableDeclaration struct {
 // order the config reads them, every network type included. A draft that writes a
 // channel binds one of these declarations; it never adds a table of its own.
 func TableDeclarations(parsed *birdcfg.ParsedConfig) []TableDeclaration {
+	return TableDeclarationsBefore(parsed, birdcfg.Span{})
+}
+
+func TableDeclarationsBefore(parsed *birdcfg.ParsedConfig, limit birdcfg.Span) []TableDeclaration {
 	if parsed == nil || parsed.Root == nil {
 		return nil
 	}
-	return collectTableDeclarations(nil, parsed.Root)
+	var tables []TableDeclaration
+	collectTableDeclarations(&tables, parsed.Root, limit)
+	return tables
 }
 
-func collectTableDeclarations(tables []TableDeclaration, file *birdcfg.File) []TableDeclaration {
+func collectTableDeclarations(tables *[]TableDeclaration, file *birdcfg.File, limit birdcfg.Span) bool {
 	for _, node := range file.Nodes {
+		if node.Span == limit {
+			return false
+		}
 		switch node.Kind {
 		case birdcfg.NodeInclude:
 			for _, child := range node.Include {
-				tables = collectTableDeclarations(tables, child)
+				if !collectTableDeclarations(tables, child, limit) {
+					return false
+				}
 			}
 		case birdcfg.NodeTable:
 			if family, name := tableDeclaration(node); name != "" {
-				tables = append(tables, TableDeclaration{Family: family, Name: name, Span: node.Span})
+				*tables = append(*tables, TableDeclaration{Family: family, Name: name, Span: node.Span})
 			}
 		}
 	}
-	return tables
+	return true
 }
 
 func tableDeclaration(node *birdcfg.Node) (family, name string) {
