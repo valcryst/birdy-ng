@@ -22,8 +22,10 @@ type lgRoute struct {
 	Comms []commChip
 }
 
-func (r lgRoute) HasIPPrefix() bool {
-	_, err := netip.ParsePrefix(r.Network)
+func (r lgRoute) HasIPPrefix() bool { return isIPPrefix(r.Network) }
+
+func isIPPrefix(network string) bool {
+	_, err := netip.ParsePrefix(network)
 	return err == nil
 }
 

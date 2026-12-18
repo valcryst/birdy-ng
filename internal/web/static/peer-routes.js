@@ -27,13 +27,18 @@
 
 	// renderRows returns the number of route rows drawn so the caller can
 	// report an accurate "rows X–Y" range.
-	function renderRows(tables) {
+	function renderRows(tables, tracePrefixes) {
 		var rows = [];
 		(tables || []).forEach(function (t) {
 			(t.Routes || []).forEach(function (r) {
+				var network = esc(r.Network);
+				if (tracePrefixes[r.Network] === true) {
+					var target = encodeURIComponent(r.Network);
+					network = '<a class="lg-trace-link" href="/lg?tab=trace&amp;target=' + target + '">' + network + "</a>";
+				}
 				rows.push(
 					"<tr>" +
-					'<td class="mono">' + esc(r.Network) + "</td>" +
+					'<td class="mono">' + network + "</td>" +
 					"<td>" + esc(r.Type) + "</td>" +
 					'<td class="mono">' + esc(r.Protocol) + "</td>" +
 					'<td class="mono">' + esc(r.Since) + "</td>" +
@@ -106,7 +111,7 @@
 					renderPages();
 					return;
 				}
-				var shown = renderRows(data.tables);
+				var shown = renderRows(data.tables, data.tracePrefixes || {});
 				state.hasMore = !!data.hasMore;
 				setBusy(false);
 				renderPages();

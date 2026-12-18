@@ -13,13 +13,14 @@ import (
 // peer detail page — inline, so getting route detail for a session no
 // longer means navigating away to the looking glass.
 type PeerRoutesView struct {
-	Name    string             `json:"name"`
-	Dir     string             `json:"dir"`
-	Tables  []birdc.RouteTable `json:"tables,omitempty"`
-	Err     string             `json:"err,omitempty"`
-	Offset  int                `json:"offset"`
-	Limit   int                `json:"limit"`
-	HasMore bool               `json:"hasMore"`
+	Name          string             `json:"name"`
+	Dir           string             `json:"dir"`
+	Tables        []birdc.RouteTable `json:"tables,omitempty"`
+	Err           string             `json:"err,omitempty"`
+	Offset        int                `json:"offset"`
+	Limit         int                `json:"limit"`
+	HasMore       bool               `json:"hasMore"`
+	TracePrefixes map[string]bool    `json:"tracePrefixes,omitempty"`
 }
 
 var peerRouteDirs = map[string]bool{"protocol": true, "export": true, "noexport": true}
@@ -39,7 +40,7 @@ func (s *Server) apiPeerRoutes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id := selectedInstanceID(r); id != 0 {
-		writeJSON(w, s.remotePeerRoutes(r, id, v))
+		writePeerRoutes(w, s.remotePeerRoutes(r, id, v))
 		return
 	}
 
@@ -61,6 +62,18 @@ func (s *Server) apiPeerRoutes(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Tables = page.Tables
 	v.HasMore = page.HasMore
+	writePeerRoutes(w, v)
+}
+
+func writePeerRoutes(w http.ResponseWriter, v PeerRoutesView) {
+	v.TracePrefixes = make(map[string]bool)
+	for _, table := range v.Tables {
+		for _, route := range table.Routes {
+			if isIPPrefix(route.Network) {
+				v.TracePrefixes[route.Network] = true
+			}
+		}
+	}
 	writeJSON(w, v)
 }
 

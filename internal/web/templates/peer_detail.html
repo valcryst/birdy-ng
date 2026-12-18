@@ -115,8 +115,8 @@
 								<td>{{.State}}</td>
 								<td class="mono">{{.Table}}</td>
 								<td>{{.Preference}}</td>
-								<td class="mono">{{.ImportFilter}}</td>
-								<td class="mono">{{.ExportFilter}}</td>
+								<td class="mono">{{if $href := index $.FilterLinks .ImportFilter}}<a class="lg-trace-link" href="{{$href}}">{{.ImportFilter}}</a>{{else}}{{.ImportFilter}}{{end}}</td>
+								<td class="mono">{{if $href := index $.FilterLinks .ExportFilter}}<a class="lg-trace-link" href="{{$href}}">{{.ExportFilter}}</a>{{else}}{{.ExportFilter}}{{end}}</td>
 								<td>
 									{{if ge $pct 0.0}}
 									<div class="progress-track"><div class="progress-fill {{progressClass $pct}}" style="width:{{printf "%.0f" $pct}}%"></div></div>

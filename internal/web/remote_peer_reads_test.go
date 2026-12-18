@@ -168,6 +168,9 @@ func TestRemotePeerDetailAndRoutesFollowTheSelection(t *testing.T) {
 	if routes.Err != "" || len(routes.Tables) != 1 || routes.Tables[0].Routes[0].Network != "203.0.113.0/24" || routes.Limit != 25 {
 		t.Errorf("remote routes = %+v, want the target's export page", routes)
 	}
+	if !routes.TracePrefixes["203.0.113.0/24"] {
+		t.Error("remote route prefix is missing its trace eligibility")
+	}
 	if strings.Contains(rec.Body.String(), "198.51.100.0/24") {
 		t.Error("remote routes include the local session's routes")
 	}

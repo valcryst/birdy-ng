@@ -21,6 +21,7 @@ type SessionDetailView struct {
 	Configured        bool                 `json:"configured"`
 	Adaptive          bool                 `json:"-"`
 	ConfigUnavailable bool                 `json:"-"`
+	FilterLinks       map[string]string    `json:"-"`
 
 	// Imported/Exported are the recent route-count history for this session, drawn
 	// as sparklines. Empty until the poller has recorded at least two samples. Each
@@ -39,24 +40,6 @@ func (v SessionDetailView) HasHistory() bool { return len(v.Imported) >= 2 }
 
 func (s *Server) buildSessionDetailView(ctx context.Context, name string) SessionDetailView {
 	v := SessionDetailView{Active: "peers/all", ReadOnly: s.readOnly, Name: name}
-	mode, err := s.configMode()
-	switch {
-	case err != nil:
-		v.ConfigUnavailable = true
-	case mode == store.ConfigModeAdaptive:
-		v.Adaptive = true
-		source, err := s.readAdaptiveConfig()
-		if err != nil {
-			v.ConfigUnavailable = true
-			break
-		}
-		_, found, problem := adaptivePeerByName(source, name)
-		v.Configured = found
-		v.ConfigUnavailable = problem != ""
-	default:
-		_, err := s.store.GetPeerByName(name)
-		v.Configured = err == nil
-	}
 	if samples, err := s.store.ListSamples(name, time.Now().Add(-peerHistoryWindow)); err == nil {
 		for _, sm := range samples {
 			v.Imported = append(v.Imported, Point{Ts: sm.Ts.UnixMilli(), V: sm.Imported})
@@ -68,10 +51,61 @@ func (s *Server) buildSessionDetailView(ctx context.Context, name string) Sessio
 	detail, err := s.client.ProtocolDetail(ctx, name)
 	if err != nil {
 		v.Err = err.Error()
-		return v
+	} else {
+		v.Detail = detail
 	}
-	v.Detail = detail
+	s.setSessionConfig(&v)
 	return v
+}
+
+func (s *Server) setSessionConfig(v *SessionDetailView) {
+	mode, err := s.configMode()
+	switch {
+	case err != nil:
+		v.ConfigUnavailable = true
+	case mode == store.ConfigModeAdaptive:
+		v.Adaptive = true
+		source, err := s.readAdaptiveConfig()
+		if err != nil {
+			v.ConfigUnavailable = true
+			return
+		}
+		_, found, problem := adaptivePeerByName(source, v.Name)
+		v.Configured = found
+		v.ConfigUnavailable = problem != ""
+		v.setFilterLinks(func(name string) bool {
+			_, found, _ := adaptivePolicyIn(source, name)
+			return found
+		})
+	default:
+		_, err := s.store.GetPeerByName(v.Name)
+		v.Configured = err == nil
+		v.setFilterLinks(func(name string) bool {
+			_, err := s.store.GetPolicyByName(name)
+			return err == nil
+		})
+	}
+}
+
+func (v *SessionDetailView) setFilterLinks(hasPolicy func(string) bool) {
+	if len(v.Detail.Channels) == 0 {
+		return
+	}
+	v.FilterLinks = make(map[string]string)
+	for _, channel := range v.Detail.Channels {
+		for _, name := range []string{channel.ImportFilter, channel.ExportFilter} {
+			switch name {
+			case "", "ACCEPT", "REJECT":
+				continue
+			}
+			if _, checked := v.FilterLinks[name]; !checked {
+				v.FilterLinks[name] = ""
+				if hasPolicy(name) {
+					v.FilterLinks[name] = "/policies/" + url.PathEscape(name) + "/edit"
+				}
+			}
+		}
+	}
 }
 
 func (s *Server) handlePeerDetail(w http.ResponseWriter, r *http.Request) {

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -89,6 +90,52 @@ func TestPeerDetailTabs(t *testing.T) {
 	}
 	if strings.Contains(body, `data-tab-panel="bird" hidden`) {
 		t.Error("?tab=bird should show the BIRD output panel")
+	}
+}
+
+func TestPeerRoutesTracePrefixes(t *testing.T) {
+	env := newTestEnv(t, false)
+	routes := []birdc.RouteTable{{Name: "blue", Routes: []birdc.RouteEntry{
+		{Network: "203.0.113.0/24"}, {Network: "2001:db8::/32"}, {Network: "64512:1 203.0.113.0/24"},
+	}}}
+	for _, dir := range []string{"protocol", "export", "noexport"} {
+		env.fc.routes[dir+":edge_v4"] = routes
+		rec := env.do(t, "GET", "/api/peers/edge_v4/routes?dir="+dir, nil)
+		var page PeerRoutesView
+		if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+			t.Fatalf("%s: %v", dir, err)
+		}
+		if len(page.TracePrefixes) != 2 || !page.TracePrefixes["203.0.113.0/24"] || !page.TracePrefixes["2001:db8::/32"] {
+			t.Errorf("%s trace prefixes: %v", dir, page.TracePrefixes)
+		}
+	}
+}
+
+func TestPeerDetailLinksDeclaredChannelFilters(t *testing.T) {
+	env, _ := newAdaptiveEnv(t)
+	writeAdaptiveFile(t, env.confPath, readAdaptiveFile(t, env.confPath)+`filter edge_out { reject; }`)
+	liveDetail(env)
+	detail := env.fc.details["edge_v4"]
+	detail.Channels = []birdc.ChannelDetail{
+		{AFI: "ipv4", ImportFilter: "verizon_in", ExportFilter: "edge_out"},
+		{AFI: "ipv6", ImportFilter: "ACCEPT", ExportFilter: "missing_out"},
+	}
+	env.fc.details["edge_v4"] = detail
+
+	body := env.do(t, "GET", "/peers/edge_v4", nil).Body.String()
+	for _, name := range []string{"verizon_in", "edge_out"} {
+		path := "/policies/" + name + "/edit"
+		if !strings.Contains(body, `class="lg-trace-link" href="`+path+`">`+name+`</a>`) {
+			t.Errorf("missing link to the %s editor", name)
+		}
+		if rec := env.do(t, "GET", path, nil); rec.Code != http.StatusOK {
+			t.Errorf("editor %s returned %d", path, rec.Code)
+		}
+	}
+	for _, name := range []string{"ACCEPT", "missing_out"} {
+		if !strings.Contains(body, `>`+name+`</td>`) || strings.Contains(body, `/policies/`+name) {
+			t.Errorf("%s must stay plain text", name)
+		}
 	}
 }
 
