@@ -28,6 +28,8 @@ type configDetailsView struct {
 }
 
 var funcs = template.FuncMap{
+	"functionUsers": policyFunctionUsers,
+	"filterUsers":   policyFilterUsers,
 	"configDetails": func(id, label, where, note string) configDetailsView {
 		return configDetailsView{ID: "config-details-" + id, Label: label, Where: where, Note: note}
 	},

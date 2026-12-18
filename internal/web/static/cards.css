@@ -210,6 +210,9 @@ svg.sparkline[data-spark] { cursor: crosshair; }
 .section-help p { margin: 0 0 var(--space-2); }
 .section-help p:last-child { margin-bottom: 0; }
 .config-details { overflow-wrap: anywhere; }
+.policy-users-more { cursor: pointer; text-transform: none; letter-spacing: normal; }
+.policy-users-more:hover { color: var(--text); }
+.policy-users-popover .chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .field-label { display: flex; align-items: center; gap: var(--space-1); margin-bottom: 4px; }
 .field-label .help-button { width: 22px; height: 22px; }
 .field-label label { margin-bottom: 0; }
