@@ -14,6 +14,8 @@ import (
 
 	"github.com/valcryst/birdy-ng/internal/birdc"
 	"github.com/valcryst/birdy-ng/internal/birdversion"
+	"github.com/valcryst/birdy-ng/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/federation"
 	"github.com/valcryst/birdy-ng/internal/poller"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
@@ -33,9 +35,13 @@ func isROATable(name string) bool {
 type rpkiView struct {
 	remoteState
 
-	Active   string             `json:"-"`
-	ReadOnly bool               `json:"-"`
-	Servers  []store.RPKIServer `json:"servers"`
+	Active   string `json:"-"`
+	ReadOnly bool   `json:"-"`
+	// Source marks the additive adaptive config-file view; a native target and
+	// the native /api/rpki contract omit it as before.
+	Source  string             `json:"source,omitempty"`
+	Polled  bool               `json:"-"`
+	Servers []store.RPKIServer `json:"servers"`
 	// Live indexes the RPKI protocols BIRD runs, so an RTR session's state shows
 	// up here once a config carrying it has been applied.
 	Live map[string]protoRow `json:"live"`
@@ -84,6 +90,12 @@ type rpkiPolicyRow struct {
 	Name  string   `json:"name"`
 	ROV   string   `json:"rov"` // off | log | reject
 	Peers []string `json:"peers"`
+	// Additive evidence from the config files: which objects call roa_check,
+	// never a native ROV mode.
+	Kind     string   `json:"kind,omitempty"`
+	Checks   string   `json:"checks,omitempty"`
+	Via      []string `json:"via,omitempty"`
+	CalledBy []string `json:"calledBy,omitempty"`
 }
 
 func (r rpkiPolicyRow) Validates() bool { return r.ROV == store.ROVLog || r.ROV == store.ROVReject }
@@ -211,6 +223,21 @@ func rtrEndpoint(host string, port int) string {
 	return net.JoinHostPort(host, strconv.Itoa(port))
 }
 
+// A connected RTR transport may be Up before the cache establishes.
+func (p protoRow) RPKIEstablished() bool {
+	return strings.EqualFold(strings.TrimSpace(p.Info), "Established")
+}
+
+// A failed poll keeps the previous rows, so callers must not draw them as current.
+func adaptivePollSucceeded(snap poller.Snapshot) bool {
+	return snap.Err == nil && !snap.UpdatedAt.IsZero()
+}
+
+func (s *Server) adaptiveRPKIState() (poller.RPKIState, bool) {
+	state := s.poller.RPKIState()
+	return state, state.Err == nil && adaptivePollSucceeded(s.poller.Snapshot())
+}
+
 // rpkiSession is one RPKI protocol BIRD runs, with the RTR data the poller holds
 // for it. The RPKI page's read-only block and the seed page both build on this
 // list, so an RTR session is "Established" and "has data" in one sense on both.
@@ -240,7 +267,7 @@ func unmanagedRPKISessions(live map[string]protoRow, feeds map[string]rpkiFeedRo
 		}
 		rows = append(rows, rpkiSession{
 			Name:        name,
-			Established: strings.EqualFold(strings.TrimSpace(row.Info), "Established"),
+			Established: row.RPKIEstablished(),
 			State:       row.BGPState(),
 			Feed:        feeds[name],
 		})
@@ -344,6 +371,18 @@ var rpkiPayload = payloadShape{
 	rows:   []string{"servers", "policies", "invalids", "invalidByTable"},
 }
 
+var rpkiAdaptivePayload = payloadShape{
+	keys:   []string{"source", "polled", "servers", "live", "feeds", "policies", "hasLogging", "invalids", "invalidTotal", "invalidByTable", "invalidsHasMore"},
+	strict: []string{"source", "polled", "hasLogging", "invalidTotal", "invalidsHasMore"},
+	rows:   []string{"servers", "policies", "invalids", "invalidByTable"},
+}
+
+// Keep the freshness flag out of the native /api/rpki contract.
+type rpkiAdaptiveWire struct {
+	rpkiView
+	Polled bool `json:"polled"`
+}
+
 func (s *Server) buildRPKIView(r *http.Request) (rpkiView, error) {
 	servers, err := s.store.ListRPKIServers()
 	if err != nil {
@@ -421,6 +460,84 @@ func (s *Server) buildRPKIView(r *http.Request) (rpkiView, error) {
 	return v, nil
 }
 
+func (s *Server) adaptiveModelRPKI(source adaptiveConfig) rpkiAdaptiveWire {
+	servers := configmap.ProjectConfig(source.parsed).RPKIServers
+	state, polled := s.adaptiveRPKIState()
+	live := map[string]protoRow{}
+	feeds := map[string]rpkiFeedRow{}
+	var liveNames map[string]string
+	if polled {
+		live = rpkiLiveRows(state.Protocols)
+		feeds = feedRows(state.Feeds, time.Now())
+		liveNames = adaptiveRPKILiveNames(servers, state.Protocols)
+	}
+	return rpkiAdaptiveWire{
+		rpkiView: rpkiView{
+			Source:  federation.AdaptiveModelSource,
+			Servers: adaptiveRPKIWireServers(servers, liveNames),
+			Live:    live, Feeds: feeds,
+			Policies: adaptiveRPKIWirePolicies(source),
+		},
+		Polled: polled,
+	}
+}
+
+// An unnamed block takes BIRD's observed name only when it is unambiguous, so
+// its live session matches its row.
+func adaptiveRPKIWireServers(servers []configmap.RPKIServer, liveNames map[string]string) []store.RPKIServer {
+	out := make([]store.RPKIServer, 0, len(servers))
+	for i, server := range servers {
+		name := server.Name
+		if name == "" {
+			name = liveNames[server.Span.String()]
+		}
+		wire := store.RPKIServer{
+			ID: int64(i + 1), Name: name, Host: server.Host.Value, Enabled: true,
+			Port: adaptiveWireInt(server.Port), Retry: adaptiveWireInt(server.Retry),
+			Refresh: adaptiveWireInt(server.Refresh), Expire: adaptiveWireInt(server.Expire),
+		}
+		if wire.Port == 0 && wire.Host != "" {
+			wire.Port = defaultRTRPort("")
+		}
+		out = append(out, wire)
+	}
+	return out
+}
+
+// Absent or unreadable values stay zero, which the native pages render as
+// BIRD's default.
+func adaptiveWireInt(value configmap.ModelValue) int {
+	if value.Origin == 0 {
+		return 0
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(value.Value))
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+// ROV stays off so config-file evidence never claims a native ROV mode; that
+// evidence travels in the additive keys instead.
+func adaptiveRPKIWirePolicies(source adaptiveConfig) []rpkiPolicyRow {
+	rows := adaptiveRPKIPolicyRows(source, configmap.Draft{})
+	out := make([]rpkiPolicyRow, 0, len(rows))
+	for _, row := range rows {
+		peers := make([]string, 0, len(row.Peers))
+		for _, peer := range row.Peers {
+			if peer.Name != "" {
+				peers = append(peers, peer.Name)
+			}
+		}
+		out = append(out, rpkiPolicyRow{
+			Name: row.Name, ROV: store.ROVOff, Peers: peers,
+			Kind: row.Kind, Checks: row.Checks,
+			Via: append([]string(nil), row.Via...), CalledBy: append([]string(nil), row.CalledBy...),
+		})
+	}
+	return out
+}
+
 func (s *Server) selectedRPKIView(r *http.Request) (rpkiView, error) {
 	id := selectedInstanceID(r)
 	if id == 0 {
@@ -446,19 +563,59 @@ func (s *Server) remoteRPKI(r *http.Request, id int64, v *rpkiView) error {
 	offset, limit := rpkiInvalidPage(r)
 	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 	defer cancel()
-	body, err := s.remote(instance.BaseURL, instance.Token).FetchRPKI(ctx, offset, limit)
+	client := s.remote(instance.BaseURL, instance.Token)
+	adaptive, err := s.remoteTargetIsAdaptive(ctx, id, client)
 	if err != nil {
 		return err
 	}
-	if err := checkPayload(body, rpkiPayload); err != nil {
-		s.log.Error("incomplete remote RPKI payload", "instance", id, "error", err)
-		return errRemoteRPKIPayload
-	}
-	if err := json.Unmarshal(body, v); err != nil {
-		s.log.Error("invalid remote RPKI payload", "instance", id, "error", err)
-		return errRemoteRPKIPayload
+	if adaptive {
+		if err := s.fetchRemoteAdaptiveRPKI(ctx, id, client, v); err != nil {
+			return err
+		}
+	} else {
+		body, err := client.FetchRPKI(ctx, offset, limit)
+		if err != nil {
+			return err
+		}
+		if err := checkPayload(body, rpkiPayload); err != nil {
+			s.log.Error("incomplete remote RPKI payload", "instance", id, "error", err)
+			return errRemoteRPKIPayload
+		}
+		if err := json.Unmarshal(body, v); err != nil {
+			s.log.Error("invalid remote RPKI payload", "instance", id, "error", err)
+			return errRemoteRPKIPayload
+		}
 	}
 	v.Pager = newPager(r, offset, limit, len(v.Invalids), v.InvalidTotal, v.InvalidsHasMore)
+	return nil
+}
+
+// A native answer under the adaptive path is refused rather than drawn as the
+// target's config.
+func (s *Server) fetchRemoteAdaptiveRPKI(ctx context.Context, id int64, client federation.Client, v *rpkiView) error {
+	body, err := client.FetchAdaptiveModel(ctx, "rpki")
+	if err != nil {
+		if errors.Is(err, federation.ErrNotOffered) {
+			return errRemoteAdaptiveUnavailable
+		}
+		return err
+	}
+	if err := checkPayload(body, rpkiAdaptivePayload); err != nil {
+		s.log.Error("incomplete remote adaptive RPKI payload", "instance", id, "error", err)
+		return errRemoteRPKIPayload
+	}
+	var payload rpkiAdaptiveWire
+	if err := json.Unmarshal(body, &payload); err != nil {
+		s.log.Error("invalid remote adaptive RPKI payload", "instance", id, "error", err)
+		return errRemoteRPKIPayload
+	}
+	if payload.Source != federation.AdaptiveModelSource {
+		s.log.Error("remote adaptive RPKI payload has an unexpected source", "instance", id)
+		return errRemoteRPKIPayload
+	}
+	payload.rpkiView.Active, payload.rpkiView.ReadOnly, payload.rpkiView.Remote = v.Active, v.ReadOnly, v.Remote
+	payload.rpkiView.Polled = payload.Polled
+	*v = payload.rpkiView
 	return nil
 }
 
@@ -478,8 +635,11 @@ func (s *Server) handleRPKIPage(w http.ResponseWriter, r *http.Request) {
 		v.Flash = s.flashMsg(w, r)
 	}
 	// Before paging: a model server on a later page still owns its name, so its
-	// session must not show up as unmanaged.
-	v.Unmanaged = unmanagedRPKISessions(v.Live, v.Feeds, v.Servers)
+	// session must not show up as unmanaged. An adaptive target has no model rows
+	// to compare against, so its live protocols are never drawn as unmanaged.
+	if v.Source != federation.AdaptiveModelSource {
+		v.Unmanaged = unmanagedRPKISessions(v.Live, v.Feeds, v.Servers)
+	}
 	offset, limit := parsePageParamsNamed(r, "soffset")
 	page := pageSlice(v.Servers, offset, limit)
 	v.ServerPager = pagerForNamed(r, "soffset", offset, limit, len(page), len(v.Servers))

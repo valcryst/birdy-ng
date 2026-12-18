@@ -543,3 +543,54 @@ func TestRPKIFeedPayloadKeepsNumbersAndPresence(t *testing.T) {
 		}
 	})
 }
+
+func TestRPKILiveBadgeColorsByEstablishedNotProtocolUp(t *testing.T) {
+	t.Run("native", func(t *testing.T) {
+		env := newTestEnv(t, false)
+		withLiveFeed(t, env)
+		for i := range env.fc.protocols {
+			if env.fc.protocols[i].Name == "cf" {
+				env.fc.protocols[i].State = "up"
+				env.fc.protocols[i].Info = "Sync-Start"
+			}
+		}
+		env.srv.poller.Run(cancelledCtx())
+
+		row := tableRowNaming(t, env.do(t, "GET", "/rpki", nil).Body.String(), "/rpki/cf/edit")
+		if !strings.Contains(row, `badge-danger"><span class="dot"></span>Sync-Start`) {
+			t.Errorf("an RPKI protocol that has not established must not paint green: %s", row)
+		}
+		if strings.Contains(row, `badge-success"><span class="dot"></span>Sync-Start`) {
+			t.Errorf("the Sync-Start badge is green: %s", row)
+		}
+	})
+
+	t.Run("adaptive", func(t *testing.T) {
+		const conf = `router id 10.99.0.1;
+roa4 table r4;
+protocol rpki RTR_A {
+  roa4 { table r4; };
+  remote 192.0.2.10 port 3323;
+}
+include "bgp.d/*.conf";
+cli "/run/birdy/bird.ctl";
+`
+		env := rpkiEnv(t, conf)
+		withAdaptiveFeed(t, env, "RTR_A", birdc.RPKICache{
+			Status: "Sync-Start", Version: 2, VersionReported: true, SessionID: 4242, Serial: 9,
+			CacheServer: "192.0.2.10", CachePort: 3323, Transport: "Unprotected over TCP",
+		})
+		for i := range env.fc.protocols {
+			if env.fc.protocols[i].Name == "RTR_A" {
+				env.fc.protocols[i].State = "up"
+				env.fc.protocols[i].Info = "Sync-Start"
+			}
+		}
+		env.srv.poller.Run(cancelledCtx())
+
+		row := tableRowNaming(t, env.do(t, "GET", "/rpki", nil).Body.String(), "/rpki/RTR_A/edit")
+		if !strings.Contains(row, `badge-danger"><span class="dot"></span>Sync-Start`) {
+			t.Errorf("an adaptive RPKI row that has not established must not paint green: %s", row)
+		}
+	})
+}

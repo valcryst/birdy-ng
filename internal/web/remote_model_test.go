@@ -571,11 +571,19 @@ func TestRemoteModelPagesReportReadFailuresWithoutFallback(t *testing.T) {
 			w.Header().Set("Content-Type", "text/html")
 			_, _ = w.Write([]byte("<html>login</html>"))
 		}, "does not offer this read-only view"},
-		{"JSON that is not the view", func(w http.ResponseWriter, _ *http.Request) {
+		{"JSON that is not the view", func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/api/model/policies" {
+				http.NotFound(w, r)
+				return
+			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"imports":"not a list"}`))
 		}, "returned invalid model data"},
-		{"over the size limit", func(w http.ResponseWriter, _ *http.Request) {
+		{"over the size limit", func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/api/model/policies" {
+				http.NotFound(w, r)
+				return
+			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`"` + strings.Repeat("x", 4<<20) + `"`))
 		}, "exceeds 4096 KiB"},

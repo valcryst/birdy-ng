@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/valcryst/birdy-ng/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 const adaptiveBMPPath = "/bmp"
@@ -46,6 +47,7 @@ type adaptiveBMPView struct {
 	Err       string
 	Ownership string
 	CanEdit   bool
+	Polled    bool
 	Stations  []adaptiveBMPRow
 	Live      map[string]protoRow
 	Pager     Pager
@@ -114,11 +116,48 @@ func (s *Server) handleAdaptiveBMPList(w http.ResponseWriter, r *http.Request) {
 	}
 	v.DraftView = held.Status.ViewToken
 	v.CanEdit = draftErr == nil && adaptiveObjectRefusal(v.Draft) == ""
-	v.Live = s.liveStates()
+	v.Live, v.Polled = s.adaptiveBMPLive()
 
 	stations := configmap.ProjectConfig(source.parsed).BMPStations
 	v.Stations = pageModelRows(r, adaptiveBMPRows(stations, stagedBMPStations(held.Pending)), &v.Pager)
 	render(w, s.log, "adaptive_bmp.html", v)
+}
+
+// An unnamed block takes BIRD's observed name only when it is unambiguous, so
+// its live session matches its row.
+func adaptiveBMPWireStations(stations []configmap.BMPStation, live map[string]protoRow) []store.BMPStation {
+	names := adaptiveBMPLiveNames(stations, live)
+	out := make([]store.BMPStation, 0, len(stations))
+	for i, station := range stations {
+		name := station.Name
+		if name == "" {
+			name = names[station.Span.String()]
+		}
+		out = append(out, store.BMPStation{
+			ID: int64(i + 1), Name: name, Address: station.Address.Value,
+			Port: adaptiveWireInt(station.Port), Enabled: true,
+			PrePolicy: station.PrePolicy.Origin != 0, PostPolicy: station.PostPolicy.Origin != 0,
+			TxBufferLimit: adaptiveWireInt(station.TxBufferLimit),
+		})
+	}
+	return out
+}
+
+func adaptiveBMPLiveNames(stations []configmap.BMPStation, live map[string]protoRow) map[string]string {
+	unnamed := make([]string, 0, 1)
+	declared := make(map[string]bool, len(stations))
+	for _, station := range stations {
+		if station.Name == "" {
+			unnamed = append(unnamed, station.Span.String())
+			continue
+		}
+		declared[station.Name] = true
+	}
+	names := make([]string, 0, len(live))
+	for name := range live {
+		names = append(names, name)
+	}
+	return adaptiveUnnamedLiveNames(unnamed, declared, names)
 }
 
 // adaptiveBMPRows shows every projected block with the pending draft applied. A

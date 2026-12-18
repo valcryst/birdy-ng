@@ -30,6 +30,29 @@
 
 			{{if .RemoteErr}}
 			<div class="card card-danger"><div class="card-body error-text">{{.RemoteErr}}</div></div>
+			{{else if and .RemoteAdaptive .RemoteAdaptive.PeerTemplates}}
+			{{with .RemoteAdaptive.PeerTemplates}}
+			<div class="card panel-info">
+				<div class="panel-head">{{template "icon-info"}}Adaptive config files</div>
+				<div class="card-body" style="font-size:0.8125rem">These are the BGP templates the target's config files declare. Its native model templates are not the source of truth there.</div>
+			</div>
+			<div class="card table-scroll">
+				<table>
+					<thead><tr><th>Name</th><th>Channels</th><th>Used by</th></tr></thead>
+					<tbody data-search-target>
+						{{range .Templates}}
+						<tr>
+							<td class="mono">{{.Name}}{{if .Parent}}<div class="text-muted">from {{.Parent}}</div>{{end}}</td>
+							<td>{{range .Channels}}<span class="chip chip-primary">{{.Family}}</span>{{if .Import}} <span class="text-muted">in {{.Import}}</span>{{end}}{{if .Export}} <span class="text-muted">out {{.Export}}</span>{{end}} {{else}}<span class="text-muted">&mdash;</span>{{end}}</td>
+							<td>{{if .Peers}}<span class="badge badge-warning">{{len .Peers}} peer{{if ne (len .Peers) 1}}s{{end}}</span> {{range .Peers}}<span class="chip mono">{{.}}</span> {{end}}{{else}}<span class="text-muted">nothing</span>{{end}}</td>
+						</tr>
+						{{else}}
+						<tr><td colspan="3" class="empty">No BGP templates in the config files.</td></tr>
+						{{end}}
+					</tbody>
+				</table>
+			</div>
+			{{end}}
 			{{else}}
 			<div class="card">
 				<div class="card-header">

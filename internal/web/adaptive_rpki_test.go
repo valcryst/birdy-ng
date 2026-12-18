@@ -1,15 +1,18 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/valcryst/birdy-ng/internal/birdc"
 	"github.com/valcryst/birdy-ng/internal/configdraft"
 	"github.com/valcryst/birdy-ng/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/poller"
 )
 
 // adaptiveRPKIConf is the RTR setup the lab routers run: one unnamed protocol rpki that
@@ -776,5 +779,47 @@ func TestAdaptiveRPKIFeedFollowsTheObservedNameOfAnUnnamedBlock(t *testing.T) {
 		if !strings.Contains(row, want) {
 			t.Errorf("the row should contain %q: %s", want, row)
 		}
+	}
+}
+
+func TestAdaptiveRPKIPageClaimsNoLiveWithoutASuccessfulPoll(t *testing.T) {
+	const conf = `router id 10.99.0.1;
+roa4 table r4;
+protocol rpki RTR_A {
+  roa4 { table r4; };
+  remote 192.0.2.10 port 3323;
+}
+include "bgp.d/*.conf";
+cli "/run/birdy/bird.ctl";
+`
+	cache := birdc.RPKICache{Status: "Established", Version: 2, VersionReported: true, SessionID: 4242, Serial: 9,
+		CacheServer: "192.0.2.10", CachePort: 3323, Transport: "Unprotected over TCP"}
+	for _, tc := range []struct {
+		name string
+		lose func(*testEnv)
+	}{
+		{name: "before the first poll", lose: func(env *testEnv) {
+			env.srv.poller = poller.New(env.fc, env.store, time.Hour, env.srv.log)
+		}},
+		{name: "after a failed poll", lose: func(env *testEnv) {
+			env.fc.protocolsErr = errors.New("bird: connection refused")
+			env.srv.poller.Run(cancelledCtx())
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := rpkiEnv(t, conf)
+			withAdaptiveFeed(t, env, "RTR_A", cache)
+			tc.lose(env)
+
+			row := tableRowNaming(t, env.do(t, "GET", "/rpki", nil).Body.String(), "/rpki/RTR_A/edit")
+			if !strings.Contains(row, ">unknown<") {
+				t.Errorf("the row must not claim live state without a successful poll: %s", row)
+			}
+			for _, unwanted := range []string{"Established", "session 4242", "serial 9", "not running", "name assigned by BIRD"} {
+				if strings.Contains(row, unwanted) {
+					t.Errorf("the row claims %q without a current poll: %s", unwanted, row)
+				}
+			}
+		})
 	}
 }

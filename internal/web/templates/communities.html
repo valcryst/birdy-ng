@@ -21,6 +21,28 @@
 
 			{{if .RemoteErr}}
 			<div class="card card-danger"><div class="card-body error-text">{{.RemoteErr}}</div></div>
+			{{else if and .RemoteAdaptive .RemoteAdaptive.Communities}}
+			{{with .RemoteAdaptive.Communities}}
+			<div class="card panel-info">
+				<div class="panel-head">{{template "icon-info"}}Adaptive config files</div>
+				<div class="card-body" style="font-size:0.8125rem">These are the communities the target's config files declare. Its native model communities are not the source of truth there.</div>
+			</div>
+			<div class="card">
+				<div class="card-header"><span class="card-title">{{template "icon-library"}}Communities</span></div>
+				<div class="table-scroll">
+				<table>
+					<thead><tr><th>Name</th><th>Community</th><th>Declared at</th></tr></thead>
+					<tbody data-search-target>
+						{{range .Communities}}
+						<tr><td class="mono">{{.Name}}</td><td class="mono">{{.Value}}</td><td class="mono">{{.Where}}</td></tr>
+						{{else}}
+						<tr><td colspan="3" class="empty">No communities in the config files.</td></tr>
+						{{end}}
+					</tbody>
+				</table>
+				</div>
+			</div>
+			{{end}}
 			{{else}}
 			<div class="card">
 				<div class="card-header">

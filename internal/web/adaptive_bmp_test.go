@@ -1,12 +1,16 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/valcryst/birdy-ng/internal/birdc"
 	"github.com/valcryst/birdy-ng/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/poller"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
 
@@ -372,4 +376,42 @@ func TestAdaptiveBMPDoesNotUseTheNativeModel(t *testing.T) {
 	if got := readAdaptiveFile(t, env.confPath); got != adaptiveBMPConf {
 		t.Error("an adaptive request wrote the config file")
 	}
+}
+
+func TestAdaptiveBMPPageMatchesOnlyBMPSessionsAndNeedsAPoll(t *testing.T) {
+	t.Run("a BGP protocol with the station name is not its session", func(t *testing.T) {
+		env := adaptiveBMPEnv(t)
+		env.fc.protocols = append(env.fc.protocols, birdc.ProtocolSummary{
+			Name: "collector", Proto: "BGP", Table: "---", State: "up", Since: "2026-12-10", Info: "Established"})
+		env.srv.poller.Run(cancelledCtx())
+
+		row := tableRowNaming(t, env.do(t, "GET", "/bmp", nil).Body.String(), "/bmp/collector/edit")
+		if !strings.Contains(row, "not running") || strings.Contains(row, "Established") {
+			t.Errorf("a non-BMP protocol must not paint the BMP row live: %s", row)
+		}
+	})
+
+	t.Run("before the first poll", func(t *testing.T) {
+		env := adaptiveBMPEnv(t)
+		env.srv.poller = poller.New(env.fc, env.store, time.Hour, env.srv.log)
+
+		row := tableRowNaming(t, env.do(t, "GET", "/bmp", nil).Body.String(), "/bmp/collector/edit")
+		if !strings.Contains(row, ">unknown<") || strings.Contains(row, "not running") {
+			t.Errorf("the row must not claim live state without a successful poll: %s", row)
+		}
+	})
+
+	t.Run("after a failed poll", func(t *testing.T) {
+		env := adaptiveBMPEnv(t)
+		env.fc.protocols = append(env.fc.protocols, birdc.ProtocolSummary{
+			Name: "collector", Proto: "BMP", Table: "---", State: "up", Since: "2026-12-10", Info: "Established"})
+		env.srv.poller.Run(cancelledCtx())
+		env.fc.protocolsErr = errors.New("bird: connection refused")
+		env.srv.poller.Run(cancelledCtx())
+
+		row := tableRowNaming(t, env.do(t, "GET", "/bmp", nil).Body.String(), "/bmp/collector/edit")
+		if !strings.Contains(row, ">unknown<") || strings.Contains(row, "Established") {
+			t.Errorf("the row must not show a stale session after a failed poll: %s", row)
+		}
+	})
 }

@@ -23,16 +23,7 @@ type staticBlockRow struct {
 }
 
 func (b staticBlockRow) EffectiveTable() string {
-	if b.Table != "" {
-		return b.Table
-	}
-	switch b.Family {
-	case "ipv4":
-		return "master4"
-	case "ipv6":
-		return "master6"
-	}
-	return ""
+	return staticBlockEffectiveTable(b.Table, b.Family)
 }
 
 type staticBlocksPage struct {

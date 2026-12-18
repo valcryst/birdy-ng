@@ -86,7 +86,12 @@
 							<td>{{if .Enabled}}<span class="badge badge-success">enabled</span>{{else}}<span class="badge">disabled</span>{{end}}</td>
 							<td>
 								{{$live := index $.Live .Name}}
-								{{if $live.Name}}{{sessionBadge $live.Up $live.BGPState}}
+								{{if eq $.Source "adaptive"}}
+									{{if not $.Polled}}<span class="text-muted" title="birdy has no successful poll to read, so it cannot say whether BIRD runs this block.">unknown</span>
+									{{else if $live.Name}}{{sessionBadge $live.RPKIEstablished $live.BGPState}}
+									{{else if .Name}}<span class="badge" title="birdy has not seen this protocol in BIRD's running config.">not running</span>
+									{{else}}<span class="badge" title="BIRD assigns its own name to an unnamed block, so birdy cannot match its live state.">name assigned by BIRD</span>{{end}}
+								{{else if $live.Name}}{{sessionBadge $live.RPKIEstablished $live.BGPState}}
 								{{else if not .Enabled}}<span class="text-muted" title="A disabled server is not rendered into the config at all.">not rendered</span>
 								{{else}}<span class="badge badge-warning" title="It is in the candidate config, but birdy has not applied one.">not applied</span>{{end}}
 							</td>
@@ -160,6 +165,31 @@
 					The table includes every import policy, even those that do not check RPKI.
 					<strong>Used by</strong> lists the sessions affected if you switch the policy to reject invalid routes.
 				</div>
+				{{if eq .Source "adaptive"}}
+				<div class="table-scroll">
+				<table>
+					<thead><tr><th>Policy</th><th>Kind</th><th>RPKI evidence</th><th>Used by</th></tr></thead>
+					<tbody data-search-target>
+						{{range .Policies}}
+						<tr>
+							<td class="mono">{{.Name}}</td>
+							<td>{{.Kind}}</td>
+							<td>
+								<span class="mono">{{.Checks}}</span>
+								{{if .Via}}<div class="hint">via {{range $i, $name := .Via}}{{if $i}}, {{end}}<span class="mono">{{$name}}</span>{{end}}</div>{{end}}
+								{{if .CalledBy}}<div class="hint">called by {{range $i, $name := .CalledBy}}{{if $i}}, {{end}}<span class="mono">{{$name}}</span>{{end}}</div>{{end}}
+							</td>
+							<td>
+								{{range .Peers}}<span class="chip mono">{{.}}</span> {{else}}<span class="text-muted">{{if eq .Kind "function"}}{{if .CalledBy}}no peer imports a filter that calls it{{else}}no filter calls it{{end}}{{else}}no peer imports it{{end}}</span>{{end}}
+							</td>
+						</tr>
+						{{else}}
+						<tr><td colspan="4" class="empty">No named filter or function in the config files on that router calls <span class="mono">roa_check</span>.</td></tr>
+						{{end}}
+					</tbody>
+				</table>
+				</div>
+				{{else}}
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Import policy</th><th>RPKI</th><th>What it does to an invalid route</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
@@ -193,6 +223,7 @@
 					</tbody>
 				</table>
 				</div>
+				{{end}}
 			</div>
 
 			{{if .HasLogging}}

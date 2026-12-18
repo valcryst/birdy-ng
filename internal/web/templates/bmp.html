@@ -73,7 +73,12 @@
 							<td>{{if .Enabled}}<span class="badge badge-success">enabled</span>{{else}}<span class="badge">disabled</span>{{end}}</td>
 							<td>
 								{{$live := index $.Live .Name}}
-								{{if $live.Name}}{{sessionBadge $live.Up $live.BGPState}}
+								{{if eq $.Source "adaptive"}}
+									{{if not $.Polled}}<span class="text-muted" title="birdy has no successful poll to read, so it cannot say whether BIRD runs this block.">unknown</span>
+									{{else if and $live.Name (eq $live.Proto "BMP")}}{{sessionBadge $live.Up $live.BGPState}}
+									{{else if .Name}}<span class="badge" title="birdy has not seen this protocol in BIRD's running config.">not running</span>
+									{{else}}<span class="badge" title="BIRD assigns its own name to an unnamed block, so birdy cannot match its live state.">name assigned by BIRD</span>{{end}}
+								{{else if and $live.Name (eq $live.Proto "BMP")}}{{sessionBadge $live.Up $live.BGPState}}
 								{{else if not .Enabled}}<span class="text-muted" title="A disabled station is not rendered into the config at all.">not rendered</span>
 								{{else}}<span class="badge badge-warning" title="It is in the candidate config, but birdy has not applied one.">not applied</span>{{end}}
 							</td>

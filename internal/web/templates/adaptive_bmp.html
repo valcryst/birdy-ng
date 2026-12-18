@@ -76,9 +76,10 @@
 							</td>
 							<td class="mono">{{if .TxBufferLimit}}{{.TxBufferLimit}} MB{{else}}<span class="text-muted">BIRD default</span>{{end}}</td>
 							<td>
-								{{if .Name}}
+								{{if not $.Polled}}<span class="text-muted" title="birdy has no successful poll to read, so it cannot say whether BIRD runs this block.">unknown</span>
+								{{else if .Name}}
 									{{$live := index $.Live .Name}}
-									{{if $live.Name}}{{sessionBadge $live.Up $live.BGPState}}
+									{{if and $live.Name (eq $live.Proto "BMP")}}{{sessionBadge $live.Up $live.BGPState}}
 									{{else}}<span class="badge" title="birdy has not seen this protocol in BIRD's running config.">not running</span>{{end}}
 								{{else}}<span class="badge" title="BIRD assigns its own name to an unnamed block, so birdy cannot match its live state.">name assigned by BIRD</span>{{end}}
 							</td>

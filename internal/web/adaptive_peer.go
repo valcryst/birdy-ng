@@ -563,13 +563,11 @@ func adaptivePeerRowOf(peer configmap.BGPSession) adaptivePeerRow {
 }
 
 // adaptiveLiveSessions indexes the BGP protocols the last successful poll read.
-// ok is false when there is none: the overview may then name no session and show no
-// count, because the snapshot after a failed poll repeats the reading before it.
-// Infrastructure protocols stay out: a device or kernel protocol can carry the name
-// of a peer without being that peer's session.
+// Infrastructure protocols stay out: a device or kernel protocol can carry the
+// name of a peer without being that peer's session.
 func (s *Server) adaptiveLiveSessions() (map[string]protoRow, bool) {
 	snap := s.poller.Snapshot()
-	if snap.Err != nil || snap.UpdatedAt.IsZero() {
+	if !adaptivePollSucceeded(snap) {
 		return nil, false
 	}
 	rows, _, _ := buildProtoRows(snap)

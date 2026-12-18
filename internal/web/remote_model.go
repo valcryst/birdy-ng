@@ -10,19 +10,30 @@ import (
 	"time"
 
 	"github.com/valcryst/birdy-ng/internal/federation"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 var (
-	errRemoteInstanceGone = errors.New("the selected Birdy instance no longer exists")
-	errRemoteModelPayload = errors.New("the remote Birdy returned invalid model data")
+	errRemoteInstanceGone        = errors.New("the selected Birdy instance no longer exists")
+	errRemoteModelPayload        = errors.New("the remote Birdy returned invalid model data")
+	errRemoteAdaptiveUnavailable = errors.New("the target runs adaptive mode but does not offer the config-file view (it may run an older Birdy); its native rows are not shown in its place")
 )
 
 // remoteState is set only when a central Birdy renders another router's data.
-// Both fields carry json:"-": the wire carries the model, not a view of a third router.
+// Its fields carry json:"-": the wire carries the model, not a view of a third router.
 type remoteState struct {
-	Remote    bool   `json:"-"`
-	RemoteErr string `json:"-"`
+	Remote         bool                `json:"-"`
+	RemoteErr      string              `json:"-"`
+	RemoteAdaptive *remoteAdaptiveData `json:"-"`
 }
+
+// remoteAdaptiveCarrier lets a page view own the adaptive payload through its
+// embedded remoteState without a per-view field.
+type remoteAdaptiveCarrier interface {
+	setRemoteAdaptive(*remoteAdaptiveData)
+}
+
+func (r *remoteState) setRemoteAdaptive(data *remoteAdaptiveData) { r.RemoteAdaptive = data }
 
 // IsRemote makes isRemoteView work for any view embedding remoteState, without a
 // case per type.
@@ -43,15 +54,40 @@ type modelCollection struct {
 	name string
 	page string
 	payloadShape
+	adaptiveShape payloadShape
 }
 
 var modelCollections = [...]modelCollection{
-	{name: "policies", page: "/policies", payloadShape: payloadShape{keys: []string{"imports", "exports", "inUse", "templateUse", "setNames"}, rows: []string{"imports", "exports"}}},
-	{name: "prefix-sets", page: "/library/prefix-sets", payloadShape: payloadShape{keys: []string{"sets", "inUse"}, rows: []string{"sets"}}},
-	{name: "as-sets", page: "/library/as-sets", payloadShape: payloadShape{keys: []string{"sets", "inUse", "bgpq4"}, strict: []string{"bgpq4"}, rows: []string{"sets"}}},
-	{name: "communities", page: "/library/communities", payloadShape: payloadShape{keys: []string{"defs"}, rows: []string{"defs"}}},
-	{name: "static-routes", page: "/library/static-routes", payloadShape: payloadShape{keys: []string{"routes"}, rows: []string{"routes"}}},
-	{name: "peer-templates", page: "/peers/templates", payloadShape: payloadShape{keys: []string{"templates", "usage"}, rows: []string{"templates"}}},
+	{
+		name: "policies", page: "/policies",
+		payloadShape:  payloadShape{keys: []string{"imports", "exports", "inUse", "templateUse", "setNames"}, rows: []string{"imports", "exports"}},
+		adaptiveShape: payloadShape{keys: []string{"source", "filters", "functions"}, strict: []string{"source"}, rows: []string{"filters", "functions"}},
+	},
+	{
+		name: "prefix-sets", page: "/library/prefix-sets",
+		payloadShape:  payloadShape{keys: []string{"sets", "inUse"}, rows: []string{"sets"}},
+		adaptiveShape: payloadShape{keys: []string{"source", "sets"}, strict: []string{"source"}, rows: []string{"sets"}},
+	},
+	{
+		name: "as-sets", page: "/library/as-sets",
+		payloadShape:  payloadShape{keys: []string{"sets", "inUse", "bgpq4"}, strict: []string{"bgpq4"}, rows: []string{"sets"}},
+		adaptiveShape: payloadShape{keys: []string{"source", "sets"}, strict: []string{"source"}, rows: []string{"sets"}},
+	},
+	{
+		name: "communities", page: "/library/communities",
+		payloadShape:  payloadShape{keys: []string{"defs"}, rows: []string{"defs"}},
+		adaptiveShape: payloadShape{keys: []string{"source", "communities"}, strict: []string{"source"}, rows: []string{"communities"}},
+	},
+	{
+		name: "static-routes", page: "/library/static-routes",
+		payloadShape:  payloadShape{keys: []string{"routes"}, rows: []string{"routes"}},
+		adaptiveShape: payloadShape{keys: []string{"source", "blocks"}, strict: []string{"source"}, rows: []string{"blocks"}},
+	},
+	{
+		name: "peer-templates", page: "/peers/templates",
+		payloadShape:  payloadShape{keys: []string{"templates", "usage"}, rows: []string{"templates"}},
+		adaptiveShape: payloadShape{keys: []string{"source", "templates"}, strict: []string{"source"}, rows: []string{"templates"}},
+	},
 }
 
 // Every collection-name lookup goes through the table, so a name it does not
@@ -148,18 +184,75 @@ func (s *Server) remoteModelView(r *http.Request, collection string, v any) erro
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 	defer cancel()
-	body, err := s.remote(instance.BaseURL, instance.Token).FetchModel(ctx, collection)
+	client := s.remote(instance.BaseURL, instance.Token)
+	if _, isAPI := modelCollectionAt(r.Pattern); isAPI {
+		return s.fetchRemoteNativeModel(ctx, instance.ID, collection, shape.payloadShape, client, v)
+	}
+	adaptive, err := s.remoteTargetIsAdaptive(ctx, instance.ID, client)
 	if err != nil {
 		return err
 	}
-	if err := checkPayload(body, shape.payloadShape); err != nil {
-		s.log.Error("incomplete remote model payload", "collection", collection, "instance", id, "error", err)
+	if adaptive {
+		return s.fetchRemoteAdaptiveModel(ctx, instance.ID, collection, shape.adaptiveShape, client, v)
+	}
+	return s.fetchRemoteNativeModel(ctx, instance.ID, collection, shape.payloadShape, client, v)
+}
+
+// remoteTargetIsAdaptive keeps older targets on the native contract (ErrNotOffered
+// only); any other capability failure is returned rather than read as native.
+func (s *Server) remoteTargetIsAdaptive(ctx context.Context, instanceID int64, client federation.Client) (bool, error) {
+	caps, err := s.fetchRemoteCapabilities(ctx, instanceID, client)
+	if errors.Is(err, federation.ErrNotOffered) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return caps.ConfigMode == store.ConfigModeAdaptive, nil
+}
+
+func (s *Server) fetchRemoteNativeModel(ctx context.Context, instanceID int64, collection string,
+	shape payloadShape, client federation.Client, v any) error {
+	body, err := client.FetchModel(ctx, collection)
+	if err != nil {
+		return err
+	}
+	if err := checkPayload(body, shape); err != nil {
+		s.log.Error("incomplete remote model payload", "collection", collection, "instance", instanceID, "error", err)
 		return errRemoteModelPayload
 	}
 	if err := json.Unmarshal(body, v); err != nil {
-		s.log.Error("invalid remote model payload", "collection", collection, "instance", id, "error", err)
+		s.log.Error("invalid remote model payload", "collection", collection, "instance", instanceID, "error", err)
 		return errRemoteModelPayload
 	}
+	return nil
+}
+
+func (s *Server) fetchRemoteAdaptiveModel(ctx context.Context, instanceID int64, collection string,
+	shape payloadShape, client federation.Client, v any) error {
+	body, err := client.FetchAdaptiveModel(ctx, collection)
+	if err != nil {
+		if errors.Is(err, federation.ErrNotOffered) {
+			return errRemoteAdaptiveUnavailable
+		}
+		return err
+	}
+	if err := checkPayload(body, shape); err != nil {
+		s.log.Error("incomplete remote adaptive payload", "collection", collection, "instance", instanceID, "error", err)
+		return errRemoteModelPayload
+	}
+	data, err := decodeRemoteAdaptiveModel(collection, body)
+	if err != nil {
+		// Decoder messages can quote target bytes, so the log names only the read.
+		s.log.Error("invalid remote adaptive payload", "collection", collection, "instance", instanceID)
+		return errRemoteModelPayload
+	}
+	carrier, ok := v.(remoteAdaptiveCarrier)
+	if !ok {
+		s.log.Error("remote view cannot carry an adaptive model", "collection", collection, "instance", instanceID)
+		return errRemoteModelPayload
+	}
+	carrier.setRemoteAdaptive(data)
 	return nil
 }
 

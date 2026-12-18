@@ -30,6 +30,53 @@
 
 			{{if .RemoteErr}}
 			<div class="card card-danger"><div class="card-body error-text">{{.RemoteErr}}</div></div>
+			{{else if and .RemoteAdaptive .RemoteAdaptive.Policies}}
+			{{with .RemoteAdaptive.Policies}}
+			<div class="card panel-info">
+				<div class="panel-head">{{template "icon-info"}}Adaptive config files</div>
+				<div class="card-body" style="font-size:0.8125rem">This read-only view lists the filters and functions the target's config files declare. Its native model policies are not the source of truth there.</div>
+			</div>
+			{{if not .HasFilters}}
+			<div class="card"><div class="empty card-body">The target's config files declare no filter.</div></div>
+			{{end}}
+			{{range .Sections}}{{if .Rows}}
+			<div class="card">
+				<div class="card-header"><span class="card-title">{{template "icon-filter"}}{{.Title}}</span></div>
+				<div class="table-scroll">
+				<table>
+					<thead><tr><th>Name</th><th>Kind</th><th>Used by</th></tr></thead>
+					<tbody data-search-target>
+						{{range .Rows}}
+						<tr>
+							<td class="mono">{{.Name}}</td>
+							<td><span class="badge">{{.Kind}}</span></td>
+							<td>{{range .Users}}<span class="chip mono">{{.}}</span> {{else}}<span class="text-muted">No BGP peers</span>{{end}}</td>
+						</tr>
+						{{end}}
+					</tbody>
+				</table>
+				</div>
+			</div>
+			{{end}}{{end}}
+			<div class="card">
+				<div class="card-header"><span class="card-title">{{template "icon-terminal"}}Functions</span></div>
+				<div class="table-scroll">
+				<table>
+					<thead><tr><th>Name</th><th>Used by</th></tr></thead>
+					<tbody data-search-target>
+						{{range .Functions}}
+						<tr>
+							<td class="mono">{{.Name}}</td>
+							<td>{{range .Users}}<span class="chip mono">{{.}}</span> {{else}}<span class="text-muted">Not called</span>{{end}}</td>
+						</tr>
+						{{else}}
+						<tr><td colspan="2" class="empty">The target's config files declare no function.</td></tr>
+						{{end}}
+					</tbody>
+				</table>
+				</div>
+			</div>
+			{{end}}
 			{{else}}
 			<div class="card">
 				<div class="card-header">

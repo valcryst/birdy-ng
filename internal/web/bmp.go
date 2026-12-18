@@ -9,6 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/valcryst/birdy-ng/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/federation"
+	"github.com/valcryst/birdy-ng/internal/poller"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
 
@@ -18,8 +21,12 @@ import (
 type bmpView struct {
 	remoteState
 
-	Active   string             `json:"-"`
-	ReadOnly bool               `json:"-"`
+	Active   string `json:"-"`
+	ReadOnly bool   `json:"-"`
+	// Source marks the additive adaptive config-file view; a native target and
+	// the native /api/bmp contract omit it as before.
+	Source   string             `json:"source,omitempty"`
+	Polled   bool               `json:"-"`
 	Stations []store.BMPStation `json:"stations"`
 	// Live indexes the running BIRD protocols so a station's session state shows
 	// up once a config carrying it has been applied.
@@ -39,12 +46,56 @@ var bmpPayload = payloadShape{
 	rows: []string{"stations"},
 }
 
+var bmpAdaptivePayload = payloadShape{
+	keys:   []string{"source", "polled", "stations", "live"},
+	strict: []string{"source", "polled"},
+	rows:   []string{"stations"},
+}
+
+// Keep the freshness flag out of the native /api/bmp contract.
+type bmpAdaptiveWire struct {
+	bmpView
+	Polled bool `json:"polled"`
+}
+
 func (s *Server) buildBMPView() (bmpView, error) {
 	stations, err := s.store.ListBMPStations()
 	if err != nil {
 		return bmpView{}, fmt.Errorf("list BMP stations: %w", err)
 	}
-	return bmpView{Active: "bmp", ReadOnly: s.readOnly, Stations: stations, Live: s.liveStates()}, nil
+	return bmpView{Active: "bmp", ReadOnly: s.readOnly, Stations: stations, Live: bmpLiveStatesFromSnapshot(s.poller.Snapshot())}, nil
+}
+
+// A BGP or RPKI protocol sharing a station's name is not that station's session.
+func bmpLiveStatesFromSnapshot(snap poller.Snapshot) map[string]protoRow {
+	rows, _, _ := buildProtoRows(snap)
+	live := make(map[string]protoRow, len(rows))
+	for _, row := range rows {
+		if strings.EqualFold(row.Proto, "BMP") {
+			live[row.Name] = row
+		}
+	}
+	return live
+}
+
+func (s *Server) adaptiveBMPLive() (map[string]protoRow, bool) {
+	snap := s.poller.Snapshot()
+	if !adaptivePollSucceeded(snap) {
+		return map[string]protoRow{}, false
+	}
+	return bmpLiveStatesFromSnapshot(snap), true
+}
+
+func (s *Server) adaptiveModelBMP(source adaptiveConfig) bmpAdaptiveWire {
+	stations := configmap.ProjectConfig(source.parsed).BMPStations
+	live, polled := s.adaptiveBMPLive()
+	return bmpAdaptiveWire{
+		bmpView: bmpView{
+			Source:   federation.AdaptiveModelSource,
+			Stations: adaptiveBMPWireStations(stations, live), Live: live,
+		},
+		Polled: polled,
+	}
 }
 
 func (s *Server) selectedBMPView(r *http.Request) (bmpView, error) {
@@ -69,7 +120,15 @@ func (s *Server) remoteBMP(r *http.Request, id int64, v *bmpView) error {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 	defer cancel()
-	body, err := s.remote(instance.BaseURL, instance.Token).FetchBMP(ctx)
+	client := s.remote(instance.BaseURL, instance.Token)
+	adaptive, err := s.remoteTargetIsAdaptive(ctx, id, client)
+	if err != nil {
+		return err
+	}
+	if adaptive {
+		return s.fetchRemoteAdaptiveBMP(ctx, id, client, v)
+	}
+	body, err := client.FetchBMP(ctx)
 	if err != nil {
 		return err
 	}
@@ -81,6 +140,35 @@ func (s *Server) remoteBMP(r *http.Request, id int64, v *bmpView) error {
 		s.log.Error("invalid remote BMP payload", "instance", id, "error", err)
 		return errRemoteBMPPayload
 	}
+	return nil
+}
+
+// A native answer under the adaptive path is refused rather than drawn as the
+// target's config.
+func (s *Server) fetchRemoteAdaptiveBMP(ctx context.Context, id int64, client federation.Client, v *bmpView) error {
+	body, err := client.FetchAdaptiveModel(ctx, "bmp")
+	if err != nil {
+		if errors.Is(err, federation.ErrNotOffered) {
+			return errRemoteAdaptiveUnavailable
+		}
+		return err
+	}
+	if err := checkPayload(body, bmpAdaptivePayload); err != nil {
+		s.log.Error("incomplete remote adaptive BMP payload", "instance", id, "error", err)
+		return errRemoteBMPPayload
+	}
+	var payload bmpAdaptiveWire
+	if err := json.Unmarshal(body, &payload); err != nil {
+		s.log.Error("invalid remote adaptive BMP payload", "instance", id, "error", err)
+		return errRemoteBMPPayload
+	}
+	if payload.Source != federation.AdaptiveModelSource {
+		s.log.Error("remote adaptive BMP payload has an unexpected source", "instance", id)
+		return errRemoteBMPPayload
+	}
+	payload.bmpView.Active, payload.bmpView.ReadOnly, payload.bmpView.Remote = v.Active, v.ReadOnly, v.Remote
+	payload.bmpView.Polled = payload.Polled
+	*v = payload.bmpView
 	return nil
 }
 

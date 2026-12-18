@@ -23,21 +23,30 @@ const (
 // live RPKI protocol the named blocks do not account for. Anything else stays
 // unverified.
 func adaptiveRPKILiveNames(servers []configmap.RPKIServer, live []poller.RPKIProtocol) map[string]string {
-	var unnamed []configmap.RPKIServer
-	declared := make(map[string]bool)
+	unnamed := make([]string, 0, 1)
+	declared := make(map[string]bool, len(servers))
 	for _, server := range servers {
 		if server.Name == "" {
-			unnamed = append(unnamed, server)
+			unnamed = append(unnamed, server.Span.String())
 			continue
 		}
 		declared[server.Name] = true
 	}
+	names := make([]string, 0, len(live))
+	for _, protocol := range live {
+		names = append(names, protocol.Summary.Name)
+	}
+	return adaptiveUnnamedLiveNames(unnamed, declared, names)
+}
+
+// Only an unambiguous pair is mapped; anything else stays unverified rather
+// than guessed.
+func adaptiveUnnamedLiveNames(unnamed []string, declared map[string]bool, live []string) map[string]string {
 	if len(unnamed) != 1 {
 		return nil
 	}
 	var candidates []string
-	for _, protocol := range live {
-		name := protocol.Summary.Name
+	for _, name := range live {
 		if name != "" && !declared[name] {
 			candidates = append(candidates, name)
 		}
@@ -45,7 +54,7 @@ func adaptiveRPKILiveNames(servers []configmap.RPKIServer, live []poller.RPKIPro
 	if len(candidates) != 1 {
 		return nil
 	}
-	return map[string]string{unnamed[0].Span.String(): candidates[0]}
+	return map[string]string{unnamed[0]: candidates[0]}
 }
 
 // adaptiveRPKIBirdName is the name BIRD runs a block under: the name the files

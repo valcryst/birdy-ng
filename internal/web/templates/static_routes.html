@@ -36,6 +36,33 @@
 
 			{{if .RemoteErr}}
 			<div class="card card-danger"><div class="card-body error-text">{{.RemoteErr}}</div></div>
+			{{else if and .RemoteAdaptive .RemoteAdaptive.StaticRoutes}}
+			{{with .RemoteAdaptive.StaticRoutes}}
+			<div class="card panel-info">
+				<div class="panel-head">{{template "icon-info"}}Adaptive config files</div>
+				<div class="card-body" style="font-size:0.8125rem">These are the static protocols the target's config files declare. Its native model static routes are not the source of truth there.</div>
+			</div>
+			<div class="card">
+				<div class="card-header"><span class="card-title">{{template "icon-route"}}Static protocols</span></div>
+				<div class="table-scroll">
+				<table>
+					<thead><tr><th>Protocol</th><th>AFI</th><th>Routing table</th><th>Routes</th></tr></thead>
+					<tbody data-search-target>
+						{{range .Blocks}}
+						<tr>
+							<td class="mono">{{.Label}}{{if .ReadOnly}} <span class="badge">read-only</span>{{end}}</td>
+							<td>{{if .Family}}<span class="chip chip-primary">{{.Family}}</span>{{else}}<span class="text-muted">Not declared here</span>{{end}}</td>
+							<td class="mono">{{.EffectiveTable}}</td>
+							<td>{{range .Routes}}<div><span class="mono">{{.Prefix}}</span>{{if .Clause}} <span class="text-muted mono">{{.Clause}}</span>{{end}}</div>{{else}}<span class="text-muted">No routes</span>{{end}}</td>
+						</tr>
+						{{else}}
+						<tr><td colspan="4" class="empty">No static protocols are declared in the config files.</td></tr>
+						{{end}}
+					</tbody>
+				</table>
+				</div>
+			</div>
+			{{end}}
 			{{else}}
 			<div class="card">
 				<div class="card-header">

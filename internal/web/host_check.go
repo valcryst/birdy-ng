@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"strings"
 
+	"github.com/valcryst/birdy-ng/internal/federation"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
 
@@ -81,6 +82,10 @@ func hostCheckExempt(r *http.Request) bool {
 		_, ok := bearerToken(r)
 		return ok && !fromBrowser(r)
 	}
+	if adaptiveModelContract(r) {
+		_, ok := bearerToken(r)
+		return ok && !fromBrowser(r)
+	}
 	if modelTokenPathSet[r.URL.Path] || tokenPeerRead(r.URL.Path) {
 		_, ok := bearerToken(r)
 		return ok && !fromBrowser(r)
@@ -98,6 +103,18 @@ func modelPeerContract(r *http.Request) bool {
 	}
 	rest, ok := strings.CutPrefix(r.URL.Path, "/api/model/peers/")
 	return ok && rest != "" && !strings.Contains(rest, "/")
+}
+
+func adaptiveModelContract(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	collection, ok := strings.CutPrefix(r.URL.Path, "/api/adaptive/model/")
+	if !ok || collection == "" || strings.Contains(collection, "/") {
+		return false
+	}
+	_, known := federation.AdaptiveModelCollectionPath(collection)
+	return known
 }
 
 // modelTokenPathSet is the exact set of model reads a bearer token may call by

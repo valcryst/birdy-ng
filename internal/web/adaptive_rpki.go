@@ -61,6 +61,7 @@ type adaptiveRPKIView struct {
 	Err       string
 	Ownership string
 	CanEdit   bool
+	Polled    bool
 	Servers   []adaptiveRPKIRow
 	// Policies are the filters and functions the files tie to a ROA check.
 	Policies  []adaptiveRPKIPolicyRow
@@ -156,9 +157,14 @@ func (s *Server) handleAdaptiveRPKIList(w http.ResponseWriter, r *http.Request) 
 	v.DraftView = held.Status.ViewToken
 	v.CanEdit = draftErr == nil && adaptiveObjectRefusal(v.Draft) == ""
 	servers := configmap.ProjectConfig(source.parsed).RPKIServers
-	rtr := s.poller.RPKIState()
-	liveNames := adaptiveRPKILiveNames(servers, rtr.Protocols)
-	live, feeds := rpkiLiveRows(rtr.Protocols), feedRows(rtr.Feeds, time.Now())
+	rtr, polled := s.adaptiveRPKIState()
+	v.Polled = polled
+	live, feeds := map[string]protoRow{}, map[string]rpkiFeedRow{}
+	var liveNames map[string]string
+	if polled {
+		liveNames = adaptiveRPKILiveNames(servers, rtr.Protocols)
+		live, feeds = rpkiLiveRows(rtr.Protocols), feedRows(rtr.Feeds, time.Now())
+	}
 	staged := stagedRPKIServers(held.Pending)
 	feedsLeft := adaptiveRPKIFeedCount(servers, staged)
 	var rows []adaptiveRPKIRow
@@ -281,7 +287,12 @@ func (s *Server) adaptiveRPKIForm(segment string) (adaptiveRPKIFormView, error) 
 	case !found:
 		return v, errAdaptiveRPKIServerMissing
 	}
-	birdName := adaptiveRPKILiveNames(servers, s.poller.RPKIState().Protocols)[server.Span.String()]
+	rtr, polled := s.adaptiveRPKIState()
+	var liveNames map[string]string
+	if polled {
+		liveNames = adaptiveRPKILiveNames(servers, rtr.Protocols)
+	}
+	birdName := liveNames[server.Span.String()]
 	adaptiveRPKIFormServer(&v, server, birdName)
 	adaptiveRPKIFormDraft(s, &v, source, server)
 	return v, nil

@@ -78,7 +78,8 @@
 							<td class="num mono">{{if .Expire}}{{.Expire}}{{else}}<span class="text-muted">default</span>{{end}}</td>
 							<td class="mono">{{if .Channels}}{{.Channels}}{{else}}<span class="text-muted">none</span>{{end}}</td>
 							<td>
-								{{if .Live.Name}}{{sessionBadge .Live.Up .Live.BGPState}}
+								{{if not $.Polled}}<span class="text-muted" title="birdy has no successful poll to read, so it cannot say whether BIRD runs this block.">unknown</span>
+								{{else if .Live.Name}}{{sessionBadge .Live.RPKIEstablished .Live.BGPState}}
 								{{else if .Name}}<span class="badge" title="birdy has not seen this protocol in BIRD's running config.">not running</span>
 								{{else}}<span class="badge" title="BIRD assigns its own name to an unnamed block, so birdy cannot match its live state.">name assigned by BIRD</span>{{end}}
 							</td>

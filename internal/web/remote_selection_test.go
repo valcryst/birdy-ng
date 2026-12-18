@@ -80,6 +80,21 @@ func newRemoteFederationTarget(t *testing.T) *httptest.Server {
 		case "/api/model/peer-templates":
 			fmt.Fprint(w, `{"templates":[{"ID":61,"Name":"remote_template","Role":"ix_peer","ImportLimit":2000,`+
 				`"ImportLimitAction":"restart","EnforceFirstAS":true,"GTSM":true}],"usage":{"61":1}}`)
+		case "/api/adaptive/model/policies":
+			fmt.Fprint(w, `{"source":"adaptive","filters":[`+
+				`{"name":"remote_in","kind":"CUSTOM","section":"import","users":[]},`+
+				`{"name":"remote_out","kind":"CUSTOM","section":"export","users":[]}],"functions":[]}`)
+		case "/api/adaptive/model/prefix-sets":
+			fmt.Fprint(w, `{"source":"adaptive","sets":[{"name":"REMOTE_PREFIXES","entries":2,"where":"sets.conf:1"}]}`)
+		case "/api/adaptive/model/as-sets":
+			fmt.Fprint(w, `{"source":"adaptive","sets":[{"name":"AS_REMOTE","members":2,"where":"sets.conf:4"}]}`)
+		case "/api/adaptive/model/communities":
+			fmt.Fprint(w, `{"source":"adaptive","communities":[{"name":"remote_community","value":"(65535, 666)","where":"sets.conf:7"}]}`)
+		case "/api/adaptive/model/static-routes":
+			fmt.Fprint(w, `{"source":"adaptive","blocks":[{"name":"origins4","family":"ipv4","table":"master4",`+
+				`"routes":[{"prefix":"203.0.113.0/24","clause":"via 192.0.2.1"}]}]}`)
+		case "/api/adaptive/model/peer-templates":
+			fmt.Fprint(w, `{"source":"adaptive","templates":[{"name":"remote_template","channels":[{"family":"ipv4"}],"peers":["remote_v4"]}]}`)
 		case "/api/lg":
 			q := r.URL.Query()
 			offset, _ := strconv.Atoi(q.Get("offset"))
@@ -109,6 +124,25 @@ func newRemoteFederationTarget(t *testing.T) *httptest.Server {
 				`"invalidsHasMore":false}`)
 		case "/api/bmp":
 			fmt.Fprint(w, `{"stations":[`+
+				`{"ID":1,"Name":"remote_bmp_off","Description":"Cold standby","Address":"192.0.2.60","Port":1790,"Enabled":false},`+
+				`{"ID":2,"Name":"remote_bmp_on","Description":"Collector","Address":"192.0.2.61","Port":1790,"Enabled":true,"PrePolicy":true,"PostPolicy":true,"TxBufferLimit":64}],`+
+				`"live":{"remote_bmp_on":{"name":"remote_bmp_on","proto":"BMP","table":"---","state":"up","since":"2026-11-12","info":"Established","up":true}}}`)
+		case "/api/adaptive/model/rpki":
+			fmt.Fprint(w, `{"source":"adaptive","polled":true,"servers":[`+
+				`{"ID":1,"Name":"remote_rtr_off","Description":"Cold standby","Host":"192.0.2.53","Port":3323,"Enabled":false,"Refresh":900,"Retry":90,"Expire":172800},`+
+				`{"ID":2,"Name":"remote_rtr_on","Description":"Validator","Host":"192.0.2.54","Port":3323,"Enabled":true,"Refresh":900,"Retry":90,"Expire":172800,"MaxVersion":1}],`+
+				`"live":{"remote_rtr_on":{"name":"remote_rtr_on","proto":"RPKI","table":"---","state":"up","since":"2026-11-12","info":"Established","up":true}},`+
+				`"feeds":{"remote_rtr_on":{"live":true,"status":"Established","established":true,"version":2,"hasSession":true,"sessionId":25012,"serial":41,"roas4":795569,"roas6":237784,"serialAge":"3h 10m"}},`+
+				`"policies":[{"name":"REMOTE_IMPORT","rov":"off","peers":["remote_v4"],"kind":"filter","checks":"roa_check r4"},`+
+				`{"name":"REMOTE_UNCHECKED","rov":"off","peers":[],"kind":"filter","checks":"no roa_check"}],`+
+				`"hasLogging":true,`+
+				`"invalids":[{"Network":"203.0.113.0/24","Type":"unicast","Protocol":"remote_v4","ASPath":"64496 64500"},`+
+				`{"Network":"2001:db8:dead::/48","Type":"unicast","Protocol":"remote_v4","ASPath":"64496 64501"}],`+
+				`"invalidTotal":2,`+
+				`"invalidByTable":[{"Table":"master4","Routes":1},{"Table":"master6","Routes":1}],`+
+				`"invalidsHasMore":false}`)
+		case "/api/adaptive/model/bmp":
+			fmt.Fprint(w, `{"source":"adaptive","polled":true,"stations":[`+
 				`{"ID":1,"Name":"remote_bmp_off","Description":"Cold standby","Address":"192.0.2.60","Port":1790,"Enabled":false},`+
 				`{"ID":2,"Name":"remote_bmp_on","Description":"Collector","Address":"192.0.2.61","Port":1790,"Enabled":true,"PrePolicy":true,"PostPolicy":true,"TxBufferLimit":64}],`+
 				`"live":{"remote_bmp_on":{"name":"remote_bmp_on","proto":"BMP","table":"---","state":"up","since":"2026-11-12","info":"Established","up":true}}}`)
@@ -264,7 +298,7 @@ func TestRemoteSelectionServesTablePages(t *testing.T) {
 	cases := map[string]pageCase{
 		"GET /{$}":  {path: "/", status: http.StatusOK, contains: []string{"remote_v4"}, menu: true},
 		"GET /lg":   {path: "/lg?type=protocol&target=remote_v4&all=1", status: http.StatusOK, contains: []string{"203.0.113.0/24", "2001:db8::/32", "BLACKHOLE", "remote_v4"}, absent: lookingGlassAbsentMarkers, menu: true},
-		"GET /rpki": {path: "/rpki", status: http.StatusOK, contains: []string{"remote_rtr_on", "remote_rtr_off", "795,569", "237,784", "RTR v2", "REMOTE_IMPORT", "log only", "203.0.113.0/24", "2 would be dropped"}, menu: true},
+		"GET /rpki": {path: "/rpki", status: http.StatusOK, contains: []string{"remote_rtr_on", "remote_rtr_off", "795,569", "237,784", "RTR v2", "REMOTE_IMPORT", "roa_check r4", "203.0.113.0/24", "2 would be dropped"}, menu: true},
 		"GET /bmp":  {path: "/bmp", status: http.StatusOK, contains: []string{"remote_bmp_on", "remote_bmp_off", "192.0.2.61", "pre-policy", "post-policy", "Established"}, menu: true},
 		"GET /changes": {path: "/changes", status: http.StatusOK, contains: []string{
 			"remote_orphan_a", "remote_orphan_b", "remote danger finding", "remote_v4",
@@ -292,12 +326,12 @@ func TestRemoteSelectionServesTablePages(t *testing.T) {
 		"POST /changes/remote/confirm":  {path: "/changes/remote/confirm", status: http.StatusSeeOther, location: "/changes"},
 		"POST /changes/remote/rollback": {path: "/changes/remote/rollback", status: http.StatusSeeOther, location: "/changes"},
 		"GET /api/changes/history":      {path: "/api/changes/history", status: http.StatusOK, contains: []string{`"remote apply one"`, `"total":2`}},
-		"GET /policies":                 {path: "/policies", status: http.StatusOK, contains: []string{"remote_in", "remote_out", "only REMOTE_POLICY_SET"}, menu: true},
-		"GET /library/prefix-sets":      {path: "/library/prefix-sets", status: http.StatusOK, contains: []string{"REMOTE_PREFIXES", "2 policies"}, menu: true},
-		"GET /library/as-sets":          {path: "/library/as-sets", status: http.StatusOK, contains: []string{"AS_REMOTE", "AS-REMOTE"}, menu: true},
+		"GET /policies":                 {path: "/policies", status: http.StatusOK, contains: []string{"remote_in", "remote_out", "CUSTOM"}, menu: true},
+		"GET /library/prefix-sets":      {path: "/library/prefix-sets", status: http.StatusOK, contains: []string{"REMOTE_PREFIXES", "sets.conf:1"}, menu: true},
+		"GET /library/as-sets":          {path: "/library/as-sets", status: http.StatusOK, contains: []string{"AS_REMOTE", "sets.conf:4"}, menu: true},
 		"GET /library/communities":      {path: "/library/communities", status: http.StatusOK, contains: []string{"remote_community", "(65535, 666)"}, menu: true},
 		"GET /library/static-routes":    {path: "/library/static-routes", status: http.StatusOK, contains: []string{"203.0.113.0/24", "192.0.2.1"}, menu: true},
-		"GET /peers/templates":          {path: "/peers/templates", status: http.StatusOK, contains: []string{"remote_template", "IX peer", "1 peer"}, menu: true},
+		"GET /peers/templates":          {path: "/peers/templates", status: http.StatusOK, contains: []string{"remote_template", "ipv4", "1 peer"}, menu: true},
 		"GET /api/model/policies":       {path: "/api/model/policies", status: http.StatusOK, contains: []string{`"remote_in"`, `"inUse":{"11":1}`}},
 		"GET /api/model/prefix-sets":    {path: "/api/model/prefix-sets", status: http.StatusOK, contains: []string{`"REMOTE_PREFIXES"`, `"100.64.0.0/10"`}},
 		"GET /api/model/as-sets":        {path: "/api/model/as-sets", status: http.StatusOK, contains: []string{`"AS_REMOTE"`, `"bgpq4":true`}},

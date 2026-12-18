@@ -369,6 +369,12 @@ func (c Client) FetchConfigHistory(ctx context.Context, offset, limit int) ([]by
 // of a 200 JSON answer. Errors never quote the target URL or the answer's own
 // bytes: they reach a page and the relayed JSON.
 func (c Client) getJSON(ctx context.Context, pathAndQuery string, maxBytes int64, what string) ([]byte, error) {
+	return c.getJSONAnswer(ctx, pathAndQuery, maxBytes, what, nil)
+}
+
+// A refusal decoder preserves endpoint-specific errors without relaxing response bounds.
+func (c Client) getJSONAnswer(ctx context.Context, pathAndQuery string, maxBytes int64, what string,
+	refuse func(*http.Response) error) ([]byte, error) {
 	resp, err := c.remoteGet(ctx, pathAndQuery, "birdy-federation")
 	if err != nil {
 		return nil, err
@@ -376,10 +382,13 @@ func (c Client) getJSON(ctx context.Context, pathAndQuery string, maxBytes int64
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
-		return nil, fmt.Errorf("the remote Birdy rejected the instance token (HTTP 401)")
+		return nil, errRemoteTokenRejected
 	case resp.StatusCode == http.StatusNotFound, resp.StatusCode >= 300 && resp.StatusCode < 400:
 		return nil, ErrNotOffered
 	case resp.StatusCode != http.StatusOK:
+		if refuse != nil {
+			return nil, refuse(resp)
+		}
 		return nil, fmt.Errorf("remote Birdy returned HTTP %d", resp.StatusCode)
 	}
 	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
