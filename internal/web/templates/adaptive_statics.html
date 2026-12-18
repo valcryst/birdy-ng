@@ -40,6 +40,7 @@
 							<td class="row-actions">
 								{{if and $.CanEdit (not .ReadOnly) (ne .Pending "Pending removal")}}
 								<a class="icon-action a-primary" href="/library/static-routes/{{.ID}}/edit" aria-label="Edit {{.Label}}" title="Edit {{.Label}}">{{template "icon-edit"}}</a>
+								<a class="icon-action" href="/library/static-routes/new?clone={{.ID}}" aria-label="Clone {{.Label}}" title="Clone {{.Label}} into a new static protocol">{{template "icon-copy"}}</a>
 								<form method="post" action="/library/static-routes/{{.ID}}/delete" data-confirm="Stage removal of {{.Label}} and all of its routes?">
 									<input type="hidden" name="draftView" value="{{$.DraftView}}">
 									<button type="submit" class="icon-action a-danger" aria-label="Remove {{.Label}}" title="Remove {{.Label}}">{{template "icon-trash"}}</button>

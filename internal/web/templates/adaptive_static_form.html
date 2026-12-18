@@ -10,13 +10,15 @@
 	<div class="main">
 		{{template "topbar" .}}
 		<div class="page">
-			<div class="page-header"><h1>{{if .IsNew}}New static protocol{{else}}Edit {{.Block.Label}}{{end}}</h1></div>
+			<div class="page-header"><h1>{{if .CloneFrom}}Clone {{.Block.Label}}{{else if .IsNew}}New static protocol{{else}}Edit {{.Block.Label}}{{end}}</h1></div>
 			{{if .Err}}<div class="card card-danger"><div class="card-body error-text" role="alert">{{.Err}}</div></div>{{end}}
 			{{if .Why}}<div class="card panel-warning"><div class="card-body">{{.Why}}</div></div>{{end}}
 			{{if and .Block.FormProblem (not .Block.ReadOnly)}}<div class="card panel-warning"><div class="card-body">{{.Block.FormProblem}}</div></div>{{end}}
+			{{if .CloneFrom}}<div class="card panel-info"><div class="card-body">Give the copy a new name before staging.</div></div>{{end}}
 
 			<form method="post" action="{{.URL}}" data-static-builder{{if .CanSave}} data-preview-url="{{.URL}}/preview" data-preview-keep-code{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
+			{{if .CloneFrom}}<input type="hidden" name="clone" value="{{.CloneFrom}}">{{end}}
 			<div class="mode-grid static-builder-modes" role="radiogroup" aria-label="Editing mode">
 				<label class="mode-choice"><input type="radio" name="mode" value="fields" data-mode-radio{{if not .Raw}} checked{{end}}{{if .Block.FormProblem}} disabled{{end}}> Form fields</label>
 				<label class="mode-choice"><input type="radio" name="mode" value="source" data-mode-radio{{if .Raw}} checked{{end}}> BIRD block</label>
@@ -29,7 +31,7 @@
 							<div class="field-row">
 								<div class="field" data-static-panel="fields"{{if .Raw}} hidden{{end}}>
 									<label for="static-name">Name</label>
-									<input type="text" id="static-name" class="mono" name="name" value="{{.Name}}" autocomplete="off"{{if not .CanSave}} disabled{{end}}>
+									<input type="text" id="static-name" class="mono" name="name" value="{{.Name}}" autocomplete="off"{{if and .CloneFrom .CanSave}} autofocus{{end}}{{if not .CanSave}} disabled{{end}}>
 								</div>
 								{{if .IsNew}}
 								<div class="field">

@@ -130,6 +130,7 @@ type staticBlockBuilder struct {
 	Name, Family, Table      string
 	IGPTable, CheckLink      string
 	File, URL, Code, Preview string
+	CloneFrom                string
 }
 
 func (s *Server) staticBlockBuilder(r *http.Request) (staticBlockBuilder, bool) {
@@ -142,9 +143,7 @@ func (s *Server) staticBlockBuilder(r *http.Request) (staticBlockBuilder, bool) 
 	v.Files, _ = adaptivePolicyFiles(source)
 	v.Tables = configmap.TableDeclarations(source.parsed)
 	if v.IsNew {
-		v.File = source.entry
-		v.Routes = []staticRouteFields{{Kind: "via", Hops: []staticHopFields{{}}}}
-		return v, true
+		return staticBlockNewBuilder(v, r, source)
 	}
 	id := r.PathValue("id")
 	i := slices.IndexFunc(page.Rows, func(row staticBlockRow) bool { return row.ID == id })
@@ -164,6 +163,41 @@ func (s *Server) staticBlockBuilder(r *http.Request) (staticBlockBuilder, bool) 
 	if v.Block.Pending == "Pending removal" {
 		v.Why = "The pending draft removes this protocol. Apply or discard it under Changes before editing."
 		v.CanSave = false
+	}
+	return v, true
+}
+
+func staticBlockNewBuilder(v staticBlockBuilder, r *http.Request, source adaptiveConfig) (staticBlockBuilder, bool) {
+	v.File = source.entry
+	v.Routes = []staticRouteFields{{Kind: "via", Hops: []staticHopFields{{}}}}
+	cloneID := r.PostFormValue("clone")
+	if r.Method == http.MethodGet {
+		cloneID = r.URL.Query().Get("clone")
+	}
+	if cloneID == "" {
+		return v, true
+	}
+	i := slices.IndexFunc(v.Rows, func(row staticBlockRow) bool { return row.ID == cloneID })
+	if i < 0 {
+		return v, false
+	}
+	row := v.Rows[i]
+	v.CloneFrom = row.ID
+	v.Block = row
+	v.File = row.File
+	v.Preview = row.Code
+	v.setFields(row.StaticBlock)
+	v.Raw = row.FormProblem != ""
+	switch {
+	case row.ReadOnly:
+		v.CanSave = false
+		v.Why = row.FormProblem
+		if v.Why == "" {
+			v.Why = "This static protocol is read-only and cannot be cloned."
+		}
+	case row.Pending == "Pending removal":
+		v.CanSave = false
+		v.Why = "The pending draft removes this protocol. Apply or discard it under Changes before cloning."
 	}
 	return v, true
 }
@@ -200,7 +234,7 @@ func (v *staticBlockBuilder) change(r *http.Request) (configmap.StaticBlockDraft
 	change := configmap.StaticBlockDraft{Kind: configmap.ChangeUpdate, File: v.Block.File, FileHash: v.Block.FileHash, Offset: v.Block.Offset}
 	if v.IsNew {
 		change.Kind = configmap.ChangeCreate
-		change.File = r.PostForm.Get("file")
+		change.File, change.FileHash, change.Offset = r.PostForm.Get("file"), "", 0
 		if !slices.ContainsFunc(v.Files, func(f adaptivePolicyFile) bool { return f.Path == change.File }) {
 			return change, errors.New("Select a config file.")
 		}
@@ -230,8 +264,18 @@ func (v *staticBlockBuilder) change(r *http.Request) (configmap.StaticBlockDraft
 	if !ok {
 		return change, errors.New("Enter exactly one complete protocol static block without includes.")
 	}
-	if v.Block.pendingCode != "" {
-		shown, err := birdcfg.RestoreConfigSecretMasks(v.Block.savedCode, v.Block.pendingCode)
+	if v.CloneFrom != "" {
+		shown, err := v.Block.shownStaticCode()
+		if err != nil {
+			return change, err
+		}
+		// A create has no saved block to resolve masks against at apply time.
+		code, err = birdcfg.RestoreConfigSecretMasks(shown, code)
+		if err != nil {
+			return change, err
+		}
+	} else if v.Block.pendingCode != "" {
+		shown, err := v.Block.shownStaticCode()
 		if err != nil {
 			return change, err
 		}
@@ -377,12 +421,15 @@ func (s *Server) adaptiveStaticBlockPreview(r *http.Request) previewResp {
 	return previewResp{Preview: v.Code, File: v.FileLabel(), Err: s.checkStaticBlock(r, staged)}
 }
 
-func (v staticBlockBuilder) unchanged(code string) bool {
-	previous := v.Block.pendingCode
-	if previous == "" {
-		previous = v.Block.savedCode
+func (row staticBlockRow) shownStaticCode() (string, error) {
+	if row.pendingCode == "" {
+		return row.savedCode, nil
 	}
-	shown, err := birdcfg.RestoreConfigSecretMasks(v.Block.savedCode, previous)
+	return birdcfg.RestoreConfigSecretMasks(row.savedCode, row.pendingCode)
+}
+
+func (v staticBlockBuilder) unchanged(code string) bool {
+	shown, err := v.Block.shownStaticCode()
 	if err != nil {
 		return false
 	}

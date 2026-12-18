@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -327,4 +328,187 @@ func TestAdaptiveStaticBlockRawEditAndDelete(t *testing.T) {
 	if rec := env.do(t, "POST", path, url.Values{"draftView": {"0.aaaaaaaaaaaaaaaa"}}); rec.Code != http.StatusConflict {
 		t.Fatalf("adaptive form survived a switch to native mode: %d", rec.Code)
 	}
+}
+
+func staticBlockClonePath(t *testing.T, env *testEnv, name string) string {
+	t.Helper()
+	page := env.do(t, "GET", adaptiveStaticRoutesPath, nil).Body.String()
+	row := tableRowNaming(t, page, name)
+	link := regexp.MustCompile(`href="(/library/static-routes/new\?clone=[^"]+)"`).FindStringSubmatch(row)
+	if link == nil {
+		t.Fatalf("no clone link for %q: %s", name, row)
+	}
+	return link[1]
+}
+
+func TestAdaptiveStaticBlockClonePrefillsTheCreationEditor(t *testing.T) {
+	env, file := staticBlockEnv(t)
+	clonePath := staticBlockClonePath(t, env, "origins4")
+	cloneID := strings.TrimPrefix(clonePath, adaptiveStaticRoutesPath+"/new?clone=")
+	row := tableRowNaming(t, env.do(t, "GET", adaptiveStaticRoutesPath, nil).Body.String(), "origins4")
+	_, actions, _ := strings.Cut(row, `class="row-actions"`)
+	editAt := strings.Index(actions, `/edit"`)
+	cloneAt := strings.Index(actions, clonePath)
+	deleteAt := strings.Index(actions, `/delete"`)
+	if editAt < 0 || cloneAt < 0 || deleteAt < 0 || editAt >= cloneAt || cloneAt >= deleteAt {
+		t.Fatalf("row actions = %s, want edit, clone and delete in that order", row)
+	}
+	if !strings.Contains(row, `title="Clone origins4 into a new static protocol"`) {
+		t.Errorf("clone action lacks its label: %s", row)
+	}
+
+	page := env.do(t, "GET", clonePath, nil)
+	if page.Code != http.StatusOK {
+		t.Fatalf("clone form: %d %s", page.Code, page.Body.String())
+	}
+	body := page.Body.String()
+	for _, want := range []string{
+		`<form method="post" action="/library/static-routes/new"`,
+		`data-preview-url="/library/static-routes/new/preview"`,
+		`<h1>Clone origins4</h1>`,
+		`name="clone" value="` + cloneID + `"`,
+		`id="static-name" class="mono" name="name" value="origins4" autocomplete="off" autofocus>`,
+		`<option value="` + file + `" selected>routes.conf</option>`,
+		`name="family" value="ipv4" checked>`,
+		`<option value="transport4" data-table-family="ipv4" selected>`,
+		`name="prefix" value="0.0.0.0/0"`,
+		`name="prefix" value="192.0.2.0/24"`,
+		`value="198.51.100.1"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("clone form missing %q", want)
+		}
+	}
+	assertNoStaticDraft(t, env)
+	if readAdaptiveFile(t, file) != staticBlockInclude {
+		t.Fatal("opening the clone form changed the config on disk")
+	}
+}
+
+func TestAdaptiveStaticBlockCloneStagesTheCopiedBlockUnderItsNewName(t *testing.T) {
+	env, file := staticBlockEnv(t)
+	clonePath := staticBlockClonePath(t, env, "origins4")
+	cloneID := strings.TrimPrefix(clonePath, adaptiveStaticRoutesPath+"/new?clone=")
+	const wantBlock = `protocol static origins4_copy {
+  ipv4 { table transport4; import all; };
+  check link;
+  route 192.0.2.0/24 reject;
+  route 192.0.2.0/24 blackhole { preference = 150; };
+  route 0.0.0.0/0 via 198.51.100.1;
+}`
+	form := url.Values{
+		"clone": {cloneID}, "mode": {"fields"}, "name": {"origins4_copy"}, "file": {file}, "family": {"ipv4"},
+		"table": {"transport4"}, "checkLink": {"on"},
+		"prefix":     {"192.0.2.0/24", "192.0.2.0/24", "0.0.0.0/0"},
+		"routeKind":  {"unreachable", "custom", "via"},
+		"routeValue": {"", "blackhole { preference = 150; }", "198.51.100.1"},
+	}
+	preview := staticBlockPreviewFor(t, env, adaptiveStaticRoutesPath+"/new", form)
+	if preview.Err != "" || preview.File != "routes.conf" || preview.Preview != wantBlock {
+		t.Fatalf("clone preview = %+v, want %q in routes.conf", preview, wantBlock)
+	}
+	assertNoStaticDraft(t, env)
+
+	rec := postAdaptiveForm(t, env, adaptiveStaticRoutesPath+"/new", form)
+	assertSeeOther(t, rec, "stage clone")
+	draft := storedDraft(t, env)
+	if len(draft.Changes.StaticBlocks) != 1 {
+		t.Fatalf("draft static blocks = %+v, want one create", draft.Changes.StaticBlocks)
+	}
+	change := draft.Changes.StaticBlocks[0]
+	if change.Kind != configmap.ChangeCreate || change.Name != "origins4_copy" || change.File != file ||
+		change.FileHash != "" || change.Offset != 0 || change.Block != wantBlock {
+		t.Fatalf("staged clone = %+v, want a create of %q in %s", change, wantBlock, file)
+	}
+	assertAdaptiveCandidateFile(t, env, draft.Changes, "routes.conf", wantBlock, "protocol static origins4 {")
+	if readAdaptiveFile(t, file) != staticBlockInclude {
+		t.Fatal("staging the clone wrote the config on disk")
+	}
+}
+
+func TestAdaptiveStaticBlockClonePreservesMaskedSecrets(t *testing.T) {
+	for _, mode := range []string{"fields", "source"} {
+		for _, pending := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/pending=%t", mode, pending), func(t *testing.T) {
+				env, file := staticBlockEnv(t)
+				original := strings.Replace(staticBlockInclude, "preference = 150;", `password "saved-marker";`, 1)
+				writeAdaptiveFile(t, file, original)
+				path := staticBlockPath(t, env, "origins4")
+				_, savedBlock, _ := strings.Cut(original, "\n")
+				savedBlock, _, _ = strings.Cut(savedBlock, "protocol static origins6")
+				maskedBlock := strings.ReplaceAll(strings.TrimSpace(savedBlock), "saved-marker", "********")
+				checkLink := "on"
+				if pending {
+					maskedBlock = strings.Replace(maskedBlock, "check link;", "check link off;", 1)
+					assertSeeOther(t, postAdaptiveForm(t, env, path, url.Values{"mode": {"source"}, "block": {maskedBlock}}), "stage masked edit")
+					checkLink = "off"
+				}
+				clonePath := staticBlockClonePath(t, env, "origins4")
+				if page := env.do(t, http.MethodGet, clonePath, nil).Body.String(); strings.Contains(page, "saved-marker") {
+					t.Fatal("clone editor revealed a secret")
+				}
+				form := url.Values{
+					"clone": {strings.TrimPrefix(clonePath, adaptiveStaticRoutesPath+"/new?clone=")}, "mode": {mode},
+					"name": {"origins4_copy"}, "file": {file}, "family": {"ipv4"}, "table": {"transport4"}, "checkLink": {checkLink},
+					"prefix": {"192.0.2.0/24", "192.0.2.0/24", "0.0.0.0/0"}, "routeKind": {"unreachable", "custom", "via"},
+					"routeValue": {"", `blackhole { password "********"; }`, "198.51.100.1"},
+					"block":      {strings.Replace(maskedBlock, "protocol static origins4", "protocol static origins4_copy", 1)},
+				}
+				if preview := staticBlockPreviewFor(t, env, adaptiveStaticRoutesPath+"/new", form); preview.Err != "" ||
+					strings.Contains(preview.Preview, "saved-marker") || !strings.Contains(preview.Preview, "********") {
+					t.Fatalf("clone preview did not preserve the mask: %+v", preview)
+				}
+				assertSeeOther(t, postAdaptiveForm(t, env, adaptiveStaticRoutesPath+"/new", form), "stage masked clone")
+				draft := storedDraft(t, env)
+				source, err := env.srv.readAdaptiveConfig()
+				if err != nil {
+					t.Fatal(err)
+				}
+				// The synthetic secret tests redaction, not BIRD's static-protocol grammar.
+				candidate, blockers, err := env.srv.adaptiveEdits(source.parsed, draft.Changes)
+				if err != nil || len(blockers) != 0 {
+					t.Fatalf("candidate: %v %v", blockers, err)
+				}
+				want := strings.ReplaceAll(form.Get("block"), "********", "saved-marker")
+				for _, candidateFile := range candidate.set.Files {
+					if candidateFile.Path == "routes.conf" && strings.Contains(candidateFile.Content, want) {
+						return
+					}
+				}
+				t.Fatal("the cloned block did not carry over the source literal")
+			})
+		}
+	}
+}
+
+func TestAdaptiveStaticBlockCloneRefusesReadOnlySource(t *testing.T) {
+	env, file := staticBlockEnv(t)
+	writeAdaptiveFile(t, file, staticBlockInclude+"\nprotocol static validation { roa4; }\n")
+	list := env.do(t, "GET", adaptiveStaticRoutesPath, nil).Body.String()
+	row := tableRowNaming(t, list, "validation")
+	if strings.Contains(row, "/new?clone=") || !strings.Contains(row, "Read-only") {
+		t.Fatalf("read-only row = %s, want no clone action", row)
+	}
+	id := regexp.MustCompile(`href="/library/static-routes/([0-9a-f]+)/edit"`).FindStringSubmatch(row)
+	if id == nil {
+		t.Fatalf("read-only row names no block: %s", row)
+	}
+	clonePath := adaptiveStaticRoutesPath + "/new?clone=" + id[1]
+	page := env.do(t, "GET", clonePath, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "shows read-only") {
+		t.Fatalf("read-only clone form: %d %s", page.Code, page.Body.String())
+	}
+	if strings.Contains(page.Body.String(), "Stage new protocol") {
+		t.Fatal("read-only clone form offers a save button")
+	}
+	form := url.Values{
+		"clone": {id[1]}, "draftView": {shownDraftView(t, env, clonePath)},
+		"mode": {"fields"}, "name": {"validation_copy"}, "file": {file}, "family": {"ipv4"},
+		"prefix": {"192.0.2.0/24"}, "routeKind": {"blackhole"}, "routeValue": {""},
+	}
+	rec := env.do(t, "POST", adaptiveStaticRoutesPath+"/new", form)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "shows read-only") {
+		t.Fatalf("read-only clone save: %d %s", rec.Code, rec.Body.String())
+	}
+	assertNoStaticDraft(t, env)
 }
