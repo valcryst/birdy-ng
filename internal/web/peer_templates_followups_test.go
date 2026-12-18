@@ -200,6 +200,37 @@ func TestBulkAttachAndDetach(t *testing.T) {
 	}
 }
 
+func TestAdaptiveModeRefusesStaleNativePeerAttach(t *testing.T) {
+	env := localPeerEnv(t)
+	tmplID, err := env.store.CreatePeerTemplate(store.PeerTemplate{
+		Name: "IX_PEERS", Role: store.RoleIXPeer, ImportLimit: 50000,
+	}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.store.CreatePeer(store.Peer{
+		Name: "rs1_v4", Role: store.RoleUpstream, NeighborIP: "198.51.100.1", RemoteASN: 64500, Enabled: true, ImportLimit: 7,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec := env.do(t, "POST", "/peers/attach", url.Values{
+		"peer": {"rs1_v4"}, "templateId": {strconv.FormatInt(tmplID, 10)},
+	})
+	if rec.Code != http.StatusConflict || rec.Header().Get("Location") != "" {
+		t.Fatalf("attach in adaptive mode: code=%d Location=%q body=%s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	if body := rec.Body.String(); !strings.Contains(body, "Adaptive mode does not use") {
+		t.Errorf("attach refusal body = %q", body)
+	}
+	p, err := env.store.GetPeerByName("rs1_v4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.TemplateID.Valid || p.ImportLimit != 7 || p.Role != store.RoleUpstream {
+		t.Errorf("refused attach changed the native model: %+v", p)
+	}
+}
+
 func TestPeerNamedAttachIsRefused(t *testing.T) {
 	env := newTestEnv(t, false)
 	form := peerForm()

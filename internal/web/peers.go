@@ -408,6 +408,25 @@ func peerFormNav(isNew bool) string {
 	return "peers/all"
 }
 
+const nativePeerModelRefusal = "This action edits birdy's native peer model, which Adaptive mode does not use. Nothing was saved. Reload the peers page."
+
+// Stale forms must not write native rows after the router or config mode changes.
+func (s *Server) allowNativePeerModelWrite(w http.ResponseWriter, r *http.Request) bool {
+	if selectedInstanceID(r) != 0 {
+		http.Error(w, remoteUnavailable, http.StatusForbidden)
+		return false
+	}
+	adaptive, ok := s.adaptiveConfigMode(w)
+	if !ok {
+		return false
+	}
+	if adaptive {
+		http.Error(w, nativePeerModelRefusal, http.StatusConflict)
+		return false
+	}
+	return true
+}
+
 // handlePeersAttach links every selected peer to one template — or, with no
 // template chosen, detaches them — straight from the peers list. It is the
 // migration path for a router whose thirty IX peers were configured one by one
@@ -415,6 +434,9 @@ func peerFormNav(isNew bool) string {
 // Attaching overwrites each peer's shape with the template's; like every model
 // edit, nothing reaches the router until the result is applied.
 func (s *Server) handlePeersAttach(w http.ResponseWriter, r *http.Request) {
+	if !s.allowNativePeerModelWrite(w, r) {
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
@@ -549,6 +571,9 @@ func (s *Server) handlePeerDelete(w http.ResponseWriter, r *http.Request) {
 // pending change sits on the Changes page. The flash says so, because a toggle
 // that looks instant but is not would be worse than no toggle at all.
 func (s *Server) handlePeerToggle(w http.ResponseWriter, r *http.Request) {
+	if !s.allowNativePeerModelWrite(w, r) {
+		return
+	}
 	p, ok := namedEntity(s, w, r, s.store.GetPeerByName, "peer")
 	if !ok {
 		return

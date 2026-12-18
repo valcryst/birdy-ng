@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -46,6 +47,26 @@ func TestPeerToggleFromTheList(t *testing.T) {
 	env.do(t, "POST", "/peers/"+p.Name+"/toggle", url.Values{})
 	if got, _ = env.store.GetPeerByName(p.Name); !got.Enabled {
 		t.Error("toggling again should re-enable the peer")
+	}
+}
+
+func TestAdaptiveModeRefusesStaleNativePeerToggle(t *testing.T) {
+	env := localPeerEnv(t)
+	if _, err := env.store.CreatePeer(store.Peer{
+		Name: "edge_v4", Role: store.RoleUpstream, NeighborIP: "198.51.100.1", RemoteASN: 64500, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec := env.do(t, "POST", "/peers/edge_v4/toggle", url.Values{})
+	if rec.Code != http.StatusConflict || rec.Header().Get("Location") != "" {
+		t.Fatalf("toggle in adaptive mode: code=%d Location=%q body=%s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	if body := rec.Body.String(); !strings.Contains(body, "Adaptive mode does not use") || !strings.Contains(body, "Nothing was saved") {
+		t.Errorf("toggle refusal body = %q", body)
+	}
+	got, err := env.store.GetPeerByName("edge_v4")
+	if err != nil || !got.Enabled {
+		t.Fatalf("refused toggle changed the native model: %+v (err %v)", got, err)
 	}
 }
 
