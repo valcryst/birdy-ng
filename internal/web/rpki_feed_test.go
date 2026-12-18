@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -128,6 +129,33 @@ func TestRPKIRestart(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("no %s event for the restart: %+v", store.EventRPKIRestart, events)
+	}
+}
+
+func TestNativeRPKIRestartRefusedInAdaptiveMode(t *testing.T) {
+	env, _ := newAdaptiveEnv(t)
+	withLiveFeed(t, env)
+	rec := env.do(t, http.MethodPost, "/rpki/cf/restart", url.Values{})
+	if rec.Code != http.StatusConflict || len(env.fc.restarts) != 0 {
+		t.Fatalf("restart: status %d, commands %q", rec.Code, env.fc.restarts)
+	}
+}
+
+func TestRPKIRestartRefusedAfterAFailedPoll(t *testing.T) {
+	env := newTestEnv(t, false)
+	withLiveFeed(t, env)
+	env.fc.protocolsErr = errors.New("bird: connection refused")
+	env.srv.poller.Run(cancelledCtx())
+
+	rec := env.do(t, "POST", "/rpki/cf/restart", url.Values{})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("restart: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(env.fc.restarts) != 0 {
+		t.Fatalf("a failed poll still restarted %q", env.fc.restarts)
+	}
+	if loc := flashOf(rec); !strings.Contains(loc, "no successful poll") {
+		t.Errorf("flash = %q, want the missing poll explained", loc)
 	}
 }
 

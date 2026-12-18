@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -802,6 +803,12 @@ func (s *Server) lastEnabledServerGuard(srv store.RPKIServer) string {
 // serial, its age and the ROA count on this page: a healthy public cache has been
 // seen to go hours without a new serial, so a timer cannot tell stale from quiet.
 func (s *Server) handleRPKIRestart(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.adaptiveConfigMode(w); !ok {
+		return
+	} else if adaptive {
+		http.Error(w, "Restart from the native RPKI model is not available in Adaptive mode.", http.StatusConflict)
+		return
+	}
 	srv, ok := namedEntity(s, w, r, s.store.GetRPKIServerByName, "RPKI server")
 	if !ok {
 		return
@@ -814,12 +821,20 @@ func (s *Server) handleRPKIRestart(w http.ResponseWriter, r *http.Request) {
 		s.flashRedirect(w, r, "/rpki", srv.Name+" is disabled, so BIRD is not running it.", true)
 		return
 	}
+	snap := s.poller.Snapshot()
+	if !adaptivePollSucceeded(snap) {
+		s.flashRedirect(w, r, "/rpki", "birdy has no successful poll, so it cannot tell whether BIRD runs an RPKI protocol named "+
+			srv.Name+"; nothing was sent.", true)
+		return
+	}
 	// The name comes from the model, and the command acts on whatever BIRD has
 	// under that name right now. Restart only what the last poll saw running as
 	// an RPKI protocol of exactly this name: not a BGP session that happens to
 	// share it, and not a name BIRD does not have — for which BIRD's answer is
 	// an error at best, and for a keyword such as "all" every protocol at once.
-	if row, live := s.liveStates()[srv.Name]; !live || row.Proto != "RPKI" {
+	if !slices.ContainsFunc(snap.Protocols, func(p birdc.ProtocolSummary) bool {
+		return p.Name == srv.Name && p.Proto == "RPKI"
+	}) {
 		s.flashRedirect(w, r, "/rpki", "BIRD is not running an RPKI protocol named "+srv.Name+
 			" (as of birdy's last poll), so there is nothing to restart. Apply the config first if this server is new.", true)
 		return
