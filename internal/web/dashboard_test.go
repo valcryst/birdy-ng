@@ -2,13 +2,104 @@ package web
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
+
+func TestDashboardAdaptiveCoverage(t *testing.T) {
+	target, _ := newAdaptiveEnv(t)
+	const declared = "AS702_SR3_V4"
+	const stale = "edge_v4"
+	if _, err := target.store.CreatePeer(store.Peer{Name: stale, Role: store.RoleUpstream, NeighborIP: "192.0.2.9", RemoteASN: 64500, Enabled: false}); err != nil {
+		t.Fatal(err)
+	}
+	target.fc.protocols = append(target.fc.protocols, birdc.ProtocolSummary{Name: declared, Proto: "BGP", State: "up", Info: "Established"})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	target.srv.poller.Run(ctx)
+
+	token := strings.Repeat("t", 40)
+	if err := target.store.SaveInstanceAPITokenHash(store.HashInstanceAPIToken(token)); err != nil {
+		t.Fatal(err)
+	}
+	remote := httptest.NewServer(target.srv)
+	t.Cleanup(remote.Close)
+	central := newTestEnv(t, false)
+	id, err := central.store.CreateInstance("Edge", remote.URL, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remoteGet := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.AddCookie(central.cookie)
+		req.AddCookie(&http.Cookie{Name: instanceCookieName, Value: fmt.Sprint(id)})
+		rec := httptest.NewRecorder()
+		central.srv.ServeHTTP(rec, req)
+		return rec
+	}
+	for _, unavailable := range []bool{false, true} {
+		if unavailable {
+			writeAdaptiveFile(t, target.confPath, `include "missing.conf";`)
+		}
+		for _, request := range []struct {
+			name string
+			get  func(string) *httptest.ResponseRecorder
+		}{
+			{"local", func(path string) *httptest.ResponseRecorder { return target.do(t, http.MethodGet, path, nil) }},
+			{"remote", remoteGet},
+		} {
+			t.Run(fmt.Sprintf("%s/unavailable=%t", request.name, unavailable), func(t *testing.T) {
+				view := decodePeerContractAnswer[DashboardView](t, request.get("/api/dashboard"))
+				wantCount, wantBadge := 1, ">configured</span>"
+				if unavailable {
+					wantCount, wantBadge = 0, ">unknown</span>"
+				}
+				if view.ConfigUnavailable != unavailable || view.SessionManaged != wantCount || view.SessionUnmanaged != wantCount || view.SessionUp != 2 || !view.StatusOK {
+					t.Errorf("unexpected dashboard coverage or live state: %+v", view)
+				}
+				for _, row := range view.Protocols {
+					if row.Configured != (row.Name == declared && !unavailable) || row.ConfigUnavailable != unavailable || row.Disabled {
+						t.Errorf("unexpected coverage for %s: %+v", row.Name, row)
+					}
+				}
+				pages := []*httptest.ResponseRecorder{request.get("/")}
+				if request.name == "remote" {
+					pages = append(pages, central.do(t, http.MethodGet, fmt.Sprintf("/instances/%d", id), nil))
+				}
+				for _, page := range pages {
+					if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), wantBadge) || strings.Contains(page.Body.String(), ">unmanaged</span>") == unavailable {
+						t.Errorf("wrong coverage badges (HTTP %d)", page.Code)
+					}
+				}
+				export := request.get("/export/sessions")
+				rows, err := csv.NewReader(export.Body).ReadAll()
+				if err != nil || len(rows) != 3 || !slices.Contains(rows[0], "managed") {
+					t.Fatalf("session CSV: %v, %v", rows, err)
+				}
+				for _, row := range rows[1:] {
+					want := "no"
+					if unavailable {
+						want = "unknown"
+					} else if row[0] == declared {
+						want = "yes"
+					}
+					if row[slices.Index(rows[0], "managed")] != want {
+						t.Errorf("CSV row %v: want managed=%s", row, want)
+					}
+				}
+			})
+		}
+	}
+}
 
 func TestDashboardShowsChannelTablesWhenSummaryHasNone(t *testing.T) {
 	for _, mode := range []string{"native", "adaptive"} {

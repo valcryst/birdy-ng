@@ -260,10 +260,6 @@ func takeSessionArgument(src string, node *birdcfg.Node, target *ModelValue, uns
 	takeValue(target, ModelValue{Value: tokens[1].Text, Origin: OriginLocal, Span: tokens[1].Span}, unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
-func projectDisabled(src string, node *birdcfg.Node, session *BGPSession) {
-	takeSessionSwitch(src, node, &session.Disabled, &session.Unsupported)
-}
-
 func projectPassive(src string, node *birdcfg.Node, session *BGPSession) {
 	takeSessionSwitch(src, node, &session.Passive, &session.Unsupported)
 }

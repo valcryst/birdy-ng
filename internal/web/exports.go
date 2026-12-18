@@ -36,7 +36,9 @@ func (s *Server) handleSessionExport(w http.ResponseWriter, r *http.Request) {
 	_ = c.Write([]string{"name", "protocol", "state", "info", "managed", "imported", "exported"})
 	for _, row := range v.Sessions {
 		managed := "no"
-		if row.Configured {
+		if row.ConfigUnavailable {
+			managed = "unknown"
+		} else if row.Configured {
 			managed = "yes"
 		}
 		_ = c.Write([]string{csvSafe(row.Name), csvSafe(row.Proto), csvSafe(row.BGPState()), csvSafe(row.Info), managed, strconv.Itoa(row.Imported), strconv.Itoa(row.Exported)})

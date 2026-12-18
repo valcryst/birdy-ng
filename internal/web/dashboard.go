@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 	"github.com/valcryst/birdy-ng/internal/poller"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
@@ -35,9 +38,8 @@ type protoRow struct {
 	LimitPct  float64 `json:"limitPct"`  // worst channel, 0–100; -1 when no import limit is set
 	LimitText string  `json:"limitText"` // e.g. "137 / 1000 (ipv4)"
 
-	// Configured reports whether birdy's model has a peer of this name. Only
-	// meaningful for BGP: device and kernel protocols are birdy's own scaffolding.
-	Configured bool `json:"configured"`
+	Configured        bool `json:"configured"`
+	ConfigUnavailable bool `json:"configUnavailable,omitempty"`
 	// Disabled: the model has this peer switched off, so BIRD is not even trying
 	// to connect. BIRD calls that "down", the same word it uses for a session that
 	// failed — but one is a fault and the other is a decision, and a dashboard that
@@ -90,14 +92,15 @@ type DashboardView struct {
 	// SessionDown counts only sessions that are down and were meant to be up.
 	// SessionDisabled counts the ones switched off in the model — they are not a
 	// fault, and folding them into "down" would make the health verdict lie.
-	SessionDown      int           `json:"sessionDown"`
-	SessionDisabled  int           `json:"sessionDisabled"`
-	SessionManaged   int           `json:"sessionManaged"`
-	SessionUnmanaged int           `json:"sessionUnmanaged"`
-	TotalRoutes      int           `json:"totalRoutes"`
-	PollErr          string        `json:"pollErr,omitempty"`
-	UpdatedAt        time.Time     `json:"updatedAt"`
-	RecentEvents     []store.Event `json:"recentEvents"`
+	SessionDown       int           `json:"sessionDown"`
+	SessionDisabled   int           `json:"sessionDisabled"`
+	SessionManaged    int           `json:"sessionManaged"`
+	SessionUnmanaged  int           `json:"sessionUnmanaged"`
+	ConfigUnavailable bool          `json:"configUnavailable,omitempty"`
+	TotalRoutes       int           `json:"totalRoutes"`
+	PollErr           string        `json:"pollErr,omitempty"`
+	UpdatedAt         time.Time     `json:"updatedAt"`
+	RecentEvents      []store.Event `json:"recentEvents"`
 
 	// One-line verdict shown in the dashboard hero. Computed here rather than
 	// in the template or dashboard.js so the first paint and every poll agree.
@@ -212,9 +215,10 @@ func (s *Server) buildDashboardView() DashboardView {
 		UpdatedAt:   snap.UpdatedAt,
 		TotalRoutes: snap.TotalRoutes,
 	}
-	if settings, ok, err := s.store.GetSettings(); err == nil {
-		v.PeerImport = !ok || settings.ConfigMode == store.ConfigModeNative
-		if ok && settings.LocalASN.Valid {
+	settings, settingsFound, configErr := s.store.GetSettings()
+	if configErr == nil {
+		v.PeerImport = !settingsFound || settings.ConfigMode == store.ConfigModeNative
+		if settings.LocalASN.Valid {
 			v.LocalASN = strconv.FormatInt(settings.LocalASN.Int64, 10)
 		}
 	}
@@ -223,25 +227,25 @@ func (s *Server) buildDashboardView() DashboardView {
 	}
 	v.Protocols, v.UpCount, v.DownCount = buildProtoRows(snap)
 
-	// Annotate BGP rows with whether birdy manages them, and split the plumbing
-	// out of the main table.
-	configured := map[string]bool{}
-	disabled := map[string]bool{}
-	if enabledByName, err := s.store.PeerNameEnabled(); err == nil {
-		for name, enabled := range enabledByName {
-			configured[name] = true
-			disabled[name] = !enabled
-		}
+	var enabledByName map[string]bool
+	if configErr == nil && slices.ContainsFunc(v.Protocols, protoRow.IsBGP) {
+		enabledByName, configErr = s.dashboardPeerNames(settings)
 	}
+	v.ConfigUnavailable = configErr != nil
 	for i := range v.Protocols {
 		row := &v.Protocols[i]
 		if row.IsBGP() {
-			row.Configured = configured[row.Name]
-			row.Disabled = disabled[row.Name]
+			enabled, configured := enabledByName[row.Name]
+			row.Configured = configured
+			row.ConfigUnavailable = v.ConfigUnavailable
+			row.Disabled = configured && !enabled
+			if settings.ConfigMode == store.ConfigModeAdaptive {
+				row.Disabled = snap.States[row.Name].Disabled
+			}
 			v.Sessions = append(v.Sessions, *row)
 			if row.Configured {
 				v.SessionManaged++
-			} else {
+			} else if !row.ConfigUnavailable {
 				v.SessionUnmanaged++
 			}
 			switch {
@@ -265,6 +269,27 @@ func (s *Server) buildDashboardView() DashboardView {
 	v.History = s.dashboardHistory()
 	v.StatusText, v.StatusOK = sessionVerdict(v.PollErr, v.SessionUp+v.SessionDown, v.SessionDown, v.SessionDisabled)
 	return v
+}
+
+func (s *Server) dashboardPeerNames(settings store.Settings) (map[string]bool, error) {
+	if settings.ConfigMode != store.ConfigModeAdaptive {
+		return s.store.PeerNameEnabled()
+	}
+	root := settings.ConfigBaseline.Root
+	if root == "" {
+		root = adaptiveRoot
+	}
+	// Coverage only needs declarations on disk, not a candidate or its baseline hashes.
+	parsed := birdcfg.ParseConfigTree(root, filepath.Clean(s.birdConfPath))
+	if len(parsed.Diagnostics) != 0 {
+		return nil, fmt.Errorf("adaptive peer configuration unavailable")
+	}
+	peers := configmap.ProjectConfig(parsed).Peers
+	enabled := make(map[string]bool, len(peers))
+	for _, peer := range peers {
+		enabled[peer.Name] = true
+	}
+	return enabled, nil
 }
 
 // sessionVerdict renders the hero's headline answer to "is my router healthy?".

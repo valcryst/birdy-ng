@@ -9,12 +9,15 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
 
@@ -54,7 +57,9 @@ const statusInterval = 30 * time.Second
 type ProtoState struct {
 	Summary birdc.ProtocolSummary
 	Up      bool
-	// LastChange is when the poller saw Up change; zero until it has seen one.
+	// LastChange is when the poller saw an Up change; zero until it has seen
+	// one and cleared across a deliberate disabled shutdown so re-enabling the
+	// peer cannot read as a flap.
 	LastChange time.Time
 	LimitHit   map[string]bool // by channel AFI
 	// Channels holds the per-AFI route counts and limits from the most
@@ -70,10 +75,7 @@ type ProtoState struct {
 	SessionType string
 	NeighborAS  string
 	LocalAS     string
-	// Disabled reports that birdy's model has this peer switched off. BIRD reports
-	// such a protocol as simply "down", which is indistinguishable from a session
-	// that failed — the model is the only place that knows the difference.
-	Disabled bool
+	Disabled    bool
 	// staleSince is set while this state is carried forward because the latest
 	// reply had no usable row for the protocol; zero when the row was read.
 	staleSince time.Time
@@ -121,6 +123,9 @@ type Poller struct {
 	log       *slog.Logger
 	notifier  Notifier
 	dropRatio float64 // alert if imported falls to <= this fraction of the prior poll
+	// birdConfPath is the running BIRD config entry file for adaptive disabled
+	// peers; empty falls back to the stored baseline entry.
+	birdConfPath string
 	// clock is time.Now outside tests. The grace periods below are measured in
 	// minutes; a test steps this instead of sleeping through them.
 	clock func() time.Time
@@ -155,6 +160,67 @@ type Poller struct {
 
 // SetNotifier attaches an alert sink. Call before Run.
 func (p *Poller) SetNotifier(n Notifier) { p.notifier = n }
+
+// Call before Run; an empty path falls back to the stored baseline entry.
+func (p *Poller) SetBirdConfPath(path string) { p.birdConfPath = path }
+
+func (p *Poller) disabledPeers() (map[string]bool, bool) {
+	settings, ok, err := p.store.GetSettings()
+	if err != nil {
+		p.log.Warn("could not read config mode for disabled peers; treating all as enabled", "error", err)
+		return map[string]bool{}, false
+	}
+	if !ok || settings.ConfigMode != store.ConfigModeAdaptive {
+		names, err := p.store.DisabledPeerNames()
+		if err != nil {
+			p.log.Warn("could not read disabled peers; treating all as enabled", "error", err)
+			return map[string]bool{}, false
+		}
+		return names, false
+	}
+	return p.adaptiveDisabledPeers(settings), true
+}
+
+func (p *Poller) adaptiveDisabledPeers(settings store.Settings) map[string]bool {
+	entry := p.birdConfPath
+	if entry == "" {
+		entry = settings.ConfigBaseline.Entry
+	}
+	if entry == "" {
+		p.log.Warn("adaptive config path unavailable; treating all peers as enabled")
+		return map[string]bool{}
+	}
+	root := settings.ConfigBaseline.Root
+	if root == "" {
+		root = "/"
+	}
+	entry = filepath.Clean(entry)
+	parsed := birdcfg.ParseConfigTree(root, entry)
+	if len(parsed.Diagnostics) != 0 {
+		p.log.Warn("could not read adaptive peer configuration; treating all peers as enabled",
+			"path", entry, "diagnostics", len(parsed.Diagnostics))
+		return map[string]bool{}
+	}
+	return configmap.AdaptiveDisabledPeerNames(parsed)
+}
+
+// BIRD has no admin-down field; error text distinguishes a failure from a clean shutdown.
+func bgpParkedByDisable(proto birdc.ProtocolSummary) bool {
+	if proto.Proto != "BGP" {
+		return false
+	}
+	info := strings.TrimSpace(proto.Info)
+	switch strings.ToLower(strings.TrimSpace(proto.State)) {
+	case "down":
+		return info == ""
+	case "stop", "flush":
+		switch strings.ToLower(info) {
+		case "idle", "connect", "active", "opensent", "openconfirm", "established", "close", "passive", "flush":
+			return true
+		}
+	}
+	return false
+}
 
 // emit records an event and forwards it to the notifier. Every event birdy logs
 // is a candidate alert; the notifier decides whether a webhook is configured.
@@ -361,18 +427,10 @@ func (p *Poller) poll(ctx context.Context) {
 	// view without walking the table a second time.
 	var rpkiProtos []birdc.ProtocolSummary
 
-	// A peer switched off in the model is *meant* to be down. BIRD still reports
-	// its protocol (rendered with "disabled"), so without this the act of applying
-	// a disable would fire a session-down alert and wake somebody up over a change
-	// they made on purpose.
-	// Read this every poll: it is a cheap local query and it must reflect a
-	// just-applied disable immediately, or the disable itself fires a
-	// session-down alert. Caching it re-opens exactly that spurious page.
-	disabled, err := p.store.DisabledPeerNames()
-	if err != nil {
-		p.log.Warn("could not read disabled peers; treating all as enabled", "error", err)
-		disabled = map[string]bool{}
-	}
+	// A peer switched off on purpose is meant to be down, and applying that
+	// change must not fire a session-down alert. Read the source every poll so a
+	// just-applied disable counts immediately.
+	disabled, adaptive := p.disabledPeers()
 
 	for _, proto := range protocols {
 		if proto.Proto == "RPKI" {
@@ -403,21 +461,30 @@ func (p *Poller) poll(ctx context.Context) {
 		}
 
 		state.Disabled = disabled[proto.Name]
+		if adaptive && state.Disabled && !bgpParkedByDisable(proto) {
+			// An on-disk disable BIRD has not loaded yet, or a session enabled at
+			// run time, is still a live session; its failures must stay visible.
+			state.Disabled = false
+		}
+		disabledBGP := proto.Proto == "BGP" && state.Disabled
+		if disabledBGP {
+			// Clear the flap reference on every disabled observation, not only on
+			// the transition: the peer can already be down when the disable lands.
+			state.LastChange = time.Time{}
+		}
 
 		// A protocol seen for the first time (every one on the first poll, and
 		// later a peer just applied or renamed) is a baseline, not a change: such a
 		// peer shows up in Connect or Active and establishes a moment later, which
 		// paged "went down" and then "flapped". LastChange stays zero until a real
 		// change, so that first establish is a plain session_up, not a flap.
-		if seen && prior.Up != up {
+		if seen && prior.Up != up && !disabledBGP {
 			state.LastChange = now
 			// Only BGP sessions get down/up/flap events. Infrastructure protocols
 			// (RPKI, device, kernel, static, direct) are not sessions, and treating
-			// them as such alerts on things like an RPKI RTR cache reconnecting —
-			// harmless, but noisy. Their state is still on the dashboard's infra card.
-			// A peer disabled in the model is excluded for the same reason: its
-			// session going down is the change working, not a fault.
-			if proto.Proto == "BGP" && !state.Disabled {
+			// them as such alerts on things like an RPKI RTR cache reconnecting,
+			// harmless but noisy. Their state is still on the dashboard's infra card.
+			if proto.Proto == "BGP" {
 				p.recordTransition(proto, prior, up, now)
 			}
 		}

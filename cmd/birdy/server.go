@@ -140,6 +140,7 @@ Fix it with:
 
 	dispatcher := notify.NewDispatcher(st, log, *alertCooldown)
 	p := poller.New(client, st, *pollInterval, log)
+	p.SetBirdConfPath(*birdConf)
 	p.SetNotifier(dispatcher)
 	p.SetDropRatio(*dropRatio)
 	p.SetSampling(*sampleInterval, *sampleRetain)

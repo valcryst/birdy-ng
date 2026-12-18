@@ -169,14 +169,19 @@
 				badgeClass = "badge";
 				state = "disabled";
 			}
-			var managed = p.configured
-				? '<span class="badge badge-success">configured</span>'
-				: '<span class="badge badge-warning">unmanaged</span>';
+			var model = p.configUnavailable ? "unknown" : p.configured ? "managed" : "unmanaged";
+			var managed;
+			if (p.configUnavailable) {
+				managed = '<span class="badge" title="Peer configuration unavailable">unknown</span>';
+			} else if (p.configured) {
+				managed = '<span class="badge badge-success">configured</span>';
+			} else {
+				managed = '<span class="badge badge-warning">unmanaged</span>';
+			}
 			// filterState drives the up/down/all dropdown (data-state); the badge
 			// keeps the richer display text computed above (BIRD vocabulary, or
 			// "disabled" for a peer switched off on purpose).
 			var filterState = p.up ? "up" : "down";
-			var model = p.configured ? "managed" : "unmanaged";
 			// A target-supplied name belongs in markup only escaped (escAttr) or
 			// encoded with encodeURIComponent: hence no data-href on a remote row,
 			// and the link below builds a /peer/ path, which no literal /peers route
@@ -280,7 +285,10 @@
 				setText("stat-routes", comma(data.totalRoutes));
 				setText("stat-managed", data.sessionManaged);
 				setText("stat-model-total", sessions);
-				setText("model-note", data.sessionUnmanaged ? data.sessionUnmanaged + " unmanaged" : "all live sessions represented");
+				var modelCount = document.getElementById("model-count");
+				if (modelCount) modelCount.hidden = !!data.configUnavailable;
+				setText("model-note", data.configUnavailable ? "Peer configuration unavailable" :
+					data.sessionUnmanaged ? data.sessionUnmanaged + " unmanaged" : "all live sessions represented");
 				setWidth("bar-up", ratio(data.sessionUp, sessions));
 				setWidth("bar-down", ratio(data.sessionDown, sessions));
 				setWidth("bar-managed", ratio(data.sessionManaged, sessions));
