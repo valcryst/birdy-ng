@@ -3,10 +3,12 @@
   if (!form) return;
   var nameInput = form.querySelector("[name=name]");
   var body = form.querySelector("[name=body]");
+  var source = form.querySelector("[name=block]");
   var preview = document.querySelector("[data-filter-preview]");
-  if (!body || !preview) return;
+  if ((!body && !source) || !preview) return;
 
   function block() {
+    if (source) return source.value;
     var name = nameInput && nameInput.value.trim()
       ? nameInput.value.trim()
       : preview.getAttribute("data-name") || "";

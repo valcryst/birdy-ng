@@ -71,11 +71,15 @@
 							</div>
 							{{end}}
 							<div class="field">
+								{{if .IsNew}}
 								<label for="body">Filter body</label>
-								{{if not .IsNew}}<div class="source-head mono">filter {{.Name}} {</div>{{end}}
 								<textarea id="body" name="body" rows="18" class="mono" spellcheck="false" required{{if not .CanSave}} disabled{{end}}>{{.Body}}</textarea>
-								{{if not .IsNew}}<div class="source-tail mono">}</div>{{end}}
 								<div class="hint">The statements between the block's braces.</div>
+								{{else}}
+								<label for="block">Filter block</label>
+								<textarea id="block" name="block" rows="18" class="mono" spellcheck="false" aria-describedby="block-hint" required{{if not .CanSave}} disabled{{end}}>{{.Block}}</textarea>
+								<div id="block-hint" class="hint">Keep the declaration and outer braces; edit the statements inside.</div>
+								{{end}}
 								{{with index .Errs "body"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 						</div>

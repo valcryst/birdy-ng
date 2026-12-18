@@ -47,8 +47,8 @@ func TestAdaptiveFunctionEditFormKeepsTheHeadAndShowsCalledFunctions(t *testing.
 
 	page := env.do(t, "GET", "/policies/functions/pick/edit", nil).Body.String()
 	for _, want := range []string{
-		"function pick(int a; prefix p) -&gt; bool\nint seen; {",
-		"seen = a;",
+		`<textarea id="block" name="block"`,
+		">function pick(int a; prefix p) -&gt; bool\nint seen; {\n  seen = a;\n  return true;\n}</textarea>",
 		`action="/policies/functions/pick/edit"`,
 	} {
 		if !strings.Contains(page, want) {
@@ -91,7 +91,7 @@ func TestAdaptiveFunctionCreateEditAndDeleteStageDrafts(t *testing.T) {
 		strings.Replace(adaptivePeerConf, "template bgp verizon {",
 			"function fresh(int a; bool b) -> int {\n  return a;\n}\n\ntemplate bgp verizon {", 1))
 
-	rec = postAdaptiveForm(t, env, "/policies/functions/pick/edit", url.Values{"body": {"  seen = 2;\n  return false;"}})
+	rec = postAdaptiveForm(t, env, "/policies/functions/pick/edit", url.Values{"block": {"function pick(int a; prefix p) -> bool\nint seen; {\n  seen = 2;\n  return false;\n}"}})
 	assertSeeOther(t, rec, "edit a function")
 	draft = storedDraft(t, env)
 	if len(draft.Changes.Functions) != 2 || draft.Changes.Functions[1].Signature != nil {
@@ -120,10 +120,17 @@ func TestAdaptiveFunctionRefusalsStageNothing(t *testing.T) {
 	}
 
 	escape := postAdaptiveForm(t, env, "/policies/functions/unused/edit", url.Values{
-		"body": {"return true;\n}\nfilter evil { accept; }\nfunction tail() -> bool {"},
+		"block": {"function unused() -> bool {\nreturn true;\n}\nfilter evil { accept; }\nfunction tail() -> bool {\n}"},
 	})
 	if escape.Code != http.StatusOK || !strings.Contains(escape.Body.String(), "the body closes the function block and writes outside it") {
 		t.Errorf("a body that closes the block: code=%d body=%s", escape.Code, escape.Body.String())
+	}
+
+	changedSignature := postAdaptiveForm(t, env, "/policies/functions/unused/edit", url.Values{
+		"block": {"function unused() -> int {\n  return 1;\n}"},
+	})
+	if changedSignature.Code != http.StatusOK || !strings.Contains(changedSignature.Body.String(), "Keep the declaration and outer braces") {
+		t.Errorf("a changed signature: code=%d body=%s", changedSignature.Code, changedSignature.Body.String())
 	}
 
 	noSignature := postAdaptiveForm(t, env, "/policies/functions/new", url.Values{
@@ -134,7 +141,7 @@ func TestAdaptiveFunctionRefusalsStageNothing(t *testing.T) {
 	}
 
 	env.srv.birdBinary = failingBirdBinary(t, "bird: bird.conf:7:6 syntax error, unexpected CF_SYM_UNDEFINED")
-	gate := postAdaptiveForm(t, env, "/policies/functions/unused/edit", url.Values{"body": {"return missing_helper();"}})
+	gate := postAdaptiveForm(t, env, "/policies/functions/unused/edit", url.Values{"block": {"function unused() -> bool {\nreturn missing_helper();\n}"}})
 	if gate.Code != http.StatusOK || !strings.Contains(gate.Body.String(), "CF_SYM_UNDEFINED") {
 		t.Errorf("a body bird -p rejects: code=%d body=%s", gate.Code, gate.Body.String())
 	}
@@ -171,7 +178,7 @@ func TestAdaptiveFunctionDeleteChecksTheMergedCandidate(t *testing.T) {
 	env.srv.birdBinary = realBirdBinary(t)
 
 	rec := postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{
-		"body": {"  if unused() then accept;\n  reject;"},
+		"block": {"filter orphan_export {\n  if unused() then accept;\n  reject;\n}"},
 	})
 	assertSeeOther(t, rec, "stage a filter that calls the function")
 
@@ -190,7 +197,7 @@ func TestAdaptiveFunctionDeleteFollowsAPendingEditThatDropsTheCall(t *testing.T)
 	env := functionEnv(t)
 	env.srv.birdBinary = realBirdBinary(t)
 
-	rec := postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{"body": {"  reject;"}})
+	rec := postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{"block": {"filter orphan_export {\n  reject;\n}"}})
 	assertSeeOther(t, rec, "stage a filter that stops calling the function")
 
 	rec = deleteStagedFunction(t, env, "pick")
@@ -205,7 +212,7 @@ func TestAdaptiveFunctionSaveNeedsBIRDToCheckTheCandidate(t *testing.T) {
 	env := functionEnv(t)
 	env.srv.birdBinary = "definitely-not-a-real-bird-binary"
 
-	rec := postAdaptiveForm(t, env, "/policies/functions/unused/edit", url.Values{"body": {"return true;"}})
+	rec := postAdaptiveForm(t, env, "/policies/functions/unused/edit", url.Values{"block": {"function unused() -> bool {\nreturn true;\n}"}})
 
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Cannot verify the function with bird -p") {
 		t.Errorf("a save without a checker: code=%d body=%s", rec.Code, rec.Body.String())
@@ -219,8 +226,8 @@ func TestAdaptiveFunctionActionsReturnToTheFunctionsTab(t *testing.T) {
 	env := functionEnv(t)
 
 	for name, rec := range map[string]*httptest.ResponseRecorder{
-		"edit":      postAdaptiveForm(t, env, "/policies/functions/pick/edit", url.Values{"body": {"  return false;"}}),
-		"no change": postAdaptiveForm(t, env, "/policies/functions/unused/edit", url.Values{"body": {" return false;"}}),
+		"edit":      postAdaptiveForm(t, env, "/policies/functions/pick/edit", url.Values{"block": {"function pick(int a; prefix p) -> bool\nint seen; {\n  return false;\n}"}}),
+		"no change": postAdaptiveForm(t, env, "/policies/functions/unused/edit", url.Values{"block": {"function unused() -> bool {\n return false;\n}"}}),
 	} {
 		if got := rec.Header().Get("Location"); got != "/policies?tab=functions" {
 			t.Errorf("%s redirects to %q, want the functions tab", name, got)
@@ -236,7 +243,7 @@ func TestAdaptiveFunctionsTabShowsPendingChangesAndAmendsAPendingCreate(t *testi
 	postAdaptiveForm(t, env, "/policies/functions/new", url.Values{
 		"name": {"fresh"}, "signature": {"(int a) -> int"}, "file": {peerFile(env)}, "body": {"  return a;"},
 	})
-	postAdaptiveForm(t, env, "/policies/functions/pick/edit", url.Values{"body": {"  return false;"}})
+	postAdaptiveForm(t, env, "/policies/functions/pick/edit", url.Values{"block": {"function pick(int a; prefix p) -> bool\nint seen; {\n  return false;\n}"}})
 	deleteStagedFunction(t, env, "unused")
 
 	tab := env.do(t, "GET", "/policies?tab=functions", nil).Body.String()
@@ -255,7 +262,7 @@ func TestAdaptiveFunctionsTabShowsPendingChangesAndAmendsAPendingCreate(t *testi
 			t.Errorf("the reopened create should contain %q", want)
 		}
 	}
-	rec := postAdaptiveForm(t, env, "/policies/functions/fresh/edit", url.Values{"body": {"  return a + 1;"}})
+	rec := postAdaptiveForm(t, env, "/policies/functions/fresh/edit", url.Values{"block": {"function fresh(int a) -> int {\n  return a + 1;\n}"}})
 	assertSeeOther(t, rec, "amend a pending create")
 
 	var created []configmap.FunctionDraft

@@ -302,20 +302,20 @@ func TestAdaptivePolicyCreateAndEditStageTheBodyWithoutWritingFiles(t *testing.T
 		"filter orphan_import {\n"+body+"\n}\n\n"+adaptivePeerConf)
 
 	edit := env.do(t, "GET", "/policies/orphan_export/edit", nil).Body.String()
-	for _, want := range []string{`<textarea id="body"`, "> reject;</textarea>", "filter orphan_export {"} {
+	for _, want := range []string{`<textarea id="block" name="block"`, ">filter orphan_export {\n reject;\n}</textarea>"} {
 		if !strings.Contains(edit, want) {
 			t.Errorf("the edit form should contain %q", want)
 		}
 	}
 	unchanged := env.do(t, "POST", "/policies/orphan_export/edit", url.Values{
-		"draftView": {shownDraftView(t, env, "/policies/orphan_export/edit")}, "body": {" reject;"},
+		"draftView": {shownDraftView(t, env, "/policies/orphan_export/edit")}, "block": {"filter orphan_export {\r\n reject;\r\n}"},
 	})
 	if flash := flashOf(unchanged); !strings.Contains(flash, "The form changed nothing on orphan_export; nothing was saved.") {
 		t.Errorf("flash = %q, want the unchanged refusal", flash)
 	}
 
 	newBody := "reject;\n  accept;"
-	rec = postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{"body": {newBody}})
+	rec = postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{"block": {configmap.FilterBlockText("orphan_export", newBody)}})
 	assertSeeOther(t, rec, "edit a filter")
 	if flash := flashOf(rec); !strings.Contains(flash, "Staged a change to orphan_export (draft revision 2).") {
 		t.Errorf("flash = %q, want the staged edit", flash)
@@ -336,7 +336,7 @@ func TestAdaptivePolicyCreateAndEditStageTheBodyWithoutWritingFiles(t *testing.T
 
 	escape := env.do(t, "POST", "/policies/orphan_export/edit", url.Values{
 		"draftView": {shownDraftView(t, env, "/policies/orphan_export/edit")},
-		"body":      {"accept;\n}\nprotocol bgp evil { neighbor 192.0.2.1 as 65000; }\nfilter tail {"},
+		"block":     {"filter orphan_export {\naccept;\n}\nprotocol bgp evil { neighbor 192.0.2.1 as 65000; }\nfilter tail {\n}"},
 	})
 	if escape.Code != http.StatusOK {
 		t.Fatalf("a body that closes the block: code=%d body=%s", escape.Code, escape.Body.String())
@@ -350,7 +350,7 @@ func TestAdaptivePolicyCreateAndEditStageTheBodyWithoutWritingFiles(t *testing.T
 
 	// birdy's parser accepts this body; only BIRD's own checker sees the symbol.
 	env.srv.birdBinary = failingBirdBinary(t, "bird: bird.conf:7:6 syntax error, unexpected CF_SYM_UNDEFINED")
-	gate := postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{"body": {"if missing_helper() then accept;\n  reject;"}})
+	gate := postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{"block": {"filter orphan_export {\nif missing_helper() then accept;\n  reject;\n}"}})
 	if gate.Code != http.StatusOK || !strings.Contains(gate.Body.String(), "CF_SYM_UNDEFINED") {
 		t.Errorf("a body bird -p rejects: code=%d body=%s", gate.Code, gate.Body.String())
 	}
@@ -362,21 +362,17 @@ func TestAdaptivePolicyCreateAndEditStageTheBodyWithoutWritingFiles(t *testing.T
 	}
 }
 
-func TestAdaptivePolicyFormShowsTheBlockAroundTheBody(t *testing.T) {
+func TestAdaptivePolicyEditRefusesDeclarationOrBraceChanges(t *testing.T) {
 	env := policyEnv(t)
-
-	page := env.do(t, "GET", "/policies/orphan_export/edit", nil).Body.String()
-	for _, want := range []string{
-		`<div class="source-head mono">filter orphan_export {</div>`,
-		`<div class="source-tail mono">}</div>`,
-	} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the form should contain %q", want)
+	for _, block := range []string{"filter renamed {\n  reject;\n}", "filter orphan_export {\n  reject;"} {
+		rec := postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{"block": {block}})
+		page := rec.Body.String()
+		if rec.Code != http.StatusOK || !strings.Contains(page, "Keep the declaration and outer braces") ||
+			!strings.Contains(page, ">"+block+"</textarea>") {
+			t.Errorf("refused edit did not explain the error and retain %q: code=%d", block, rec.Code)
 		}
 	}
-
-	create := env.do(t, "GET", "/policies/new", nil).Body.String()
-	if strings.Contains(create, "source-head") || strings.Contains(create, "source-tail") {
-		t.Error("the create form has no name to wrap the body with on load")
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Errorf("a refused edit stored a draft (found=%v, err=%v)", ok, err)
 	}
 }

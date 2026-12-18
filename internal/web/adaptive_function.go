@@ -54,12 +54,6 @@ func (v adaptiveFunctionFormView) CalledFunctions() []adaptivePolicyFunction {
 	return calledFunctions(v.Body, v.functionSources)
 }
 
-// Head is the line a function block opens with, shown above the editable body.
-func (v adaptiveFunctionFormView) Head() string {
-	head, _, _ := strings.Cut(configmap.FunctionBlockText(v.Name, v.Signature, ""), "\n}")
-	return head
-}
-
 func (s *Server) handleAdaptiveFunctionForm(w http.ResponseWriter, r *http.Request) {
 	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
 		return
@@ -305,8 +299,8 @@ func fillPendingCreate(v *adaptiveFunctionFormView) error {
 // valid: BIRD does not require a statement in a function.
 func adaptiveFunctionChangeFromForm(r *http.Request, v *adaptiveFunctionFormView) (change configmap.FunctionDraft, unchanged, valid bool) {
 	shownBody := v.Body
-	v.Body = configmap.TrimFilterBody(r.FormValue("body"))
 	if v.IsNew {
+		v.Body = configmap.TrimFilterBody(r.FormValue("body"))
 		v.Name = strings.TrimSpace(r.FormValue("name"))
 		v.File = strings.TrimSpace(r.FormValue("file"))
 		v.Signature = strings.TrimSpace(r.FormValue("signature"))
@@ -315,12 +309,17 @@ func adaptiveFunctionChangeFromForm(r *http.Request, v *adaptiveFunctionFormView
 		if v.Signature == "" {
 			v.Errs["signature"] = "A function needs its parameter list, at least ()."
 		}
+		v.Block = configmap.FunctionBlockText(v.Name, v.Signature, v.Body)
+	} else {
+		emptyBlock := configmap.FunctionBlockText(v.Name, v.Signature, "")
+		if !readPolicyEditorBlock(r, emptyBlock, &v.Block, &v.Body, v.Errs) {
+			return change, false, false
+		}
 	}
-	v.Block = configmap.FunctionBlockText(v.Name, v.Signature, v.Body)
 	if len(v.Errs) != 0 {
 		return change, false, false
 	}
-	if !v.IsNew && v.Body == shownBody {
+	if !v.IsNew && v.Body == normalizePolicyEditorText(shownBody) {
 		return change, true, true
 	}
 	body := v.Body

@@ -136,7 +136,6 @@ func (s *Server) saveCheckedPolicyDraft(w http.ResponseWriter, r *http.Request, 
 	masked := birdconf.MaskPasswords(staged.candidate.parsed.Logical)
 	if res := birdconf.Check(r.Context(), s.birdBinary, masked); !res.OK && res.Skipped == "" {
 		v.Err = policyCheckFailure(res, masked)
-		v.Block = configmap.FilterBlockText(v.Name, v.Body)
 		render(w, s.log, "adaptive_policy_form.html", v)
 		return
 	}
@@ -213,7 +212,6 @@ func policyCheckLine(output, candidate string) string {
 func (s *Server) renderPolicySaveRefusal(w http.ResponseWriter, v adaptivePolicyFormView, outcome adaptiveSaveOutcome) {
 	v.Err, v.Why, v.Blockers = outcome.Err, outcome.Why, outcome.Blockers
 	v.CanSave = v.Err == "" && v.Why == ""
-	v.Block = configmap.FilterBlockText(v.Name, v.Body)
 	render(w, s.log, "adaptive_policy_form.html", v)
 }
 
@@ -325,8 +323,8 @@ func fillPolicyFormBody(v *adaptivePolicyFormView, source adaptiveConfig) error 
 // unchanged is true when an edit posts the body the form showed.
 func adaptivePolicyChangeFromForm(r *http.Request, v *adaptivePolicyFormView) (change configmap.PolicyDraft, unchanged, valid bool) {
 	shownBody := v.Body
-	v.Body = configmap.TrimFilterBody(r.FormValue("body"))
 	if v.IsNew {
+		v.Body = configmap.TrimFilterBody(r.FormValue("body"))
 		v.Name = strings.TrimSpace(r.FormValue("name"))
 		v.File = strings.TrimSpace(r.FormValue("file"))
 		if problem := newFilterNameProblem(v); problem != "" {
@@ -335,15 +333,20 @@ func adaptivePolicyChangeFromForm(r *http.Request, v *adaptivePolicyFormView) (c
 		if problem := filterTargetFileProblem(v); problem != "" {
 			v.Errs["file"] = problem
 		}
+		v.Block = configmap.FilterBlockText(v.Name, v.Body)
+	} else {
+		emptyBlock := configmap.FilterBlockText(v.Name, "")
+		if !readPolicyEditorBlock(r, emptyBlock, &v.Block, &v.Body, v.Errs) {
+			return change, false, false
+		}
 	}
 	if v.Body == "" {
 		v.Errs["body"] = "A filter needs at least one statement."
 	}
 	if len(v.Errs) != 0 {
-		v.Block = configmap.FilterBlockText(v.Name, v.Body)
 		return change, false, false
 	}
-	if !v.IsNew && v.Body == shownBody {
+	if !v.IsNew && v.Body == normalizePolicyEditorText(shownBody) {
 		return change, true, true
 	}
 	body := v.Body
@@ -352,6 +355,24 @@ func adaptivePolicyChangeFromForm(r *http.Request, v *adaptivePolicyFormView) (c
 		change.Kind, change.File = configmap.ChangeCreate, v.File
 	}
 	return change, false, true
+}
+
+// Only the body can be staged without changing the existing symbol contract.
+func readPolicyEditorBlock(r *http.Request, emptyBlock string, block, body *string, errs map[string]string) bool {
+	*block = normalizePolicyEditorText(r.PostFormValue("block"))
+	head := strings.TrimSuffix(normalizePolicyEditorText(emptyBlock), "\n}")
+	rest, hasHead := strings.CutPrefix(strings.TrimSpace(*block), head)
+	inner, hasTail := strings.CutSuffix(rest, "}")
+	if !hasHead || !hasTail {
+		errs["body"] = "Keep the declaration and outer braces as shown; edit the statements inside them."
+		return false
+	}
+	*body = configmap.TrimFilterBody(inner)
+	return true
+}
+
+func normalizePolicyEditorText(text string) string {
+	return strings.ReplaceAll(text, "\r\n", "\n")
 }
 
 // newFilterNameProblem checks what the updater does not: the shape of the name, the
