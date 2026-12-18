@@ -39,34 +39,23 @@
 		}
 	}
 
-	function syncHop(hop, example) {
-		const input = hop.querySelector('[data-static-target]');
-		const isInterface = hop.querySelector('select').value === 'interface';
-		input.placeholder = isInterface ? 'eth0' : example;
-		input.setAttribute('aria-label', isInterface ? 'Outgoing interface' : 'Next hop');
-		setOrder(hop);
-		const target = input.value.trim();
-		return isInterface && target && !target.startsWith('"') ? '"' + target + '"' : target;
-	}
-
 	function syncRoute(row, at) {
-		const afi = family();
-		const example = afi === 'ipv6' ? '2001:db8::1' : '192.0.2.1';
 		const kind = row.querySelector('[name="routeKind"]').value;
 		const hops = row.querySelector('[data-static-hops]');
 		const recursive = row.querySelector('[data-static-recursive-target]');
 		const raw = row.querySelector('[data-static-clause]');
-		row.querySelector('input[name="prefix"]').placeholder = afi === 'ipv6' ? '2001:db8::/32' : '192.0.2.0/24';
 		row.querySelector('[data-static-number]').textContent = at + 1;
 		row.querySelector('[data-static-command="add-hop"]').hidden = kind !== 'via';
 		hops.hidden = kind !== 'via';
 		row.querySelector('[data-static-recursive]').hidden = kind !== 'recursive';
 		row.querySelector('[data-static-custom]').hidden = kind !== 'custom';
 		row.querySelector('[data-static-actions]').hidden = !['via', 'recursive', 'custom'].includes(kind);
-		recursive.placeholder = example;
 		setOrder(row);
 		if (save && kind === 'via' && !hops.children.length) appendHop(hops);
-		const targets = Array.from(hops.children, (hop) => syncHop(hop, example));
+		const targets = Array.from(hops.children, (hop) => {
+			setOrder(hop);
+			return hop.querySelector('[data-static-target]').value.trim();
+		});
 		row.querySelector('[name="routeValue"]').value =
 			kind === 'via' ? targets.join(' via ') : kind === 'recursive' ? recursive.value : kind === 'custom' ? raw.value : '';
 	}

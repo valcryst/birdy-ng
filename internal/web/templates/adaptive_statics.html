@@ -29,14 +29,13 @@
 				{{if not .Err}}
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Protocol</th><th>Channel</th><th>Routing table</th><th>Config file</th><th>Routes</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Protocol</th><th>Channel</th><th>Routing table</th><th>Routes</th><th class="num">Actions</th></tr></thead>
 					<tbody data-search-target>
 						{{range .Rows}}
 						<tr>
 							<td><a class="mono" href="/library/static-routes/{{.ID}}/edit">{{.Label}}</a>{{with .Pending}}<div><span class="badge badge-warning">{{.}}</span></div>{{end}}</td>
 							<td>{{if .Family}}<span class="chip chip-primary">{{.Family}}</span>{{else}}Not declared here{{end}}</td>
 							<td class="mono">{{.EffectiveTable}}</td>
-							<td class="mono">{{.Storage}}</td>
 							<td>{{len .Routes}}</td>
 							<td class="row-actions">
 								{{if and $.CanEdit (not .ReadOnly) (ne .Pending "Pending removal")}}
@@ -49,7 +48,7 @@
 							</td>
 						</tr>
 						{{else}}
-						<tr><td colspan="6" class="empty">No static protocols are declared in the config.</td></tr>
+						<tr><td colspan="5" class="empty">No static protocols are declared in the config.</td></tr>
 						{{end}}
 					</tbody>
 				</table>

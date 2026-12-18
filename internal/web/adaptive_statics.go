@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -19,8 +18,8 @@ var errStaticBlockMissing = errors.New("static block not found")
 
 type staticBlockRow struct {
 	configmap.StaticBlock
-	ID, Label, Storage, Pending string
-	savedCode, pendingCode      string
+	ID, Label, Pending     string
+	savedCode, pendingCode string
 }
 
 func (b staticBlockRow) EffectiveTable() string {
@@ -73,7 +72,7 @@ func (s *Server) staticBlocksPage() (staticBlocksPage, adaptiveConfig) {
 	}
 	for _, block := range configmap.StaticBlocks(source.parsed) {
 		key := staticBlockDraftKey(configmap.StaticBlockDraft{File: block.File, Offset: block.Offset})
-		row := staticBlockRow{StaticBlock: block, ID: hashBytes([]byte(key + "\x00" + block.FileHash)), Storage: staticBlockFilename(source.entry, block.File)}
+		row := staticBlockRow{StaticBlock: block, ID: hashBytes([]byte(key + "\x00" + block.FileHash))}
 		row.savedCode = block.Code
 		row.Code = birdcfg.RedactConfigSecrets(block.Code)
 		for i := range row.Routes {
@@ -97,13 +96,6 @@ func (s *Server) staticBlocksPage() (staticBlocksPage, adaptiveConfig) {
 		v.Rows = append(v.Rows, row)
 	}
 	return v, source
-}
-
-func staticBlockFilename(entry, file string) string {
-	if name, err := filepath.Rel(filepath.Dir(entry), file); err == nil {
-		return name
-	}
-	return file
 }
 
 func (s *Server) handleAdaptiveStaticRoutesList(w http.ResponseWriter, r *http.Request) {

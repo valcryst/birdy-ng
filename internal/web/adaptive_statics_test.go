@@ -79,7 +79,7 @@ func TestAdaptiveStaticBlockCreatePreviewsAndStagesTheSameBlock(t *testing.T) {
 	}
 	const path = adaptiveStaticRoutesPath + "/new"
 	page := env.do(t, "GET", path, nil)
-	for _, want := range []string{"New static protocol", "Generated BIRD code", "Routing table", "IGP lookup table", `name="family" value="ipv4" checked`, `name="family" value="ipv6"`} {
+	for _, want := range []string{"New static protocol", "Generated BIRD code", "Destination file", "Routing table", "IGP lookup table", `name="family" value="ipv4" checked`, `name="family" value="ipv6"`, `name="prefix" value="" aria-label="Destination prefix" placeholder="Destination prefix"`, `data-static-target aria-label="Next hop" placeholder='Next hop or "interface"' value=""`} {
 		if !strings.Contains(page.Body.String(), want) {
 			t.Errorf("create form missing %q", want)
 		}
@@ -137,12 +137,19 @@ func TestAdaptiveStaticBlockEditPreservesTheExistingBlockAndFoldsChanges(t *test
 	env, _ := staticBlockEnv(t)
 	path := staticBlockPath(t, env, "origins4")
 	page := env.do(t, "GET", path, nil).Body.String()
-	for _, want := range []string{"Edit origins4", "Generated BIRD code", `name="prefix" value="0.0.0.0/0"`, `name="prefix" value="192.0.2.0/24"`, "blackhole { preference = 150; }"} {
+	for _, want := range []string{"Edit origins4", "Generated BIRD code", `name="prefix" value="0.0.0.0/0"`, `name="prefix" value="192.0.2.0/24"`, "blackhole { preference = 150; }", `data-static-target aria-label="Next hop" placeholder='Next hop or "interface"' value="198.51.100.1"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("edit missing %q", want)
 		}
 	}
-	row := tableRowNaming(t, env.do(t, "GET", adaptiveStaticRoutesPath, nil).Body.String(), "origins6")
+	list := env.do(t, "GET", adaptiveStaticRoutesPath, nil).Body.String()
+	if strings.Contains(list, "Config file") || strings.Contains(tableRowNaming(t, list, "origins4"), "routes.conf") {
+		t.Fatal("the list shows a config file column")
+	}
+	if strings.Contains(page, `id="static-file"`) || strings.Contains(page, `aria-label="Next hop type"`) {
+		t.Fatal("the edit form duplicates the source file or via control")
+	}
+	row := tableRowNaming(t, list, "origins6")
 	if !strings.Contains(row, "master6") {
 		t.Fatalf("IPv6 block did not show its effective table: %s", row)
 	}

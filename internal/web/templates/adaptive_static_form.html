@@ -23,7 +23,7 @@
 			</div>
 			<div class="split split-chain-editor static-builder-columns">
 				<div>
-					<details class="card collapse-card" open>
+					<details class="card collapse-card" open{{if not .IsNew}} data-static-panel="fields"{{if .Raw}} hidden{{end}}{{end}}>
 						<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Block</span></summary>
 						<div class="card-body">
 							<div class="field-row">
@@ -31,15 +31,12 @@
 									<label for="static-name">Name</label>
 									<input type="text" id="static-name" class="mono" name="name" value="{{.Name}}" autocomplete="off"{{if not .CanSave}} disabled{{end}}>
 								</div>
+								{{if .IsNew}}
 								<div class="field">
-									{{if .IsNew}}
-									<label for="static-file">Config file</label>
+									<label for="static-file">Destination file</label>
 									<select id="static-file" name="file"{{if not .CanSave}} disabled{{end}}>{{range .Files}}<option value="{{.Path}}"{{if eq .Path $.File}} selected{{end}}>{{.Label}}</option>{{end}}</select>
-									{{else}}
-									<label for="static-file">Config file</label>
-									<output id="static-file" class="mono">{{.Block.Storage}}</output>
-									{{end}}
 								</div>
+								{{end}}
 							</div>
 						</div>
 					</details>
@@ -149,31 +146,30 @@
 {{define "static-builder-route"}}
 <div class="rule-row static-rule-row" data-static-route>
 	<span class="rule-number"><span class="sr-only">Route </span><span data-static-number></span></span>
-	<input type="text" class="mono" name="prefix" value="{{with .}}{{.Prefix}}{{end}}" aria-label="Destination prefix" placeholder="192.0.2.0/24" autocomplete="off" spellcheck="false">
-	<div class="rule-row-head">
-		<button type="button" class="icon-action" data-static-command="insert-route" title="Insert route below" aria-label="Insert route below">{{template "icon-plus"}}</button>
-		<select name="routeKind" aria-label="Route type">
-			<option value="via"{{with .}}{{if eq .Kind "via"}} selected{{end}}{{end}}>Via</option>
-			<option value="recursive"{{with .}}{{if eq .Kind "recursive"}} selected{{end}}{{end}}>Recursive</option>
-			<option value="blackhole"{{with .}}{{if eq .Kind "blackhole"}} selected{{end}}{{end}}>Blackhole</option>
-			<option value="unreachable"{{with .}}{{if eq .Kind "unreachable"}} selected{{end}}{{end}}>Unreachable</option>
-			<option value="prohibit"{{with .}}{{if eq .Kind "prohibit"}} selected{{end}}{{end}}>Prohibit</option>
-			<option value="custom"{{with .}}{{if eq .Kind "custom"}} selected{{end}}{{end}}>BIRD clause</option>
-		</select>
-		<button type="button" class="icon-action" data-static-command="add-hop" title="Add next hop" aria-label="Add next hop">{{template "chain-add-action"}}</button>
-		<button type="button" class="icon-action" data-static-command="up" title="Move route up" aria-label="Move route up">{{template "chain-arrow-up"}}</button>
-		<button type="button" class="icon-action" data-static-command="down" title="Move route down" aria-label="Move route down">{{template "chain-arrow-down"}}</button>
-		<button type="button" class="icon-action a-danger" data-static-command="remove" title="Remove route" aria-label="Remove route">{{template "chain-remove"}}</button>
-	</div>
+	<input type="text" class="mono" name="prefix" value="{{with .}}{{.Prefix}}{{end}}" aria-label="Destination prefix" placeholder="Destination prefix" autocomplete="off" spellcheck="false">
+	<select name="routeKind" aria-label="Route type">
+		<option value="via"{{with .}}{{if eq .Kind "via"}} selected{{end}}{{end}}>Via</option>
+		<option value="recursive"{{with .}}{{if eq .Kind "recursive"}} selected{{end}}{{end}}>Recursive</option>
+		<option value="blackhole"{{with .}}{{if eq .Kind "blackhole"}} selected{{end}}{{end}}>Blackhole</option>
+		<option value="unreachable"{{with .}}{{if eq .Kind "unreachable"}} selected{{end}}{{end}}>Unreachable</option>
+		<option value="prohibit"{{with .}}{{if eq .Kind "prohibit"}} selected{{end}}{{end}}>Prohibit</option>
+		<option value="custom"{{with .}}{{if eq .Kind "custom"}} selected{{end}}{{end}}>BIRD clause</option>
+	</select>
 	<div class="static-route-actions" data-static-actions>
 		<div data-static-hops>{{with .}}{{range .Hops}}{{template "static-builder-hop" .}}{{end}}{{end}}</div>
-		<div class="rule-act static-recursive" data-static-recursive hidden>
-			<span class="static-action-label">Recursive</span>
-			<input type="text" class="mono" data-static-recursive-target aria-label="Recursive next hop" placeholder="192.0.2.1" value="{{with .}}{{if eq .Kind "recursive"}}{{.Value}}{{end}}{{end}}" autocomplete="off" spellcheck="false">
+		<div data-static-recursive hidden>
+			<input type="text" class="mono" data-static-recursive-target aria-label="Recursive next hop" placeholder="Recursive next hop" value="{{with .}}{{if eq .Kind "recursive"}}{{.Value}}{{end}}{{end}}" autocomplete="off" spellcheck="false">
 		</div>
 		<div data-static-custom hidden>
 			<textarea class="mono" data-static-clause rows="2" aria-label="BIRD route clause" placeholder="blackhole { igp_metric = 10; }" spellcheck="false">{{with .}}{{if eq .Kind "custom"}}{{.Value}}{{end}}{{end}}</textarea>
 		</div>
+	</div>
+	<div class="rule-row-head">
+		<button type="button" class="icon-action" data-static-command="add-hop" title="Add next hop" aria-label="Add next hop">{{template "chain-add-action"}}</button>
+		<button type="button" class="icon-action" data-static-command="insert-route" title="Insert route below" aria-label="Insert route below">{{template "icon-plus"}}</button>
+		<button type="button" class="icon-action" data-static-command="up" title="Move route up" aria-label="Move route up">{{template "chain-arrow-up"}}</button>
+		<button type="button" class="icon-action" data-static-command="down" title="Move route down" aria-label="Move route down">{{template "chain-arrow-down"}}</button>
+		<button type="button" class="icon-action a-danger" data-static-command="remove" title="Remove route" aria-label="Remove route">{{template "chain-remove"}}</button>
 	</div>
 	<textarea name="routeValue" hidden>{{with .}}{{.Value}}{{end}}</textarea>
 </div>
@@ -181,11 +177,7 @@
 
 {{define "static-builder-hop"}}
 <div class="rule-act static-hop" data-static-hop>
-	<select data-static-hop-kind aria-label="Next hop type">
-		<option value="via">Via</option>
-		<option value="interface"{{with .}}{{if eq .Kind "interface"}} selected{{end}}{{end}}>Interface</option>
-	</select>
-	<input type="text" class="mono" data-static-target aria-label="Next hop" placeholder="192.0.2.1" value="{{with .}}{{.Target}}{{end}}" autocomplete="off" spellcheck="false">
+	<input type="text" class="mono" data-static-target aria-label="Next hop" placeholder='Next hop or "interface"' value="{{with .}}{{.Target}}{{end}}" autocomplete="off" spellcheck="false">
 	<button type="button" class="icon-action" data-static-command="up" title="Move next hop up" aria-label="Move next hop up">{{template "chain-arrow-up"}}</button>
 	<button type="button" class="icon-action" data-static-command="down" title="Move next hop down" aria-label="Move next hop down">{{template "chain-arrow-down"}}</button>
 	<button type="button" class="icon-action a-danger" data-static-command="remove" title="Remove next hop" aria-label="Remove next hop">{{template "chain-remove"}}</button>

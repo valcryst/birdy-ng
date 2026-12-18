@@ -17,7 +17,7 @@ type staticRouteFields struct {
 	Hops                []staticHopFields
 }
 
-type staticHopFields struct{ Kind, Target string }
+type staticHopFields struct{ Target string }
 
 func staticRouteFieldsFor(route configmap.StaticBlockRoute) staticRouteFields {
 	kind, value := route.Clause, ""
@@ -57,8 +57,7 @@ func staticHopFieldsFor(clause string) []staticHopFields {
 	}
 	var hops []staticHopFields
 	start, depth := 0, 0
-	kind := ""
-	for i, token := range tokens {
+	for _, token := range tokens {
 		for _, trivia := range token.Leading {
 			if trivia.Kind != birdcfg.TriviaWhitespace {
 				return nil
@@ -78,17 +77,14 @@ func staticHopFieldsFor(clause string) []staticHopFields {
 		if token.Kind != birdcfg.TokenEOF && (depth != 0 || token.Text != "via" || token.Kind != birdcfg.TokenIdentifier) {
 			continue
 		}
-		if kind != "" {
+		if start != 0 {
 			target := strings.TrimSpace(clause[start:token.Span.Start.Offset])
-			hops = append(hops, staticHopFields{Kind: kind, Target: target})
+			hops = append(hops, staticHopFields{Target: target})
 		}
 		if token.Kind == birdcfg.TokenEOF {
 			break
 		}
-		start, kind = token.Span.End.Offset, "via"
-		if tokens[i+1].Kind == birdcfg.TokenString {
-			kind = "interface"
-		}
+		start = token.Span.End.Offset
 	}
 	return hops
 }
@@ -147,7 +143,7 @@ func (s *Server) staticBlockBuilder(r *http.Request) (staticBlockBuilder, bool) 
 	v.Tables = configmap.TableDeclarations(source.parsed)
 	if v.IsNew {
 		v.File = source.entry
-		v.Routes = []staticRouteFields{{Kind: "via", Hops: []staticHopFields{{Kind: "via"}}}}
+		v.Routes = []staticRouteFields{{Kind: "via", Hops: []staticHopFields{{}}}}
 		return v, true
 	}
 	id := r.PathValue("id")
@@ -267,7 +263,7 @@ func (v *staticBlockBuilder) buildFields(r *http.Request) (string, error) {
 			v.Routes[i] = staticRouteFields{Prefix: prefix, Kind: "custom", Value: route.Clause}
 		}
 		if kinds[i] == "via" && strings.TrimSpace(values[i]) == "" {
-			v.Routes[i] = staticRouteFields{Prefix: prefix, Kind: "via", Hops: []staticHopFields{{Kind: "via"}}}
+			v.Routes[i] = staticRouteFields{Prefix: prefix, Kind: "via", Hops: []staticHopFields{{}}}
 		}
 	}
 	original := make(map[staticRouteKey][]string, len(v.Block.Routes))
