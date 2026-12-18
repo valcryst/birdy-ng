@@ -61,5 +61,9 @@ func withoutStagedPasswords(changes configmap.Draft) configmap.Draft {
 	for at := range masked.Pipes {
 		masked.Pipes[at].Body = ""
 	}
+	masked.StaticBlocks = append([]configmap.StaticBlockDraft(nil), changes.StaticBlocks...)
+	for at := range masked.StaticBlocks {
+		masked.StaticBlocks[at].Block = ""
+	}
 	return masked
 }

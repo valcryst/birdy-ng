@@ -618,6 +618,8 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /library/static-routes/{id}/edit", s.requireAuth(s.handleStaticRouteEdit))
 	s.mux.Handle("POST /library/static-routes/{id}/edit", s.requireAuth(s.guardAdaptiveObjectPost(s.handleStaticRouteSave)))
 	s.mux.Handle("POST /library/static-routes/{id}/delete", s.requireAuth(s.guardAdaptiveObjectPost(s.handleStaticRouteDelete)))
+	s.mux.Handle("POST /library/static-routes/new/preview", s.requireAuth(s.handleAdaptiveStaticBlockPreview))
+	s.mux.Handle("POST /library/static-routes/{id}/edit/preview", s.requireAuth(s.handleAdaptiveStaticBlockPreview))
 
 	// RPKI
 	s.mux.Handle("GET /rpki", s.requireAuth(s.handleRPKIPage))

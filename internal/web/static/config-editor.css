@@ -123,6 +123,31 @@
 @container (max-width: 23rem) {
 	.rules .rule-row { --rule-trailing: 8.75rem; }
 }
+.static-rules .static-rule-row {
+	--rule-decision: 8rem;
+	--rule-trailing: calc(5 * (var(--rule-control) + var(--space-1)) + var(--rule-decision));
+	grid-template-columns: var(--rule-gutter) minmax(0, 1fr) var(--rule-trailing);
+}
+.static-rule-row > input { grid-column: 2; grid-row: 1; }
+.static-rule-row > .rule-row-head { grid-column: 3; grid-row: 1; flex-wrap: nowrap; }
+.static-rule-row [data-static-command="add-hop"] { color: var(--info-deep); }
+.static-route-actions { grid-column: 2 / -1; min-width: 0; }
+.static-rules [hidden] { display: none; }
+.static-rules .static-rule-row .rule-act:not([hidden]) {
+	margin-inline-start: 0;
+	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) repeat(3, var(--rule-control));
+}
+.static-action-label {
+	align-self: center; padding-inline: var(--space-2);
+	font-size: var(--fs-xs); color: var(--text-muted);
+}
+@container (max-width: 32rem) {
+	.static-rules .static-rule-row { grid-template-columns: var(--rule-gutter) minmax(0, 1fr); }
+	.static-rule-row > .rule-row-head { grid-column: 2; grid-row: 2; flex-wrap: wrap; }
+	.static-rules .static-rule-row .rule-act:not([hidden]) {
+		grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) repeat(3, var(--rule-control));
+	}
+}
 .chain-condition-options, .rule-source-menu[popover] {
 	position: fixed; inset: auto; margin: 0; padding: var(--space-1);
 	width: min(25rem, calc(100vw - 16px)); max-height: min(18rem, 42vh); overflow: auto;

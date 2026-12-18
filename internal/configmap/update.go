@@ -21,11 +21,12 @@ func ApplyDraft(parsed *birdcfg.ParsedConfig, draft Draft) ([]birdcfg.Edit, erro
 		return nil, err
 	}
 	builder := &draftBuilder{
-		index:      index,
-		projection: ProjectConfig(parsed),
-		claimed:    make(map[string]bool),
-		appends:    make(map[*birdcfg.File]*insertPlan),
-		inserts:    make(map[insertAnchor]*insertPlan),
+		index:            index,
+		projection:       ProjectConfig(parsed),
+		claimed:          make(map[string]bool),
+		staticBlockNames: make(map[string]bool),
+		appends:          make(map[*birdcfg.File]*insertPlan),
+		inserts:          make(map[insertAnchor]*insertPlan),
 	}
 	builder.applyRouterID(draft.RouterID)
 	builder.applyBGPTemplates(draft.BGPTemplates)
@@ -35,6 +36,7 @@ func ApplyDraft(parsed *birdcfg.ParsedConfig, draft Draft) ([]birdcfg.Edit, erro
 	builder.applySets(draft.PrefixSets, setPrefixes)
 	builder.applySets(draft.ASSets, setASNs)
 	builder.applyCommunities(draft.Communities)
+	builder.applyStaticBlocks(draft.StaticBlocks)
 	builder.applyStaticRoutes(draft.StaticRoutes)
 	builder.applyRPKIServers(draft.RPKIServers)
 	builder.applyBMPStations(draft.BMPStations)
@@ -57,7 +59,10 @@ type draftBuilder struct {
 	projection *Projection
 
 	claimed map[string]bool
-	edits   []birdcfg.Edit
+	// staticBlockNames holds the protocol names static block drafts change, so a
+	// legacy route draft of the same draft cannot write into the replaced bytes.
+	staticBlockNames map[string]bool
+	edits            []birdcfg.Edit
 
 	deletedFunctions []string
 	blocked          []DraftBlocker

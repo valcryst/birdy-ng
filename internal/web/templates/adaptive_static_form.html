@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy - {{if .IsNew}}new static route{{else}}{{.Prefix}}{{end}}</title>
+	<title>birdy - {{if .IsNew}}New static protocol{{else}}Edit {{.Block.Label}}{{end}}</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -10,109 +10,184 @@
 	<div class="main">
 		{{template "topbar" .}}
 		<div class="page">
-			<div class="page-top">
-				<span class="page-eyebrow">{{if .IsNew}}New static route{{else}}Edit static route{{end}}</span>
-				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/library/static-routes">Static routes</a><span class="sep">/</span><span class="current mono">{{if .IsNew}}new{{else}}{{.Prefix}}{{end}}</span></div>
-			</div>
-			<div class="page-header">
-				<div>
-					<h1>{{if .IsNew}}Add static route{{else}}Edit {{.Prefix}}{{end}}</h1>
-				</div>
-			</div>
+			<div class="page-header"><h1>{{if .IsNew}}New static protocol{{else}}Edit {{.Block.Label}}{{end}}</h1></div>
+			{{if .Err}}<div class="card card-danger"><div class="card-body error-text" role="alert">{{.Err}}</div></div>{{end}}
+			{{if .Why}}<div class="card panel-warning"><div class="card-body">{{.Why}}</div></div>{{end}}
+			{{if and .Block.FormProblem (not .Block.ReadOnly)}}<div class="card panel-warning"><div class="card-body">{{.Block.FormProblem}}</div></div>{{end}}
 
-			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
-			{{if .Err}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}
-			{{if .Why}}
-			<div class="card panel-warning">
-				<div class="panel-head">{{template "icon-alert"}}Read-only</div>
-				<div class="card-body">{{.Why}}</div>
-			</div>
-			{{end}}
-			{{with .Draft}}
-			<div class="card">
-				<div class="card-body">
-					<span class="badge badge-info">draft revision {{.Revision}}</span>
-					{{if .Pending}}A pending draft exists; this change is added beside what it already changes.{{else}}This draft was applied and waits for a confirm or a rollback.{{end}}
-				</div>
-			</div>
-			{{end}}
-			{{if .Blockers}}
-			<div class="card panel-warning">
-				<div class="panel-head">{{template "icon-alert"}}The config updater refuses this change</div>
-				<div class="card-body">
-					<ul class="lint-list">{{range .Blockers}}<li class="lint-danger mono">{{.}}</li>{{end}}</ul>
-				</div>
-			</div>
-			{{end}}
-
-			{{if .CanSave}}
-			<form method="post" action="{{if .IsNew}}/library/static-routes/new{{else}}/library/static-routes/{{.ID}}/edit{{end}}">
+			<form method="post" action="{{.URL}}" data-static-builder{{if .CanSave}} data-preview-url="{{.URL}}/preview" data-preview-keep-code{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
-			<div class="card">
-				<div class="card-body">
-					{{if .IsNew}}
-					<div class="field">
-						<label for="protocol">Protocol</label>
-						<select id="protocol" name="protocol" required>
-							{{range .Targets}}<option value="{{.Name}}"{{if eq .Name $.Protocol}} selected{{end}}>{{.Name}} ({{.Family}}{{if .Table}}, table {{.Table}}{{end}})</option>{{end}}
-						</select>
-						<div class="hint">The route goes into this existing <span class="mono">protocol static</span> block. birdy does not create a protocol.</div>
-						{{with index .Errs "protocol"}}<div class="field-error">{{.}}</div>{{end}}
+			<div class="mode-grid static-builder-modes" role="radiogroup" aria-label="Editing mode">
+				<label class="mode-choice"><input type="radio" name="mode" value="fields" data-mode-radio{{if not .Raw}} checked{{end}}{{if .Block.FormProblem}} disabled{{end}}> Form fields</label>
+				<label class="mode-choice"><input type="radio" name="mode" value="source" data-mode-radio{{if .Raw}} checked{{end}}> BIRD block</label>
+			</div>
+			<div class="split split-chain-editor static-builder-columns">
+				<div>
+					<details class="card collapse-card" open>
+						<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Block</span></summary>
+						<div class="card-body">
+							<div class="field-row">
+								<div class="field" data-static-panel="fields"{{if .Raw}} hidden{{end}}>
+									<label for="static-name">Name</label>
+									<input type="text" id="static-name" class="mono" name="name" value="{{.Name}}" autocomplete="off"{{if not .CanSave}} disabled{{end}}>
+								</div>
+								<div class="field">
+									{{if .IsNew}}
+									<label for="static-file">Config file</label>
+									<select id="static-file" name="file"{{if not .CanSave}} disabled{{end}}>{{range .Files}}<option value="{{.Path}}"{{if eq .Path $.File}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+									{{else}}
+									<label for="static-file">Config file</label>
+									<output id="static-file" class="mono">{{.Block.Storage}}</output>
+									{{end}}
+								</div>
+							</div>
+						</div>
+					</details>
+
+					<div data-static-panel="fields"{{if .Raw}} hidden{{end}}>
+						<details class="card collapse-card" open>
+							<summary class="card-header"><span class="card-title">{{template "icon-filter"}}Channel</span></summary>
+							<div class="card-body">
+								<div class="field-row">
+									<div class="field">
+										<label id="static-family-label">Address family</label>
+										<div class="mode-grid" role="radiogroup" aria-labelledby="static-family-label">
+											<label class="mode-choice"><input type="radio" name="family" value="ipv4"{{if eq .Family "ipv4"}} checked{{end}}{{if not .CanSave}} disabled{{end}}> IPv4</label>
+											<label class="mode-choice"><input type="radio" name="family" value="ipv6"{{if eq .Family "ipv6"}} checked{{end}}{{if not .CanSave}} disabled{{end}}> IPv6</label>
+										</div>
+									</div>
+									<div class="field">
+										<label for="static-table">Routing table</label>
+										<select id="static-table" name="table" data-static-table{{if not .CanSave}} disabled{{end}}>
+											<option value="" data-static-default{{if eq .Table ""}} selected{{end}}>BIRD default ({{if eq .Family "ipv6"}}master6{{else}}master4{{end}})</option>
+											{{range .Tables}}{{if or (eq .Family "ipv4") (eq .Family "ipv6")}}<option value="{{.Name}}" data-table-family="{{.Family}}"{{if eq .Name $.Table}} selected{{end}}>{{.Name}}</option>{{end}}{{end}}
+											<option value="master4" data-table-family="ipv4"{{if eq .Table "master4"}} selected{{end}}>master4 (explicit)</option>
+											<option value="master6" data-table-family="ipv6"{{if eq .Table "master6"}} selected{{end}}>master6 (explicit)</option>
+										</select>
+									</div>
+								</div>
+							</div>
+						</details>
+
+						<details class="card collapse-card" open>
+							<summary class="card-header"><span class="card-title">{{template "icon-route"}}Routes</span></summary>
+							<div class="card-body">
+								<fieldset class="rules static-rules" aria-label="Routes"{{if not .CanSave}} disabled{{end}}>
+									<div data-static-routes>{{range .Routes}}{{template "static-builder-route" .}}{{end}}</div>
+									{{if .CanSave}}<div class="rule-footer"><button type="button" class="btn btn-sm" data-static-add>{{template "icon-plus"}}Add route</button></div>{{end}}
+								</fieldset>
+							</div>
+						</details>
+
+						<details class="card collapse-card"{{if or .CheckLink .IGPTable}} open{{end}}>
+							<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Options</span></summary>
+							<div class="card-body">
+								<div class="field-row">
+									<div class="field">
+										<label for="static-check-link">Check link</label>
+										<select id="static-check-link" name="checkLink"{{if not .CanSave}} disabled{{end}}>
+											<option value="">BIRD default</option>
+											<option value="on"{{if eq .CheckLink "on"}} selected{{end}}>On</option>
+											<option value="off"{{if eq .CheckLink "off"}} selected{{end}}>Off</option>
+										</select>
+									</div>
+									<div class="field">
+										<label for="static-igp-table">IGP lookup table</label>
+										<select id="static-igp-table" name="igpTable"{{if not .CanSave}} disabled{{end}}>
+											<option value="">BIRD default</option>
+											{{range .Tables}}{{if or (eq .Family "ipv4") (eq .Family "ipv6")}}<option value="{{.Name}}"{{if eq .Name $.IGPTable}} selected{{end}}>{{.Name}} ({{.Family}})</option>{{end}}{{end}}
+											<option value="master4"{{if eq .IGPTable "master4"}} selected{{end}}>master4 (ipv4)</option>
+											<option value="master6"{{if eq .IGPTable "master6"}} selected{{end}}>master6 (ipv6)</option>
+										</select>
+										<div class="hint">Used to resolve recursive next hops.</div>
+									</div>
+								</div>
+							</div>
+						</details>
 					</div>
-					<div class="field">
-						<label for="prefix">Prefix</label>
-						<input type="text" id="prefix" name="prefix" class="mono" value="{{.Prefix}}" placeholder="198.51.100.0/26 or 2001:db8:1::/64" autocomplete="off" required>
-						<div class="hint">The destination this route covers. It has to match the address family of the selected protocol.</div>
-						{{with index .Errs "prefix"}}<div class="field-error">{{.}}</div>{{end}}
-					</div>
-					{{else}}
-					<div class="field">
-						<label>Protocol</label>
-						<div class="mono">{{.Protocol}}</div>
-						<div class="hint">
-							Channel <span class="mono">{{.Family}}</span>{{if .Table}}, table <span class="mono">{{.Table}}</span>{{end}}.
-							The channel and its table are read-only here and stay as they are; a save rewrites only the route statement.
+
+					<div class="card" data-static-panel="source"{{if not .Raw}} hidden{{end}}>
+						<div class="card-body">
+							<div class="field">
+								<label for="static-code">BIRD block</label>
+								<textarea id="static-code" name="block" class="mono" rows="16" spellcheck="false"{{if not .CanSave}} readonly{{end}}>{{.Code}}</textarea>
+								<div class="hint" role="status" data-static-source-note>Only the selected mode is staged.</div>
+							</div>
 						</div>
 					</div>
-					<div class="field">
-						<label>Prefix</label>
-						<div class="mono">{{.Prefix}}</div>
-						<div class="hint">The prefix addresses this route and cannot be changed. Remove the route and stage a new one to move it.</div>
-					</div>
-					{{end}}
-					<div class="field">
-						<label for="action">Action</label>
-						<select id="action" name="action">
-							<option value="via" {{if eq .Action "via"}}selected{{end}}>via: forward to a next hop</option>
-							<option value="blackhole" {{if eq .Action "blackhole"}}selected{{end}}>blackhole: drop it silently</option>
-							<option value="drop" {{if eq .Action "drop"}}selected{{end}}>drop: drop it silently (BIRD's name for blackhole)</option>
-							<option value="unreachable" {{if eq .Action "unreachable"}}selected{{end}}>unreachable: drop it, send ICMP unreachable</option>
-							<option value="reject" {{if eq .Action "reject"}}selected{{end}}>reject: drop it, send ICMP unreachable (BIRD's name for unreachable)</option>
-							<option value="prohibit" {{if eq .Action "prohibit"}}selected{{end}}>prohibit: drop it, send ICMP admin-prohibited</option>
-						</select>
-						{{with index .Errs "action"}}<div class="field-error">{{.}}</div>{{end}}
-					</div>
-					<div class="field" data-when-via {{if ne .Action "via"}}hidden{{end}}>
-						<label for="nextHop">Next hop</label>
-						<input type="text" id="nextHop" name="nextHop" class="mono" value="{{.NextHop}}" placeholder="10.0.0.2 or 2001:db8:ffff::2" autocomplete="off">
-						<div class="hint">
-							The router this traffic goes to. It has to be reachable another way, and it must not sit inside the route's own prefix.
-						</div>
-						{{with index .Errs "nextHop"}}<div class="field-error">{{.}}</div>{{end}}
+
+					<div class="form-actions">
+						{{if .CanSave}}<button type="submit" class="btn {{if .IsNew}}btn-success{{else}}btn-primary{{end}}" data-static-save>{{if .IsNew}}Stage new protocol{{else}}Stage changes{{end}}</button>{{end}}
+						<a class="btn" href="/library/static-routes">{{if .CanSave}}Cancel{{else}}Back to static routes{{end}}</a>
 					</div>
 				</div>
-			</div>
-			<div class="form-actions">
-				{{if .IsNew}}<button type="submit" class="btn btn-success">{{template "icon-plus"}}Stage route</button>{{else}}<button type="submit" class="btn btn-primary">Stage change</button>{{end}}
-				<a class="btn" href="/library/static-routes">Cancel</a>
+
+				<div>
+					<div class="card sticky-preview">
+						<div class="card-header"><span class="card-title">{{template "icon-changes"}}Generated BIRD code</span>{{if .CanSave}}<span class="live-badge">live</span>{{end}}</div>
+						<div data-preview-body>
+							{{if .Preview}}<div class="card-body"><span class="file-path mono">{{.FileLabel}}</span></div><pre class="code-block">{{.Preview}}</pre>
+							{{else}}<div class="card-body text-muted">The static protocol and its destination file appear here.</div>{{end}}
+						</div>
+						<div class="card-body preview-note">Review the draft under <a href="/changes">Changes</a> before applying it.</div>
+					</div>
+				</div>
 			</div>
 			</form>
-			{{else}}
-			<div class="form-actions"><a class="btn" href="/library/static-routes">Back to static routes</a></div>
+			{{if .CanSave}}
+			<template data-static-route-template>{{template "static-builder-route" ""}}</template>
+			<template data-static-hop-template>{{template "static-builder-hop" ""}}</template>
 			{{end}}
 		</div>
 	</div>
 </div>
-<script src="/static/static-route-form.js"></script>
+<script src="/static/static-block-builder.js"></script>
+<script src="/static/live-preview.js?v=peer-channels2"></script>
 </body>
 </html>
+
+{{define "static-builder-route"}}
+<div class="rule-row static-rule-row" data-static-route>
+	<span class="rule-number"><span class="sr-only">Route </span><span data-static-number></span></span>
+	<input type="text" class="mono" name="prefix" value="{{with .}}{{.Prefix}}{{end}}" aria-label="Destination prefix" placeholder="192.0.2.0/24" autocomplete="off" spellcheck="false">
+	<div class="rule-row-head">
+		<button type="button" class="icon-action" data-static-command="insert-route" title="Insert route below" aria-label="Insert route below">{{template "icon-plus"}}</button>
+		<select name="routeKind" aria-label="Route type">
+			<option value="via"{{with .}}{{if eq .Kind "via"}} selected{{end}}{{end}}>Via</option>
+			<option value="recursive"{{with .}}{{if eq .Kind "recursive"}} selected{{end}}{{end}}>Recursive</option>
+			<option value="blackhole"{{with .}}{{if eq .Kind "blackhole"}} selected{{end}}{{end}}>Blackhole</option>
+			<option value="unreachable"{{with .}}{{if eq .Kind "unreachable"}} selected{{end}}{{end}}>Unreachable</option>
+			<option value="prohibit"{{with .}}{{if eq .Kind "prohibit"}} selected{{end}}{{end}}>Prohibit</option>
+			<option value="custom"{{with .}}{{if eq .Kind "custom"}} selected{{end}}{{end}}>BIRD clause</option>
+		</select>
+		<button type="button" class="icon-action" data-static-command="add-hop" title="Add next hop" aria-label="Add next hop">{{template "chain-add-action"}}</button>
+		<button type="button" class="icon-action" data-static-command="up" title="Move route up" aria-label="Move route up">{{template "chain-arrow-up"}}</button>
+		<button type="button" class="icon-action" data-static-command="down" title="Move route down" aria-label="Move route down">{{template "chain-arrow-down"}}</button>
+		<button type="button" class="icon-action a-danger" data-static-command="remove" title="Remove route" aria-label="Remove route">{{template "chain-remove"}}</button>
+	</div>
+	<div class="static-route-actions" data-static-actions>
+		<div data-static-hops>{{with .}}{{range .Hops}}{{template "static-builder-hop" .}}{{end}}{{end}}</div>
+		<div class="rule-act static-recursive" data-static-recursive hidden>
+			<span class="static-action-label">Recursive</span>
+			<input type="text" class="mono" data-static-recursive-target aria-label="Recursive next hop" placeholder="192.0.2.1" value="{{with .}}{{if eq .Kind "recursive"}}{{.Value}}{{end}}{{end}}" autocomplete="off" spellcheck="false">
+		</div>
+		<div data-static-custom hidden>
+			<textarea class="mono" data-static-clause rows="2" aria-label="BIRD route clause" placeholder="blackhole { igp_metric = 10; }" spellcheck="false">{{with .}}{{if eq .Kind "custom"}}{{.Value}}{{end}}{{end}}</textarea>
+		</div>
+	</div>
+	<textarea name="routeValue" hidden>{{with .}}{{.Value}}{{end}}</textarea>
+</div>
+{{end}}
+
+{{define "static-builder-hop"}}
+<div class="rule-act static-hop" data-static-hop>
+	<select data-static-hop-kind aria-label="Next hop type">
+		<option value="via">Via</option>
+		<option value="interface"{{with .}}{{if eq .Kind "interface"}} selected{{end}}{{end}}>Interface</option>
+	</select>
+	<input type="text" class="mono" data-static-target aria-label="Next hop" placeholder="192.0.2.1" value="{{with .}}{{.Target}}{{end}}" autocomplete="off" spellcheck="false">
+	<button type="button" class="icon-action" data-static-command="up" title="Move next hop up" aria-label="Move next hop up">{{template "chain-arrow-up"}}</button>
+	<button type="button" class="icon-action" data-static-command="down" title="Move next hop down" aria-label="Move next hop down">{{template "chain-arrow-down"}}</button>
+	<button type="button" class="icon-action a-danger" data-static-command="remove" title="Remove next hop" aria-label="Remove next hop">{{template "chain-remove"}}</button>
+</div>
+{{end}}

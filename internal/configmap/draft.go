@@ -23,6 +23,7 @@ type Draft struct {
 	ASSets       []SetDraft
 	Communities  []CommunityDraft
 	StaticRoutes []StaticRouteDraft
+	StaticBlocks []StaticBlockDraft `json:",omitempty"`
 	RPKIServers  []RPKIServerDraft
 	BMPStations  []BMPStationDraft
 	Pipes        []PipeDraft

@@ -10,77 +10,46 @@
 	<div class="main">
 		{{template "topbar" .}}
 		<div class="page">
-			<div class="page-top">
-				<span class="page-eyebrow">Static routes</span>
-				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><span class="current">Library</span></div>
-			</div>
-
 			{{template "library-nav" (libraryNav . "static-routes")}}
-
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
-
 			<div class="card">
 				<div class="card-header">
-					<h1 class="card-title">{{template "icon-route"}}Static routes in your config files {{template "help-button" "adaptive-static-routes-help"}}</h1>
+					<h1 class="card-title">{{template "icon-route"}}Static protocols</h1>
 					<div class="card-header-actions">
-						{{if .CanEdit}}<a class="btn btn-success" href="/library/static-routes/new" title="Stage a new route inside an existing protocol static block">{{template "icon-plus"}}Add static route</a>{{end}}
-						<a class="btn" href="/changes" title="Preview the pending draft and apply it">{{template "icon-changes"}}Changes</a>
+						{{if .CanEdit}}<a class="btn btn-success" href="/library/static-routes/new">{{template "icon-plus"}} New static protocol</a>{{end}}
+						<a class="btn" href="/changes">{{template "icon-changes"}}Changes</a>
 					</div>
 				</div>
-				<div popover id="adaptive-static-routes-help" class="section-help" aria-label="About static routes">
-					{{template "help-close" "adaptive-static-routes-help"}}
-					<p>
-						These are the <span class="mono">route</span> statements of your <span class="mono">protocol static</span> blocks.
-						birdy adds routes only to a protocol the files already declare, and rewrites only the route statement. The
-						protocol's channel and its explicit table stay as they are.
-					</p>
-				</div>
-
 				{{if .Err}}<div class="card-body error-text">{{.Err}}</div>{{end}}
+				{{if .Why}}<div class="card-body">{{.Why}}</div>{{end}}
 				{{template "ownership-notice" .}}
-				{{with .Draft}}
-				<div class="card-body">
-					<span class="badge badge-info">draft revision {{.Revision}}</span>
-					{{if .Pending}}An apply still has to write this draft.
-					{{if .Stale}}<span class="badge badge-warning">written against other files</span> An apply refuses it until the files are back to the state the draft describes.{{end}}
-					{{else}}This draft was applied and waits for a confirm or a rollback under <a href="/changes">Changes</a>.{{end}}
-				</div>
+				{{with .PendingCreates}}
+				<div class="card-body">Pending creation: {{range $i, $name := .}}{{if $i}}, {{end}}<span class="mono">{{$name}}</span>{{end}}. <a href="/changes">Review changes</a></div>
 				{{end}}
-				{{if .DraftErr}}<div class="card-body error-text">{{.DraftErr}}</div>{{end}}
-
 				{{if not .Err}}
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Prefix</th><th>Protocol</th><th>AFI</th><th>Channel table</th><th>Action</th><th>Next hop</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Protocol</th><th>Channel</th><th>Routing table</th><th>Config file</th><th>Routes</th><th class="num">Actions</th></tr></thead>
 					<tbody data-search-target>
-						{{range .Routes}}
+						{{range .Rows}}
 						<tr>
-							<td class="mono">
-								<a href="/library/static-routes/{{.ID}}/edit">{{.Prefix}}</a>
-								{{if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this route">pending removal</span></div>
-								{{else if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this route">pending edit</span></div>{{end}}
-							</td>
-							<td class="mono">{{.Protocol}}</td>
-							<td><span class="chip chip-primary">{{if .Family}}{{.Family}}{{else}}unknown{{end}}</span></td>
-							<td class="mono">{{if .Table}}{{.Table}}{{else}}<span class="text-muted">-</span>{{end}}</td>
-							<td>
-								{{if eq .Action "via"}}<span class="badge badge-success">via</span>
-								{{else if .ReadOnlyReason}}<span class="badge badge-warning">{{.Action}}</span>
-								{{else}}<span class="badge badge-secondary">{{.Action}}</span>{{end}}
-							</td>
-							<td class="mono">{{if .NextHop}}{{.NextHop}}{{else}}<span class="text-muted">-</span>{{end}}</td>
+							<td><a class="mono" href="/library/static-routes/{{.ID}}/edit">{{.Label}}</a>{{with .Pending}}<div><span class="badge badge-warning">{{.}}</span></div>{{end}}</td>
+							<td>{{if .Family}}<span class="chip chip-primary">{{.Family}}</span>{{else}}Not declared here{{end}}</td>
+							<td class="mono">{{.EffectiveTable}}</td>
+							<td class="mono">{{.Storage}}</td>
+							<td>{{len .Routes}}</td>
 							<td class="row-actions">
-								{{if and $.CanEdit (not .ReadOnlyReason)}}
-								<a class="icon-action a-primary" href="/library/static-routes/{{.ID}}/edit" title="Edit {{.Prefix}} in {{.Protocol}}" aria-label="Edit {{.Prefix}} in {{.Protocol}}">{{template "icon-edit"}}</a>
-								<form method="post" action="/library/static-routes/{{.ID}}/delete" data-confirm="Stage the removal of static route {{.Prefix}} from {{.Protocol}}?">
+								{{if and $.CanEdit (not .ReadOnly) (ne .Pending "Pending removal")}}
+								<a class="icon-action a-primary" href="/library/static-routes/{{.ID}}/edit" aria-label="Edit {{.Label}}" title="Edit {{.Label}}">{{template "icon-edit"}}</a>
+								<form method="post" action="/library/static-routes/{{.ID}}/delete" data-confirm="Stage removal of {{.Label}} and all of its routes?">
 									<input type="hidden" name="draftView" value="{{$.DraftView}}">
-									<button type="submit" class="icon-action a-danger" title="Stage the removal of {{.Prefix}} from {{.Protocol}}" aria-label="Remove {{.Prefix}} from {{.Protocol}}">{{template "icon-trash"}}</button>
+									<button type="submit" class="icon-action a-danger" aria-label="Remove {{.Label}}" title="Remove {{.Label}}">{{template "icon-trash"}}</button>
 								</form>
-								{{else}}<span class="badge" title="{{if .ReadOnlyReason}}{{.ReadOnlyReason}}{{else}}birdy may not save to these files here, so the page stays read-only.{{end}}">read-only</span>{{end}}
+								{{else if .ReadOnly}}<span class="badge" title="{{.FormProblem}}">Read-only</span>{{end}}
 							</td>
 						</tr>
 						{{else}}
-						<tr><td colspan="7" class="empty">No <span class="mono">route</span> statement of a <span class="mono">protocol static</span> block is modelled here.</td></tr>
+						<tr><td colspan="6" class="empty">No static protocols are declared in the config.</td></tr>
 						{{end}}
 					</tbody>
 				</table>

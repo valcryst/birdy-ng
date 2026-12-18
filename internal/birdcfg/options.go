@@ -53,7 +53,7 @@ var protocolKindName = map[protocolType]string{
 }
 
 // Every protocol accepts these channel openers, so they are not repeated in each list.
-var channelDeclarationKeys = []string{"ipv4", "ipv6", "roa4", "roa6"}
+var channelDeclarationKeys = []string{"ipv4", "ipv6", "roa4", "roa6", "flow4", "flow6", "aspa", "eth", "evpn", "vpn4", "vpn6"}
 
 var bgpChannelDeclarationKeys = []string{
 	"ipv4", "ipv6", "ipv4 multicast", "ipv6 multicast", "ipv4 mpls", "ipv6 mpls",
@@ -150,7 +150,11 @@ var protocolOptionKeys = map[protocolType][]string{
 		"local address", "max version", "min version", "password", "refresh",
 		"remote", "remote public key", "retry", "transport", "user",
 	},
-	protocolStatic: {"bfd", "check link", "igp table", "route"},
+	protocolStatic: {
+		"bfd", "check link", "debug", "description", "disabled", "hostname",
+		"igp table", "mpls", "mrtdump", "neighbors", "restart time", "route",
+		"router id", "thread group", "vrf",
+	},
 }
 
 var ospfAreaOptionKeys = []string{

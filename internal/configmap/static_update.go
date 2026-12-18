@@ -12,6 +12,10 @@ func (u *draftBuilder) applyStaticRoutes(routes []StaticRouteDraft) {
 		if !u.claim("static:"+draft.Protocol+"/"+draft.Prefix, object, "") {
 			continue
 		}
+		if u.staticBlockNames[draft.Protocol] {
+			u.block(object, "", reasonDuplicateDraft, birdcfg.Span{})
+			continue
+		}
 		ref, ok := u.resolve(declaration{kind: declareProtocol, proto: "static", name: draft.Protocol}, object, "", reasonProtocolMissing)
 		if !ok {
 			continue

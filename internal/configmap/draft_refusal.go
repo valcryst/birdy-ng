@@ -138,3 +138,27 @@ const (
 	reasonAuthKeys            = "the block or its template uses TCP-AO keys; birdy writes only a plain password statement"
 	reasonAuthType            = "the block or its template declares an authentication option birdy does not write"
 )
+
+const (
+	reasonStaticBlockIdentity    = "a static block draft needs the file, its digest and the byte offset of the block"
+	reasonStaticBlockMissing     = "the config no longer matches the static block at this file and offset"
+	reasonStaticBlockDuplicate   = "the config reads a protocol static block at this file and offset more than once"
+	reasonStaticBlockKind        = "a static block draft is a create, an update or a delete"
+	reasonStaticBlockSyntax      = "the block does not parse as one protocol static block"
+	reasonStaticBlockEscape      = "the block writes outside one protocol static block"
+	reasonStaticBlockInclude     = "the block carries an include, which the draft does not allow"
+	reasonStaticBlockIGPTables   = "the block declares more than one IGP table; the form edits a single table, so edit the source"
+	reasonStaticBlockName        = "the block's name does not match the draft name"
+	reasonStaticBlockFamily      = "the static block editor edits only IPv4 and IPv6 blocks"
+	reasonStaticBlockReadOnly    = "the config declares this static block for another BIRD static type, which the editor shows read-only"
+	reasonStaticBlockInherited   = "the config inherits this static block from a template, which the editor shows read-only"
+	reasonStaticBlockDelete      = "a delete carries no block source"
+	reasonStaticBlockDeleteName  = "a delete carries no name"
+	reasonStaticBlockCreateName  = "a new static block needs a name"
+	reasonStaticBlockComment     = "the statement carries a comment inside its tokens, so a rewrite would drop it"
+	reasonStaticBlockNoChannel   = "the block declares no IPv4 or IPv6 channel"
+	reasonStaticBlockOptionShape = "the option's shape is not the one birdy's static form rewrites"
+	reasonStaticBlockRouteShape  = "the route needs a prefix and a via, recursive or special action"
+	reasonStaticBlockRouteSyntax = "the route clause does not parse as BIRD statements"
+	reasonStaticBlockRouteEscape = "the route clause closes the block and writes outside it"
+)
