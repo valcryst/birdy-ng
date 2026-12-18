@@ -240,11 +240,7 @@ func appendAtEnd(file *birdcfg.File, blocks []string) birdcfg.Edit {
 // replaced span belongs to no statement of its own, so a rewrite would drop it
 // instead of moving it; the updater refuses such a change rather than losing it.
 func carriesComment(src string, span birdcfg.Span) bool {
-	if span.Start.Offset < 0 || span.End.Offset > len(src) || span.End.Offset < span.Start.Offset {
-		return false
-	}
-	text := src[span.Start.Offset:span.End.Offset]
-	return strings.Contains(text, "#") || strings.Contains(text, "/*")
+	return birdcfg.SpanHasComment(src, span)
 }
 
 func lastBodyNode(node *birdcfg.Node) *birdcfg.Node {

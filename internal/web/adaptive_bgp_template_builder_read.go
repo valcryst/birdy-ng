@@ -54,7 +54,7 @@ func (e *bgpTemplateEdit) readChannel(c *bgpTemplateChannel, node *birdcfg.Node,
 		field := builderChannelInput(c.Family, limit.Input)
 		if n := e.uniqueOption(node.Body, field, limit.Statement); n != nil {
 			value, action, ok := readTemplateLimit(e.file.Source.Text, n)
-			if ok && templateStatementComments(e.file.Source.Text, n, "") {
+			if ok && !birdcfg.SpanHasComment(e.file.Source.Text, n.Span) {
 				c.Options[limit.Input], c.Options[limit.Input+"_action"] = value, action
 				e.fields[field] = n
 			} else {
@@ -80,7 +80,7 @@ func (e *bgpTemplateEdit) readOptions(nodes []*birdcfg.Node, family string, opti
 			keys = append(keys, "direct")
 		}
 		if node := e.uniqueOption(nodes, field, keys...); node != nil {
-			if value, ok := readTemplateOption(e.file.Source.Text, option, node); ok && templateStatementComments(e.file.Source.Text, node, "") {
+			if value, ok := readTemplateOption(e.file.Source.Text, option, node); ok && !birdcfg.SpanHasComment(e.file.Source.Text, node.Span) {
 				values[option.Input], e.fields[field] = value, node
 			} else {
 				e.shadowed[field] = true
@@ -183,9 +183,9 @@ func (e *bgpTemplateEdit) readDirection(nodes []*birdcfg.Node, family, direction
 	return bgpTemplateDirection{}
 }
 
-func (e *bgpTemplateEdit) directionHasComments(field, family, direction string) bool {
+func (e *bgpTemplateEdit) directionHasComments(field string) bool {
 	node := e.fields[field]
-	return node != nil && !templateStatementComments(e.file.Source.Text, node, configmap.InlineChainComment(family, direction))
+	return node != nil && birdcfg.SpanHasComment(e.file.Source.Text, node.Span)
 }
 
 // Browsers omit disabled controls, so absence does not mean removal.
@@ -197,7 +197,7 @@ func (e *bgpTemplateEdit) lockCommentedPolicies(post *bgpTemplateBuilder) builde
 			name        string
 			old, posted *bgpTemplateDirection
 		}{{"import", &old.Import, &channel.Import}, {"export", &old.Export, &channel.Export}} {
-			if !e.directionHasComments(builderChannelInput(channel.Family, direction.name), channel.Family, direction.name) {
+			if !e.directionHasComments(builderChannelInput(channel.Family, direction.name)) {
 				continue
 			}
 			if !direction.posted.empty() && !sameTemplateDirection(*direction.old, *direction.posted) {
@@ -215,20 +215,4 @@ func templateNodeKey(node *birdcfg.Node) string {
 		words = append(words, token.Text)
 	}
 	return strings.Join(words, " ")
-}
-
-func templateNodeText(src string, node *birdcfg.Node) string {
-	return src[node.Span.Start.Offset:node.Span.End.Offset]
-}
-
-func templateStatementComments(src string, node *birdcfg.Node, allowed string) bool {
-	tokens, _ := birdcfg.LexConfigText("template statement", templateNodeText(src, node))
-	for _, token := range tokens {
-		for _, trivia := range token.Leading {
-			if trivia.Kind != birdcfg.TriviaWhitespace && strings.TrimSpace(trivia.Text) != allowed {
-				return false
-			}
-		}
-	}
-	return true
 }

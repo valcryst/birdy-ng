@@ -122,7 +122,7 @@ func assertChainRulePrefixSetReader(t *testing.T, reader peerChainReader) {
 	t.Helper()
 	for _, condition := range []string{"net ~ NO_SUCH_SET", "net ~ MIXED_V46", "net ~ BOGONS_V6"} {
 		t.Run("reads "+condition, func(t *testing.T) {
-			body := "# birdy-chain: ipv4 import\nif (" + condition + ") then reject;\naccept;"
+			body := "if (" + condition + ") then reject;\naccept;"
 			read, ok := reader.chainSpec(body, "ipv4", "import")
 			if !ok {
 				t.Fatalf("the body reads as no chain")
@@ -223,7 +223,7 @@ func assertChainRuleLengthReader(t *testing.T, reader peerChainReader) {
 		{"path past the top", "ipv4", "bgp_path.len > 65536", "expression:bgp_path.len > 65536"},
 	} {
 		t.Run("reads "+test.name, func(t *testing.T) {
-			body := "# birdy-chain: " + test.family + " import\nif (" + test.condition + ") then reject;\naccept;"
+			body := "if (" + test.condition + ") then reject;\naccept;"
 			read, ok := reader.chainSpec(body, test.family, "import")
 			if !ok {
 				t.Fatalf("the body reads as no chain")
@@ -236,8 +236,7 @@ func assertChainRuleLengthReader(t *testing.T, reader peerChainReader) {
 	}
 }
 
-const chainRulesPrefixSetGolden = `# birdy-chain: ipv4 import
-if (net ~ BOGONS_V4) && (net.len >= 8) && (net.len <= 24) then reject;
+const chainRulesPrefixSetGolden = `if (net ~ BOGONS_V4) && (net.len >= 8) && (net.len <= 24) then reject;
 if (bgp_path.len > 64) then reject;
 accept;`
 

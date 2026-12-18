@@ -34,9 +34,7 @@ type adaptiveChannelFilterField struct {
 	// chain stages nothing.
 	Chain     chainRulesView
 	ChainBody string
-	// Inline reports an option that is a filter body written inside the channel, which
-	// no option value can state.
-	Inline bool
+	Inline    bool
 }
 
 type adaptivePolicyChoice struct {
@@ -208,8 +206,6 @@ func adaptiveChannelFilterValue(field *adaptiveChannelFilterField, channel confi
 	field.Editable = true
 }
 
-// chainOptionValue is the option value a filter reads as: an inline filter birdy wrote
-// is the chain option, whose rows the form edits instead of the statement text.
 func chainOptionValue(filter configmap.ChannelFilter) string {
 	if filter.Mode == configmap.FilterInline {
 		return directionModeChain

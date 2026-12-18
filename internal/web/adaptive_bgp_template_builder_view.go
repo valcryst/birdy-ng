@@ -271,7 +271,7 @@ func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direct
 		}
 		errText += filterErr
 	}
-	hasComments := v.Edit != nil && v.Edit.directionHasComments(prefix, channel.Family, direction)
+	hasComments := v.Edit != nil && v.Edit.directionHasComments(prefix)
 	disabled := v.ReadOnly || hasComments
 	card := builderDirectionCard{
 		Prefix: prefix, Label: channel.Family + " " + direction, Value: value, EmptyLabel: "BIRD's default",

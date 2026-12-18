@@ -93,7 +93,7 @@ func (u *templateBodyEdit) editDirection(add *[]string, channel bgpTemplateChann
 		return
 	}
 	field := builderChannelInput(channel.Family, direction)
-	if u.base.directionHasComments(field, channel.Family, direction) {
+	if u.base.directionHasComments(field) {
 		if !post.empty() {
 			u.problems.add("", "Use BIRD block to edit a policy that contains comments.")
 		}

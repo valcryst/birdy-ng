@@ -89,7 +89,8 @@ func TestBGPTemplateBuilderEditRoundTrip(t *testing.T) {
 	}
 	if preview.Err != "" || len(preview.Fields) > 0 || !strings.Contains(preview.Preview, "deterministic med off;") ||
 		preview.Body == nil || !strings.HasPrefix(*preview.Body, "template bgp inherited from verizon {") ||
-		strings.Contains(*preview.Body, "template-test-secret") || preview.File != "bgp.d/verizon.conf" {
+		strings.Contains(*preview.Body, "template-test-secret") ||
+		preview.File != "bgp.d/verizon.conf" {
 		t.Fatalf("edit preview = %+v", preview)
 	}
 	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "stage")
@@ -99,7 +100,6 @@ func TestBGPTemplateBuilderEditRoundTrip(t *testing.T) {
 	}
 	want := strings.Replace(templateEditFixture, "deterministic med yes;", "deterministic med off;", 1)
 	want = strings.Replace(want, "import filter { if net ~ [ 192.0.2.0/24+ ] then reject; else accept; };", `import filter {
-      # birdy-chain: ipv4 import
       if (net ~ [ 192.0.2.0/24+ ]) then accept;
       reject;
     };`, 1)
@@ -114,6 +114,51 @@ func TestBGPTemplateBuilderEditRoundTrip(t *testing.T) {
 	want = strings.Replace(want, "deterministic med off;", "deterministic med on;", 1)
 	want = strings.Replace(want, "flow4 { table flows4; validate off; import none; export none; };", "", 1)
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
+}
+
+func TestBGPTemplateBuilderPreservesCommentedPolicy(t *testing.T) {
+	const path = "/peers/templates/commented/edit"
+	const block = `template bgp commented {
+  ipv4 {
+    import filter {
+      # keep this note
+      accept;
+    };
+  };
+}
+`
+	original := adaptivePeerConf + "\n" + block
+
+	t.Run("an unrelated edit keeps the comments", func(t *testing.T) {
+		env := localPeerEnv(t)
+		writeAdaptiveFile(t, peerFile(env), original)
+		adoptValidAdaptiveConfig(t, env)
+
+		page := env.do(t, "GET", path, nil).Body.String()
+		if !strings.Contains(page, "Use BIRD block to edit this policy without losing its comments.") {
+			t.Error("the edit page should say the commented policy is locked")
+		}
+		assertSeeOther(t, postAdaptiveForm(t, env, path, builderForm("deterministicMed", "on")), "stage unrelated change")
+		want := strings.Replace(original, "    };\n  };\n}\n", "    };\n  };\n  deterministic med on;\n}\n", 1)
+		assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
+	})
+
+	t.Run("changing the policy is refused", func(t *testing.T) {
+		env := localPeerEnv(t)
+		writeAdaptiveFile(t, peerFile(env), original)
+		adoptValidAdaptiveConfig(t, env)
+
+		rec := postAdaptiveForm(t, env, path, builderForm(
+			"ipv4_import_mode", "chain",
+			"ipv4_import_default_action", "reject",
+		))
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Use BIRD block to edit a policy that contains comments.") {
+			t.Fatalf("code=%d, want the commented policy refused", rec.Code)
+		}
+		if _, present, err := localDrafts(t, env).CurrentDraft(); err != nil || present {
+			t.Fatalf("a refused policy edit left a draft: present=%v err=%v", present, err)
+		}
+	})
 }
 
 func TestBGPTemplateEditRenamesTemplateAndItsPeers(t *testing.T) {

@@ -33,7 +33,7 @@ func (r peerChainReader) codec(family, direction string) chainRulesCodec {
 
 func (r peerChainReader) chainBody(family, direction string, d bgpTemplateDirection, errs map[string]string) (string, bool) {
 	codec := r.codec(family, direction)
-	body, ok := renderChainBody(&codec, d.Rules)
+	body, ok := codec.render(d.Rules)
 	for _, problem := range codec.problems {
 		addFieldError(errs, problem.Field, problem.Message)
 	}
@@ -41,16 +41,6 @@ func (r peerChainReader) chainBody(family, direction string, d bgpTemplateDirect
 		return "", false
 	}
 	return strings.Join(body, "\n"), true
-}
-
-// chainSpec reads a body back into the rules the form edits. A body birdy would not
-// write again stays read-only instead of being rewritten into a lossy chain.
-func (r peerChainReader) chainSpec(body, family, direction string) (bgpTemplateDirection, bool) {
-	spec, ok := r.codec(family, direction).read(body)
-	if !ok {
-		return bgpTemplateDirection{}, false
-	}
-	return bgpTemplateDirection{Mode: directionModeChain, Rules: spec}, true
 }
 
 func (r peerChainReader) chainRules(req chainRulesRequest) chainRulesView {
@@ -92,10 +82,7 @@ func (r peerChainReader) symbolChoices(symbols []bgpTemplateASSymbol) []builderC
 // read builds the rules a canonical chain body states. Order, layout, duplicates and
 // spelling are the renderer's call: a body it would write differently is not a chain.
 func (c chainRulesCodec) read(body string) (chainSpec, bool) {
-	if !configmap.InlineChainStated(body, c.family, c.direction) {
-		return chainSpec{}, false
-	}
-	lines := strings.Split(canonicalChainBody(body), "\n")[1:]
+	lines := strings.Split(canonicalChainBody(body), "\n")
 	spec := chainSpec{}
 	at := 0
 	for at < len(lines) && strings.HasPrefix(lines[at], "if ") {
@@ -471,8 +458,7 @@ func (c chainRulesCodec) rendersBack(spec chainSpec, body string) bool {
 	if !ok {
 		return false
 	}
-	lines := append([]string{configmap.InlineChainComment(c.family, c.direction)}, rendered...)
-	return canonicalChainBody(strings.Join(lines, "\n")) == canonicalChainBody(body)
+	return canonicalChainBody(strings.Join(rendered, "\n")) == canonicalChainBody(body)
 }
 
 // canonicalChainBody removes the indentation the surrounding channel adds and the
@@ -533,52 +519,51 @@ func chainParens(text string) (string, bool) {
 	return text[tokens[0].Span.End.Offset:tokens[last].Span.Start.Offset], true
 }
 
-const peerChainReadOnly = "The inline chain states birdy's marker, but its body is not what the rules would write, so it stays read-only. Use the BIRD block to change it."
+const peerChainReadOnly = "This inline filter cannot be represented as numbered rules. Use the BIRD block to change it."
 
 func (p *peerChainPage) chainField(field *adaptiveChannelFilterField, filter configmap.ChannelFilter, staged *configmap.ChannelChainDraft) {
 	if p == nil {
 		return
 	}
-	spec := bgpTemplateDirection{}
-	switch {
-	case staged != nil:
-		field.ChainBody = staged.Body
-		spec = p.readChain(field, staged.Body)
-	case filter.Mode == configmap.FilterInline && filter.Origin == configmap.OriginLocal:
-		if body, ok := chainBodyAt(p.parsed, filter.Span); ok {
-			field.ChainBody = body
-			spec = p.readChain(field, body)
+	var spec chainSpec
+	if field.Value == directionModeChain {
+		codec := p.reader.codec(field.Family, field.Direction)
+		var ok bool
+		if staged != nil {
+			spec, ok = codec.read(staged.Body)
+		} else if filter.Mode == configmap.FilterInline && filter.Origin == configmap.OriginLocal {
+			spec, field.ChainBody, ok = p.readChain(codec, filter.Span)
+		}
+		if !ok && field.Editable {
+			field.Origin = peerChainReadOnly
+			field.Editable, field.Removable = false, false
 		}
 	}
 	hidden := field.Value != directionModeChain
-	if field.Editable && field.Value == directionModeChain && field.ChainBody != "" && !p.reversible(field) {
-		field.Origin = peerChainReadOnly
-		field.Editable, field.Removable = false, false
-		hidden = false
-	}
 	field.Chain = p.reader.chainRules(chainRulesRequest{
-		Prefix: builderChannelInput(field.Family, field.Direction), Family: field.Family, Direction: field.Direction, Spec: spec.Rules,
+		Prefix: builderChannelInput(field.Family, field.Direction), Family: field.Family, Direction: field.Direction, Spec: spec,
 		Hidden: hidden, Locked: !field.Editable,
 	})
 	field.Chain.Off = field.ChannelOff
 }
 
-func (p *peerChainPage) readChain(field *adaptiveChannelFilterField, body string) bgpTemplateDirection {
-	spec, _ := p.reader.chainSpec(body, field.Family, field.Direction)
-	return spec
-}
-
-func (p *peerChainPage) reversible(field *adaptiveChannelFilterField) bool {
-	_, ok := p.reader.chainSpec(field.ChainBody, field.Family, field.Direction)
-	return ok
-}
-
-func chainBodyAt(parsed *birdcfg.ParsedConfig, span birdcfg.Span) (string, bool) {
-	src, node, ok := chainNodeAt(parsed, span)
+func (p *peerChainPage) readChain(codec chainRulesCodec, span birdcfg.Span) (chainSpec, string, bool) {
+	src, node, ok := chainNodeAt(p.parsed, span)
 	if !ok {
-		return "", false
+		return chainSpec{}, "", false
 	}
-	return configmap.InlineChainBody(src, node)
+	if body, ok := configmap.InlineChainBody(src, node); ok {
+		if spec, ok := codec.read(body); ok {
+			return spec, body, true
+		}
+	}
+	direction, ok := codec.templateChain(src, node)
+	if !ok {
+		return chainSpec{}, "", false
+	}
+	// Compare form output so saving unchanged rules doesn't reformat handwritten filters.
+	body, ok := codec.render(direction.Rules)
+	return direction.Rules, strings.Join(body, "\n"), ok
 }
 
 func chainNodeAt(parsed *birdcfg.ParsedConfig, span birdcfg.Span) (string, *birdcfg.Node, bool) {

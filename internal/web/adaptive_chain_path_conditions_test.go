@@ -52,7 +52,7 @@ func assertPathConditionRefused(t *testing.T, condition chainCondition, problem 
 func assertChainPathRoundTrip(t *testing.T, reader peerChainReader, direction string, condition chainCondition, term string) {
 	t.Helper()
 	body, refusal := chainRulesOneCondition(reader, "ipv4", direction, condition)
-	want := "# birdy-chain: ipv4 " + direction + "\nif (" + term + ") then reject;\naccept;"
+	want := "if (" + term + ") then reject;\naccept;"
 	if body != want || refusal != "" {
 		t.Fatalf("body = %q, refusal = %q, want %q", body, refusal, want)
 	}
@@ -70,7 +70,7 @@ if (bgp_path.first ~ AS_SET) && (bgp_path.last = OWNAS) && (bgp_path.last_nonagg
 accept;`
 	var filters strings.Builder
 	for _, direction := range []string{"import", "export"} {
-		body := "# birdy-chain: ipv4 " + direction + "\n" + rules
+		body := rules
 		spec, ok := reader.chainSpec(body, "ipv4", direction)
 		if !ok {
 			t.Fatalf("golden %s body is not editable", direction)

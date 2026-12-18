@@ -52,9 +52,9 @@ func projectChannelTable(src string, node *birdcfg.Node, channel *Channel) {
 }
 
 func projectImport(src string, node *birdcfg.Node, channel *Channel) {
-	if filter, ok := filterFromOption(src, channel.Family, node); ok {
+	if filter, ok := filterFromOption(src, node); ok {
 		if filter.Mode == FilterInline && filter.Origin == OriginUnsupported {
-			channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, reasonInlineFilter))
+			channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, filter.Reason))
 		}
 		takeFilter(&channel.Import, filter, &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 		return
@@ -127,9 +127,9 @@ func takeLimit(dst *ChannelLimit, value ChannelLimit, duplicates *[]UnsupportedC
 }
 
 func projectExport(src string, node *birdcfg.Node, channel *Channel) {
-	if filter, ok := filterFromOption(src, channel.Family, node); ok {
+	if filter, ok := filterFromOption(src, node); ok {
 		if filter.Mode == FilterInline && filter.Origin == OriginUnsupported {
-			channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, reasonInlineFilter))
+			channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, filter.Reason))
 		}
 		takeFilter(&channel.Export, filter, &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 		return
@@ -141,12 +141,9 @@ func projectExport(src string, node *birdcfg.Node, channel *Channel) {
 	channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, reasonNotModeled))
 }
 
-// filterFromOption reads the "all", "none", "filter NAME" and inline "filter
-// { ... }" shapes an import or export option can take, through the classifier the
-// updater uses.
-func filterFromOption(src, family string, node *birdcfg.Node) (ChannelFilter, bool) {
-	statement := classifyDirectionStatement(src, family, node)
-	if statement.form != formModeled && statement.form != formInline && statement.form != formInlineChain {
+func filterFromOption(src string, node *birdcfg.Node) (ChannelFilter, bool) {
+	statement := classifyDirectionStatement(src, node)
+	if statement.form != formModeled && statement.form != formInline {
 		return ChannelFilter{}, false
 	}
 	return statement.filter, true

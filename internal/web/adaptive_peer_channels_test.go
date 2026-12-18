@@ -391,10 +391,10 @@ type lockedChannelCase struct {
 }
 
 var lockedChannelCases = []lockedChannelCase{
-	{name: "inherited inline with comment", config: adaptivePeerConfInheritedInline, family: "ipv4", hint: "an inline filter has no equivalent", checkStaged: true},
+	{name: "inherited inline with comment", config: adaptivePeerConfInheritedInline, family: "ipv4", hint: "the statement carries a comment birdy would drop", checkStaged: true},
 	{name: "duplicate local", config: adaptivePeerConfDuplicateImport, family: "ipv4", hint: "the option is set more than once"},
 	{name: "duplicate inherited", config: adaptivePeerConfInheritedDuplicate, family: "ipv4", hint: "the option is set more than once"},
-	{name: "where with comment", config: adaptivePeerConfWhereImport, family: "ipv4", hint: "birdy rewrites only all, none and filter NAME"},
+	{name: "where with comment", config: adaptivePeerConfWhereImport, family: "ipv4", hint: "the statement carries a comment birdy would drop"},
 	{name: "unresolved template inheritance", config: adaptivePeerConfTemplateChain, peer: "AS702_SR3_V6",
 		neighbor: "2001:db8:77::3", family: "ipv6", hint: "template inheritance is not resolved", checkStaged: true},
 }

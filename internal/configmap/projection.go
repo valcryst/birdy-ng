@@ -137,12 +137,11 @@ const (
 	// FilterNamed refers to a filter block by name.
 	FilterNamed
 
-	// FilterInline is a filter body written inside the channel.
+	// FilterInline includes braced filters and where expressions.
 	FilterInline
 )
 
-// ChannelFilter is a channel's import or export rule. An inline body stays
-// unsupported because birdy never translates filter code into a policy.
+// The projection identifies inline policies without interpreting their rules.
 type ChannelFilter struct {
 	Mode          FilterMode
 	Name          string

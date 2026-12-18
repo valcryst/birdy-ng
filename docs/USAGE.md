@@ -531,11 +531,11 @@ allows every route not matched earlier. Default `reject` drops every unmatched
 route explicitly. RFC 8212 requires default-deny for eBGP without a policy;
 here the `reject` is part of the filter itself.
 
-The template builder reads inline filters and `where` expressions as numbered
-chains when their logic fits ordered rules and a default, even if they were
-written by hand. Unchanged filters keep their original text. The peer editor
-still requires its generated chain format. To edit a filter that does not fit
-the rules editor, use **BIRD block** where the filter is defined.
+The peer and template builders read inline filters and `where` expressions as
+numbered chains when their logic fits ordered rules and a default. Unchanged
+filters keep their original text. Use **BIRD block** for constructs the rules
+editor cannot represent, such as `case`, `print`, or actions on
+`bgp_ext_community`.
 
 For RPKI, select `is_<family>_rpki_invalid()` as a **Function** and reject when
 it returns `true`, without negating the condition. Check the function body:
@@ -565,7 +565,6 @@ protocol bgp example_import {
   neighbor 192.0.2.2 as 65001;
   ipv4 {
     import filter {
-      # birdy-chain: ipv4 import
       if (is_v4_rpki_invalid()) then reject;
       if (is_ownas_net4()) then reject;
       if (bgp_path.len > 64) then reject;
@@ -594,7 +593,6 @@ protocol bgp example_export {
   ipv4 {
     import none;
     export filter {
-      # birdy-chain: ipv4 export
       if (ok_v4()) then {
         bgp_community.add((65000, 300));
         bgp_path.prepend(65000);

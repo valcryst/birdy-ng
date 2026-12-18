@@ -33,7 +33,7 @@ func TestChainRuleCommunityCondition(t *testing.T) {
 func assertChainMatchRoundTrip(t *testing.T, reader peerChainReader, condition chainCondition, term, wantRule string) {
 	t.Helper()
 	body, refusal := chainRulesOneCondition(reader, "ipv4", "import", condition)
-	want := "# birdy-chain: ipv4 import\nif (" + term + ") then reject;\naccept;"
+	want := "if (" + term + ") then reject;\naccept;"
 	if body != want || refusal != "" {
 		t.Fatalf("body = %q, refusal = %q, want %q", body, refusal, want)
 	}
@@ -47,7 +47,7 @@ func assertChainMatchRoundTrip(t *testing.T, reader peerChainReader, condition c
 func assertChainMatchReadOnly(t *testing.T, reader peerChainReader, terms ...string) {
 	t.Helper()
 	for _, term := range terms {
-		body := "# birdy-chain: ipv4 import\nif (" + term + ") then reject;\naccept;"
+		body := "if (" + term + ") then reject;\naccept;"
 		if read, ok := reader.chainSpec(body, "ipv4", "import"); ok {
 			t.Errorf("%q is editable as %q, want read-only", term, chainSpecText(read.Rules))
 		}

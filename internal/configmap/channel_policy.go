@@ -2,19 +2,17 @@ package configmap
 
 import "github.com/valcryst/birdy-ng/internal/birdcfg"
 
-// PolicyIssue names why the effective policy of one channel direction is not a
-// single "all", "none" or "filter NAME" statement birdy can rewrite.
+// PolicyIssue names what prevents a channel direction from being changed independently.
 type PolicyIssue uint8
 
 const (
-	// PolicyIssueNone means the direction states no policy or exactly one modeled form.
 	PolicyIssueNone PolicyIssue = iota
 
 	// PolicyIssueUnmodeled is a policy statement in a form birdy does not model,
-	// such as "import where ...".
+	// such as an export policy with a prefix prefilter.
 	PolicyIssueUnmodeled
 
-	// PolicyIssueInline is a filter body written inside the channel.
+	// An inline policy with comments requires a source edit to avoid dropping them.
 	PolicyIssueInline
 
 	// PolicyIssueDuplicate means the direction carries more than one policy statement.
@@ -49,15 +47,12 @@ const (
 	formNotPolicy directionForm = iota
 	formModeled
 	formInline
-	// formInlineChain is an inline filter birdy generated, which the updater may
-	// replace: the marker and the body it read are birdy's own code.
-	formInlineChain
 	formUnmodeled
 )
 
 // directionStatement is the one reading of an import or export statement that
 // both the projection and the updater use, so they cannot disagree about what a
-// statement sets. filter is meaningful for formModeled and formInline only.
+// statement sets.
 type directionStatement struct {
 	direction string
 	form      directionForm
@@ -80,11 +75,7 @@ func (c Channel) PolicyBlockFor(direction string) PolicyBlock {
 	return PolicyBlock{}
 }
 
-// classifyDirectionStatement tells the statements that set a direction's policy
-// from the ones that only sit beside it. The words after the key decide, never
-// the source text, which may carry comments. src and family are read for an inline
-// filter alone, which is birdy's own only when its body says so.
-func classifyDirectionStatement(src, family string, node *birdcfg.Node) directionStatement {
+func classifyDirectionStatement(src string, node *birdcfg.Node) directionStatement {
 	words := statementWords(node)
 	if len(words) == 0 || (words[0] != "import" && words[0] != "export") {
 		return directionStatement{}
@@ -103,23 +94,24 @@ func classifyDirectionStatement(src, family string, node *birdcfg.Node) directio
 	case "none":
 		statement.modeledWhen(node, len(words) == 2, FilterNone, "")
 	case "filter":
-		statement.classifyFilterWords(src, family, node, words)
+		if len(words) == 2 && node.Braced {
+			statement.inline(src, node)
+		} else if len(words) == 3 {
+			statement.modeledWhen(node, true, FilterNamed, words[2])
+		}
+	case "where":
+		if !node.Braced && node.Expr != nil {
+			statement.inline(src, node)
+		}
 	}
 	return statement
 }
 
-func (s *directionStatement) classifyFilterWords(src, family string, node *birdcfg.Node, words []string) {
-	if len(words) == 2 && node.Braced {
-		s.form = formInline
-		s.filter = ChannelFilter{Mode: FilterInline, Origin: OriginUnsupported, Reason: reasonInlineFilter, Span: node.Span}
-		if body, ok := InlineChainBody(src, node); ok && InlineChainStated(body, family, s.direction) {
-			s.form = formInlineChain
-			s.filter = ChannelFilter{Mode: FilterInline, Origin: OriginLocal, Span: node.Span}
-		}
-		return
-	}
-	if len(words) == 3 {
-		s.modeledWhen(node, true, FilterNamed, words[2])
+func (s *directionStatement) inline(src string, node *birdcfg.Node) {
+	s.form = formInline
+	s.filter = ChannelFilter{Mode: FilterInline, Origin: OriginLocal, Span: node.Span}
+	if carriesComment(src, node.Span) {
+		s.filter.Origin, s.filter.Reason = OriginUnsupported, reasonCommentInSpan
 	}
 }
 
@@ -137,7 +129,7 @@ func (c *Channel) notePolicy(src string, node *birdcfg.Node) {
 		c.hidePolicy(unsupportedOption(src, node, reasonPolicyInclude))
 		return
 	}
-	statement := classifyDirectionStatement(src, c.Family, node)
+	statement := classifyDirectionStatement(src, node)
 	if statement.form == formNotPolicy {
 		return
 	}
@@ -171,8 +163,10 @@ func (b *PolicyBlock) note(src string, node *birdcfg.Node, statement directionSt
 	b.stated = true
 	switch statement.form {
 	case formInline:
-		b.Issue = PolicyIssueInline
-		b.Construct = unsupportedOption(src, node, reasonInlineFilter)
+		if statement.filter.Origin == OriginUnsupported {
+			b.Issue = PolicyIssueInline
+			b.Construct = unsupportedOption(src, node, statement.filter.Reason)
+		}
 	case formUnmodeled:
 		b.Issue = PolicyIssueUnmodeled
 		b.Construct = unsupportedOption(src, node, reasonPolicyForm)

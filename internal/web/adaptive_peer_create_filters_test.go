@@ -104,7 +104,7 @@ func TestAdaptivePeerCreateStagesIPv6ChannelRules(t *testing.T) {
 	assertSeeOther(t, rec, "create with IPv6 rules")
 	draft := storedDraft(t, env)
 	channels := onlyPeerChange(t, draft).Channels
-	want := "# birdy-chain: ipv6 export\nif (bgp_path.len > 64) then reject;\n" +
+	want := "if (bgp_path.len > 64) then reject;\n" +
 		"if (true) then {\n  bgp_community.add((65000, 42));\n  accept;\n}\nreject;"
 	if len(channels) != 1 || channels[0].ExportChain == nil || channels[0].ExportChain.Body != want {
 		t.Fatalf("channels = %+v, want the IPv6 export rules in numeric order:\n%s", channels, want)
@@ -159,8 +159,9 @@ func TestAdaptivePeerCreateRefusesAFilterTheTemplateLocks(t *testing.T) {
 		lockedImport bool
 		lockedExport bool
 	}{
-		{name: "inline filter", config: newPeerFilterTemplate("    import filter { accept; };\n    export none;\n"), lockedImport: true},
-		{name: "unmodeled form", config: newPeerFilterTemplate("    import where net.len > 8;\n    export none;\n"), lockedImport: true},
+		{name: "commented inline filter", config: newPeerFilterTemplate("    import filter /* keep */ { accept; };\n    export none;\n"), lockedImport: true},
+		{name: "plain inline filter", config: newPeerFilterTemplate("    import filter { accept; };\n    export none;\n")},
+		{name: "plain where filter", config: newPeerFilterTemplate("    import where net.len > 8;\n    export none;\n")},
 		{name: "duplicate statement", config: newPeerFilterTemplate("    import all;\n    import none;\n    export none;\n"), lockedImport: true},
 		{name: "include in the template", config: "protocol device {}\nfilter b_out { accept; }\ntemplate bgp verizon {\n  local as 65547;\n  include \"extra.inc\";\n}\n", included: "ipv4 { import all; export none; };\n", lockedImport: true, lockedExport: true},
 		{name: "unresolved chain", config: "protocol device {}\nfilter b_out { accept; }\ntemplate bgp parent_t { local as 65547; }\ntemplate bgp verizon from parent_t {\n  ipv4 { export none; };\n}\n", lockedImport: true, lockedExport: true},
@@ -177,8 +178,13 @@ func TestAdaptivePeerCreateRefusesAFilterTheTemplateLocks(t *testing.T) {
 
 				if !locked {
 					assertSeeOther(t, rec, "create")
-					if got := onlyPeerChange(t, storedDraft(t, env)).Channels; len(got) != 1 || got[0].Family != "ipv4" {
-						t.Errorf("channels = %+v, want ipv4", got)
+					channels := onlyPeerChange(t, storedDraft(t, env)).Channels
+					if len(channels) != 1 || channels[0].Family != "ipv4" {
+						t.Errorf("channels = %+v, want ipv4", channels)
+					} else if direction == "import" && (channels[0].Import == nil || channels[0].Import.Name != "b_out") {
+						t.Errorf("channels = %+v, want the ipv4 import override b_out", channels)
+					} else if direction == "export" && (channels[0].Export == nil || channels[0].Export.Name != "b_out") {
+						t.Errorf("channels = %+v, want the ipv4 export override b_out", channels)
 					}
 					return
 				}
@@ -197,7 +203,7 @@ func TestAdaptivePeerCreateRefusesAFilterTheTemplateLocks(t *testing.T) {
 
 func TestAdaptivePeerCreateLockedTemplateStillTakesAnEmptyChannel(t *testing.T) {
 	env := localPeerEnv(t)
-	writeAdaptiveFile(t, peerFile(env), newPeerFilterTemplate("    import filter { accept; };\n"))
+	writeAdaptiveFile(t, peerFile(env), newPeerFilterTemplate("    import filter /* keep */ { accept; };\n"))
 	adoptValidAdaptiveConfig(t, env)
 
 	assertSeeOther(t, postNewPeerFilters(t, env, url.Values{"channel": {"ipv4"}}), "create")
@@ -273,7 +279,7 @@ func TestPeerCreateWriterRefusesChannelsItCannotWriteSafely(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			env := localPeerEnv(t)
-			writeAdaptiveFile(t, peerFile(env), newPeerFilterTemplate("    import where net.len > 8;\n"))
+			writeAdaptiveFile(t, peerFile(env), newPeerFilterTemplate("    import where /* keep */ net.len > 8;\n"))
 			adoptValidAdaptiveConfig(t, env)
 			source, err := env.srv.readAdaptiveConfig()
 			if err != nil {
@@ -354,8 +360,8 @@ func TestBird3RejectsAnEBGPChannelWithoutAPolicy(t *testing.T) {
 }
 
 // The form follows the template select without a round trip, so the classification of
-// each direction has to be right: a named filter is overridable, an inline one is not,
-// and a family the template does not have must not look locked.
+// each direction has to be right: a named or plain inline filter is overridable, a
+// commented one is locked, and a family the template does not have must not look locked.
 func TestAdaptivePeerCreateClassifiesWhatEachTemplateSupplies(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), newPeerFilterTemplate("    import filter a_in;\n    export filter { reject; };\n"))
@@ -363,7 +369,7 @@ func TestAdaptivePeerCreateClassifiesWhatEachTemplateSupplies(t *testing.T) {
 
 	states := env.srv.adaptivePeerNewForm().TemplateStates
 	want := map[string]adaptiveNewPeerTemplateState{
-		"verizon": {Inherit: []string{"ipv4_import"}, Locked: []string{"ipv4_export"}},
+		"verizon": {Inherit: []string{"ipv4_import", "ipv4_export"}},
 	}
 	if !reflect.DeepEqual(states, want) {
 		t.Errorf("template states = %+v, want %+v", states, want)

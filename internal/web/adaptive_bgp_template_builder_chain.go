@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
-	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 const (
@@ -83,21 +82,12 @@ func (r *builderRender) chainBody(family, direction string, d bgpTemplateDirecti
 		family: family, direction: direction,
 		field: builderChannelInput(family, direction) + "_chain_box",
 	}
-	body, ok := renderChainBody(&codec, d.Rules)
+	body, ok := codec.render(d.Rules)
 	r.problems = append(r.problems, codec.problems...)
 	if !ok {
 		return nil
 	}
 	return body
-}
-
-// The peer editor still requires the marker before it can replace an inline filter.
-func renderChainBody(codec *chainRulesCodec, spec chainSpec) ([]string, bool) {
-	body, ok := codec.render(spec)
-	if !ok {
-		return nil, false
-	}
-	return append([]string{configmap.InlineChainComment(codec.family, codec.direction)}, body...), true
 }
 
 type chainRulesCodec struct {

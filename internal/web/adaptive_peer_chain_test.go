@@ -24,7 +24,6 @@ protocol bgp AS702_SR3_V4 from verizon {
   neighbor 10.77.3.3 as 702;
   ipv4 {
     import filter {
-      # birdy-chain: ipv4 import
       if (ok_v4()) then reject;
       if !(bgp_path.len > 32) then reject;
       bgp_large_community.add(EDGE_TAG);
@@ -93,7 +92,7 @@ func TestAdaptivePeerChannelRulesStageExactBody(t *testing.T) {
 	if len(channels) != 1 || channels[0].ImportChain == nil {
 		t.Fatalf("channels = %+v, want one channel stating an import chain", channels)
 	}
-	want := "# birdy-chain: ipv4 import\nif (ok_v4()) then reject;\nif !(bgp_path.len > 64) then reject;\n" +
+	want := "if (ok_v4()) then reject;\nif !(bgp_path.len > 64) then reject;\n" +
 		"bgp_large_community.add(EDGE_TAG);\naccept;"
 	if channels[0].ImportChain.Body != want {
 		t.Errorf("chain body =\n%s\nwant\n%s", channels[0].ImportChain.Body, want)
@@ -176,8 +175,7 @@ func TestChainRuleActionRefusals(t *testing.T) {
 	}
 }
 
-const chainCommunitySourceGolden = `# birdy-chain: ipv4 import
-if ((65000, 300) ~ bgp_community) then reject;
+const chainCommunitySourceGolden = `if ((65000, 300) ~ bgp_community) then reject;
 if (EDGE_TAG ~ bgp_large_community) && (source ~ [ RTS_OSPF, RTS_BGP ]) then reject;
 accept;`
 
@@ -272,30 +270,85 @@ protocol bgp AS702_SR3_V4 from verizon {
 }
 `
 
-// A hand-written filter body is never shown as rules: the option keeps the statement and
-// the BIRD block stays the way to change it.
-func TestAdaptivePeerChannelHandWrittenFilterStaysReadOnly(t *testing.T) {
+func TestAdaptivePeerChannelHandWrittenFilterOpensAsRows(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), strings.Replace(adaptivePeerConfRules,
-		"      # birdy-chain: ipv4 import\n      if (ok_v4()) then reject;\n      if !(bgp_path.len > 32) then reject;\n      bgp_large_community.add(EDGE_TAG);\n      accept;",
-		"      if bgp_path.len > 10 then reject;", 1))
+		"      if (ok_v4()) then reject;\n      if !(bgp_path.len > 32) then reject;\n      bgp_large_community.add(EDGE_TAG);\n      accept;",
+		"      if bgp_path.len > 10 then reject;\n      else { bgp_large_community.add(EDGE_TAG); accept; }", 1))
 	adoptValidAdaptiveConfig(t, env)
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 	for _, want := range []string{
-		`<input type="text" id="ipv4_import" name="ipv4_import" class="mono" value="import filter" disabled>`,
-		`an inline filter has no equivalent in birdy`,
+		`<option value="chain" selected>Numbered chain</option>`,
+		`data-rules-prefix="ipv4_import"`,
+		`<option value="path-length" selected>AS path length</option>`,
+		`<option value="&gt;" selected>&gt;</option>`,
+		`value="10"`,
+		`<option value="reject" selected>Reject</option>`,
+		`<option value="accept" selected>Accept</option>`,
 	} {
 		if !strings.Contains(page, want) {
-			t.Errorf("the form should show the statement with %q", want)
+			t.Errorf("the handwritten filter rows should contain %q", want)
 		}
 	}
-	if !strings.Contains(page, `<fieldset class="peer-chain" data-chain-panel="ipv4_import" data-peer-channel="ipv4" hidden`) {
-		t.Error("the rules panel of a hand-written body must stay hidden")
+	form := builderForm(
+		"neighbor", "10.77.3.3", "ipv4_import", "chain",
+		"ipv4_import_rule_0_action", "reject", "ipv4_import_rule_0_match", "all",
+		"ipv4_import_rule_0_cond_0_kind", "path-length", "ipv4_import_rule_0_cond_0_op", ">",
+		"ipv4_import_rule_0_cond_0_text", "10", "ipv4_import_default_action", "accept",
+		"ipv4_import_default_act_0_kind", "add-community", "ipv4_import_default_act_0_text", "EDGE_TAG",
+	)
+	unchanged := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", form)
+	if !strings.Contains(flashOf(unchanged), "changed nothing") {
+		t.Errorf("flash = %q, want the untouched handwritten rows to stage nothing", flashOf(unchanged))
 	}
-	if got := strings.Count(page, `<div class="rule-row">`); got != 4 {
-		t.Errorf("rule rows = %d, want 4: a hand-written body is offered no rows beyond the panels' blanks", got)
+	if _, present, err := localDrafts(t, env).CurrentDraft(); err != nil || present {
+		t.Fatalf("an unchanged handwritten filter left a draft: present=%v err=%v", present, err)
 	}
+
+	form.Set("ipv4_import_rule_0_cond_0_text", "64")
+	assertSeeOther(t, postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", form), "change the handwritten filter")
+	channels := onlyPeerChange(t, storedDraft(t, env)).Channels
+	if len(channels) != 1 || channels[0].ImportChain == nil {
+		t.Fatalf("channels = %+v, want one channel stating an import chain", channels)
+	}
+	want := "if (bgp_path.len > 64) then reject;\nbgp_large_community.add(EDGE_TAG);\naccept;"
+	if channels[0].ImportChain.Body != want {
+		t.Errorf("chain body =\n%s\nwant\n%s", channels[0].ImportChain.Body, want)
+	}
+	assertAdaptiveCandidateFile(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf",
+		"    import filter {\n      if (bgp_path.len > 64) then reject;\n      bgp_large_community.add(EDGE_TAG);\n      accept;\n    };")
+}
+
+func TestAdaptivePeerWherePolicyOpensAsRules(t *testing.T) {
+	env := localPeerEnv(t)
+	const path = "/peers/AS702_SR3_V4/edit"
+	const original = "import where net.len < 25;"
+	template, peer, _ := strings.Cut(adaptivePeerConfPlainFilters, "protocol bgp ")
+	writeAdaptiveFile(t, peerFile(env), template+"protocol bgp "+strings.Replace(peer, "import all;", original, 1))
+	adoptValidAdaptiveConfig(t, env)
+
+	page := env.do(t, "GET", path, nil).Body.String()
+	if !strings.Contains(page, `<option value="chain" selected>Numbered chain</option>`) ||
+		!strings.Contains(page, `name="ipv4_import_rule_0_cond_0_text"`) || !strings.Contains(page, `value="25"`) {
+		t.Fatal("where condition did not open as numbered rules")
+	}
+	form := builderForm(
+		"neighbor", "10.77.3.3", "ipv4_import", "chain",
+		"ipv4_import_rule_0_action", "accept", "ipv4_import_default_action", "reject",
+		"ipv4_import_rule_0_cond_0_kind", "prefix-length", "ipv4_import_rule_0_cond_0_op", "<",
+		"ipv4_import_rule_0_cond_0_text", "25",
+	)
+	unchanged := postAdaptiveForm(t, env, path, form)
+	if !strings.Contains(flashOf(unchanged), "changed nothing") {
+		t.Fatalf("unchanged where policy: %s", flashOf(unchanged))
+	}
+	assertNoPeerDraft(t, env, "an unchanged where policy")
+
+	form.Set("ipv4_import_rule_0_cond_0_text", "24")
+	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "change the where condition")
+	assertAdaptiveCandidateFile(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf",
+		"    import filter {\n      if (net.len < 24) then accept;\n      reject;\n    };")
 }
 
 func TestAdaptivePeerChannelRulesSurviveARefusedSave(t *testing.T) {
@@ -347,8 +400,8 @@ func TestAdaptivePeerChannelRulesSurviveARefusedSave(t *testing.T) {
 func TestAdaptivePeerChannelRulesKeepReadOnlyDirectionOnPost(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), strings.Replace(adaptivePeerConfRules,
-		"      # birdy-chain: ipv4 import\n      if (ok_v4()) then reject;\n      if !(bgp_path.len > 32) then reject;\n      bgp_large_community.add(EDGE_TAG);\n      accept;",
-		"      # birdy-chain: ipv4 import\n      if ok_v4() then reject;\n      accept;", 1))
+		"      if (ok_v4()) then reject;\n      if !(bgp_path.len > 32) then reject;\n      bgp_large_community.add(EDGE_TAG);\n      accept;",
+		"      print \"kept\";\n      accept;", 1))
 	adoptValidAdaptiveConfig(t, env)
 
 	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
@@ -365,7 +418,7 @@ func TestAdaptivePeerChannelRulesKeepReadOnlyDirectionOnPost(t *testing.T) {
 	for _, want := range []string{
 		"A neighbor must be a single IPv4 or IPv6 address.",
 		`<input type="text" id="ipv4_import" name="ipv4_import" class="mono" value="chain" disabled>`,
-		"its body is not what the rules would write, so it stays read-only",
+		"cannot be represented as numbered rules",
 		`data-chain-locked disabled`,
 	} {
 		if !strings.Contains(page, want) {
@@ -398,12 +451,12 @@ func TestAdaptivePeerChannelRulesStagePathMask(t *testing.T) {
 	if len(channels) != 1 || channels[0].ImportChain == nil {
 		t.Fatalf("channels = %+v, want one channel stating an import chain", channels)
 	}
-	want := "# birdy-chain: ipv4 import\nif (bgp_path ~ [= 65000 =]) then reject;\naccept;"
+	want := "if (bgp_path ~ [= 65000 =]) then reject;\naccept;"
 	if channels[0].ImportChain.Body != want {
 		t.Errorf("chain body =\n%s\nwant\n%s", channels[0].ImportChain.Body, want)
 	}
 	assertAdaptiveCandidateFile(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf",
-		"      # birdy-chain: ipv4 import\n      if (bgp_path ~ [= 65000 =]) then reject;\n      accept;\n    };")
+		"      if (bgp_path ~ [= 65000 =]) then reject;\n      accept;\n    };")
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 	if !strings.Contains(page, `<option value="path-pattern" selected>AS path mask</option>`) || !strings.Contains(page, `value="65000"`) {

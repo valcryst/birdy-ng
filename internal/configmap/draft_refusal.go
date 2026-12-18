@@ -103,7 +103,6 @@ const (
 	reasonFilterMarker        = "the filter's body states a channel marker birdy cannot read, so no channel may reference it"
 	reasonChannelFamily       = "the channel is neither ipv4 nor ipv6"
 	reasonChannelFilterRef    = "the filter reference is neither all, none nor a filter name"
-	reasonChainMarker         = "an inline chain needs birdy's marker line for this channel direction, which only the form writes"
 	reasonChainBodySyntax     = "the chain body does not parse as the statements of one filter"
 	reasonChainBodyEscape     = "the chain body closes the filter block and writes outside it"
 	reasonChainFunction       = "a chain calls a function without arguments, so it needs a bool result and no parameters"

@@ -24,6 +24,22 @@ func LexConfigText(path, src string) ([]Token, []Diagnostic) {
 	}
 }
 
+func SpanHasComment(src string, span Span) bool {
+	start, end := span.Start.Offset, span.End.Offset
+	if start < 0 || end < start || end > len(src) || !strings.ContainsAny(src[start:end], "#/") {
+		return false
+	}
+	tokens, _ := LexConfigText(span.File, src[start:end])
+	for _, token := range tokens {
+		for _, trivia := range token.Leading {
+			if trivia.Kind != TriviaWhitespace {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 type configTextLexer struct {
 	path   string
 	src    string

@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	policyFormReason  = "birdy rewrites only all, none and filter NAME; this form of the option stays as written"
+	policyFormReason  = "birdy cannot rewrite this form of the policy"
 	duplicateReason   = "the option is set more than once in this block"
 	commentReason     = "the statement carries a comment birdy would drop"
 	includeReason     = "an include in this block may state or change the policy, which birdy does not read"
@@ -58,7 +58,7 @@ const effectivePolicyConfig = `template bgp subprefixed {
 }
 
 template bgp filtered {
-  ipv4 { export where net.len < 25; import all; };
+  ipv4 { export where /* keep */ net.len < 25; import all; };
 }
 
 template bgp chained from filtered {
@@ -202,13 +202,13 @@ protocol bgp P from versatel {
 func TestApplyDraftPeerChannel_RefusesWhatItCannotReadAsOnePolicy(t *testing.T) {
 	emptyBraceInComment := "protocol bgp P {\n  neighbor 10.0.0.2 as 65001;\n  ipv4 {\n  } /*\n  }\n*/;\n}\n"
 	runRefusalCases(t, []refusalCase{
-		{"commented where filter", birdConf(channelOf("import /* old */ where net.len < 25;")), importNone("P"), policyFormReason},
+		{"commented where filter", birdConf(channelOf("import /* old */ where net.len < 25;")), importNone("P"), commentReason},
 		{"two policy statements", birdConf(channelOf("import all; import filter F;")), importNone("P"), duplicateReason},
-		{"inline filter", birdConf(channelOf("import filter { accept; };")), importNone("P"), "an inline filter has no equivalent in birdy's policy model"},
+		{"commented inline filter", birdConf(channelOf("import filter { /* keep */ accept; };")), importNone("P"), commentReason},
 		{"unicast block twice", birdConf(channelOf("import all; };\n  ipv4 { import none;")), importNone("P"), duplicateReason},
 		{"empty block, brace inside the comment", birdConf(emptyBraceInComment), exportNone("P"), commentReason},
 		{"inherited export in survives a local export all", birdConf(effectivePolicyConfig), exportNone("OWN_ALL"), policyFormReason},
-		{"inherited where would be overridden by a new statement", birdConf(effectivePolicyConfig), exportNone("INHERITS_WHERE"), policyFormReason},
+		{"inherited commented where would be overridden by a new statement", birdConf(effectivePolicyConfig), exportNone("INHERITS_WHERE"), commentReason},
 		{"unresolved template chain", birdConf(effectivePolicyConfig), importNone("CHAINED"), templateChainText},
 	})
 }

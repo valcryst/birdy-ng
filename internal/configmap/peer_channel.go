@@ -342,7 +342,7 @@ func (c *channelEdit) setChain(direction string, chain *ChannelChainDraft) bool 
 		return true
 	}
 	field := c.family + " " + direction
-	if problem := channelChainProblem(c.family, direction, *chain); problem != "" {
+	if problem := channelChainProblem(direction, *chain); problem != "" {
 		c.peer.builder.block(c.peer.object, field, problem, birdcfg.Span{})
 		return false
 	}
@@ -362,16 +362,13 @@ func (c *channelEdit) writePolicy(direction, statement, field string) bool {
 		c.added = append(c.added, statement)
 		return true
 	}
-	if classifyDirectionStatement(c.block.source(), c.family, nodes[0]).form == formInlineChain {
-		return c.replaceChain(nodes[0], statement, InlineChainComment(c.family, direction), field)
-	}
 	c.replaceStatement(nodes[0], statement, field)
 	return true
 }
 
 // directionsWritable checks the directions a draft changes, and only those: the
 // peer's template chain has to resolve, and the statement BIRD applies, the
-// channel's own or the template's, has to be a plain all, none or filter NAME.
+// channel's own or the template's, has to be unambiguous.
 // An override written on a guess could contradict what the config says elsewhere.
 // A create passes the template's node, whose statement BIRD applies or merges with
 // the new one.
@@ -386,9 +383,6 @@ func (u *draftBuilder) directionsWritable(object string, node *birdcfg.Node, fam
 	return writable
 }
 
-// policyWritable applies the one rule an edit and a create share: the policy BIRD
-// ends up with for a direction, read from the projection of the block that supplies
-// it, has to be a plain all, none or filter NAME.
 func (u *draftBuilder) policyWritable(object string, node *birdcfg.Node, family, direction string) bool {
 	field := family + " " + direction
 	session, ok := u.projectedSession(node)
@@ -407,16 +401,14 @@ func (u *draftBuilder) policyWritable(object string, node *birdcfg.Node, family,
 	return true
 }
 
-// policyStatements returns the statements of the channel's own block that set the
-// direction's policy; policyWritable has already ruled out every form but one
-// plain statement.
+// policyWritable has already ruled out ambiguous policies.
 func (c *channelEdit) policyStatements(direction string) []*birdcfg.Node {
 	if !c.hasBlock {
 		return nil
 	}
 	var nodes []*birdcfg.Node
 	for _, child := range c.block.node.Body {
-		if statement := classifyDirectionStatement(c.block.source(), c.family, child); statement.direction == direction && statement.form != formNotPolicy {
+		if statement := classifyDirectionStatement(c.block.source(), child); statement.direction == direction && statement.form != formNotPolicy {
 			nodes = append(nodes, child)
 		}
 	}
@@ -441,9 +433,6 @@ func filterOptionText(ref ChannelFilterRef) (string, string) {
 	return ref.CanonicalText(), ""
 }
 
-// removeFilter deletes the channel's own import or export statement. policyWritable
-// has already ruled out every form but one plain statement, so no filter code is
-// ever deleted.
 func (c *channelEdit) removeFilter(direction string) bool {
 	field := c.family + " " + direction
 	nodes := c.policyStatements(direction)
@@ -454,16 +443,12 @@ func (c *channelEdit) removeFilter(direction string) bool {
 	if !c.ebgpPolicyRemains(direction) {
 		return false
 	}
-	return c.removeStatement(nodes[0], field, InlineChainComment(c.family, direction))
+	return c.removeStatement(nodes[0], field)
 }
 
-// removeStatement deletes one statement of the channel's own block. marker names the one
-// comment that may stand in it: an inline chain birdy wrote carries its own marker line,
-// which is no comment an operator added, so a chain the form shows as rows can be taken
-// out again.
-func (c *channelEdit) removeStatement(node *birdcfg.Node, field, marker string) bool {
+func (c *channelEdit) removeStatement(node *birdcfg.Node, field string) bool {
 	ref := blockRef{file: c.peer.ref.file, node: node}
-	if !chainCommentsOnly(ref.source(), node.Span, marker) && carriesComment(ref.source(), node.Span) {
+	if carriesComment(ref.source(), node.Span) {
 		c.peer.builder.block(c.peer.object, field, reasonCommentInSpan, node.Span)
 		return false
 	}

@@ -12,15 +12,13 @@ import (
 // The golden bodies the rule format has to keep: what the renderer writes is what the
 // reader reads back.
 const (
-	chainRulesImportBody = `# birdy-chain: ipv4 import
-if (is_v4_rpki_invalid()) then reject;
+	chainRulesImportBody = `if (is_v4_rpki_invalid()) then reject;
 if (is_ownas_net4()) then reject;
 if (bgp_path.len > 64) then reject;
 bgp_community.add((65000, 300));
 accept;`
 
-	chainRulesExportBody = `# birdy-chain: ipv4 export
-if (ok_v4()) then {
+	chainRulesExportBody = `if (ok_v4()) then {
   bgp_community.add((65000, 300));
   bgp_path.prepend(65000);
   bgp_path.prepend(65000);
@@ -96,6 +94,11 @@ func chainActionText(action chainAction) string {
 	return string(action.Kind)
 }
 
+func (r peerChainReader) chainSpec(body, family, direction string) (bgpTemplateDirection, bool) {
+	spec, ok := r.codec(family, direction).read(body)
+	return bgpTemplateDirection{Mode: directionModeChain, Rules: spec}, ok
+}
+
 func chainRulesReader(t *testing.T) peerChainReader {
 	t.Helper()
 	catalog, entry := bgpTemplateBuilderCatalog(t)
@@ -118,8 +121,8 @@ func TestChainRulesRenderCanonicalBody(t *testing.T) {
 				{Kind: chainConditionPathLength, Op: ">", Text: "64"},
 			}}},
 			Default: chainDefault{Decision: chainReject},
-		}, "# birdy-chain: ipv4 import\nif !(ok_v4()) || (bgp_path.len > 64) then reject;\nreject;"},
-		{"a chain without rules", "export", chainSpec{Default: chainDefault{Decision: chainAccept}}, "# birdy-chain: ipv4 export\naccept;"},
+		}, "if !(ok_v4()) || (bgp_path.len > 64) then reject;\nreject;"},
+		{"a chain without rules", "export", chainSpec{Default: chainDefault{Decision: chainAccept}}, "accept;"},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -150,7 +153,7 @@ func TestChainRulesReadBack(t *testing.T) {
 				{Kind: chainConditionPathLength, Op: ">", Text: "64"},
 			}}},
 			Default: chainDefault{Decision: chainReject},
-		}, "# birdy-chain: ipv4 import\nif !(ok_v4()) || (bgp_path.len > 64) then reject;\nreject;"},
+		}, "if !(ok_v4()) || (bgp_path.len > 64) then reject;\nreject;"},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -271,7 +274,7 @@ func TestChainRuleActions(t *testing.T) {
 			spec := parseChainFields(form, prefix)
 			problems := map[string]string{}
 			body, ok := reader.chainBody("ipv4", tc.direction, bgpTemplateDirection{Mode: directionModeChain, Rules: spec}, problems)
-			if want := "# birdy-chain: ipv4 " + tc.direction + "\n" + tc.line + "\naccept;"; !ok || body != want {
+			if want := tc.line + "\naccept;"; !ok || body != want {
 				t.Fatalf("body = %q, want %q; problems = %v", body, want, problems)
 			}
 			read, ok := reader.chainSpec(body, "ipv4", tc.direction)
@@ -284,8 +287,8 @@ func TestChainRuleActions(t *testing.T) {
 
 func TestChainRuleActionOrder(t *testing.T) {
 	reader := chainRulesReader(t)
-	const canonical = "# birdy-chain: ipv4 import\nbgp_community.delete((65000, 300));\nbgp_local_pref = 1000;\npreference = 100;\naccept;"
-	const reversed = "# birdy-chain: ipv4 import\nbgp_community.delete((65000, 300));\npreference = 100;\nbgp_local_pref = 1000;\naccept;"
+	const canonical = "bgp_community.delete((65000, 300));\nbgp_local_pref = 1000;\npreference = 100;\naccept;"
+	const reversed = "bgp_community.delete((65000, 300));\npreference = 100;\nbgp_local_pref = 1000;\naccept;"
 	if _, ok := reader.chainSpec(canonical, "ipv4", "import"); !ok {
 		t.Fatal("the canonical filter should remain editable")
 	}
@@ -300,25 +303,25 @@ func TestChainRulesStayReadOnlyWhenUnrecognized(t *testing.T) {
 		name string
 		body string
 	}{
-		{"a condition without its own parentheses", "# birdy-chain: ipv4 import\nif bgp_path.len > 10 then reject;\naccept;"},
-		{"no marker", "# our import\nif (ok_v4()) then reject;\naccept;"},
-		{"two connectors", "# birdy-chain: ipv4 import\nif (ok_v4()) && (ok_v4()) || (ok_v4()) then reject;\naccept;"},
-		{"a clear stated twice", "# birdy-chain: ipv4 import\nbgp_community.empty;\nbgp_community.empty;\naccept;"},
-		{"the shape the old editor wrote", "# birdy-chain: ipv4 import\nif !ok_v4() then reject;\nbgp_large_community.add(EDGE_TAG);\naccept;"},
+		{"a condition without its own parentheses", "if bgp_path.len > 10 then reject;\naccept;"},
+		{"a leading comment", "# our import\nif (ok_v4()) then reject;\naccept;"},
+		{"two connectors", "if (ok_v4()) && (ok_v4()) || (ok_v4()) then reject;\naccept;"},
+		{"a clear stated twice", "bgp_community.empty;\nbgp_community.empty;\naccept;"},
+		{"the shape the old editor wrote", "if !ok_v4() then reject;\nbgp_large_community.add(EDGE_TAG);\naccept;"},
 	} {
 		if spec, ok := reader.chainSpec(test.body, "ipv4", "import"); ok {
 			t.Errorf("%s read back as\n%s", test.name, chainSpecText(spec.Rules))
 		}
 	}
 
-	t.Run("a body the old editor wrote stages nothing", func(t *testing.T) {
+	t.Run("a body without a terminal stages nothing", func(t *testing.T) {
 		env := localPeerEnv(t)
 		writeAdaptiveFile(t, peerFile(env), strings.Replace(adaptivePeerConfRules,
-			"      # birdy-chain: ipv4 import\n      if (ok_v4()) then reject;",
-			"      # birdy-chain: ipv4 import\n      if !ok_v4() then reject;", 1))
+			"      if (ok_v4()) then reject;\n      if !(bgp_path.len > 32) then reject;\n      bgp_large_community.add(EDGE_TAG);\n      accept;",
+			"      if (ok_v4()) then reject;", 1))
 		adoptValidAdaptiveConfig(t, env)
 		page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-		if !strings.Contains(page, "is not what the rules would write") {
+		if !strings.Contains(page, "cannot be represented as numbered rules") {
 			t.Errorf("the form should say the body stays read-only")
 		}
 		rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
@@ -347,7 +350,6 @@ protocol bgp AS702_SR3_V4 {
   neighbor 10.77.3.3 as 702;
   ipv4 {
     import filter {
-      # birdy-chain: ipv4 import
       if (ok_v4()) then {
         bgp_community.add((65000, 300));
         accept;
@@ -355,7 +357,6 @@ protocol bgp AS702_SR3_V4 {
       reject;
     };
     export filter {
-      # birdy-chain: ipv4 export
       if (ok_v4()) then accept;
       reject;
     };
@@ -363,8 +364,7 @@ protocol bgp AS702_SR3_V4 {
 }
 `
 
-const chainRulesCanonicalImportBody = `# birdy-chain: ipv4 import
-if (ok_v4()) then {
+const chainRulesCanonicalImportBody = `if (ok_v4()) then {
   bgp_community.add((65000, 300));
   accept;
 }
@@ -450,7 +450,7 @@ func TestChainRulesZeroCopyPrependReadsAsNoAction(t *testing.T) {
 		}},
 		Default: chainDefault{Decision: chainReject},
 	}
-	const want = "# birdy-chain: ipv4 export\nif (true) then accept;\nreject;"
+	const want = "if (true) then accept;\nreject;"
 	body, ok := reader.chainBody("ipv4", "export", bgpTemplateDirection{Mode: directionModeChain, Rules: spec}, map[string]string{})
 	if !ok {
 		t.Fatalf("the zero-copy rule renders no body")
@@ -522,7 +522,7 @@ func TestChainRulesReadQuotedAndNestedExpressions(t *testing.T) {
 		})
 	}
 	t.Run("a mismatched delimiter stays read-only", func(t *testing.T) {
-		body := "# birdy-chain: ipv4 import\nif ([true)) then reject;\nreject;"
+		body := "if ([true)) then reject;\nreject;"
 		if spec, ok := reader.chainSpec(body, "ipv4", "import"); ok {
 			t.Errorf("the mismatched body read back as\n%s", chainSpecText(spec.Rules))
 		}
@@ -550,7 +550,7 @@ func TestChainRulesKeepTheInternalsOfABody(t *testing.T) {
 		writeAdaptiveFile(t, peerFile(env), chainRulesPeerConfig)
 		adoptValidAdaptiveConfig(t, env)
 		page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-		if strings.Contains(page, "is not what the rules would write") {
+		if strings.Contains(page, "cannot be represented as numbered rules") {
 			t.Errorf("the canonical body should stay editable")
 		}
 		for _, want := range []string{`data-rules-prefix="ipv4_import"`, `value="ok_v4" selected`, `value="(65000, 300)"`} {
@@ -574,14 +574,15 @@ func TestChainRulesKeepTheInternalsOfABody(t *testing.T) {
 		}
 	})
 
-	t.Run("a noncanonical body in the file stays read-only and stages nothing", func(t *testing.T) {
+	t.Run("an unsupported body in the file stays read-only and stages nothing", func(t *testing.T) {
 		env := localPeerEnv(t)
 		writeAdaptiveFile(t, peerFile(env), strings.Replace(chainRulesPeerConfig,
-			"\n        bgp_community.add((65000, 300));", "\n          bgp_community.add((65000, 300));", 1))
+			"      if (ok_v4()) then {\n        bgp_community.add((65000, 300));\n        accept;\n      }\n      reject;",
+			"      print \"kept\";\n      accept;", 1))
 		adoptValidAdaptiveConfig(t, env)
 		page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-		if !strings.Contains(page, "is not what the rules would write") {
-			t.Errorf("the form should say the noncanonical body stays read-only")
+		if !strings.Contains(page, "cannot be represented as numbered rules") {
+			t.Errorf("the form should say the unsupported body stays read-only")
 		}
 		rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
 			"neighbor":                       {"10.77.3.3"},
@@ -592,10 +593,10 @@ func TestChainRulesKeepTheInternalsOfABody(t *testing.T) {
 			"ipv4_import_default_action":     {"reject"},
 		})
 		if !strings.Contains(flashOf(rec), "changed nothing") {
-			t.Errorf("flash = %q, want the noncanonical body to stage nothing", flashOf(rec))
+			t.Errorf("flash = %q, want the unsupported body to stage nothing", flashOf(rec))
 		}
 		if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
-			t.Fatalf("a noncanonical chain left a draft: ok=%v err=%v", ok, err)
+			t.Fatalf("an unsupported chain left a draft: ok=%v err=%v", ok, err)
 		}
 	})
 }
