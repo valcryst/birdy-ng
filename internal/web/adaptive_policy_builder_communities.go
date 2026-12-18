@@ -70,6 +70,20 @@ func adaptiveCommunityTuple(text string) (store.Community, string) {
 	if problem != "" {
 		return store.Community{}, problem
 	}
+	return adaptiveCommunityNumbers(numbers)
+}
+
+// adaptiveCommunityFromFields parses the define's number tokens, so comments
+// and hex spellings in the source text still resolve to one canonical value.
+func adaptiveCommunityFromFields(fields []string) (store.Community, string) {
+	numbers, problem := adaptiveCommunityParts(fields)
+	if problem != "" {
+		return store.Community{}, problem
+	}
+	return adaptiveCommunityNumbers(numbers)
+}
+
+func adaptiveCommunityNumbers(numbers []int64) (store.Community, string) {
 	switch len(numbers) {
 	case 2:
 		if !adaptiveCommunityWithin(numbers, adaptiveBuilderStandardMax) {
@@ -88,7 +102,7 @@ func adaptiveCommunityTuple(text string) (store.Community, string) {
 func adaptiveCommunityParts(parts []string) ([]int64, string) {
 	numbers := make([]int64, len(parts))
 	for at, part := range parts {
-		number, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
+		number, err := parseLimitNumber(part)
 		if err != nil {
 			return nil, "A community tuple holds whole numbers."
 		}

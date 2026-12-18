@@ -245,9 +245,13 @@ type ASSet struct {
 
 // Community is a define holding a single regular or large community tuple.
 type Community struct {
-	Name  string
-	Span  birdcfg.Span
+	Name string
+	Span birdcfg.Span
+	// Value is the tuple as written, comments and hex spellings included.
 	Value ModelValue
+	// Fields are the tuple's number tokens in order, with comments and
+	// whitespace excluded; a field may be decimal or 0x hex.
+	Fields []string
 }
 
 // StaticRoute is one route of a static protocol. birdy's static model has no

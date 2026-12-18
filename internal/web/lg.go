@@ -395,12 +395,7 @@ func lookingGlassPager(r *http.Request, v LGView) Pager {
 // decorateRoutes annotates every route's communities with decoded labels so the
 // looking glass can show what a route is tagged with, not just the raw tuples.
 func (s *Server) decorateRoutes(tables []birdc.RouteTable) []lgTable {
-	var localASN int64
-	if st, ok, err := s.store.GetSettings(); err == nil && ok && st.LocalASN.Valid {
-		localASN = st.LocalASN.Int64
-	}
-	semantic := s.semanticLabels(localASN)
-	named := s.namedCommunities()
+	semantic, named := s.routeCommunityLabels()
 	out := make([]lgTable, 0, len(tables))
 	for _, t := range tables {
 		dt := lgTable{Name: t.Name, Routes: make([]lgRoute, 0, len(t.Routes))}

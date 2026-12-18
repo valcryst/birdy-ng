@@ -1,6 +1,10 @@
 package web
 
-import "github.com/valcryst/birdy-ng/internal/birdc"
+import (
+	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/store"
+)
 
 // commChip is one route community annotated for display in the looking glass:
 // the tuple as BIRD writes it, plus a decoded label and a colour hint when the
@@ -53,16 +57,55 @@ func (s *Server) semanticLabels(localASN int64) map[string]commLabel {
 	return m
 }
 
-// namedCommunities maps a community tuple to the name the operator gave it in the
-// library.
-func (s *Server) namedCommunities() map[string]string {
-	out := make(map[string]string)
-	if defs, err := s.store.ListCommunityDefs(); err == nil {
+// Native rows may outlive a mode switch and must not label routes in Adaptive mode.
+func (s *Server) routeCommunityLabels() (map[string]commLabel, map[string]string) {
+	mode, err := s.configMode()
+	if err != nil {
+		s.log.Warn("could not read the config mode for route community labels", "error", err)
+		return s.semanticLabels(0), map[string]string{}
+	}
+	if mode == store.ConfigModeAdaptive {
+		return s.adaptiveRouteCommunityLabels()
+	}
+	return s.nativeRouteCommunityLabels()
+}
+
+func (s *Server) nativeRouteCommunityLabels() (map[string]commLabel, map[string]string) {
+	var localASN int64
+	if st, ok, err := s.store.GetSettings(); err != nil {
+		s.log.Warn("could not read the local AS for route community labels", "error", err)
+	} else if ok && st.LocalASN.Valid {
+		localASN = st.LocalASN.Int64
+	}
+	named := make(map[string]string)
+	if defs, err := s.store.ListCommunityDefs(); err != nil {
+		s.log.Warn("could not list the community library for route community labels", "error", err)
+	} else {
 		for _, d := range defs {
-			out[d.Pattern()] = d.Name
+			named[d.Pattern()] = d.Name
 		}
 	}
-	return out
+	return s.semanticLabels(localASN), named
+}
+
+func (s *Server) adaptiveRouteCommunityLabels() (map[string]commLabel, map[string]string) {
+	source, err := s.readAdaptiveConfig()
+	if err != nil {
+		// Parser diagnostics can quote config lines, which may hold session secrets.
+		s.log.Warn("could not read the config files for route community labels")
+		return s.semanticLabels(0), map[string]string{}
+	}
+	identity := configmap.ReadRouterIdentity(source.parsed)
+	named := make(map[string]string)
+	for _, community := range configmap.ProjectConfig(source.parsed).Communities {
+		value, problem := adaptiveCommunityFromFields(community.Fields)
+		if problem != "" {
+			s.log.Warn("could not read a config community define for route community labels", "name", community.Name)
+			continue
+		}
+		named[value.BIRD()] = community.Name
+	}
+	return s.semanticLabels(identity.LocalASN), named
 }
 
 // decodeCommunities annotates each community for display. A community with a

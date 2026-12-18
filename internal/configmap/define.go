@@ -17,9 +17,10 @@ func (p *Projection) projectDefine(src string, node *birdcfg.Node) {
 	}
 	if isCommunityTuple(value) {
 		p.Communities = append(p.Communities, Community{
-			Name:  name,
-			Span:  node.Span,
-			Value: ModelValue{Value: sourceText(src, value), Origin: OriginLocal, Span: tokenSpan(value)},
+			Name:   name,
+			Span:   node.Span,
+			Value:  ModelValue{Value: sourceText(src, value), Origin: OriginLocal, Span: tokenSpan(value)},
+			Fields: communityFields(value),
 		})
 		return
 	}
@@ -154,6 +155,15 @@ func isCommunityTuple(tokens []birdcfg.Token) bool {
 
 func isNumberSeparatorPair(tokens []birdcfg.Token, at int) bool {
 	return tokens[at].Kind == birdcfg.TokenNumber && tokens[at+1].Text == "," && tokens[at+2].Kind == birdcfg.TokenNumber
+}
+
+// communityFields keeps the number tokens: source text between them carries
+// comments and whitespace that are not part of the value.
+func communityFields(tokens []birdcfg.Token) []string {
+	if len(tokens) == 5 {
+		return []string{tokens[1].Text, tokens[3].Text}
+	}
+	return []string{tokens[1].Text, tokens[3].Text, tokens[5].Text}
 }
 
 func setEntries(src string, entries [][]birdcfg.Token) []SetEntry {

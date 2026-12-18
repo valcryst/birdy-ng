@@ -13,6 +13,48 @@ import (
 	"github.com/valcryst/birdy-ng/internal/store"
 )
 
+func TestRemoteLookingGlassCommunityLabelsComeFromTheTargetFiles(t *testing.T) {
+	target := adaptiveLookingGlassEnv(t)
+	token := strings.Repeat("t", 40)
+	if err := target.store.SaveInstanceAPITokenHash(store.HashInstanceAPIToken(token)); err != nil {
+		t.Fatal(err)
+	}
+	targetSrv := httptest.NewServer(target.srv)
+	t.Cleanup(targetSrv.Close)
+
+	central := newTestEnv(t, false)
+	if _, err := central.store.CreateCommunityDef(store.CommunityDef{Name: "CENTRAL_STALE", A: 65001, B: 7}); err != nil {
+		t.Fatal(err)
+	}
+	instance, err := central.store.CreateInstance("Edge 7", targetSrv.URL, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/lg?type=protocol&target=AS702_SR3_V4&all=1", nil)
+	req.AddCookie(central.cookie)
+	req.AddCookie(&http.Cookie{Name: instanceCookieName, Value: strconv.FormatInt(instance, 10)})
+	rec := httptest.NewRecorder()
+	central.srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET remote /lg: %d %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<span class="chip comm-named" title="(65001, 7)"><b>FILE_TAG</b>`,
+		`<span class="chip comm-wellknown" title="(65535, 666)"><b>DROP_ALL</b>`,
+		`<span class="chip comm-origin" title="(65547, 1, 3000)"><b>FROM_CUSTOMER</b>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("remote looking glass lacks target label %q", want)
+		}
+	}
+	for _, unwanted := range []string{"<b>CENTRAL_STALE</b>", "<b>NATIVE_OLD</b>", "<b>BLACKHOLE</b>"} {
+		if strings.Contains(body, unwanted) {
+			t.Errorf("remote looking glass carries stale native label %q", unwanted)
+		}
+	}
+}
+
 // The channel gives the test a happens-before edge to the handler goroutine, so the race detector stays quiet.
 func newRecordingLookingGlassTarget(t *testing.T) (*httptest.Server, chan url.Values) {
 	t.Helper()
