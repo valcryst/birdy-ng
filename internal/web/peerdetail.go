@@ -8,22 +8,19 @@ import (
 	"time"
 
 	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
-// SessionDetailView is the live view of one BIRD protocol, served at
-// /peers/{name}. A peer is what birdy's model says should run; this page shows
-// what BIRD is actually doing with it, which is not always the same thing.
 type SessionDetailView struct {
-	Active   string               `json:"-"`
-	ReadOnly bool                 `json:"readOnly"`
-	Tab      string               `json:"-"`
-	Name     string               `json:"name"`
-	Detail   birdc.ProtocolDetail `json:"detail"`
-	Err      string               `json:"err,omitempty"`
-	// Configured reports whether birdy's model has a peer of this name, so the
-	// page can offer a link to its configuration instead of a dead end — and so
-	// a peer BIRD has never heard of reads as "not applied" rather than an error.
-	Configured bool `json:"configured"`
+	Active            string               `json:"-"`
+	ReadOnly          bool                 `json:"readOnly"`
+	Tab               string               `json:"-"`
+	Name              string               `json:"name"`
+	Detail            birdc.ProtocolDetail `json:"detail"`
+	Err               string               `json:"err,omitempty"`
+	Configured        bool                 `json:"configured"`
+	Adaptive          bool                 `json:"-"`
+	ConfigUnavailable bool                 `json:"-"`
 
 	// Imported/Exported are the recent route-count history for this session, drawn
 	// as sparklines. Empty until the poller has recorded at least two samples. Each
@@ -42,8 +39,23 @@ func (v SessionDetailView) HasHistory() bool { return len(v.Imported) >= 2 }
 
 func (s *Server) buildSessionDetailView(ctx context.Context, name string) SessionDetailView {
 	v := SessionDetailView{Active: "peers/all", ReadOnly: s.readOnly, Name: name}
-	if _, err := s.store.GetPeerByName(name); err == nil {
-		v.Configured = true
+	mode, err := s.configMode()
+	switch {
+	case err != nil:
+		v.ConfigUnavailable = true
+	case mode == store.ConfigModeAdaptive:
+		v.Adaptive = true
+		source, err := s.readAdaptiveConfig()
+		if err != nil {
+			v.ConfigUnavailable = true
+			break
+		}
+		_, found, problem := adaptivePeerByName(source, name)
+		v.Configured = found
+		v.ConfigUnavailable = problem != ""
+	default:
+		_, err := s.store.GetPeerByName(name)
+		v.Configured = err == nil
 	}
 	if samples, err := s.store.ListSamples(name, time.Now().Add(-peerHistoryWindow)); err == nil {
 		for _, sm := range samples {

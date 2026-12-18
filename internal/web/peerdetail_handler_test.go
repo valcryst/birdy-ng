@@ -105,6 +105,92 @@ func TestUnknownTabFallsBackToTheFirst(t *testing.T) {
 	}
 }
 
+func TestAdaptivePeerDetailUsesConfigFiles(t *testing.T) {
+	env, _ := newAdaptiveEnv(t)
+	const name = "AS702_SR3_V4"
+	liveDetail(env)
+	env.fc.details[name] = env.fc.details["edge_v4"]
+	form := peerForm()
+	form.Set("name", "edge_v4")
+	sabotageDB(t, env, "UPDATE settings SET config_mode = 'native' WHERE id = 1")
+	if rec := env.do(t, "POST", "/peers/new", form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("create native peer: %d %s", rec.Code, rec.Body.String())
+	}
+	setAdaptiveMode(t, env)
+
+	body := env.do(t, "GET", "/peers/"+name, nil).Body.String()
+	if !strings.Contains(body, `href="/peers/AS702_SR3_V4/edit"`) || strings.Contains(body, "not managed by birdy") {
+		t.Error("file-backed live peer should link to its configuration")
+	}
+	body = env.do(t, "GET", "/peers/edge_v4", nil).Body.String()
+	if strings.Contains(body, `href="/peers/edge_v4/edit"`) || !strings.Contains(body, "not managed by birdy") {
+		t.Error("a stale native peer row should not count as adaptive configuration")
+	}
+
+	delete(env.fc.details, name)
+	body = env.do(t, "GET", "/peers/"+name, nil).Body.String()
+	if !strings.Contains(body, "Not running") || strings.Contains(body, "holds this peer in its model") {
+		t.Error("a configured adaptive peer missing from BIRD should not show native apply instructions")
+	}
+
+	env.fc.details[name] = env.fc.details["edge_v4"]
+	writeAdaptiveFile(t, env.confPath, `include "missing.conf";`)
+	body = env.do(t, "GET", "/peers/"+name, nil).Body.String()
+	if !strings.Contains(body, "peer configuration unavailable") || strings.Contains(body, "not managed by birdy") || !strings.Contains(body, "Established") {
+		t.Error("unreadable configuration should not hide live state or imply that the peer is unmanaged")
+	}
+}
+
+func TestPeerDetailWithoutLiveProtocolDoesNotClaimConfigState(t *testing.T) {
+	tests := []struct {
+		name       string
+		setup      func(t *testing.T) *testEnv
+		peer       string
+		wantBadge  string
+		forbidText string
+	}{
+		{
+			name: "unreadable adaptive configuration",
+			setup: func(t *testing.T) *testEnv {
+				env, _ := newAdaptiveEnv(t)
+				writeAdaptiveFile(t, env.confPath, `include "missing.conf";`)
+				return env
+			},
+			peer:       "AS702_SR3_V4",
+			wantBadge:  "peer configuration unavailable",
+			forbidText: "not managed by birdy",
+		},
+		{
+			name:       "unknown peer",
+			setup:      func(t *testing.T) *testEnv { return newTestEnv(t, false) },
+			peer:       "ghost",
+			wantBadge:  "not managed by birdy",
+			forbidText: "peer configuration unavailable",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := tt.setup(t)
+			body := env.do(t, "GET", "/peers/"+tt.peer, nil).Body.String()
+			if !strings.Contains(body, "unknown protocol "+tt.peer) {
+				t.Error("the page should show BIRD's live error")
+			}
+			if !strings.Contains(body, tt.wantBadge) {
+				t.Errorf("badge %q missing", tt.wantBadge)
+			}
+			if strings.Contains(body, tt.forbidText) {
+				t.Errorf("page must not contain %q", tt.forbidText)
+			}
+			if strings.Contains(body, "Configured in birdy") {
+				t.Error("a peer without live detail must not claim to be configured in birdy")
+			}
+			if !strings.Contains(body, "No live state from BIRD.") {
+				t.Error("a peer without live detail should say that BIRD returned no live state")
+			}
+		})
+	}
+}
+
 // A peer birdy knows and BIRD does not is the normal read-only state, not an error.
 func TestPeerDetailOfAnUnappliedPeerExplainsItself(t *testing.T) {
 	env := newTestEnv(t, false)

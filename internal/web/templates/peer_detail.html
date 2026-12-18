@@ -20,13 +20,16 @@
 					<div class="page-sub">
 						{{if .InstanceRemote}}{{if .Err}}Remote session on {{.InstanceName}}, not available.
 						{{else}}Live state, read from BIRD on {{.InstanceName}}. {{.Detail.Summary.Proto}} &middot; {{.Detail.Summary.State}}{{end}}
-						{{else if .Err}}Configured in birdy. BIRD is not running it.
+						{{else if and .Err .Configured .Adaptive}}Defined in the BIRD configuration files. BIRD is not running it.
+						{{else if and .Err .Configured}}Configured in birdy. BIRD is not running it.
+						{{else if .Err}}No live state from BIRD.
 						{{else}}Live state, read from BIRD. {{.Detail.Summary.Proto}} &middot; {{.Detail.Summary.State}}{{end}}
 					</div>
 				</div>
 				<div class="page-header-actions">
 					{{if .InstanceRemote}}<span class="badge">remote, read-only</span>
-					{{else if .Configured}}<a class="btn" href="/peers/{{.Name}}/edit">{{template "icon-edit"}}Edit configuration</a>
+					{{else if .ConfigUnavailable}}<span class="badge badge-warning">peer configuration unavailable</span>
+					{{else if .Configured}}<a class="btn" href="/peers/{{.Name}}/edit">{{if and .Adaptive .ReadOnly}}View configuration{{else}}{{template "icon-edit"}}Edit configuration{{end}}</a>
 					{{else}}<span class="badge badge-warning">not managed by birdy</span>{{end}}
 				</div>
 			</div>
@@ -34,11 +37,12 @@
 			{{if .Err}}
 			{{if and .Configured (not .InstanceRemote)}}
 			<div class="card panel-warning">
-				<div class="panel-head">{{template "icon-alert"}}Not applied</div>
+				<div class="panel-head">{{template "icon-alert"}}{{if .Adaptive}}Not running{{else}}Not applied{{end}}</div>
 				<div class="card-body">
-					BIRD has no protocol named <span class="mono">{{.Name}}</span>. birdy holds this peer in its model but has never
+					{{if .Adaptive}}BIRD did not return a live protocol named <span class="mono">{{.Name}}</span>.
+					{{else}}BIRD has no protocol named <span class="mono">{{.Name}}</span>. birdy holds this peer in its model but has never
 					written <span class="mono">/etc/bird/bird.conf</span>. It is read-only. Take the config from
-					<a href="/changes">Changes</a> across yourself, and this page fills with live state.
+					<a href="/changes">Changes</a> across yourself, and this page fills with live state.{{end}}
 					<div class="text-muted" style="margin-top:10px;font-size:0.75rem">BIRD said: {{.Err}}</div>
 				</div>
 			</div>
