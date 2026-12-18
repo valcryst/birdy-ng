@@ -79,15 +79,28 @@
 			</div>
 			<div class="card">
 				<div class="table-scroll"><table>
-					<thead><tr><th>Name</th><th>Tables</th><th>State</th><th>Since</th></tr></thead>
+					<thead><tr><th>Name</th><th>Tables</th><th>State</th><th>Since</th><th class="num">Actions</th></tr></thead>
 					<tbody data-search-target>{{range .Rows}}
 					<tr>
 						<td>{{if .Live}}<a class="mono" href="/policies/pipes/live/{{.Live.Name}}">{{.Live.Name}}</a>{{else}}<a class="mono" href="/policies/pipes/config/{{.Config.ID}}">{{.Config.Label}}</a>{{end}}{{if and .Config .Config.Pending}} <span class="badge badge-warning">{{.Config.Pending}}</span>{{end}}</td>
 						<td class="mono">{{if .Tables}}{{.Tables}}{{else}}-{{end}}</td>
 						<td>{{if .Live}}{{sessionBadge .Live.Up .Live.State}}{{else}}<span class="text-muted">No live state</span>{{end}}</td>
 						<td class="mono">{{if .Live}}{{.Live.Since}}{{else}}-{{end}}</td>
+						<td class="row-actions">
+							{{if .Config}}
+							{{if $.CanWrite}}
+							{{if ne .Config.Pending "pending removal"}}
+							<a class="icon-action a-primary" href="/policies/pipes/config/{{.Config.ID}}" title="Edit {{.Label}}" aria-label="Edit {{.Label}}">{{template "icon-edit"}}</a>
+							<form method="post" action="/policies/pipes/config/{{.Config.ID}}/delete" data-confirm="Stage the removal of {{.Label}}?">
+								<input type="hidden" name="draftView" value="{{$.DraftView}}">
+								<button type="submit" class="icon-action a-danger" title="Stage the removal of {{.Label}}" aria-label="Remove {{.Label}}">{{template "icon-trash"}}</button>
+							</form>
+							{{end}}
+							{{else}}<a class="badge" href="/policies/pipes/config/{{.Config.ID}}" title="birdy may not save to these files here, so the page stays read-only.">read-only</a>{{end}}
+							{{end}}
+						</td>
 					</tr>
-					{{else}}<tr><td class="empty" colspan="4">No pipes found.</td></tr>{{end}}</tbody>
+					{{else}}<tr><td class="empty" colspan="5">No pipes found.</td></tr>{{end}}</tbody>
 				</table></div>
 				{{if .PendingCreates}}<div class="card-body">Pending creation: {{range .PendingCreates}}<span class="chip mono">{{.}}</span> {{end}}<a href="/changes">Review draft</a></div>{{end}}
 			</div>

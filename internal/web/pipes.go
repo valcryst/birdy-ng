@@ -46,6 +46,19 @@ type pipeRow struct {
 	Tables string
 }
 
+func (r pipeRow) Label() string {
+	if r.Config != nil && r.Config.Name != "" {
+		return r.Config.Name
+	}
+	if r.Live != nil {
+		return r.Live.Name
+	}
+	if r.Config != nil {
+		return r.Config.Label()
+	}
+	return ""
+}
+
 type pipeTables struct{ primary, peer string }
 
 func (p pipeTables) complete() bool { return p.primary != "" && p.peer != "" }
@@ -290,6 +303,55 @@ func (s *Server) handlePipeConfig(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (s *Server) handlePipeDelete(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.pipePage(w)
+	if !ok {
+		return
+	}
+	if !v.Adaptive {
+		http.NotFound(w, r)
+		return
+	}
+	if !s.writeGuard(w) || s.refuseRemotePinOnLocalSelection(w, r, pipesPath) {
+		return
+	}
+	finish, shown, ok := s.beginAdaptiveObjectWrite(w, r, "Pipes")
+	if !ok {
+		return
+	}
+	defer finish()
+	s.loadPipeConfig(&v)
+	if v.Err != "" {
+		s.flashRedirect(w, r, pipesPath, v.Err, true)
+		return
+	}
+	i := slices.IndexFunc(v.Configured, func(row pipeConfigRow) bool { return row.ID == r.PathValue("id") })
+	if i < 0 {
+		http.NotFound(w, r)
+		return
+	}
+	if !v.CanWrite {
+		s.flashRedirect(w, r, pipesPath, v.Why, true)
+		return
+	}
+	row := v.Configured[i]
+	if row.Pending == "pending removal" {
+		http.Error(w, "The pending draft already removes this pipe.", http.StatusConflict)
+		return
+	}
+	change := configmap.PipeDraft{Kind: configmap.ChangeDelete, File: row.File, FileHash: row.FileHash, Offset: row.Offset}
+	outcome, err := s.savePipeChange(r, change, shown, "Pipe removal staged.")
+	if err != nil {
+		s.serverError(w, "save the pipe draft", err)
+		return
+	}
+	if outcome.Revision == 0 {
+		s.flashRedirect(w, r, pipesPath, adaptiveOutcomeText(outcome), true)
+		return
+	}
+	s.flashRedirect(w, r, pipesPath, "Pipe removal staged.", false)
+}
+
 func (s *Server) stagePipe(w http.ResponseWriter, r *http.Request, v pipePage, shown string) {
 	row := v.Config
 	change := configmap.PipeDraft{File: row.File, FileHash: row.FileHash, Offset: row.Offset}
@@ -308,72 +370,83 @@ func (s *Server) stagePipe(w http.ResponseWriter, r *http.Request, v pipePage, s
 		http.Error(w, "Unknown pipe action.", http.StatusBadRequest)
 		return
 	}
-	if change.Kind != configmap.ChangeDelete {
-		block := strings.ReplaceAll(r.PostForm.Get("block"), "\r\n", "\n")
-		if len(block) > maxRawConfig {
-			v.Err = "The pipe block is too large."
-			render(w, s.log, "pipes.html", v)
-			return
-		}
-		masked, err := birdcfg.MaskConfigSecrets(block)
-		if err != nil {
-			v.Err = "The pipe block contains an invalid token."
-			render(w, s.log, "pipes.html", v)
-			return
-		}
-		v.Block = masked
-		submitted, ok := configmap.ParsePipeBlock(block)
-		switch {
-		case !ok:
-			v.Err = "Enter exactly one complete protocol pipe block."
-		case v.New && (submitted.Name == "" || submitted.Template != ""):
-			v.Err = "Give the new pipe a name and omit the from clause."
-		case v.New && slices.Contains(v.PendingCreates, submitted.Name):
-			v.Err = "A pending draft already creates this pipe. Apply or discard it under Changes first."
-		case !v.New && (submitted.Name != row.Name || submitted.Template != row.Template):
-			v.Err = "Keep the pipe name and from clause unchanged."
-		case !v.New && submitted.Body == strings.ReplaceAll(row.Body, "\r\n", "\n"):
-			v.Err = "The pipe did not change."
-		}
-		if v.Err != "" {
-			render(w, s.log, "pipes.html", v)
-			return
-		}
-		change.Body = submitted.Body
-		if v.New {
-			change.Name = submitted.Name
-		}
+	if change.Kind != configmap.ChangeDelete && !fillPipeBlockChange(r, &v, &change) {
+		render(w, s.log, "pipes.html", v)
+		return
 	}
+	outcome, err := s.savePipeChange(r, change, shown, message)
+	if err != nil {
+		s.serverError(w, "save the pipe draft", err)
+		return
+	}
+	if outcome.Revision != 0 {
+		s.flashRedirect(w, r, pipesPath, message, false)
+		return
+	}
+	v.Err = adaptiveOutcomeText(outcome)
+	render(w, s.log, "pipes.html", v)
+}
+
+func fillPipeBlockChange(r *http.Request, v *pipePage, change *configmap.PipeDraft) bool {
+	row := v.Config
+	block := strings.ReplaceAll(r.PostForm.Get("block"), "\r\n", "\n")
+	if len(block) > maxRawConfig {
+		v.Err = "The pipe block is too large."
+		return false
+	}
+	masked, err := birdcfg.MaskConfigSecrets(block)
+	if err != nil {
+		v.Err = "The pipe block contains an invalid token."
+		return false
+	}
+	v.Block = masked
+	submitted, ok := configmap.ParsePipeBlock(block)
+	switch {
+	case !ok:
+		v.Err = "Enter exactly one complete protocol pipe block."
+	case v.New && (submitted.Name == "" || submitted.Template != ""):
+		v.Err = "Give the new pipe a name and omit the from clause."
+	case v.New && slices.Contains(v.PendingCreates, submitted.Name):
+		v.Err = "A pending draft already creates this pipe. Apply or discard it under Changes first."
+	case !v.New && (submitted.Name != row.Name || submitted.Template != row.Template):
+		v.Err = "Keep the pipe name and from clause unchanged."
+	case !v.New && submitted.Body == strings.ReplaceAll(row.Body, "\r\n", "\n"):
+		v.Err = "The pipe did not change."
+	}
+	if v.Err != "" {
+		return false
+	}
+	change.Body = submitted.Body
+	if v.New {
+		change.Name = submitted.Name
+	}
+	return true
+}
+
+// savePipeChange stages and stores one pipe change after BIRD accepts the candidate.
+// A zero outcome revision carries the refusal.
+func (s *Server) savePipeChange(r *http.Request, change configmap.PipeDraft, shown, message string) (adaptiveSaveOutcome, error) {
 	fresh := configmap.Draft{Pipes: []configmap.PipeDraft{change}}
 	staged, outcome, err := s.stagedConfigChange(fresh, func(pending configmap.Draft) configmap.Draft {
 		pending.Pipes = mergeNamedDraft(pending.Pipes, change, pipeDraftKey, func(_, next configmap.PipeDraft) configmap.PipeDraft { return next })
 		return pending
 	}, &shown)
 	if err != nil {
-		s.serverError(w, "build the pipe draft", err)
-		return
+		return adaptiveSaveOutcome{}, err
 	}
 	if stagedConfigRefused(outcome) {
-		v.Err = adaptiveOutcomeText(outcome)
-	} else if masked, err := birdcfg.MaskConfigSecrets(staged.candidate.parsed.Logical); err != nil {
-		v.Err = "Could not prepare the candidate for validation."
-	} else if result := birdconf.Check(r.Context(), s.birdBinary, masked); !result.OK || result.Skipped != "" {
-		v.Err = "BIRD could not validate the candidate: " + strings.TrimSpace(result.Output+" "+result.Skipped)
-	} else {
-		outcome, err = s.saveStagedConfigChange(r, staged, func(revision int64) string {
-			return fmt.Sprintf("%s Draft revision %d.", message, revision)
-		})
-		if err != nil {
-			s.serverError(w, "save the pipe draft", err)
-			return
-		}
-		if outcome.Revision != 0 {
-			s.flashRedirect(w, r, pipesPath, message, false)
-			return
-		}
-		v.Err = adaptiveOutcomeText(outcome)
+		return outcome, nil
 	}
-	render(w, s.log, "pipes.html", v)
+	masked, err := birdcfg.MaskConfigSecrets(staged.candidate.parsed.Logical)
+	if err != nil {
+		return adaptiveSaveOutcome{Err: "Could not prepare the candidate for validation."}, nil
+	}
+	if result := birdconf.Check(r.Context(), s.birdBinary, masked); !result.OK || result.Skipped != "" {
+		return adaptiveSaveOutcome{Err: "BIRD could not validate the candidate: " + strings.TrimSpace(result.Output+" "+result.Skipped)}, nil
+	}
+	return s.saveStagedConfigChange(r, staged, func(revision int64) string {
+		return fmt.Sprintf("%s Draft revision %d.", message, revision)
+	})
 }
 
 func pipeDraftKey(change configmap.PipeDraft) string {

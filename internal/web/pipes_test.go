@@ -20,6 +20,23 @@ const testPipeBlock = `protocol pipe {
   export none;
 }`
 
+const testNamedPipeBlock = `protocol pipe P_EDGE {
+  table master4;
+  peer table t_edge;
+  export none;
+}
+`
+
+func adaptivePipeListEnv(t *testing.T) (*testEnv, string) {
+	t.Helper()
+	env, _ := newAdaptiveEnv(t)
+	const pipeFile = "edge-pipe.conf"
+	writeAdaptiveFile(t, env.confPath, adaptiveBirdConf+"ipv4 table t_edge;\ninclude \""+pipeFile+"\";\n")
+	path := filepath.Join(filepath.Dir(env.confPath), pipeFile)
+	writeAdaptiveFile(t, path, testNamedPipeBlock)
+	return env, path
+}
+
 func TestPipeRowsMatchOnlyUnambiguousAnonymousPipes(t *testing.T) {
 	anonymous := pipeConfigRow{Pipe: configmap.Pipe{Table: "master4", PeerTable: "t_edge"}}
 	named := pipeConfigRow{Pipe: configmap.Pipe{Name: "pipe2", Table: "master4", PeerTable: "t_edge"}}
@@ -119,4 +136,126 @@ func TestNewPipeStagesFromFullBlock(t *testing.T) {
 	rec := postAdaptiveForm(t, env, pipesPath+"/new", url.Values{"action": {"save"}, "block": {block}})
 	assertSeeOther(t, rec, "stage new pipe")
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bird.conf", main+"\n"+block+"\n")
+}
+
+func TestPipeListOffersEditAndStagesRemovalOfConfiguredPipes(t *testing.T) {
+	env, _ := newAdaptiveEnv(t)
+	const pipeFile = "edge-pipes.conf"
+	writeAdaptiveFile(t, env.confPath,
+		adaptiveBirdConf+"ipv4 table t_edge;\ninclude \""+pipeFile+"\";\n")
+	original := testPipeBlock + "\n\n" + testNamedPipeBlock
+	path := filepath.Join(filepath.Dir(env.confPath), pipeFile)
+	writeAdaptiveFile(t, path, original)
+	pipe1 := birdc.ProtocolSummary{Name: "pipe1", Proto: "Pipe", State: "up", Since: "15:29:44", Info: "master4 <=> t_edge"}
+	liveOnly := birdc.ProtocolSummary{Name: "pipe9", Proto: "Pipe", State: "up", Since: "15:29:45", Info: "master6 <=> t_other"}
+	env.fc.protocols = append(env.fc.protocols, pipe1, liveOnly)
+	env.fc.details[pipe1.Name] = birdc.ProtocolDetail{Summary: pipe1}
+	env.fc.details[liveOnly.Name] = birdc.ProtocolDetail{Summary: liveOnly}
+	env.srv.poller.Run(cancelledCtx())
+
+	list := env.do(t, http.MethodGet, pipesPath, nil)
+	page := list.Body.String()
+	if list.Code != http.StatusOK {
+		t.Fatalf("pipe list: code=%d body=%s", list.Code, page)
+	}
+	row := tableRowNaming(t, page, "pipe1")
+	edit := regexp.MustCompile(`href="(/policies/pipes/config/[a-f0-9]+)"`).FindStringSubmatch(row)
+	deleteAction := regexp.MustCompile(`action="(/policies/pipes/config/[a-f0-9]+/delete)"`).FindStringSubmatch(row)
+	if edit == nil || deleteAction == nil ||
+		edit[1]+"/delete" != deleteAction[1] ||
+		!strings.Contains(row, `aria-label="Edit pipe1"`) ||
+		!strings.Contains(row, `title="Stage the removal of pipe1"`) ||
+		!strings.Contains(row, `name="draftView"`) || strings.Contains(row, pipeFile) {
+		t.Fatalf("live configured pipe row lacks edit/delete actions: %s", row)
+	}
+	if liveRow := tableRowNaming(t, page, "pipe9"); strings.Contains(liveRow, "/policies/pipes/config/") ||
+		strings.Contains(liveRow, "/delete") {
+		t.Fatalf("live-only pipe row offers config actions: %s", liveRow)
+	}
+	if namedRow := tableRowNaming(t, page, "P_EDGE"); !regexp.MustCompile(`action="/policies/pipes/config/[a-f0-9]+/delete"`).MatchString(namedRow) {
+		t.Fatalf("configured named pipe row lacks its own removal action: %s", namedRow)
+	}
+	if editPage := env.do(t, http.MethodGet, edit[1], nil); editPage.Code != http.StatusOK ||
+		!strings.Contains(editPage.Body.String(), "<h1>pipe1</h1>") {
+		t.Fatalf("edit action does not open the pipe editor: code=%d body=%s", editPage.Code, editPage.Body.String())
+	}
+
+	view := draftViewField.FindStringSubmatch(page)
+	if view == nil {
+		t.Fatal("pipe list renders no draft view field")
+	}
+	rec := env.do(t, http.MethodPost, deleteAction[1], url.Values{"draftView": {view[1]}})
+	assertSeeOther(t, rec, "stage pipe removal from the list")
+	if flash := flashOf(rec); flash != "Pipe removal staged." {
+		t.Errorf("flash = %q, want the staged removal", flash)
+	}
+	draft := storedDraft(t, env)
+	if len(draft.Changes.Pipes) != 1 {
+		t.Fatalf("staged pipe changes = %+v, want one removal", draft.Changes.Pipes)
+	}
+	change := draft.Changes.Pipes[0]
+	if change.Kind != configmap.ChangeDelete || change.File != path || change.Offset != 0 ||
+		change.Name != "" || change.Body != "" {
+		t.Fatalf("staged change = %+v, want the anonymous pipe removal", change)
+	}
+	if got := readAdaptiveFile(t, path); got != original {
+		t.Errorf("staging a removal changed the config file to %q", got)
+	}
+	assertAdaptiveCandidateExact(t, env, draft.Changes, pipeFile, testNamedPipeBlock)
+
+	after := env.do(t, http.MethodGet, pipesPath, nil).Body.String()
+	removedRow := tableRowNaming(t, after, "pipe1")
+	if !strings.Contains(removedRow, "pending removal") || strings.Contains(removedRow, "/delete") ||
+		strings.Contains(removedRow, `aria-label="Edit pipe1"`) {
+		t.Fatalf("pending removal row still offers edit/delete actions: %s", removedRow)
+	}
+	if keptRow := tableRowNaming(t, after, "P_EDGE"); !strings.Contains(keptRow, "/delete") {
+		t.Fatalf("untouched configured pipe lost its removal action: %s", keptRow)
+	}
+}
+
+func TestPipeListActionsRespectReadOnlyMode(t *testing.T) {
+	env, path := adaptivePipeListEnv(t)
+	env.srv.readOnly = true
+	list := env.do(t, http.MethodGet, pipesPath, nil)
+	page := list.Body.String()
+	row := tableRowNaming(t, page, "P_EDGE")
+	link := regexp.MustCompile(`href="(/policies/pipes/config/[a-f0-9]+)"`).FindStringSubmatch(row)
+	if list.Code != http.StatusOK || link == nil || !strings.Contains(row, ">read-only</a>") ||
+		strings.Contains(row, "/delete") || strings.Contains(row, `aria-label="Edit P_EDGE"`) {
+		t.Fatalf("read-only pipe row offers edit/delete actions: %s", row)
+	}
+	view := shownDraftView(t, env, link[1])
+	rec := env.do(t, http.MethodPost, link[1]+"/delete", url.Values{"draftView": {view}})
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "read-only") {
+		t.Fatalf("read-only removal: code=%d body=%s, want 403", rec.Code, rec.Body.String())
+	}
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Fatalf("read-only removal left a draft: ok=%v err=%v", ok, err)
+	}
+	if got := readAdaptiveFile(t, path); got != testNamedPipeBlock {
+		t.Errorf("read-only removal changed the config file to %q", got)
+	}
+}
+
+func TestPipeRemovalRefusesAFormPinnedToARemoteTarget(t *testing.T) {
+	env, path := adaptivePipeListEnv(t)
+	page := env.do(t, http.MethodGet, pipesPath, nil).Body.String()
+	row := tableRowNaming(t, page, "P_EDGE")
+	deleteAction := regexp.MustCompile(`action="(/policies/pipes/config/[a-f0-9]+/delete)"`).FindStringSubmatch(row)
+	view := draftViewField.FindStringSubmatch(page)
+	if deleteAction == nil || view == nil {
+		t.Fatalf("pipe list lacks its removal form: %s", row)
+	}
+	rec := env.do(t, http.MethodPost, deleteAction[1], url.Values{"draftView": {view[1]}, "instance": {"3"}})
+	assertSeeOther(t, rec, "remote-pinned pipe removal")
+	if flash := flashOf(rec); !strings.Contains(flash, "selected router changed") {
+		t.Errorf("flash = %q, want the remote-pin refusal", flash)
+	}
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Fatalf("remote-pinned removal left a local draft: ok=%v err=%v", ok, err)
+	}
+	if got := readAdaptiveFile(t, path); got != testNamedPipeBlock {
+		t.Errorf("remote-pinned removal changed the config file to %q", got)
+	}
 }
