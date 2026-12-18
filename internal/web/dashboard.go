@@ -71,10 +71,11 @@ func (p protoRow) BGPState() string {
 // JSON body for GET /api/dashboard (see dashboardPayload), so the two can never
 // drift apart.
 type DashboardView struct {
-	Active   string       `json:"-"`
-	ReadOnly bool         `json:"readOnly"`
-	Status   birdc.Status `json:"status"`
-	LocalASN string       `json:"localASN"`
+	Active     string       `json:"-"`
+	ReadOnly   bool         `json:"readOnly"`
+	PeerImport bool         `json:"-"`
+	Status     birdc.Status `json:"status"`
+	LocalASN   string       `json:"localASN"`
 	// Protocols is every protocol BIRD reports; Sessions and Infra are the same
 	// rows split for display. The API keeps the flat list.
 	Protocols []protoRow `json:"protocols"`
@@ -211,8 +212,11 @@ func (s *Server) buildDashboardView() DashboardView {
 		UpdatedAt:   snap.UpdatedAt,
 		TotalRoutes: snap.TotalRoutes,
 	}
-	if settings, ok, err := s.store.GetSettings(); err == nil && ok && settings.LocalASN.Valid {
-		v.LocalASN = strconv.FormatInt(settings.LocalASN.Int64, 10)
+	if settings, ok, err := s.store.GetSettings(); err == nil {
+		v.PeerImport = !ok || settings.ConfigMode == store.ConfigModeNative
+		if ok && settings.LocalASN.Valid {
+			v.LocalASN = strconv.FormatInt(settings.LocalASN.Int64, 10)
+		}
 	}
 	if snap.Err != nil {
 		v.PollErr = snap.Err.Error()

@@ -147,7 +147,13 @@
 		});
 		var remote = document.body.getAttribute("data-remote") === "true";
 		if (sessions.length === 0) {
-			var actions = remote ? "" : '<p>Add a peer directly, or import sessions already present in BIRD.</p><div><a class="btn btn-primary" href="/peers/new">Add peer</a><a class="btn" href="/peers/seed">Import from BIRD</a></div>';
+			var actions = "";
+			if (!remote) {
+				var canImport = document.body.getAttribute("data-peer-import") === "true";
+				var hint = canImport ? '<p>Add a peer directly, or import sessions already present in BIRD.</p>' : "";
+				var importLink = canImport ? '<a class="btn" href="/peers/seed">Import from BIRD</a>' : "";
+				actions = hint + '<div><a class="btn btn-primary" href="/peers/new">Add peer</a>' + importLink + "</div>";
+			}
 			body.innerHTML = '<tr><td colspan="10"><div class="empty-state"><strong>No BGP sessions are running</strong>' + actions + '</div></td></tr>';
 			return;
 		}

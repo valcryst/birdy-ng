@@ -4,7 +4,7 @@
 	<title>birdy - dashboard</title>
 	{{template "head" .}}
 </head>
-<body data-remote="{{.InstanceRemote}}">
+<body data-remote="{{.InstanceRemote}}" data-peer-import="{{.PeerImport}}">
 <div class="app-shell">
 	{{template "sidebar" .}}
 	<div class="main">
@@ -70,7 +70,7 @@
 					<div class="stat-label">Model coverage</div>
 					<span class="stat-value"><span id="stat-managed">{{.SessionManaged}}</span><span class="stat-total"> / <span id="stat-model-total">{{len .Sessions}}</span></span></span>
 					<div class="stat-rule"><span class="stat-rule-fill" id="bar-managed" style="width:{{printf "%.0f" (ratio .SessionManaged (len .Sessions))}}%"></span></div>
-					{{if and .SessionUnmanaged (not .InstanceRemote)}}
+					{{if and .SessionUnmanaged .PeerImport}}
 					<a class="stat-link" href="/peers/seed"><span class="arr" aria-hidden="true">&#8599;</span><span id="model-note">{{.SessionUnmanaged}} unmanaged</span></a>
 					{{else}}
 					<span class="stat-note" id="model-note">{{if .SessionUnmanaged}}{{.SessionUnmanaged}} unmanaged{{else}}all live sessions represented{{end}}</span>
@@ -114,7 +114,7 @@
 							<td data-col="model">{{if .Configured}}<span class="badge badge-success">configured</span>{{else}}<span class="badge badge-warning">unmanaged</span>{{end}}</td>
 						</tr>
 						{{else}}
-						<tr><td colspan="10"><div class="empty-state"><span class="empty-state-icon">{{template "icon-peers"}}</span><strong>No BGP sessions are running</strong>{{if not $.InstanceRemote}}<p>Add a peer directly, or import sessions already present in BIRD.</p><div><a class="btn btn-primary" href="/peers/new">{{template "icon-plus"}}Add peer</a><a class="btn" href="/peers/seed">Import from BIRD</a></div>{{end}}</div></td></tr>
+						<tr><td colspan="10"><div class="empty-state"><span class="empty-state-icon">{{template "icon-peers"}}</span><strong>No BGP sessions are running</strong>{{if not $.InstanceRemote}}{{if $.PeerImport}}<p>Add a peer directly, or import sessions already present in BIRD.</p>{{end}}<div><a class="btn btn-primary" href="/peers/new">{{template "icon-plus"}}Add peer</a>{{if $.PeerImport}}<a class="btn" href="/peers/seed">Import from BIRD</a>{{end}}</div>{{end}}</div></td></tr>
 						{{end}}
 					</tbody>
 				</table>

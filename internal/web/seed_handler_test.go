@@ -56,6 +56,29 @@ func TestSeedCreatesPeers(t *testing.T) {
 	}
 }
 
+func TestAdaptiveModeBlocksPeerImport(t *testing.T) {
+	env := applyReady(t)
+	env.fc.details["edge_v4"] = seedDetail("edge_v4", "198.51.100.1", "64500", "65551", "external")
+	if body := env.do(t, "GET", "/", nil).Body.String(); !strings.Contains(body, `href="/peers/seed"`) {
+		t.Fatal("Native dashboard should offer import for a live peer missing from the model")
+	}
+	setAdaptiveMode(t, env)
+	for _, path := range []string{"/", "/peers"} {
+		if body := env.do(t, "GET", path, nil).Body.String(); strings.Contains(body, `href="/peers/seed"`) {
+			t.Errorf("Adaptive page %s still links to peer import", path)
+		}
+	}
+	for _, method := range []string{"GET", "POST"} {
+		rec := env.do(t, method, "/peers/seed", url.Values{"include": {"edge_v4"}, "role_edge_v4": {"upstream"}})
+		if rec.Code != 303 || rec.Header().Get("Location") != "/peers" {
+			t.Errorf("%s import: got %d, Location %q; want redirect to /peers", method, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+	if _, err := env.store.GetPeerByName("edge_v4"); err != store.ErrNotFound {
+		t.Errorf("Adaptive import changed the Native peer model: %v", err)
+	}
+}
+
 // A session already in the model is not offered for import (no duplicates).
 func TestSeedSkipsModelledSessions(t *testing.T) {
 	env := applyReady(t)

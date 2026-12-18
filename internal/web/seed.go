@@ -184,7 +184,24 @@ func (s *Server) discoverSeedRows(ctx context.Context) ([]seedRow, string) {
 	return rows, msg
 }
 
+const adaptivePeerSeedRefusal = "Import from BIRD is only available in Native mode. In Adaptive mode, use Peers to work with the BGP blocks in your configuration files."
+
+func (s *Server) allowPeerSeed(w http.ResponseWriter, r *http.Request) bool {
+	adaptive, ok := s.adaptiveConfigMode(w)
+	if !ok {
+		return false
+	}
+	if adaptive {
+		s.flashRedirect(w, r, "/peers", adaptivePeerSeedRefusal, true)
+		return false
+	}
+	return true
+}
+
 func (s *Server) handleSeedPage(w http.ResponseWriter, r *http.Request) {
+	if !s.allowPeerSeed(w, r) {
+		return
+	}
 	rows, msg := s.discoverSeedRows(r.Context())
 	templates, err := s.store.ListPeerTemplates()
 	if err != nil {
@@ -202,6 +219,9 @@ func (s *Server) handleSeedPage(w http.ResponseWriter, r *http.Request) {
 // role and everything else a template owns — is taken from the form. Sessions
 // already modelled (or gone) since the page loaded are skipped, not duplicated.
 func (s *Server) handleSeedSave(w http.ResponseWriter, r *http.Request) {
+	if !s.allowPeerSeed(w, r) {
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
