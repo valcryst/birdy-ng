@@ -161,7 +161,7 @@
 							{{end}}
 							<button class="btn btn-primary" type="submit">{{template "icon-search"}}Trace</button>
 							{{if .RIB}}
-							<dl class="trace-rib" title="BIRD's show route count, refreshed by the poller once a minute">
+							<dl class="trace-rib" title="BIRD's show route count, refreshed once a minute or sooner after large import changes">
 								{{range .RIB}}<div><dt class="mono">{{.Table}}</dt><dd><b class="mono">{{comma .Routes}}</b> routes · <b class="mono">{{comma .Networks}}</b> prefixes</dd></div>{{end}}
 							</dl>
 							{{end}}

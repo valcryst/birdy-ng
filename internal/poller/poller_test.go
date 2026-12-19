@@ -139,6 +139,48 @@ func TestRIBBaselineNeedsSixHoursOfSuccessfulCounts(t *testing.T) {
 	}
 }
 
+func TestRIBRefreshWhileEstablishedPeerFills(t *testing.T) {
+	fc := &fakeClient{
+		polls:  [][]birdc.ProtocolSummary{{bgp("edge", "up", "Established")}},
+		detail: map[string]birdc.ProtocolDetail{"edge": established(birdc.ChannelDetail{AFI: "ipv4", Table: "master4"})},
+		counts: []birdc.RouteCountEntry{{Table: "master4", Routes: 11}},
+	}
+	p := New(fc, openTestStore(t), 5*time.Second, nil)
+	start := time.Now()
+	now := start
+	p.clock = func() time.Time { return now }
+	p.poll(t.Context())
+
+	fc.detail["edge"].Channels[0].RoutesImported = 1200
+	fc.counts[0].Routes = 1211
+	now = start.Add(5 * time.Second)
+	p.poll(t.Context())
+	snap := p.Snapshot()
+	if snap.States["edge"].Imported != 1200 || snap.TotalRoutes != 11 {
+		t.Fatalf("imported = %d, RIB = %d before the recount cooldown", snap.States["edge"].Imported, snap.TotalRoutes)
+	}
+
+	now = start.Add(routeCountMinInterval)
+	p.poll(t.Context())
+	if got := p.Snapshot().RouteTables[0].Routes; got != 1211 {
+		t.Fatalf("RIB = %d after the peer filled, want 1211", got)
+	}
+
+	fc.detail["edge"].Channels[0].RoutesImported++
+	fc.counts[0].Routes++
+	now = now.Add(routeCountMinInterval)
+	p.poll(t.Context())
+	if got := p.Snapshot().TotalRoutes; got != 1211 {
+		t.Fatalf("small change forced a recount: RIB = %d, want 1211", got)
+	}
+
+	now = start.Add(routeCountMinInterval + routeCountInterval)
+	p.poll(t.Context())
+	if got := p.Snapshot().TotalRoutes; got != 1212 {
+		t.Fatalf("periodic recount gave RIB = %d, want 1212", got)
+	}
+}
+
 func TestDownPeerRetainsGroupWithoutRouteCounts(t *testing.T) {
 	detail := established(birdc.ChannelDetail{AFI: "ipv4", RoutesImported: 42}, birdc.ChannelDetail{AFI: "ipv6"})
 	detail.SessionType, detail.NeighborAS = "external", "64496"

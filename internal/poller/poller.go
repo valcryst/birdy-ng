@@ -30,6 +30,9 @@ const flapWindow = 3 * time.Minute
 // and refresh the aggregate on a slower cadence.
 const routeCountInterval = time.Minute
 
+// A full-table scan cannot run at session polling speed during a route feed.
+const routeCountMinInterval = 10 * time.Second
+
 // hiccupGrace bounds how long the poller trusts its last good reading over a
 // reply that contradicts it without explanation. While BIRD reloads its ROA
 // tables and re-validates full BGP tables, "show protocols" has come back empty,
@@ -92,7 +95,7 @@ type Snapshot struct {
 	States      map[string]ProtoState
 	TotalRoutes int // sum of RouteCountEntry.Routes across all tables
 	// RouteTables is the last "show route count" per routing table, ROA tables
-	// left out. It refreshes on routeCountInterval, not on every poll.
+	// left out. It refreshes on a slower cadence than the session state.
 	RouteTables   []birdc.RouteCountEntry
 	RouteTables6h []birdc.RouteCountEntry
 	UpdatedAt     time.Time
@@ -139,6 +142,7 @@ type Poller struct {
 	sampleRetain   time.Duration
 	lastSample     time.Time
 	lastRouteCount time.Time
+	ribImports     map[ribChannel]int
 	ribHistory     []ribReading
 	eventRetain    time.Duration
 	lastEventPrune time.Time
@@ -540,8 +544,6 @@ func (p *Poller) poll(ctx context.Context) {
 	// Publish session state before the expensive whole-RIB count. On a router
 	// carrying full tables this is the difference between seeing the BGP rows
 	// immediately and staring at an empty table until the count times out.
-	// Carry the last total forward from the snapshot captured at the top of the
-	// poll rather than deep-copying the whole snapshot a second time.
 	p.mu.Lock()
 	p.initialized = true
 	p.snap.Status, p.snap.Protocols, p.snap.States = status, protocols, next
@@ -551,7 +553,13 @@ func (p *Poller) poll(ctx context.Context) {
 	p.refreshRPKI(ctx, rpkiProtos, p.clock())
 
 	now = p.clock()
-	if p.lastRouteCount.IsZero() || now.Sub(p.lastRouteCount) >= routeCountInterval {
+	elapsed := now.Sub(p.lastRouteCount)
+	var imports map[ribChannel]int
+	if elapsed >= routeCountMinInterval {
+		imports = ribChannelImports(next)
+	}
+	if p.lastRouteCount.IsZero() || elapsed >= routeCountInterval ||
+		(imports != nil && ribImportsChanged(p.ribImports, imports)) {
 		p.lastRouteCount = now
 		totalRoutes := 0
 		if counts, err := p.client.RouteCount(ctx); err != nil {
@@ -566,6 +574,7 @@ func (p *Poller) poll(ctx context.Context) {
 				totalRoutes += c.Routes
 				tables = append(tables, c)
 			}
+			p.ribImports = imports
 			baseline := p.ribBaseline(now, tables)
 			p.mu.Lock()
 			p.snap.RouteTables6h = baseline
@@ -576,6 +585,40 @@ func (p *Poller) poll(ctx context.Context) {
 	}
 
 	p.maybeSample(next, p.clock())
+}
+
+type ribChannel struct {
+	protocol, afi, table string
+}
+
+func ribChannelImports(states map[string]ProtoState) map[ribChannel]int {
+	imports := make(map[ribChannel]int)
+	for name, state := range states {
+		for _, ch := range state.Channels {
+			if ch.RoutesImported > 0 {
+				imports[ribChannel{name, ch.AFI, ch.Table}] += ch.RoutesImported
+			}
+		}
+	}
+	return imports
+}
+
+func ribImportsChanged(before, after map[ribChannel]int) bool {
+	// Compare with the last successful count so gradual changes can add up,
+	// without letting background churn on full feeds trigger constant scans.
+	const minChange = 32
+	for channel, n := range after {
+		old := before[channel]
+		if max(n-old, old-n) >= max(minChange, old/10) {
+			return true
+		}
+	}
+	for channel, n := range before {
+		if n >= minChange && after[channel] == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 type ribReading struct {
