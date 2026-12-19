@@ -65,9 +65,7 @@ func (field adaptiveChannelFilterField) CustomPolicyChoice(choices []adaptivePol
 	})
 }
 
-// Choices drops the filters a body marker puts in another channel direction, so the
-// select never offers an assignment the updater refuses. A value the file already
-// carries still shows up: CustomPolicyChoice adds it, whatever marker it states.
+// Keep an existing assignment visible even if the updater would refuse it today.
 func (field adaptiveChannelFilterField) Choices(choices []adaptivePolicyChoice) []adaptivePolicyChoice {
 	return adaptivePolicyChoicesFor(choices, field.Family, field.Direction)
 }
@@ -87,6 +85,9 @@ func adaptivePolicyChoicesFor(choices []adaptivePolicyChoice, family, direction 
 func adaptiveFilterChannelProblem(marker configmap.FilterChannelMarker, family, direction string) string {
 	if marker.Fits(family, direction) {
 		return ""
+	}
+	if !marker.Stated {
+		return "The filter checks the current route against an " + marker.Family + " ROA table."
 	}
 	if marker.Family == "" || marker.Direction == "" {
 		return "The filter's body marker names no channel direction birdy can read, so it cannot be assigned here."

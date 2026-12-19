@@ -466,6 +466,63 @@ protocol bgp P {
 }
 `
 
+func TestApplyDraftPeerChannelReadsROAFamilyWithoutMarker(t *testing.T) {
+	const config = `roa4 table origins;
+roa6 table other_origins;
+
+filter check_v6 {
+  if roa_check(origins, net, bgp_path.last) = ROA_INVALID then bgp_community.add((65000, 1));
+  accept;
+}
+
+filter explicit_prefix {
+  if roa_check(origins, 192.0.2.0/24, bgp_path.last) = ROA_INVALID then reject;
+  accept;
+}
+
+filter checks_both {
+  if roa_check(origins) = ROA_INVALID then reject;
+  if roa_check(other_origins) = ROA_INVALID then reject;
+  accept;
+}
+
+protocol bgp P {
+  local as 65000;
+  neighbor 192.0.2.1 as 65001;
+  ipv4 { import none; export none; };
+  ipv6 { import none; export none; };
+}
+`
+	parsed, root := parseConfigFiles(t, birdConf(config))
+	channels := configmap.FilterChannelMarkers(parsed)
+	for _, tc := range []struct{ name, family, direction string }{
+		{"check_v6", "ipv4", "export"},
+		{"explicit_prefix", "ipv6", "import"},
+		{"checks_both", "ipv6", "import"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if !channels[tc.name].Fits(tc.family, tc.direction) {
+				t.Fatalf("%s is not offered for %s %s", tc.name, tc.family, tc.direction)
+			}
+			channel := configmap.ChannelDraft{Family: tc.family}
+			if tc.direction == "export" {
+				channel.Export = namedFilter(tc.name)
+			} else {
+				channel.Import = namedFilter(tc.name)
+			}
+			got := applyDraft(t, parsed, root, channelDraftFor("P", channel))["bird.conf"]
+			if !strings.Contains(got, tc.direction+" filter "+tc.name+";") {
+				t.Fatalf("assignment is missing:\n%s", got)
+			}
+		})
+	}
+	if channels["check_v6"].Fits("ipv6", "import") {
+		t.Error("the IPv4 ROA check is offered on IPv6")
+	}
+	assertRefused(t, parsed, channelDraftFor("P", configmap.ChannelDraft{Family: "ipv6", Import: namedFilter("check_v6")}),
+		"the policy checks the current route against a ROA table for the other address family")
+}
+
 func namedFilter(name string) *configmap.ChannelFilterRef {
 	return &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: name}
 }

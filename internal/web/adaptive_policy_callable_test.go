@@ -45,7 +45,6 @@ func TestAdaptivePolicyBuilderStagesCallableFunctionsOnlyWhenAsked(t *testing.T)
 		t.Errorf("staged function = %+v, want a create of CUST_IN_v4 with () -> bool", function)
 	}
 	for _, want := range []string{
-		"# birdy-channel: ipv4 import",
 		"if ! (net ~ ALLOW_V4) then return false;",
 		"dest = RTD_BLACKHOLE;\n\t\treturn true;",
 		"bgp_community.add((64500, 100));\n\treturn true;",
@@ -54,7 +53,8 @@ func TestAdaptivePolicyBuilderStagesCallableFunctionsOnlyWhenAsked(t *testing.T)
 			t.Errorf("function body lacks %q:\n%s", want, *function.Body)
 		}
 	}
-	if !strings.Contains(v.Preview, "function CUST_IN_v4() -> bool {") || strings.Contains(v.Preview, "filter ") {
+	if !strings.Contains(v.Preview, "function CUST_IN_v4() -> bool {") || strings.Contains(v.Preview, "filter ") ||
+		strings.Contains(v.Preview, "# birdy-channel:") || strings.Contains(*function.Body, "# birdy-channel:") {
 		t.Errorf("preview does not show the functions:\n%s", v.Preview)
 	}
 }

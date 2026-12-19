@@ -20,12 +20,8 @@ func writeROARejectVeto(d decisionOutput, fam family) {
 	fmt.Fprintf(d, "\tif roa_check(%s, net, bgp_path.last) = ROA_INVALID then %s\n", fam.roaTable, d.reject("RPKI invalid"))
 }
 
-// writeROALogTag writes the log-only form of route-origin validation: an invalid
-// route keeps flowing, carrying a community its operator can count before
-// deciding to drop it. It stamps without removing the copy a route already
-// carries, so a caller that must not accept a peer's copy deletes it first.
+// Callers that count only local verdicts must strip a peer's copy first.
 func writeROALogTag(b *strings.Builder, fam family, attr, expr string) {
-	b.WriteString("\t# log only: invalid routes are tagged, not dropped\n")
 	fmt.Fprintf(b, "\tif roa_check(%s, net, bgp_path.last) = ROA_INVALID then %s.add(%s);\n", fam.roaTable, attr, expr)
 }
 

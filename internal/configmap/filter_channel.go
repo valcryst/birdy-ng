@@ -8,53 +8,47 @@ import (
 
 const filterChannelMarkerPrefix = "# birdy-channel: "
 
-// FilterChannelComment pins a generated filter to one channel without relying on its name.
-func FilterChannelComment(family, direction string) string {
-	return filterChannelMarkerPrefix + family + " " + direction
-}
-
-// FilterChannelMarker is the channel direction a generated policy filter states for
-// itself. The statement lives in the body, so an assignment never reads a channel out
-// of a filter name: a name is free text an operator picked.
+// Legacy assignments still honor an explicit marker; new policies rely on BIRD code.
 type FilterChannelMarker struct {
-	// Family is "ipv4" or "ipv6", Direction "import" or "export". Both are empty when
-	// the body states the marker without a channel birdy can read.
 	Family    string
 	Direction string
-	// Stated reports whether the body carries the marker. A hand-written filter
-	// states none and stays assignable to every channel.
-	Stated bool
+	Stated    bool // An unreadable legacy marker has Stated set but no family or direction.
 }
 
-// Fits reports whether the marker leaves the filter assignable to a channel
-// direction. A filter that states no marker fits all of them.
 func (m FilterChannelMarker) Fits(family, direction string) bool {
-	return !m.Stated || (m.Family == family && m.Direction == direction)
+	if m.Stated {
+		return m.Family == family && m.Direction == direction
+	}
+	return m.Family == "" || m.Family == family
 }
 
-// FilterChannelMarkers reads the marker of every filter the config declares, keyed by
-// symbol. A name declared more than once is left out: a draft cannot reference it,
-// see PeerFilterNames.
 func FilterChannelMarkers(parsed *birdcfg.ParsedConfig) map[string]FilterChannelMarker {
+	return policyChannels(parsed, declareFilter)
+}
+
+func FunctionChannels(parsed *birdcfg.ParsedConfig) map[string]FilterChannelMarker {
+	return policyChannels(parsed, declareFunction)
+}
+
+func policyChannels(parsed *birdcfg.ParsedConfig, kind declarationKind) map[string]FilterChannelMarker {
 	index, err := newConfigIndex(parsed)
 	if err != nil {
 		return nil
 	}
-	markers := make(map[string]FilterChannelMarker, len(index.decls))
+	channels := make(map[string]FilterChannelMarker)
 	for key, refs := range index.decls {
-		if key.kind != declareFilter || len(refs) != 1 {
-			continue
+		if key.kind == kind && len(refs) == 1 {
+			channels[key.name] = index.policyChannel(refs[0])
 		}
-		markers[key.name] = filterChannelMarker(refs[0])
 	}
-	return markers
+	return channels
 }
 
-// filterChannelMarker reads the marker from the first line of the body that carries
-// text. A body whose first text is anything else states none, so a comment deeper in
-// the body cannot claim a channel.
-func filterChannelMarker(ref blockRef) FilterChannelMarker {
-	return bodyChannelMarker(filterBodyText(ref.source(), ref.node))
+func (i *configIndex) policyChannel(ref blockRef) FilterChannelMarker {
+	if marker := bodyChannelMarker(filterBodyText(ref.source(), ref.node)); marker.Stated {
+		return marker
+	}
+	return FilterChannelMarker{Family: i.roaPolicyFamily(ref.node)}
 }
 
 func bodyChannelMarker(body string) FilterChannelMarker {
@@ -76,12 +70,12 @@ func parseFilterChannelMarker(line string) FilterChannelMarker {
 	return FilterChannelMarker{Family: words[0], Direction: words[1], Stated: true}
 }
 
-// filterChannelRefusal names why a channel direction may not reference the filter,
-// or "" when it may. The marker decides, never the filter's name.
 func filterChannelRefusal(marker FilterChannelMarker, family, direction string) string {
 	switch {
 	case marker.Fits(family, direction):
 		return ""
+	case !marker.Stated:
+		return reasonFilterROAFamily
 	case marker.Family == "" || marker.Direction == "":
 		return reasonFilterMarker
 	}

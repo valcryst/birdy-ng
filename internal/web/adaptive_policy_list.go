@@ -98,10 +98,8 @@ func pagedPolicySections(r *http.Request, sections []adaptivePolicySection) []ad
 	return sections
 }
 
-// adaptivePolicySections files every declared filter under the direction its body
-// marker states. A filter without a readable marker goes where the peers already
-// use it, and stays uncategorized when they use it both ways or not at all: a
-// name is free text, so it never decides.
+// A free-standing BIRD filter is not tied to import or export. Without a legacy
+// marker, only an actual peer assignment provides direction.
 func adaptivePolicySections(source adaptiveConfig, pending configmap.Draft) []adaptivePolicySection {
 	projection := configmap.ProjectConfig(source.parsed)
 	markers := configmap.FilterChannelMarkers(source.parsed)

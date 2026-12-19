@@ -378,7 +378,6 @@ func StructuredROATablesMissing(spec StructuredPolicy) []string {
 }
 
 func writeStructuredBody(d decisionOutput, spec StructuredPolicy, fam family) {
-	fmt.Fprintf(d, "\t%s\n", configmap.FilterChannelComment(fam.channel, spec.Direction))
 	if spec.Direction == store.DirImport {
 		writeStructuredImportBody(d, spec, fam)
 	} else {

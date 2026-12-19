@@ -175,7 +175,7 @@ func (u *draftBuilder) resolveChainFunction(object, field, name, family, directi
 			u.block(object, field, reasonChainFunction, refs[0].node.Span)
 			return false
 		}
-		if reason := filterChannelRefusal(function.ChannelMarker(), family, direction); reason != "" {
+		if reason := filterChannelRefusal(u.index.policyChannel(refs[0]), family, direction); reason != "" {
 			u.block(object, field, reason, refs[0].node.Span)
 			return false
 		}
@@ -291,8 +291,7 @@ type filterBinding struct {
 // resolveFilter reports whether the config declares the one filter a channel
 // may reference from the reading position limit, and records why the reference
 // cannot be written otherwise. BIRD resolves a filter name where the statement
-// stands, so the filter has to come first in the order BIRD reads the files. A
-// filter that states a channel direction of its own fits only that one.
+// stands, so the filter has to come first in the order BIRD reads the files.
 func (u *draftBuilder) resolveFilter(b filterBinding) bool {
 	refs := u.index.blocks(declaration{kind: declareFilter, name: b.name})
 	switch len(refs) {
@@ -301,7 +300,7 @@ func (u *draftBuilder) resolveFilter(b filterBinding) bool {
 			u.block(b.object, b.field, reasonFilterForward, refs[0].node.Span)
 			return false
 		}
-		if reason := filterChannelRefusal(filterChannelMarker(refs[0]), b.family, b.direction); reason != "" {
+		if reason := filterChannelRefusal(u.index.policyChannel(refs[0]), b.family, b.direction); reason != "" {
 			u.block(b.object, b.field, reason, refs[0].node.Span)
 			return false
 		}

@@ -61,9 +61,10 @@ func newBGPTemplateCatalog(files []*birdcfg.File) bgpTemplateCatalog {
 	projection := configmap.ProjectConfig(parsed)
 	declared := configmap.ConfigDeclarationCounts(files)
 	var catalog bgpTemplateCatalog
+	functionChannels := configmap.FunctionChannels(parsed)
 	for _, function := range projection.Functions {
 		if declared[function.Name] == 1 && function.CallableBool() {
-			catalog.Functions = append(catalog.Functions, bgpTemplateFunction{Name: function.Name, Marker: function.ChannelMarker()})
+			catalog.Functions = append(catalog.Functions, bgpTemplateFunction{Name: function.Name, Marker: functionChannels[function.Name]})
 		}
 	}
 	markers := configmap.FilterChannelMarkers(parsed)

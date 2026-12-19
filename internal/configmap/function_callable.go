@@ -52,12 +52,6 @@ func (f Function) CallableBool() bool {
 	return ok && signature.Params == 0 && signature.ReturnType == "bool"
 }
 
-// ChannelMarker is the channel direction the function body states for itself, read
-// the way a filter's is: only the first line of text counts.
-func (f Function) ChannelMarker() FilterChannelMarker {
-	return bodyChannelMarker(f.Text)
-}
-
 // FunctionCallAt reports a name directly followed by an opening parenthesis and not
 // reached through a dot, which is a member access rather than a function.
 func FunctionCallAt(tokens []birdcfg.Token, at int) bool {

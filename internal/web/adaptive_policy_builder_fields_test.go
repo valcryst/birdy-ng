@@ -189,12 +189,25 @@ func TestAdaptivePolicyBuilderRendersOneFilterPerFamily(t *testing.T) {
 		!strings.Contains(v.Preview, "filter LAB_IN_v6\n{") {
 		t.Errorf("Preview does not open with the define and both filters:\n%s", v.Preview)
 	}
+	for _, source := range []string{v.Preview, v4, v6} {
+		if strings.Contains(source, "# birdy-channel:") || strings.Contains(source, "# log only:") {
+			t.Errorf("unexpected generated comment:\n%s", source)
+		}
+	}
 	parsed, diagnostics := birdcfg.ParseFile("policy builder preview", v.Preview)
 	if len(diagnostics) != 0 {
 		t.Fatalf("the preview does not parse: %s\n%s", diagnostics[0].String(), v.Preview)
 	}
 	if len(parsed.Nodes) != 3 {
 		t.Errorf("the preview holds %d statements, want the define and both filters", len(parsed.Nodes))
+	}
+	file, diagnostics := birdcfg.ParseFile("policy config", "roa4 table rpki4;\nroa6 table rpki6;\n"+v.Preview)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse policy config: %v", diagnostics)
+	}
+	channels := configmap.FilterChannelMarkers(&birdcfg.ParsedConfig{Root: file, Files: []*birdcfg.File{file}})
+	if channels["LAB_IN_v4"].Family != "ipv4" || channels["LAB_IN_v6"].Family != "ipv6" {
+		t.Errorf("reloaded policies do not match their ROA tables: %v", channels)
 	}
 }
 
