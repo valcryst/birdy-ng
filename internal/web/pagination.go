@@ -2,8 +2,10 @@ package web
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 )
 
@@ -44,6 +46,10 @@ type Pager struct {
 	Shown   int // rows on this page
 	Total   int // TotalUnknown when the total cannot be counted cheaply
 	HasMore bool
+
+	// rangeSummary keeps Summary at the row range a known total would otherwise
+	// extend with "of N".
+	rangeSummary bool
 
 	path  string
 	param string // the query parameter carrying this table's offset
@@ -86,12 +92,12 @@ func newPagerNamed(r *http.Request, param string, offset, limit, shown, total in
 // pagerFor is newPager for an in-memory listing: it takes the full slice length as
 // the total and works out what is on this page.
 func pagerFor(r *http.Request, offset, limit, shown, total int) Pager {
-	return newPager(r, offset, limit, shown, total, offset+shown < total)
+	return newPager(r, offset, limit, shown, total, shown < total-offset)
 }
 
 // pagerForNamed is pagerFor on a page with more than one paginated table.
 func pagerForNamed(r *http.Request, param string, offset, limit, shown, total int) Pager {
-	return newPagerNamed(r, param, offset, limit, shown, total, offset+shown < total)
+	return newPagerNamed(r, param, offset, limit, shown, total, shown < total-offset)
 }
 
 // pageSlice cuts one page out of a list already held in memory. Small tables — the
@@ -143,27 +149,36 @@ func (p Pager) Show() bool {
 func (p Pager) TotalKnown() bool { return p.Total != TotalUnknown }
 
 // FirstRow / LastRow are 1-based and inclusive; zero on an empty page. Templates
-// cannot do arithmetic, so it happens here.
+// cannot do arithmetic, so it happens here. Saturating, because the offset is
+// user input.
 func (p Pager) FirstRow() int {
 	if p.Shown == 0 {
 		return 0
 	}
-	return p.Offset + 1
+	return saturatingAdd(p.Offset, 1)
 }
 
 func (p Pager) LastRow() int {
 	if p.Shown == 0 {
 		return 0
 	}
-	return p.Offset + p.Shown
+	return saturatingAdd(p.Offset, p.Shown)
 }
 
-// Page is the 1-based number of the page being shown.
-func (p Pager) Page() int {
-	if p.Limit <= 0 {
-		return 1
+func saturatingAdd(a, b int) int {
+	if a > math.MaxInt-b {
+		return math.MaxInt
 	}
-	return p.Offset/p.Limit + 1
+	return a + b
+}
+
+// pageIndex is the 0-based page. Links work on it rather than Page so that the
+// last representable page can still be addressed without wrapping.
+func (p Pager) pageIndex() int {
+	if p.Limit <= 0 {
+		return 0
+	}
+	return p.Offset / p.Limit
 }
 
 // TotalPages is 0 when the total is unknown.
@@ -171,10 +186,14 @@ func (p Pager) TotalPages() int {
 	if !p.TotalKnown() || p.Limit <= 0 {
 		return 0
 	}
-	return max(1, (p.Total+p.Limit-1)/p.Limit)
+	pages := p.Total / p.Limit
+	if p.Total%p.Limit > 0 {
+		pages++
+	}
+	return max(1, pages)
 }
 
-func (p Pager) link(page int) string {
+func (p Pager) link(index int) string {
 	q := url.Values{}
 	for k, vs := range p.query {
 		q[k] = vs
@@ -183,7 +202,7 @@ func (p Pager) link(page int) string {
 	if param == "" {
 		param = "offset"
 	}
-	q.Set(param, strconv.Itoa((page-1)*p.Limit))
+	q.Set(param, strconv.Itoa(index*p.Limit))
 	q.Set("limit", strconv.Itoa(p.Limit))
 	return p.path + "?" + q.Encode()
 }
@@ -191,17 +210,18 @@ func (p Pager) link(page int) string {
 // PrevLink / NextLink are empty when there is nowhere to go, so the template can
 // simply test them.
 func (p Pager) PrevLink() string {
-	if p.Page() <= 1 {
+	if p.pageIndex() == 0 {
 		return ""
 	}
-	return p.link(p.Page() - 1)
+	return p.link(p.pageIndex() - 1)
 }
 
 func (p Pager) NextLink() string {
-	if !p.HasMore {
+	idx := p.pageIndex()
+	if !p.HasMore || p.Limit <= 0 || idx == math.MaxInt || idx+1 > math.MaxInt/p.Limit {
 		return ""
 	}
-	return p.link(p.Page() + 1)
+	return p.link(idx + 1)
 }
 
 // pagerWindow is how many numbered pages sit either side of the current one before
@@ -212,41 +232,54 @@ const pagerWindow = 2
 // one, the last page, and ellipses for the gaps. Jumping straight to a page is the
 // thing prev/next cannot do, and the reason this exists.
 //
-// When the total is unknown, the last page is unknowable too, so it offers what it
-// can prove: page 1 through the next page, and no jump to the end.
+// When the total is unknown the end is unknowable, so only pages already behind
+// the current one are listed, and the current one reads "Page N" instead of a bare
+// number that would imply a count. The first page stays a direct link so a deep or
+// out-of-range page is never a dead end; Next covers the page ahead.
+//
+// Only the wanted pages are visited, never the range up to the last page: a
+// remote total is untrusted and can be arbitrarily large.
 func (p Pager) Links() []PageLink {
-	cur, last := p.Page(), p.TotalPages()
-	if last == 0 { // unknown total: we know pages up to the next one exists
-		last = cur
-		if p.HasMore {
-			last = cur + 1
+	cur := p.pageIndex()
+	known := p.TotalKnown()
+	// anchor is the page the window centres on: an offset past a known total
+	// falls back to the last page so no link points at a page that does not exist.
+	anchor := cur
+	last := 0
+	if known {
+		last = p.TotalPages() - 1
+		if last <= 0 && cur == 0 {
+			return nil
 		}
+		anchor = min(cur, last)
 	}
-	if last <= 1 {
-		return nil
-	}
-
-	want := map[int]bool{1: true, last: true, cur: true}
+	wanted := []int{0, anchor}
 	for i := 1; i <= pagerWindow; i++ {
-		if cur-i >= 1 {
-			want[cur-i] = true
-		}
-		if cur+i <= last {
-			want[cur+i] = true
+		if anchor-i >= 0 {
+			wanted = append(wanted, anchor-i)
 		}
 	}
+	if known {
+		wanted = append(wanted, last)
+		for i := 1; i <= pagerWindow; i++ {
+			if anchor <= last-i {
+				wanted = append(wanted, anchor+i)
+			}
+		}
+	}
+	slices.Sort(wanted)
+	wanted = slices.Compact(wanted)
 
 	var out []PageLink
-	prev := 0
-	for n := 1; n <= last; n++ {
-		if !want[n] {
-			continue
-		}
-		if prev != 0 && n != prev+1 {
+	for i, n := range wanted {
+		if i > 0 && n != wanted[i-1]+1 {
 			out = append(out, PageLink{Ellipsis: true, Label: "…"})
 		}
-		out = append(out, PageLink{Label: strconv.Itoa(n), URL: p.link(n), Current: n == cur})
-		prev = n
+		label := strconv.FormatUint(uint64(n)+1, 10)
+		if n == cur && !known {
+			label = "Page " + label
+		}
+		out = append(out, PageLink{Label: label, URL: p.link(n), Current: n == cur})
 	}
 	return out
 }
@@ -257,7 +290,7 @@ func (p Pager) Summary() string {
 	if p.Shown == 0 {
 		return "no rows"
 	}
-	if p.TotalKnown() {
+	if p.TotalKnown() && !p.rangeSummary {
 		return fmt.Sprintf("rows %d–%d of %s", p.FirstRow(), p.LastRow(), comma(p.Total))
 	}
 	if p.HasMore {

@@ -8,7 +8,18 @@
   const options = document.getElementById('lg-peer-options');
   const status = picker.querySelector('[role="status"]');
   const supportsPicker = typeof picker.showPopover === 'function';
-  let peerQuery;
+  const queryKinds = {
+    for: { group: 'for', label: 'Prefix or IP', placeholder: 'e.g. 192.0.2.0/24 or 8.8.8.8' },
+    origin: { group: 'origin', label: 'Origin ASN', placeholder: 'e.g. 64496' },
+    transit: { group: 'transit', label: 'Intermediate ASN', placeholder: 'e.g. 64496' },
+    protocol: { group: 'peer', label: 'Peer name', placeholder: 'Select or type a peer' },
+    export: { group: 'peer', label: 'Peer name', placeholder: 'Select or type a peer' },
+    noexport: { group: 'peer', label: 'Peer name', placeholder: 'Select or type a peer' },
+  };
+  const excludeField = form.querySelector('.lg-query-exclude');
+  const exclude = form.elements.exclude_transit;
+  let current;
+  // Targets are kept per group so a peer name does not leak into an ASN query.
   const values = new Map();
   let peers;
   let loading = false;
@@ -28,18 +39,26 @@
     target.removeAttribute('aria-activedescendant');
   }
 
+  function isPeerQuery() {
+    return current?.group === 'peer';
+  }
+
   function syncQuery() {
-    const next = form.elements.type.value !== 'for';
-    if (peerQuery === next) return;
-    if (peerQuery !== undefined) {
-      values.set(peerQuery, target.value);
-      target.value = values.get(next) || '';
+    const next = queryKinds[form.elements.type.value] ?? queryKinds.for;
+    if (current?.group === next.group) return;
+    if (current) {
+      values.set(current.group, target.value);
+      target.value = values.get(next.group) || '';
     }
-    peerQuery = next;
-    label.textContent = next ? 'Peer name' : 'Prefix or IP';
-    target.placeholder = next ? 'Select or type a peer' : 'e.g. 192.0.2.0/24 or 8.8.8.8';
+    current = next;
+    label.textContent = next.label;
+    target.placeholder = next.placeholder;
+    // A disabled input is not submitted, so a stale exclusion cannot filter an ASN or peer query.
+    const prefixQuery = next.group === 'for';
+    if (excludeField) excludeField.hidden = !prefixQuery;
+    if (exclude) exclude.disabled = !prefixQuery;
     if (!supportsPicker) return;
-    if (next) {
+    if (isPeerQuery()) {
       target.setAttribute('role', 'combobox');
       target.setAttribute('aria-autocomplete', 'list');
       target.setAttribute('aria-controls', options.id);
@@ -102,7 +121,7 @@
   }
 
   function openPicker(query) {
-    if (!peerQuery || !supportsPicker) return;
+    if (!isPeerQuery() || !supportsPicker) return;
     filter = query.trim().toLowerCase();
     if (!isOpen()) {
       if (!peers && !loading) loadPeers();
@@ -135,7 +154,7 @@
   target.addEventListener('input', () => openPicker(target.value));
   target.addEventListener('blur', closePicker);
   target.addEventListener('keydown', (event) => {
-    if (!peerQuery || event.isComposing) return;
+    if (!isPeerQuery() || event.isComposing) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       if (!isOpen()) openPicker('');
       if (!matches.length) return;
@@ -184,6 +203,9 @@
   const search = document.getElementById('topbar-search-input');
   const count = document.getElementById('lg-route-count');
   const empty = document.getElementById('lg-no-filter-matches');
+  const total = count.dataset.total === '' ? null : Number(count.dataset.total);
+  const family = count.dataset.family || 'ipv4+ipv6';
+  const number = new Intl.NumberFormat('en');
 
   for (const select of filters) {
     const values = new Set(routes.map(({ row }) => row.dataset[select.dataset.routeFilter]).filter(Boolean));
@@ -205,7 +227,15 @@
       card.hidden = visible === 0;
       shown += visible;
     }
-    count.textContent = `${shown} of ${routes.length} on this page`;
+    // The server total only describes the whole query; a browser-side filter narrows this page alone, so it is reported separately.
+    const filtered = shown !== routes.length;
+    if (!filtered) {
+      count.textContent = total === null ? `${number.format(routes.length)} routes on this page (${family})` :
+        `${number.format(routes.length)} of ${number.format(total)} (${family})`;
+    } else {
+      count.textContent = `${number.format(shown)} of ${number.format(routes.length)} shown on this page` +
+        (total === null ? ` (${family})` : ` · ${number.format(total)} total (${family})`);
+    }
     empty.hidden = shown !== 0;
   }
 
@@ -217,4 +247,37 @@
   window.addEventListener('pageshow', applyFilters);
   applyFilters();
   controls.hidden = false;
+})();
+
+(() => {
+  const form = document.querySelector('.trace-form');
+  if (!form) return;
+
+  const target = document.getElementById('trace-target');
+  const label = document.getElementById('trace-target-label');
+  const transitField = form.querySelector('.trace-transit-field');
+  const transit = form.elements.transit;
+  const values = new Map();
+  let asnQuery;
+
+  function syncTraceQuery() {
+    const next = form.elements.type.value === 'origin';
+    if (asnQuery === next) return;
+    if (asnQuery !== undefined) {
+      values.set(asnQuery, target.value);
+      target.value = values.get(next) || '';
+    }
+    asnQuery = next;
+    label.textContent = next ? 'ASN' : 'Prefix or IP address';
+    target.placeholder = next ? 'an AS number, e.g. 64496' : 'a prefix or an IP address';
+    // A disabled input is not submitted, so a hidden transit ASN cannot narrow a prefix trace.
+    transitField.hidden = !next;
+    transit.disabled = !next;
+  }
+
+  form.addEventListener('change', (event) => {
+    if (event.target.name === 'type') syncTraceQuery();
+  });
+  window.addEventListener('pageshow', syncTraceQuery);
+  syncTraceQuery();
 })();

@@ -4,19 +4,24 @@
 .lg-query-entry { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); min-width: 0; }
 .lg-query-picker { min-width: 0; margin: 0; padding: 0; border: 0; }
 .lg-query-picker legend { padding: 0; margin-bottom: 4px; font-size: var(--fs-sm); font-weight: 500; }
-.lg-query-options .btn { position: relative; margin: 0; white-space: normal; }
+/* One explicit size for both pickers; 24px is the accessible minimum target, so min-height must not drop below it. */
+.lg-query-options .btn { position: relative; margin: 0; white-space: normal; box-sizing: border-box; min-height: 24px; gap: 6px; padding: 2px 8px; font-size: 0.71875rem; }
 .lg-query-options .btn svg { width: 12px; height: 12px; }
 .lg-query-options .btn:has(:focus-visible) { outline: 2px solid var(--primary-deep); outline-offset: 2px; }
 .lg-query-options .btn:not(:has(:checked)) svg { display: none; }
 .lg-query-icon { width: 12px; height: 12px; flex: none; background: currentColor; mask: var(--query-icon) center / contain no-repeat; }
 .lg-query-options .btn:has([value="for"]) { --query-icon: url("/static/icons/prefix.svg"); }
+.lg-query-options .btn:has([value="origin"]) { --query-icon: url("/static/icons/origin.svg"); }
+.lg-query-options .btn:has([value="transit"]) { --query-icon: url("/static/icons/transit.svg"); }
 .lg-query-options .btn:has([value="protocol"]) { --query-icon: url("/static/icons/import.svg"); }
 .lg-query-options .btn:has([value="export"]) { --query-icon: url("/static/icons/export.svg"); }
 .lg-query-options .btn:has([value="noexport"]) { --query-icon: url("/static/icons/warning.svg"); }
 .lg-query-target { width: 280px; min-width: 0; margin: 0; }
 .lg-query-family { width: 150px; min-width: 0; margin: 0; }
+.lg-query-exclude { width: 180px; min-width: 0; margin: 0; }
+.lg-query-exclude[hidden], .trace-transit-field[hidden] { display: none; }
 .lg-query-entry :is(.btn, .check) { flex: none; }
-.lg-query-entry :is(.lg-query-target input[type=text], .lg-query-family select, .btn, .check) { min-height: max(var(--control-height), 35px); }
+.lg-query-entry :is(.lg-query-target input[type=text], .lg-query-exclude input[type=text], .lg-query-family select, .btn, .check) { min-height: max(var(--control-height), 35px); }
 .lg-query-entry .check { margin-inline-start: var(--space-1); }
 @container lg-routes (max-width: 430px) {
 	.lg-query-target { flex: 1 1 calc(100% - 6rem); max-width: 280px; }
@@ -42,9 +47,11 @@
 .trace-form { display: flex; gap: var(--space-3); align-items: flex-end; flex-wrap: wrap; }
 .trace-form .field { margin: 0; }
 .trace-form .trace-target-field { flex: 0 1 26rem; min-width: 240px; }
+.trace-form .trace-query-picker { flex: 1 1 100%; }
+.trace-form .trace-transit-field { flex: 0 1 180px; min-width: 150px; }
 .trace-form .trace-table-field { flex: 0 1 220px; min-width: 180px; }
-/* Both labels get the help button's row height, so they stay level. */
-.trace-form label { display: flex; align-items: center; min-height: 22px; }
+/* Field labels get the help button's row height so they stay level; the query-type buttons are labels too and keep their own height. */
+.trace-form :is(.field > label, .trace-label-row label) { display: flex; align-items: center; min-height: 22px; }
 .trace-label-row { display: flex; align-items: center; gap: 2px; margin-bottom: 4px; }
 .trace-label-row label { margin: 0; }
 .trace-label-row .help-button { width: 22px; height: 22px; }
@@ -169,6 +176,9 @@
 .trace-table-label {
 	padding: 6px var(--card-gutter); background: var(--thead-bg); color: var(--thead-text); font-size: var(--fs-xs);
 }
+.trace-families { margin: 0; padding: 10px var(--card-gutter); display: flex; flex-wrap: wrap; gap: var(--space-2) 24px; }
+.trace-families dt { font-size: var(--fs-xs); color: var(--text-muted); }
+.trace-families dd { margin: 0; font-size: var(--fs-sm); }
 .trace-route {
 	display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2);
 	align-items: start; padding: 10px var(--card-gutter);

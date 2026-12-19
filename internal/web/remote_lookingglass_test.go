@@ -123,7 +123,7 @@ func TestRemoteLookingGlassForwardsTheQueryAndNothingElse(t *testing.T) {
 	default:
 	}
 	want := url.Values{
-		"type": {"protocol"}, "target": {"remote_v4"}, "all": {"1"}, "offset": {"50"}, "limit": {"10"},
+		"type": {"protocol"}, "target": {"remote_v4"}, "all": {"1"}, "offset": {"50"}, "limit": {"10"}, "total": {"1"},
 	}
 	if encoded := got.Encode(); encoded != want.Encode() {
 		t.Errorf("the target was asked %q, want %q", encoded, want.Encode())
@@ -150,7 +150,7 @@ func TestRemoteLookingGlassFamilyFilterStaysInPager(t *testing.T) {
 	}
 	wantQuery := url.Values{
 		"type": {"protocol"}, "target": {"remote_v4"}, "family": {"ipv6"},
-		"all": {"1"}, "offset": {"50"}, "limit": {"10"},
+		"all": {"1"}, "offset": {"50"}, "limit": {"10"}, "total": {"1"},
 	}
 	select {
 	case got := <-queries:
@@ -288,7 +288,7 @@ func TestRemoteLookingGlassPagesTheTargetsRoutes(t *testing.T) {
 	for _, want := range []string{
 		`href="/lg?limit=50&amp;offset=0&amp;target=remote_v4&amp;type=protocol"`,
 		`href="/lg?limit=50&amp;offset=100&amp;target=remote_v4&amp;type=protocol"`,
-		`<span class="pager-page is-current" aria-current="page">2</span>`,
+		`<span class="pager-page is-current" aria-current="page">Page 2</span>`,
 		"rows 51–52 · more available",
 	} {
 		if !strings.Contains(body, want) {

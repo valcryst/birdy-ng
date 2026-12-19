@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -179,6 +180,12 @@ func (f *fakeClient) RoutesForTablePage(_ context.Context, prefixOrIP, table str
 }
 func (f *fakeClient) RoutingTables(_ context.Context) ([]string, error) {
 	return f.tables, f.tablesErr
+}
+func (f *fakeClient) RoutesByOriginASNPage(_ context.Context, origin, transit uint32, table string, query birdc.RoutePageQuery) (birdc.RoutePage, error) {
+	return f.lookup(fmt.Sprintf("origin:%d:%d@%s", origin, transit, table), query)
+}
+func (f *fakeClient) RoutesByTransitASNPage(_ context.Context, transit uint32, query birdc.RoutePageQuery) (birdc.RoutePage, error) {
+	return f.lookup(fmt.Sprintf("transit:%d", transit), query)
 }
 func (f *fakeClient) RoutesByProtocolPage(_ context.Context, name string, query birdc.RoutePageQuery) (birdc.RoutePage, error) {
 	return f.lookup("protocol:"+name, query)

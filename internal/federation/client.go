@@ -28,6 +28,28 @@ const maxDashboardBytes = 1 << 20
 // connect time any address BlockedAddr names.
 var defaultHTTPClient = newHTTPClient(BlockedAddr, 5*time.Second)
 
+// LookingGlassScanBound is how long a router may scan its tables for an AS
+// query. The web layer applies it to the local scan and, plus the margin, to the
+// same query on a remote target.
+const LookingGlassScanBound = 15 * time.Second
+
+// LookingGlassScanTimeout is the scan bound plus time for the target's answer to
+// travel back. The shared 5 s client would cut a remote scan off long before the
+// bound the same query gets locally.
+const LookingGlassScanTimeout = LookingGlassScanBound + 5*time.Second
+
+// LookingGlassCountTimeout is the short read budget plus the target's 2 s count
+// cap and the way back. The shared 5 s client would cut a counted read off
+// before the web layer's own deadline.
+const LookingGlassCountTimeout = 10 * time.Second
+
+// scanHTTPClient and countHTTPClient serve only AS-scan and counted looking-glass
+// reads, so no other read gets the longer budget.
+var (
+	scanHTTPClient  = newHTTPClient(BlockedAddr, LookingGlassScanTimeout)
+	countHTTPClient = newHTTPClient(BlockedAddr, LookingGlassCountTimeout)
+)
+
 // writeHTTPClient is the same guarded client without a whole-request deadline.
 // A write makes the target render and check a config and arm BIRD's own safety
 // timeout, which takes as long as BIRD's parse does. Every write call carries a
@@ -102,6 +124,7 @@ func newHTTPClient(blocked func(netip.Addr) bool, timeout time.Duration) *http.C
 }
 
 // httpClient picks the read or write client unless a test supplied its own.
+// The injected client wins for scans too, so its transport stays in charge.
 func (c Client) httpClient(write bool) *http.Client {
 	if c.HTTP != nil {
 		return c.HTTP
@@ -139,6 +162,10 @@ var (
 // remoteGet is the one request shape the target's host check exempts; a cookie or
 // Fetch Metadata header would lose that exemption and be refused there.
 func (c Client) remoteGet(ctx context.Context, pathAndQuery, userAgent string) (*http.Response, error) {
+	return c.remoteGetVia(ctx, c.httpClient(false), pathAndQuery, userAgent)
+}
+
+func (c Client) remoteGetVia(ctx context.Context, hc *http.Client, pathAndQuery, userAgent string) (*http.Response, error) {
 	base := strings.TrimRight(c.BaseURL, "/")
 	if base == "" || c.Token == "" {
 		return nil, errRemoteTargetUnusable
@@ -150,7 +177,7 @@ func (c Client) remoteGet(ctx context.Context, pathAndQuery, userAgent string) (
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", userAgent)
-	resp, err := c.httpClient(false).Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, describeTransportError(err)
 	}
@@ -301,11 +328,28 @@ func (c Client) FetchModel(ctx context.Context, collection string) ([]byte, erro
 	return c.getJSON(ctx, path, maxModelBytes, "model "+collection)
 }
 
-var lookingGlassParams = [...]string{"type", "target", "family", "all", "offset", "limit", "table", "tables", "sessions"}
+var lookingGlassParams = [...]string{"type", "target", "family", "all", "offset", "limit", "table", "tables", "sessions", "exclude_transit", "transit", "total"}
 
 // maxLookingGlassBytes is 4 MiB because the 500-route page clamp, with decoded
 // communities, puts a community-heavy IPv6 page past 1 MiB.
 const maxLookingGlassBytes = 4 << 20
+
+// lookingGlassClient picks the budget by what the target does: an AS query walks
+// whole tables because BIRD has no index on an AS path, and a counted query reads
+// every match but is capped on the target. An AS query that is also counted keeps
+// the longer scan budget.
+func (c Client) lookingGlassClient(query url.Values) *http.Client {
+	if c.HTTP != nil {
+		return c.HTTP
+	}
+	switch kind := query.Get("type"); {
+	case kind == "origin" || kind == "transit":
+		return scanHTTPClient
+	case query.Get("total") == "1":
+		return countHTTPClient
+	}
+	return c.httpClient(false)
+}
 
 // FetchLookingGlass returns ErrNotOffered when the target lacks /api/lg or answers
 // with something other than JSON.
@@ -320,7 +364,7 @@ func (c Client) FetchLookingGlass(ctx context.Context, query url.Values) ([]byte
 	if encoded := params.Encode(); encoded != "" {
 		path += "?" + encoded
 	}
-	return c.getJSON(ctx, path, maxLookingGlassBytes, "looking glass")
+	return c.getJSONVia(ctx, c.lookingGlassClient(params), path, maxLookingGlassBytes, "looking glass", nil)
 }
 
 // maxRPKIBytes and maxBMPBytes stay at 1 MiB: the invalid-route page clamps at
@@ -375,7 +419,12 @@ func (c Client) getJSON(ctx context.Context, pathAndQuery string, maxBytes int64
 // A refusal decoder preserves endpoint-specific errors without relaxing response bounds.
 func (c Client) getJSONAnswer(ctx context.Context, pathAndQuery string, maxBytes int64, what string,
 	refuse func(*http.Response) error) ([]byte, error) {
-	resp, err := c.remoteGet(ctx, pathAndQuery, "birdy-federation")
+	return c.getJSONVia(ctx, c.httpClient(false), pathAndQuery, maxBytes, what, refuse)
+}
+
+func (c Client) getJSONVia(ctx context.Context, hc *http.Client, pathAndQuery string, maxBytes int64, what string,
+	refuse func(*http.Response) error) ([]byte, error) {
+	resp, err := c.remoteGetVia(ctx, hc, pathAndQuery, "birdy-federation")
 	if err != nil {
 		return nil, err
 	}

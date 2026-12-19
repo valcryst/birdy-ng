@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/federation"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
 
@@ -47,9 +48,13 @@ type LGView struct {
 	// peer that ignores the filter is caught.
 	Family string `json:"family,omitempty"`
 	All    bool   `json:"all"`
-	// Table restricts a prefix lookup to one routing table; empty keeps BIRD's
+	// Table restricts a prefix or origin AS lookup to one routing table; empty keeps BIRD's
 	// default tables. A target echoes it back so a node that ignores it is caught.
 	Table string `json:"table,omitempty"`
+	// ExcludeTransit and Transit echo their request parameters for the same
+	// reason as Table. Both hold the canonical decimal AS number.
+	ExcludeTransit string `json:"excludeTransit,omitempty"`
+	Transit        string `json:"transit,omitempty"`
 	// TableNames is the routing-table inventory, filled only by the API when a
 	// caller asks for it with tables=1.
 	TableNames []string  `json:"tableNames,omitempty"`
@@ -59,23 +64,43 @@ type LGView struct {
 	Offset     int       `json:"offset"`
 	Limit      int       `json:"limit"`
 	HasMore    bool      `json:"hasMore"`
+	// Total is the exact number of routes the whole query matches, nil when it
+	// was not asked for or could not be established. An older Birdy never sets it.
+	Total *int `json:"total,omitempty"`
 	// Sessions is the BIRD session state of the protocols the routes came from.
 	// A caller opts in with sessions=1, and an older Birdy that does not know the
 	// parameter answers without it.
 	Sessions     map[string]lgSession `json:"sessions,omitempty"`
 	WantSessions bool                 `json:"-"`
+	// WantTotal asks for Total. The counted query walks every match, so only a
+	// caller that shows the number (the Routes tab, or total=1) opts in.
+	WantTotal bool `json:"-"`
 	// Pager draws the page controls, the same ones every other table in birdy has.
 	Pager Pager `json:"-"`
 }
 
 var lgTypes = map[string]string{
 	"for":      "Route for prefix / IP",
+	"origin":   "Routes originated by an AS",
+	"transit":  "Routes transiting an AS",
 	"protocol": "Imported from peer",
 	"export":   "Exported to peer",
 	"noexport": "Rejected on export to peer",
 }
 
 func (s *Server) runLookingGlass(r *http.Request) LGView {
+	return s.answerLookingGlass(r, s.lookingGlassRequest(r))
+}
+
+// runRoutesTab is the HTML Routes tab: it always asks for the total, which the
+// pager turns into numbered pages. The trace and the API leave it off.
+func (s *Server) runRoutesTab(r *http.Request) LGView {
+	v := s.lookingGlassRequest(r)
+	v.WantTotal = true
+	return s.answerLookingGlass(r, v)
+}
+
+func (s *Server) lookingGlassRequest(r *http.Request) LGView {
 	offset, limit := parsePageParams(r)
 	v := LGView{
 		Active:   "lg",
@@ -87,13 +112,17 @@ func (s *Server) runLookingGlass(r *http.Request) LGView {
 		Table:    strings.TrimSpace(r.URL.Query().Get("table")),
 		Offset:   offset,
 		Limit:    limit,
+
+		ExcludeTransit: strings.TrimSpace(r.URL.Query().Get("exclude_transit")),
+		Transit:        strings.TrimSpace(r.URL.Query().Get("transit")),
 		// Opt-in, so a caller that never asks pays for no snapshot read.
 		WantSessions: r.URL.Query().Get("sessions") == "1",
+		WantTotal:    r.URL.Query().Get("total") == "1",
 	}
 	if v.Type == "" {
 		v.Type = "for"
 	}
-	return s.answerLookingGlass(r, v)
+	return v
 }
 
 // answerLookingGlass runs one settled query against this router or the selected
@@ -109,30 +138,84 @@ func (s *Server) answerLookingGlass(r *http.Request, v LGView) LGView {
 	if v.Target == "" {
 		return v
 	}
-	if _, ok := lgTypes[v.Type]; !ok {
-		v.Err = "unknown query type"
+	asns, err := settleLookingGlassQuery(&v)
+	if err != nil {
+		v.Err = err.Error()
 		return v
-	}
-	switch v.Family {
-	case "", store.FamilyV4, store.FamilyV6:
-	default:
-		v.Err = "unknown address family"
-		return v
-	}
-	if v.Table != "" {
-		if v.Type != "for" {
-			v.Err = "a routing table applies to a prefix lookup only"
-			return v
-		}
-		if birdc.ValidateRoutingTableName(v.Table) != nil {
-			v.Err = "invalid routing table name"
-			return v
-		}
 	}
 	if id != 0 {
 		return s.remoteLookingGlass(r, id, v)
 	}
-	return s.localLookingGlass(r, v)
+	return s.localLookingGlass(r, v, asns)
+}
+
+// lgASNs holds the AS numbers of a settled query; zero means the query has none
+// in that role.
+type lgASNs struct {
+	target         uint32
+	transit        uint32
+	excludeTransit uint32
+}
+
+// lgASNQueryTimeout bounds a local AS query: BIRD has no index on an AS path,
+// so it scans tables until the page is full or this runs out.
+const lgASNQueryTimeout = federation.LookingGlassScanBound
+
+// settleLookingGlassQuery rejects what the chosen query type cannot honor, so a
+// filter is never dropped silently and shown as if it had applied. The AS
+// numbers in v are rewritten to their canonical decimal form, which is what a
+// remote target echoes back.
+func settleLookingGlassQuery(v *LGView) (lgASNs, error) {
+	var asns lgASNs
+	if _, ok := lgTypes[v.Type]; !ok {
+		return asns, errors.New("unknown query type")
+	}
+	switch v.Family {
+	case "", store.FamilyV4, store.FamilyV6:
+	default:
+		return asns, errors.New("unknown address family")
+	}
+	if v.Table != "" {
+		if v.Type != "for" && v.Type != "origin" {
+			return asns, errors.New("a routing table applies to a prefix or origin AS lookup only")
+		}
+		if birdc.ValidateRoutingTableName(v.Table) != nil {
+			return asns, errors.New("invalid routing table name")
+		}
+	}
+	var err error
+	if v.Type == "origin" || v.Type == "transit" {
+		if asns.target, err = settleASN(&v.Target, "an AS number"); err != nil {
+			return asns, err
+		}
+	}
+	if v.Transit != "" {
+		if v.Type != "origin" {
+			return asns, errors.New("a transit AS applies to an origin AS query only")
+		}
+		if asns.transit, err = settleASN(&v.Transit, "the transit AS number"); err != nil {
+			return asns, err
+		}
+	}
+	if v.ExcludeTransit != "" {
+		if v.Type != "for" {
+			return asns, errors.New("an excluded transit AS applies to a prefix lookup only")
+		}
+		if asns.excludeTransit, err = settleASN(&v.ExcludeTransit, "the excluded transit AS number"); err != nil {
+			return asns, err
+		}
+	}
+	return asns, nil
+}
+
+// settleASN leaves *field untouched on error, so the form shows what was typed.
+func settleASN(field *string, what string) (uint32, error) {
+	asn, err := birdc.ParseASN(*field)
+	if err != nil {
+		return 0, fmt.Errorf("%s is expected, such as 64500 or AS64500", what)
+	}
+	*field = strconv.FormatUint(uint64(asn), 10)
+	return asn, nil
 }
 
 func routeFamily(family string) birdc.RouteFamily {
@@ -146,29 +229,22 @@ func routeFamily(family string) birdc.RouteFamily {
 	}
 }
 
-func (s *Server) localLookingGlass(r *http.Request, v LGView) LGView {
+func (s *Server) localLookingGlass(r *http.Request, v LGView, asns lgASNs) LGView {
 	query := birdc.RoutePageQuery{
-		All:    v.All,
-		Family: routeFamily(v.Family),
-		Offset: v.Offset,
-		Limit:  v.Limit,
+		All:               v.All,
+		Family:            routeFamily(v.Family),
+		Offset:            v.Offset,
+		Limit:             v.Limit,
+		ExcludeTransitASN: asns.excludeTransit,
+		WithTotal:         v.WantTotal,
 	}
-	var page birdc.RoutePage
-	var err error
-	switch v.Type {
-	case "for":
-		if v.Table != "" {
-			page, err = s.client.RoutesForTablePage(r.Context(), v.Target, v.Table, query)
-			break
-		}
-		page, err = s.client.RoutesForPage(r.Context(), v.Target, query)
-	case "protocol":
-		page, err = s.client.RoutesByProtocolPage(r.Context(), v.Target, query)
-	case "export":
-		page, err = s.client.RoutesExportPage(r.Context(), v.Target, query)
-	case "noexport":
-		page, err = s.client.RoutesNoExportPage(r.Context(), v.Target, query)
+	ctx := r.Context()
+	if asns.target != 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, lgASNQueryTimeout)
+		defer cancel()
 	}
+	page, err := s.localRoutePage(ctx, v, asns, query)
 	v.Ran = true
 	if err != nil {
 		v.Err = err.Error()
@@ -179,9 +255,46 @@ func (s *Server) localLookingGlass(r *http.Request, v LGView) LGView {
 		v.Sessions = s.localSessionContexts(v.Tables)
 	}
 	v.HasMore = page.HasMore
+	v.Total = acceptTotal(page.Total, v)
 	v.Pager = lookingGlassPager(r, v)
 	return v
 }
+
+func (s *Server) localRoutePage(ctx context.Context, v LGView, asns lgASNs, query birdc.RoutePageQuery) (birdc.RoutePage, error) {
+	switch v.Type {
+	case "for":
+		if v.Table != "" {
+			return s.client.RoutesForTablePage(ctx, v.Target, v.Table, query)
+		}
+		return s.client.RoutesForPage(ctx, v.Target, query)
+	case "origin":
+		return s.client.RoutesByOriginASNPage(ctx, asns.target, asns.transit, v.Table, query)
+	case "transit":
+		return s.client.RoutesByTransitASNPage(ctx, asns.target, query)
+	case "protocol":
+		return s.client.RoutesByProtocolPage(ctx, v.Target, query)
+	case "export":
+		return s.client.RoutesExportPage(ctx, v.Target, query)
+	case "noexport":
+		return s.client.RoutesNoExportPage(ctx, v.Target, query)
+	}
+	return birdc.RoutePage{}, errors.New("unknown query type")
+}
+
+// remoteLookingGlassTimeout gives a remote AS scan the local bound plus the
+// network margin. A counted query gets the count budget, so a slow count costs
+// the page nothing but the total; every other remote query keeps the read budget.
+func remoteLookingGlassTimeout(v LGView) time.Duration {
+	switch {
+	case v.Type == "origin" || v.Type == "transit":
+		return federation.LookingGlassScanTimeout
+	case v.WantTotal:
+		return federation.LookingGlassCountTimeout
+	}
+	return remoteLookingGlassReadTimeout
+}
+
+const remoteLookingGlassReadTimeout = 6 * time.Second
 
 const remoteLGFailure = "Could not read the remote looking glass: "
 
@@ -196,17 +309,23 @@ var errRemoteLGView = errors.New("the remote Birdy returned invalid looking-glas
 // reaches the page. The echo fields are pointers so a missing one is told apart
 // from a zero value, and the elements so a null is told apart from an empty table.
 type remoteLGAnswer struct {
-	Type    *string          `json:"type"`
-	Target  *string          `json:"target"`
-	Family  *string          `json:"family"`
-	All     *bool            `json:"all"`
-	Table   *string          `json:"table"`
-	Offset  *int             `json:"offset"`
-	Limit   *int             `json:"limit"`
-	Ran     *bool            `json:"ran"`
-	HasMore *bool            `json:"hasMore"`
-	Err     string           `json:"err"`
-	Tables  []*remoteLGTable `json:"tables"`
+	Type   *string `json:"type"`
+	Target *string `json:"target"`
+	Family *string `json:"family"`
+	All    *bool   `json:"all"`
+	Table  *string `json:"table"`
+	// ExcludeTransit and Transit are pointers like Table: an older Birdy ignores
+	// them and would answer the unfiltered query.
+	ExcludeTransit *string `json:"excludeTransit"`
+	Transit        *string `json:"transit"`
+	Offset         *int    `json:"offset"`
+	Limit          *int    `json:"limit"`
+	Ran            *bool   `json:"ran"`
+	HasMore        *bool   `json:"hasMore"`
+	// Total is optional: an older Birdy ignores total=1 and omits it.
+	Total  *int             `json:"total"`
+	Err    string           `json:"err"`
+	Tables []*remoteLGTable `json:"tables"`
 	// Sessions is absent from an older Birdy, which leaves the graph without
 	// session context.
 	Sessions map[string]lgSession `json:"sessions"`
@@ -229,7 +348,7 @@ func (s *Server) remoteLookingGlass(r *http.Request, id int64, v LGView) LGView 
 		v.Err = remoteLGFailure + errRemoteInstanceGone.Error()
 		return v
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), remoteLookingGlassTimeout(v))
 	defer cancel()
 	body, err := s.remote(instance.BaseURL, instance.Token).FetchLookingGlass(ctx, lookingGlassQuery(v))
 	if err != nil {
@@ -256,6 +375,7 @@ func (s *Server) remoteLookingGlass(r *http.Request, id int64, v LGView) LGView 
 		})
 	}
 	v.HasMore = *answer.HasMore
+	v.Total = acceptTotal(answer.Total, v)
 	v.Ran = true
 	v.Pager = lookingGlassPager(r, v)
 	return v
@@ -286,6 +406,9 @@ func decodeRemoteLG(body []byte, sent LGView) (remoteLGAnswer, error) {
 	if sent.Family != "" && (answer.Family == nil || *answer.Family != sent.Family) {
 		return remoteLGAnswer{}, errors.New("the answer does not echo the address family")
 	}
+	if err := answer.checkASNFilters(sent); err != nil {
+		return remoteLGAnswer{}, err
+	}
 	if !*answer.Ran {
 		return remoteLGAnswer{}, errors.New("the answer reports no finished query")
 	}
@@ -300,6 +423,18 @@ func decodeRemoteLG(body []byte, sent LGView) (remoteLGAnswer, error) {
 		}
 	}
 	return answer, nil
+}
+
+// checkASNFilters refuses an answer that did not apply a filter it was sent: an
+// older Birdy drops the parameter and the unfiltered routes would pass as filtered.
+func (a remoteLGAnswer) checkASNFilters(sent LGView) error {
+	if sent.ExcludeTransit != "" && (a.ExcludeTransit == nil || *a.ExcludeTransit != sent.ExcludeTransit) {
+		return errors.New("the answer does not echo the excluded transit AS")
+	}
+	if sent.Transit != "" && (a.Transit == nil || *a.Transit != sent.Transit) {
+		return errors.New("the answer does not echo the transit AS")
+	}
+	return nil
 }
 
 // decodeRemoteLG has ruled out the nulls, so the pointers can be dereferenced here.
@@ -334,8 +469,17 @@ func lookingGlassQuery(v LGView) url.Values {
 	if v.Table != "" {
 		q.Set("table", v.Table)
 	}
+	if v.ExcludeTransit != "" {
+		q.Set("exclude_transit", v.ExcludeTransit)
+	}
+	if v.Transit != "" {
+		q.Set("transit", v.Transit)
+	}
 	if v.WantSessions {
 		q.Set("sessions", "1")
+	}
+	if v.WantTotal {
+		q.Set("total", "1")
 	}
 	return q
 }
@@ -382,14 +526,50 @@ func (s *Server) remoteTableNames(r *http.Request, id int64) []string {
 	return names
 }
 
-// Neither side knows a total, so the pager offers only the pages it can prove
-// exist.
-func lookingGlassPager(r *http.Request, v LGView) Pager {
+func (v LGView) routeCount() int {
 	shown := 0
 	for _, t := range v.Tables {
 		shown += len(t.Routes)
 	}
-	return newPager(r, v.Offset, v.Limit, shown, TotalUnknown, v.HasMore)
+	return shown
+}
+
+// acceptTotal drops a count the page itself contradicts instead of failing the
+// query: a wrong number would draw page links to nowhere, while the page is
+// still right. A count is never trusted when it was not asked for.
+func acceptTotal(total *int, v LGView) *int {
+	if total == nil || !v.WantTotal {
+		return nil
+	}
+	shown := v.routeCount()
+	// Subtracting keeps a huge total or offset from overflowing the sum.
+	if *total < 0 {
+		return nil
+	}
+	if shown == 0 {
+		// A page past the last route: the count lies at or before the offset.
+		if v.HasMore || *total > v.Offset {
+			return nil
+		}
+		return total
+	}
+	beyondOffset := *total - v.Offset
+	if v.HasMore && beyondOffset <= shown || !v.HasMore && beyondOffset != shown {
+		return nil
+	}
+	return total
+}
+
+// Without an exact total the pager offers only the pages it can prove exist.
+// The footer keeps its range wording either way.
+func lookingGlassPager(r *http.Request, v LGView) Pager {
+	total := TotalUnknown
+	if v.Total != nil {
+		total = *v.Total
+	}
+	pager := newPager(r, v.Offset, v.Limit, v.routeCount(), total, v.HasMore)
+	pager.rangeSummary = true
+	return pager
 }
 
 // decorateRoutes annotates every route's communities with decoded labels so the

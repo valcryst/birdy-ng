@@ -38,7 +38,7 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request, defaultTab stri
 		v.Trace = s.runAsPathTrace(r)
 		v.Remote = v.Trace.Remote
 	default:
-		v.LG = s.runLookingGlass(r)
+		v.LG = s.runRoutesTab(r)
 		v.Remote = v.LG.Remote
 		v.Trace = s.blankTrace(r)
 	}

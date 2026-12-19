@@ -32,6 +32,8 @@ type birdClient interface {
 	RoutesForPage(ctx context.Context, prefixOrIP string, query birdc.RoutePageQuery) (birdc.RoutePage, error)
 	RoutesForTablePage(ctx context.Context, prefixOrIP, table string, query birdc.RoutePageQuery) (birdc.RoutePage, error)
 	RoutingTables(ctx context.Context) ([]string, error)
+	RoutesByOriginASNPage(ctx context.Context, origin, transit uint32, table string, query birdc.RoutePageQuery) (birdc.RoutePage, error)
+	RoutesByTransitASNPage(ctx context.Context, transit uint32, query birdc.RoutePageQuery) (birdc.RoutePage, error)
 	RoutesByProtocolPage(ctx context.Context, name string, query birdc.RoutePageQuery) (birdc.RoutePage, error)
 	RoutesExportPage(ctx context.Context, name string, query birdc.RoutePageQuery) (birdc.RoutePage, error)
 	RoutesNoExportPage(ctx context.Context, name string, query birdc.RoutePageQuery) (birdc.RoutePage, error)

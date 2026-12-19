@@ -152,7 +152,7 @@ func TestLookingGlassFamilyFiltersBeforePaging(t *testing.T) {
 	if want := []string{"protocol:iBGP_SR7_V4"}; !slices.Equal(env.fc.routeCalls, want) {
 		t.Fatalf("BIRD lookups: %v, want %v", env.fc.routeCalls, want)
 	}
-	wantQuery := birdc.RoutePageQuery{All: true, Family: birdc.RouteFamilyIPv6, Offset: 0, Limit: 50}
+	wantQuery := birdc.RoutePageQuery{All: true, Family: birdc.RouteFamilyIPv6, Offset: 0, Limit: 50, WithTotal: true}
 	if got := env.fc.routeQueries[0]; got != wantQuery {
 		t.Errorf("BIRD query = %+v, want %+v", got, wantQuery)
 	}

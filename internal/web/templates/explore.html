@@ -32,10 +32,21 @@
 							<input type="hidden" name="tab" value="routes">
 							<fieldset class="lg-query-picker">
 								<legend>Query type</legend>
+								{{$peerQuery := or (eq .Type "protocol") (eq .Type "export") (eq .Type "noexport")}}
+								{{$asnQuery := or (eq .Type "origin") (eq .Type "transit")}}
+								{{$prefixQuery := not (or $peerQuery $asnQuery)}}
 								<div class="lg-query-options">
 									<label class="btn btn-sm">
-										<input class="sr-only" type="radio" name="type" value="for" {{if not (or (eq .Type "protocol") (eq .Type "export") (eq .Type "noexport"))}}checked{{end}}>
+										<input class="sr-only" type="radio" name="type" value="for" {{if $prefixQuery}}checked{{end}}>
 										<span class="lg-query-icon" aria-hidden="true"></span>Prefix / IP{{template "icon-check"}}
+									</label>
+									<label class="btn btn-sm">
+										<input class="sr-only" type="radio" name="type" value="origin" {{if eq .Type "origin"}}checked{{end}}>
+										<span class="lg-query-icon" aria-hidden="true"></span>Origin AS{{template "icon-check"}}
+									</label>
+									<label class="btn btn-sm">
+										<input class="sr-only" type="radio" name="type" value="transit" {{if eq .Type "transit"}}checked{{end}}>
+										<span class="lg-query-icon" aria-hidden="true"></span>Intermediate AS{{template "icon-check"}}
 									</label>
 									<label class="btn btn-sm">
 										<input class="sr-only" type="radio" name="type" value="protocol" {{if eq .Type "protocol"}}checked{{end}}>
@@ -53,13 +64,16 @@
 							</fieldset>
 							<div class="lg-query-entry">
 								<div class="field lg-query-target">
-									{{$peerQuery := or (eq .Type "protocol") (eq .Type "export") (eq .Type "noexport")}}
-									<label for="target" id="target-label">{{if $peerQuery}}Peer name{{else}}Prefix or IP{{end}}</label>
-									<input type="text" id="target" name="target" value="{{.Target}}" placeholder="{{if $peerQuery}}Select or type a peer{{else}}e.g. 192.0.2.0/24 or 8.8.8.8{{end}}" autocomplete="off" spellcheck="false" required>
+									<label for="target" id="target-label">{{if $peerQuery}}Peer name{{else if eq .Type "origin"}}Origin ASN{{else if eq .Type "transit"}}Intermediate ASN{{else}}Prefix or IP{{end}}</label>
+									<input type="text" id="target" name="target" value="{{.Target}}" placeholder="{{if $peerQuery}}Select or type a peer{{else if $asnQuery}}e.g. 64496{{else}}e.g. 192.0.2.0/24 or 8.8.8.8{{end}}" autocomplete="off" spellcheck="false" required>
 									<div class="lg-peer-picker" id="lg-peer-picker" popover="manual">
 										<div id="lg-peer-options" role="listbox" aria-labelledby="target-label"></div>
 										<div class="lg-peer-status" role="status"></div>
 									</div>
+								</div>
+								<div class="field lg-query-exclude" {{if not $prefixQuery}}hidden{{end}}>
+									<label for="exclude-transit">Exclude transit ASN</label>
+									<input type="text" id="exclude-transit" name="exclude_transit" class="mono" value="{{.ExcludeTransit}}" placeholder="optional, e.g. 64496" autocomplete="off" spellcheck="false" {{if not $prefixQuery}}disabled{{end}}>
 								</div>
 								<div class="field lg-query-family">
 									<label for="family">Address family</label>
@@ -84,11 +98,17 @@
 
 				{{if and .Ran (not .Err)}}
 					{{if not .Tables}}
-					<div class="card"><div class="empty">No matching routes. {{if .Family}}Try All families, or check the peer name or prefix.{{else}}Check the peer name or prefix, or try &ldquo;show all&rdquo; to include non-best paths.{{end}}</div></div>
+					<div class="card"><div class="empty">
+						{{if eq .Type "origin"}}No routes originate from AS{{.Target}}{{if .Table}} in table {{.Table}}{{end}}{{if .Transit}} behind transit AS{{.Transit}}{{end}}. Check the ASN{{if .Family}}, try All families{{end}}{{if or .Table .Transit}}, drop the {{if .Table}}table{{end}}{{if and .Table .Transit}} and {{end}}{{if .Transit}}transit{{end}} filter{{end}}. Intermediate AS finds it where it only appears inside AS paths.
+						{{else if eq .Type "transit"}}No route carries AS{{.Target}} as an intermediate AS. {{if .Family}}Try All families, or check{{else}}Check{{end}} the ASN. Origin AS finds it where it ends the path.
+						{{else if $peerQuery}}No matching routes. {{if .Family}}Try All families, or check{{else}}Check{{end}} the peer name and whether the session is established{{if and (eq .Type "protocol") (not .All)}}, or try &ldquo;show all&rdquo; to include non-best paths{{end}}.
+						{{else}}No matching routes. {{if .Family}}Try All families, or check the peer name or prefix.{{else}}Check the peer name or prefix, or try &ldquo;show all&rdquo; to include non-best paths.{{end}}
+						{{end}}
+					</div></div>
 					{{else}}
 					<div class="card" id="lg-results-controls" hidden>
 						<div class="card-header">
-							<div class="lg-results-label"><span class="card-title">Routes</span><span class="hint" id="lg-route-count" role="status"></span></div>
+							<div class="lg-results-label"><span class="card-title">Routes</span><span class="hint" id="lg-route-count" role="status" data-family="{{.Family}}" data-total="{{with .Total}}{{.}}{{end}}"></span></div>
 							<div class="lg-results-filters">
 								<select data-route-filter="type" aria-label="Filter by route type"><option value="">All route types</option></select>
 								<select data-route-filter="protocol" aria-label="Filter by protocol"><option value="">All protocols</option></select>
@@ -146,9 +166,27 @@
 					<div class="card-body">
 						<form method="get" action="/lg" class="trace-form">
 							<input type="hidden" name="tab" value="trace">
+							{{$asnTrace := eq .Type "origin"}}
+							<fieldset class="lg-query-picker trace-query-picker">
+								<legend>Query type</legend>
+								<div class="lg-query-options">
+									<label class="btn btn-sm">
+										<input class="sr-only" type="radio" name="type" value="for" {{if not $asnTrace}}checked{{end}}>
+										<span class="lg-query-icon" aria-hidden="true"></span>Prefix / IP{{template "icon-check"}}
+									</label>
+									<label class="btn btn-sm">
+										<input class="sr-only" type="radio" name="type" value="origin" {{if $asnTrace}}checked{{end}}>
+										<span class="lg-query-icon" aria-hidden="true"></span>ASN{{template "icon-check"}}
+									</label>
+								</div>
+							</fieldset>
 							<div class="field trace-target-field">
-								<div class="trace-label-row"><label for="trace-target">Prefix or IP address</label>{{template "help-button" "trace-help"}}</div>
-								<input type="text" id="trace-target" name="target" class="mono" value="{{.Target}}" placeholder="a prefix or an IP address" spellcheck="false" autocomplete="off" required>
+								<div class="trace-label-row"><label for="trace-target" id="trace-target-label">{{if $asnTrace}}ASN{{else}}Prefix or IP address{{end}}</label>{{template "help-button" "trace-help"}}</div>
+								<input type="text" id="trace-target" name="target" class="mono" value="{{.Target}}" placeholder="{{if $asnTrace}}an AS number, e.g. 64496{{else}}a prefix or an IP address{{end}}" spellcheck="false" autocomplete="off" required>
+							</div>
+							<div class="field trace-transit-field" {{if not $asnTrace}}hidden{{end}}>
+								<label for="trace-transit">Transit ASN</label>
+								<input type="text" id="trace-transit" name="transit" class="mono" value="{{.Transit}}" placeholder="optional, e.g. 64496" spellcheck="false" autocomplete="off" {{if not $asnTrace}}disabled{{end}}>
 							</div>
 							{{if .TableNames}}
 							<div class="field trace-table-field">
@@ -168,7 +206,8 @@
 						</form>
 						<div popover id="trace-help" class="section-help" aria-label="How the AS-path trace works">
 							{{template "help-close" "trace-help"}}
-							<p>Read-only. BIRD answers the routes for the target and the AS path of each. Enter a prefix or an IP address; an ASN is refused, because BIRD would have to walk a whole table to find its routes.</p>
+							<p>Read-only. BIRD answers the routes for the target and the AS path of each. Enter a prefix or an IP address, or switch to ASN to trace the routes of one AS. A transit ASN is optional and only applies to an ASN query.</p>
+							<p>A prefix or IP trace lists its routes. An ASN trace draws the topology and shows only how many IPv4 and IPv6 routes the page holds.</p>
 							<p>Path hops come from the AS_PATH only. An AS_SET or a confederation segment is one group, because the path gives no order inside it.</p>
 							<p>The local AS and the BGP neighbors come from BIRD's session state when the router reports it. A route learned over iBGP or from a route server is drawn through that neighbor to the first AS of its path.</p>
 						</div>
@@ -181,7 +220,10 @@
 
 				{{if .Ran}}
 					{{if not .Tables}}
-					<div class="card"><div class="empty">No route in the tables BIRD looked at covers this target. Check the prefix, or query an address inside it.</div></div>
+					<div class="card"><div class="empty">
+						{{if $asnTrace}}No route in {{if .Table}}table {{.Table}}{{else}}the tables BIRD looked at{{end}} has AS{{.Target}} as its origin{{if .Transit}} behind transit AS{{.Transit}}{{end}}. {{if or .Transit .Table}}Try {{if .Transit}}without the transit ASN{{end}}{{if and .Transit .Table}} or {{end}}{{if .Table}}with BIRD default tables{{end}}, or check the ASN.{{else}}Check the ASN.{{end}}
+						{{else}}No route in the tables BIRD looked at covers this target. Check the prefix, or query an address inside it.{{end}}
+					</div></div>
 					{{end}}
 
 					{{if .Graph.Nodes}}
@@ -209,7 +251,7 @@
 								</defs>
 								<g id="trace-viewport"><g id="trace-content"></g></g>
 							</svg>
-							<div id="trace-placeholder" class="trace-graph-note">The topology is drawn in the browser. The route list below carries the same AS paths.</div>
+							<div id="trace-placeholder" class="trace-graph-note">The topology is drawn in the browser. {{if .ListsRoutes}}The route list below carries the same AS paths.{{else}}Select an AS or a link to inspect the routes that use it.{{end}}</div>
 						</div>
 						<div class="trace-legend">
 							<span><i class="trace-legend-line is-best"></i>Best path</span>
@@ -217,7 +259,7 @@
 							<span><i class="trace-legend-line is-selected"></i>Selected</span>
 							<span><i class="trace-legend-line is-group"></i>AS_SET / confederation group</span>
 							<span><i class="trace-legend-line is-session"></i>BGP session, not an AS_PATH hop</span>
-							<span class="trace-legend-hint">Drag to pan. Click an AS, a link or a route to inspect it.</span>
+							<span class="trace-legend-hint">Drag to pan. Click an AS, a link{{if .ListsRoutes}} or a route{{end}} to inspect it.</span>
 						</div>
 					</div>
 					{{else if .Tables}}
@@ -229,8 +271,14 @@
 						<div class="card">
 							<div class="card-header">
 								<span class="card-title">Available routes</span>
-								<span class="trace-count mono">{{.Routes}} routes</span>
+								<span class="trace-count mono">{{.Routes}} routes{{if and (not .ListsRoutes) .Pager.Show}} on this page{{end}}</span>
 							</div>
+							{{if not .ListsRoutes}}
+							<dl class="trace-families" id="trace-families">
+								<div><dt class="mono">IPv4</dt><dd><b class="mono">{{comma .Families.IPv4}}</b> routes{{if .Pager.Show}} on this page{{end}}</dd></div>
+								<div><dt class="mono">IPv6</dt><dd><b class="mono">{{comma .Families.IPv6}}</b> routes{{if .Pager.Show}} on this page{{end}}</dd></div>
+							</dl>
+							{{else}}
 							<div id="trace-routes">
 								{{range .Tables}}
 								<div class="trace-table-label mono">{{.Name}}</div>
@@ -256,6 +304,7 @@
 								{{end}}
 								{{end}}
 							</div>
+							{{end}}
 						</div>
 						<div class="card">
 							<div class="card-header">
@@ -263,7 +312,7 @@
 								<button type="button" class="btn btn-sm" id="trace-inspect-clear" title="Clear selection" aria-label="Clear selection">&times;</button>
 							</div>
 							<div class="card-body trace-inspect" id="trace-inspect">
-								<div class="hint">Select an AS, a link or a route to see which routes use it. Nothing here is looked up outside the router: birdy shows the AS numbers BIRD reported, without names or countries.</div>
+								<div class="hint">Select an AS, a link{{if .ListsRoutes}} or a route{{end}} to see which routes use it. Nothing here is looked up outside the router: birdy shows the AS numbers BIRD reported, without names or countries.</div>
 							</div>
 						</div>
 					</div>
@@ -331,7 +380,7 @@
 	</div>
 </div>
 <script src="/static/tabs.js"></script>
-<script src="/static/explore.js?v=dev-ui2"></script>
+<script src="/static/explore.js?v=dev-ui4"></script>
 <script src="/static/trace.js?v=dev-ui9"></script>
 </body>
 </html>

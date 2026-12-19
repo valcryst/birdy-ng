@@ -4,7 +4,8 @@
 - Live dashboard of every BIRD protocol, split into BGP sessions and infrastructure
 - Per-peer detail: BGP state, channels, import limits, and the raw control-socket output
 - Route browser per session: imports, exports, and what was rejected on export
-- On-demand looking glass (`show route for …`)
+- On-demand looking glass (`show route for …`), also for the routes an AS originates or transits
+  (a time-bounded scan, on remote instances too)
 - Ping and traceroute from the router itself (on when those tools are installed): a reachability
   looking glass to go alongside the route one
 - Timeline of session transitions, flaps, and prefix-limit hits, interleaved with an audit trail of

@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -10,13 +11,14 @@ import (
 	"github.com/valcryst/birdy-ng/internal/birdc"
 )
 
-// asPathTraceView is the AS-path trace tab: the routes that answer one prefix
-// query, with the AS paths BIRD reported for them and the topology those paths
-// state.
 type asPathTraceView struct {
 	// Remote marks a page answered by the selected Birdy instance.
 	Remote bool
-	Target string
+	// Type is "for" (a prefix or IP) or "origin" (the routes an AS originates,
+	// optionally through Transit).
+	Type    string
+	Target  string
+	Transit string
 	// Table is the routing table the operator chose, empty for BIRD's default
 	// lookup. TableNames is the inventory the choice is offered from; it stays
 	// empty when the router could not list its tables.
@@ -31,9 +33,38 @@ type asPathTraceView struct {
 	Ran      bool
 	Err      string
 	Routes   int
+	Families traceFamilyCounts
 	Tables   []traceTable
 	Graph    traceGraph
 	Pager    Pager
+}
+
+// traceFamilyCounts counts route entries, not unique prefixes or distinct
+// paths. A route whose network is not an IP prefix is in neither count.
+type traceFamilyCounts struct {
+	IPv4 int
+	IPv6 int
+}
+
+func (v asPathTraceView) ListsRoutes() bool { return v.Type != traceTypeOrigin }
+
+// countTraceFamilies reads the family from the route's own prefix, because a
+// table name does not state it.
+func countTraceFamilies(tables []traceTable) traceFamilyCounts {
+	var counts traceFamilyCounts
+	for _, table := range tables {
+		for _, route := range table.Routes {
+			prefix, err := netip.ParsePrefix(route.Network)
+			switch {
+			case err != nil:
+			case prefix.Addr().Is4():
+				counts.IPv4++
+			default:
+				counts.IPv6++
+			}
+		}
+	}
+	return counts
 }
 
 // traceTable groups the traced routes under the BIRD table they came from.
@@ -130,21 +161,26 @@ type traceGraphRoute struct {
 	Session string `json:"session,omitempty"`
 }
 
-// traceASNRefusal answers an ASN typed into the trace form. The tab does not run
-// it: BIRD has no index on an AS, so the routes of an AS can only be found by
-// walking a whole table, which is the one query shape this tab must not start.
-const traceASNRefusal = "This tab traces the AS paths of one prefix. BIRD has no index on an AS, so finding the routes of an ASN would mean walking a whole routing table; birdy does not run that query."
+// traceASNRefusal answers an ASN typed into a prefix trace. An ASN is traced
+// only through the origin query, where the scan is paged and time-bounded; a
+// prefix trace that guessed the intent would run that scan unasked.
+const traceASNRefusal = "This is a prefix trace and takes no AS number. To trace the routes of an ASN, switch the query type to ASN."
 
 // runAsPathTrace answers the trace tab's query. The route answer comes from the
-// looking-glass pipeline, so a prefix is looked up in the selected router's own
-// tables and a remote instance is read through the federation contract it
-// already serves; this side adds no query BIRD does not answer.
+// looking-glass pipeline, so a query runs in the selected router's own tables
+// and a remote instance is read through the federation contract it already
+// serves. An origin query scans tables, so it is time-bounded there.
 func (s *Server) runAsPathTrace(r *http.Request) asPathTraceView {
 	offset, limit := parsePageParams(r)
 	v := asPathTraceView{
-		Remote: selectedInstanceID(r) != 0,
-		Target: strings.TrimSpace(r.URL.Query().Get("target")),
-		Table:  strings.TrimSpace(r.URL.Query().Get("table")),
+		Remote:  selectedInstanceID(r) != 0,
+		Type:    strings.TrimSpace(r.URL.Query().Get("type")),
+		Target:  strings.TrimSpace(r.URL.Query().Get("target")),
+		Transit: strings.TrimSpace(r.URL.Query().Get("transit")),
+		Table:   strings.TrimSpace(r.URL.Query().Get("table")),
+	}
+	if v.Type == "" {
+		v.Type = traceTypePrefix
 	}
 	v.TableNames = s.traceTableNames(r)
 	if !v.Remote {
@@ -157,12 +193,14 @@ func (s *Server) runAsPathTrace(r *http.Request) asPathTraceView {
 	if v.Target == "" {
 		return v
 	}
-	if asnShapedTarget(v.Target) {
-		v.Err = traceASNRefusal
+	if v.Err = traceQueryRefusal(v); v.Err != "" {
 		return v
 	}
-	lg := s.answerLookingGlass(r, LGView{Type: "for", Target: v.Target, Table: v.Table, All: true, WantSessions: true, Offset: offset, Limit: limit})
-	v.Remote, v.Err = lg.Remote, lg.Err
+	lg := s.answerLookingGlass(r, LGView{
+		Type: v.Type, Target: v.Target, Transit: v.Transit, Table: v.Table,
+		All: true, WantSessions: true, Offset: offset, Limit: limit,
+	})
+	v.Remote, v.Err, v.Target, v.Transit = lg.Remote, lg.Err, lg.Target, lg.Transit
 	if v.Err != "" {
 		return v
 	}
@@ -171,8 +209,32 @@ func (s *Server) runAsPathTrace(r *http.Request) asPathTraceView {
 	for _, table := range v.Tables {
 		v.Routes += len(table.Routes)
 	}
+	v.Families = countTraceFamilies(v.Tables)
 	v.Pager = lg.Pager
 	return v
+}
+
+const (
+	traceTypePrefix = "for"
+	traceTypeOrigin = "origin"
+)
+
+// traceQueryRefusal names what the trace cannot run before any query is spent.
+// The other looking-glass types are not traces, so they are not forwarded.
+func traceQueryRefusal(v asPathTraceView) string {
+	switch v.Type {
+	case traceTypePrefix:
+		if v.Transit != "" {
+			return "a transit AS applies to an ASN trace only"
+		}
+		if asnShapedTarget(v.Target) {
+			return traceASNRefusal
+		}
+	case traceTypeOrigin:
+	default:
+		return "unknown trace type"
+	}
+	return ""
 }
 
 // blankTrace is the trace form for a page that opened on another tab. The tab
@@ -181,9 +243,9 @@ func (s *Server) runAsPathTrace(r *http.Request) asPathTraceView {
 // runs a query there, so that panel is loaded from the server when opened.
 func (s *Server) blankTrace(r *http.Request) asPathTraceView {
 	if selectedInstanceID(r) != 0 {
-		return asPathTraceView{Remote: true, Deferred: true}
+		return asPathTraceView{Remote: true, Deferred: true, Type: traceTypePrefix}
 	}
-	return asPathTraceView{TableNames: s.localTraceTables(r), RIB: s.ribCounts("")}
+	return asPathTraceView{Type: traceTypePrefix, TableNames: s.localTraceTables(r), RIB: s.ribCounts("")}
 }
 
 // ribCounts returns the chosen table's count, or every routing table's for

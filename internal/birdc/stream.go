@@ -10,10 +10,13 @@ import (
 
 // RoutePage is one page of a route listing. Tables preserves BIRD's table
 // grouping across whatever entries landed on this page. HasMore is true when
-// at least one more matching entry exists beyond this page.
+// at least one more matching entry exists beyond this page. Total is the exact
+// number of matching routes across all tables, or nil when it was not asked for
+// or could not be established.
 type RoutePage struct {
 	Tables  []RouteTable
 	HasMore bool
+	Total   *int
 }
 
 // streamRoutes runs cmd on a fresh, disposable connection (never the shared
@@ -142,7 +145,7 @@ func (c *Client) paginate(ctx context.Context, cmd string, offset, limit int) (R
 		if seen <= offset {
 			return true
 		}
-		if seen > offset+limit {
+		if seen-offset > limit {
 			page.HasMore = true
 			return false
 		}

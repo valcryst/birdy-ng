@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -261,23 +262,53 @@ type RoutePageQuery struct {
 	Family RouteFamily
 	Offset int
 	Limit  int
+	// WithTotal asks for RoutePage.Total. The count is an extra BIRD query that
+	// can add up to routeTotalTimeout of delay, so leave it off unless shown.
+	WithTotal bool
+	// ExcludeTransitASN hides routes that pass through this AS; 0 disables.
+	ExcludeTransitASN uint32
 }
 
-func (f RouteFamily) whereClause() string {
+func (f RouteFamily) condition() string {
 	switch f {
 	case RouteFamilyIPv4:
-		return " where net.type = NET_IP4"
+		return "net.type = NET_IP4"
 	case RouteFamilyIPv6:
-		return " where net.type = NET_IP6"
+		return "net.type = NET_IP6"
 	default:
 		return ""
 	}
 }
 
-func (q RoutePageQuery) commandArgs() string {
-	args := q.Family.whereClause()
+// commandArgs ANDs the conditions (extra first); each is parenthesised so &&
+// cannot rebind. BIRD reads a missing bgp_path as an empty path, so the
+// negated exclusion keeps routes without one; no defined() guard is needed.
+func (q RoutePageQuery) commandArgs(extra ...string) string {
+	args := q.whereArgs(extra...)
 	if q.All {
 		args += " all"
+	}
+	return args
+}
+
+// countArgs shares whereArgs with commandArgs so the count can never select
+// different routes than the listing. "all" is left out: it only changes how
+// routes are printed, and BIRD prints none for a count.
+func (q RoutePageQuery) countArgs(extra ...string) string {
+	return q.whereArgs(extra...) + " count"
+}
+
+func (q RoutePageQuery) whereArgs(extra ...string) string {
+	conds := append(extra, q.Family.condition())
+	if q.ExcludeTransitASN != 0 {
+		conds = append(conds, "bgp_path !~ "+transitPathMask(q.ExcludeTransitASN))
+	}
+	conds = slices.DeleteFunc(conds, func(c string) bool { return c == "" })
+	args := ""
+	if len(conds) == 1 {
+		args = " where " + conds[0]
+	} else if len(conds) > 1 {
+		args = " where (" + strings.Join(conds, ") && (") + ")"
 	}
 	return args
 }
@@ -293,8 +324,7 @@ func (c *Client) RoutesForPage(ctx context.Context, prefixOrIP string, query Rou
 	if err := validPrefixOrIP(prefixOrIP); err != nil {
 		return RoutePage{}, err
 	}
-	cmd := fmt.Sprintf("show route for %s", prefixOrIP) + query.commandArgs()
-	return c.paginate(ctx, cmd, query.Offset, query.Limit)
+	return c.pageRoutes(ctx, fmt.Sprintf("show route for %s", prefixOrIP), query)
 }
 
 // RoutesForTablePage is RoutesForPage asked of one routing table. BIRD does the
@@ -307,8 +337,7 @@ func (c *Client) RoutesForTablePage(ctx context.Context, prefixOrIP, table strin
 	if err := ValidateRoutingTableName(table); err != nil {
 		return RoutePage{}, err
 	}
-	cmd := fmt.Sprintf("show route for %s table %s", prefixOrIP, table) + query.commandArgs()
-	return c.paginate(ctx, cmd, query.Offset, query.Limit)
+	return c.pageRoutes(ctx, fmt.Sprintf("show route for %s table %s", prefixOrIP, table), query)
 }
 
 // RoutingTables runs "show symbols table", the one answer that lists every
@@ -331,7 +360,7 @@ func (c *Client) RoutesByProtocolPage(ctx context.Context, name string, query Ro
 	if err := ValidateProtocolName(name); err != nil {
 		return RoutePage{}, err
 	}
-	return c.paginate(ctx, routeCmd("show route protocol %s", name, query), query.Offset, query.Limit)
+	return c.pageRoutes(ctx, fmt.Sprintf("show route protocol %s", name), query)
 }
 
 // RoutesExportPage is the paginated form of RoutesExport.
@@ -339,7 +368,7 @@ func (c *Client) RoutesExportPage(ctx context.Context, name string, query RouteP
 	if err := ValidateProtocolName(name); err != nil {
 		return RoutePage{}, err
 	}
-	return c.paginate(ctx, routeCmd("show route export %s", name, query), query.Offset, query.Limit)
+	return c.pageRoutes(ctx, fmt.Sprintf("show route export %s", name), query)
 }
 
 // RoutesRPKIInvalidPage pages the routes carrying the RPKI_INVALID large
@@ -380,9 +409,5 @@ func (c *Client) RoutesNoExportPage(ctx context.Context, name string, query Rout
 	if err := ValidateProtocolName(name); err != nil {
 		return RoutePage{}, err
 	}
-	return c.paginate(ctx, routeCmd("show route noexport %s", name, query), query.Offset, query.Limit)
-}
-
-func routeCmd(format, name string, query RoutePageQuery) string {
-	return fmt.Sprintf(format, name) + query.commandArgs()
+	return c.pageRoutes(ctx, fmt.Sprintf("show route noexport %s", name), query)
 }
