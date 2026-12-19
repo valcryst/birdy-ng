@@ -138,8 +138,6 @@
 .map-peer.is-down {
 	--cell: color-mix(in srgb, var(--danger) 20%, var(--surface));
 	color: color-mix(in srgb, var(--danger-deep) 65%, var(--text));
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 36%, var(--surface));
-	border-radius: 2px;
 }
 .map-peer.is-off { --cell: var(--surface-alt); color: var(--text-muted); }
 .map-peer.traced { --cell: var(--text); color: var(--surface); }

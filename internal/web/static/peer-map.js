@@ -91,8 +91,17 @@
 		const parts = [
 			peers.filter(p => p.ipv4 && !p.ipv6),
 			peers.filter(p => p.ipv6 && !p.ipv4),
-			peers.filter(p => !!p.ipv4 === !!p.ipv6)
+			peers.filter(p => p.ipv4 && p.ipv6)
 		].filter(part => part.length);
+		const withoutFamily = peers.filter(p => !p.ipv4 && !p.ipv6);
+		if (parts.length) {
+			// A missing channel should not reserve a lane of its own.
+			for (const p of withoutFamily) {
+				parts.reduce((shortest, part) => part.length < shortest.length ? part : shortest).push(p);
+			}
+		} else if (withoutFamily.length) {
+			parts.push(withoutFamily);
+		}
 		const grid = element("div", "map-grid");
 		const largest = Math.max(1, ...parts.map(part => part.length));
 		const rows = Math.ceil(largest / 48);
