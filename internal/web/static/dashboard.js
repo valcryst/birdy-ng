@@ -84,29 +84,48 @@
 		);
 	}
 
-	// Twin of sparklineHTML in sparkline.go: a route-count series as an SVG line,
-	// so the trend cell survives the live table rebuild that server-rendered HTML
-	// would not.
-	// The twin of sparklineHTML in sparkline.go: same shape, same data attributes.
-	// The series is {t, v} points — the timestamps are what spark-hover.js names
-	// under the cursor, so a rebuilt row must carry them or hovering it goes dead
-	// on the first poll.
+	// Keep this in sync with sparklineHTML so hover works after a live update.
 	function sparkline(series, w, h) {
 		if (!series || series.length < 2) return '<span class="spark-empty text-muted">—</span>';
-		var lo = series[0].v, hi = series[0].v;
-		for (var i = 0; i < series.length; i++) {
-			if (series[i].v < lo) lo = series[i].v;
-			if (series[i].v > hi) hi = series[i].v;
-		}
-		var span = hi - lo, pad = 2, n = series.length, pts = [];
-		for (var j = 0; j < n; j++) {
-			var x = pad + (j / (n - 1)) * (w - 2 * pad);
-			var y = span === 0 ? h / 2 : h - pad - ((series[j].v - lo) / span) * (h - 2 * pad);
-			pts.push(x.toFixed(1) + "," + y.toFixed(1));
-		}
+		var values = series.map(function (p) { return p.v; });
+		var lo = Math.min.apply(null, values), hi = Math.max.apply(null, values);
+		var pad = 2, start = series[0].t;
+		var duration = Math.max(1, series[series.length - 1].t - start);
+		var steps = series.slice(1).map(function (p, i) { return p.t - series[i].t; });
+		var limit = steps.slice().sort(function (a, b) { return a - b; })[Math.floor(steps.length / 2)] * 2.5;
+
+		var line = "", area = "";
+		series.forEach(function (p, i) {
+			var x = (pad + (p.t - start) / duration * (w - 2 * pad)).toFixed(1);
+			var y = (hi === lo ? h / 2 : h - pad - (p.v - lo) / (hi - lo) * (h - 2 * pad)).toFixed(1);
+			if (i === 0 || steps[i - 1] > limit) {
+				line += "M" + x + "," + y + "h0";
+				area += "M" + x + "," + h;
+			}
+			line += "L" + x + "," + y;
+			area += "L" + x + "," + y;
+			if (i === series.length - 1 || steps[i] > limit) area += "L" + x + "," + h + "Z";
+		});
 		return '<svg class="sparkline" viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none" role="img" aria-label="route-count history"' +
 			' data-spark="' + escAttr(JSON.stringify(series)) + '" data-spark-w="' + w + '" data-spark-h="' + h + '" data-spark-pad="' + pad + '">' +
-			'<polyline fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" points="' + pts.join(" ") + '"/></svg>';
+			'<path class="spark-area" d="' + area + '"/><path class="spark-line" d="' + line + '"/></svg>';
+	}
+
+	function seriesRange(series) {
+		if (!series || series.length < 2) return "";
+		var values = series.map(function (p) { return p.v; });
+		var lo = Math.min.apply(null, values), hi = Math.max.apply(null, values);
+		return lo === hi ? "steady at " + comma(lo) : comma(lo) + " to " + comma(hi);
+	}
+
+	function renderMatrix(sessions) {
+		var el = document.getElementById("session-matrix");
+		if (!el) return;
+		el.innerHTML = sessions.map(function (p) {
+			var off = p.disabled && !p.up;
+			return "<i" + (off ? ' class="is-off"' : p.up ? "" : ' class="is-down"') +
+				' title="' + escAttr(p.name + ": " + (off ? "disabled" : p.info || p.state)) + '"></i>';
+		}).join("");
 	}
 
 	// Only BGP belongs in the sessions table. Device/kernel/static are rendered
@@ -277,8 +296,14 @@
 
 				// Session stats count BGP only; infrastructure protocols
 				// (device/kernel/static/RPKI) are not sessions.
-				var sessions = (data.protocols || []).filter(isBGP).length;
-				setText("stat-total", sessions);
+				var bgp = (data.protocols || []).filter(isBGP);
+				var sessions = bgp.length;
+				renderMatrix(bgp);
+				var trend = document.getElementById("import-trend");
+				if (trend) trend.innerHTML = sparkline(data.importTrend, 320, 36);
+				setText("import-range", seriesRange(data.importTrend));
+				var down = document.getElementById("stat-down-figure");
+				if (down) down.classList.toggle("has-down", data.sessionDown > 0);
 				setText("stat-up", data.sessionUp);
 				setText("stat-up-total", sessions);
 				setText("stat-down", data.sessionDown);
@@ -289,8 +314,6 @@
 				if (modelCount) modelCount.hidden = !!data.configUnavailable;
 				setText("model-note", data.configUnavailable ? "Peer configuration unavailable" :
 					data.sessionUnmanaged ? data.sessionUnmanaged + " unmanaged" : "all live sessions represented");
-				setWidth("bar-up", ratio(data.sessionUp, sessions));
-				setWidth("bar-down", ratio(data.sessionDown, sessions));
 				setWidth("bar-managed", ratio(data.sessionManaged, sessions));
 
 				var hero = document.getElementById("hero-status");

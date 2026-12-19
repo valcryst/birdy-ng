@@ -132,6 +132,7 @@ type Server struct {
 	// 5-second dashboard poll regardless of how many clients are open.
 	histMu       sync.Mutex
 	histCache    map[string]Series
+	histTotal    Series
 	histComputed time.Time
 
 	mux *http.ServeMux

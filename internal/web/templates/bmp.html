@@ -24,7 +24,7 @@
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 
 			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-info"}}How this works</div>
+				<div class="panel-head">How this works</div>
 				<div class="card-body" style="font-size:0.8125rem">
 					<p style="margin-top:0">
 						The BGP Monitoring Protocol (<strong>RFC 7854</strong>) streams your sessions' route data and up/down
@@ -48,7 +48,7 @@
 			{{else}}
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">{{template "icon-activity"}}Stations</span>
+					<span class="card-title">Stations</span>
 					{{if not (remoteView .)}}<a class="btn btn-success" href="/bmp/new">{{template "icon-plus"}}Add station</a>{{end}}
 				</div>
 				<p class="card-intro">

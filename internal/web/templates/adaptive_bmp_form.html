@@ -25,7 +25,7 @@
 			{{if .Err}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}
 			{{if .Why}}
 			<div class="card panel-warning">
-				<div class="panel-head">{{template "icon-alert"}}Read-only</div>
+				<div class="panel-head">Read-only</div>
 				<div class="card-body">{{.Why}}</div>
 			</div>
 			{{end}}
@@ -39,7 +39,7 @@
 			{{end}}
 			{{if .Blockers}}
 			<div class="card panel-warning">
-				<div class="panel-head">{{template "icon-alert"}}The config updater refuses this change</div>
+				<div class="panel-head">The config updater refuses this change</div>
 				<div class="card-body">
 					<ul class="lint-list">{{range .Blockers}}<li class="lint-danger mono">{{.}}</li>{{end}}</ul>
 				</div>
@@ -51,7 +51,7 @@
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			{{end}}
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-activity"}}Station</span></div>
+				<div class="card-header"><span class="card-title">Station</span></div>
 				<div class="card-body">
 					{{if .IsNew}}
 					<div class="field">

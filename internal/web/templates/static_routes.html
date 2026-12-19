@@ -19,7 +19,7 @@
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 
 			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-info"}}You probably need fewer of these than you think</div>
+				<div class="panel-head">You probably need fewer of these than you think</div>
 				<div class="card-body" style="font-size:0.8125rem">
 					<p style="margin-top:0">
 						An address configured on an interface already becomes a route, via the <span class="mono">direct</span> protocol,
@@ -39,11 +39,11 @@
 			{{else if and .RemoteAdaptive .RemoteAdaptive.StaticRoutes}}
 			{{with .RemoteAdaptive.StaticRoutes}}
 			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-info"}}Adaptive config files</div>
+				<div class="panel-head">Adaptive config files</div>
 				<div class="card-body" style="font-size:0.8125rem">These are the static protocols the target's config files declare. Its native model static routes are not the source of truth there.</div>
 			</div>
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-route"}}Static protocols</span></div>
+				<div class="card-header"><span class="card-title">Static protocols</span></div>
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Protocol</th><th>AFI</th><th>Routing table</th><th>Routes</th></tr></thead>
@@ -66,7 +66,7 @@
 			{{else}}
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">{{template "icon-route"}}Static routes</span>
+					<span class="card-title">Static routes</span>
 					{{if not (remoteView .)}}<a class="btn btn-success" href="/library/static-routes/new">{{template "icon-plus"}}Add static route</a>{{end}}
 				</div>
 				<div class="table-scroll">

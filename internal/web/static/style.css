@@ -1,123 +1,96 @@
 /* ---------- fonts (self-hosted, no external CDN) ---------- */
 @font-face {
-	font-family: "IBM Plex Sans";
+	font-family: "Host Grotesk";
 	font-style: normal;
-	font-weight: 400;
+	font-weight: 300 800;
 	font-display: swap;
-	src: url("/static/fonts/plex-sans-400.woff2") format("woff2");
+	src: url("/static/fonts/host-grotesk.woff2") format("woff2");
 }
 @font-face {
-	font-family: "IBM Plex Sans";
+	font-family: "Geist Mono";
 	font-style: normal;
-	font-weight: 500;
+	font-weight: 100 900;
 	font-display: swap;
-	src: url("/static/fonts/plex-sans-500.woff2") format("woff2");
-}
-@font-face {
-	font-family: "IBM Plex Sans";
-	font-style: normal;
-	font-weight: 600;
-	font-display: swap;
-	src: url("/static/fonts/plex-sans-600.woff2") format("woff2");
-}
-@font-face {
-	font-family: "IBM Plex Sans";
-	font-style: normal;
-	font-weight: 700;
-	font-display: swap;
-	src: url("/static/fonts/plex-sans-700.woff2") format("woff2");
-}
-@font-face {
-	font-family: "IBM Plex Mono";
-	font-style: normal;
-	font-weight: 400;
-	font-display: swap;
-	src: url("/static/fonts/plex-mono-400.woff2") format("woff2");
-}
-@font-face {
-	font-family: "IBM Plex Mono";
-	font-style: normal;
-	font-weight: 500;
-	font-display: swap;
-	src: url("/static/fonts/plex-mono-500.woff2") format("woff2");
+	src: url("/static/fonts/geist-mono.woff2") format("woff2");
 }
 
-/* ---------- tokens ---------- */
+/* ---------- tokens ----------
+   Every light-dark() pair resolves against color-scheme, so System, Light and
+   Dark share this one block and cannot drift apart. NG Dark overrides it. */
 :root {
-	color-scheme: light;
-	--bg: #f3f5f4;
-	--surface: #ffffff;
-	--surface-alt: #f7f8f7;
-	--border: #e0e4e2;
-	--text: #202522;
-	--text-muted: #68716c;
+	color-scheme: light dark;
 
-	--primary: #5a9b82;
-	--primary-deep: #2f735d;
-	--secondary: #7a827e;
-	--secondary-deep: #505854;
-	--success: #67ad78;
-	--success-deep: #347547;
-	--info: #68a1ae;
-	--info-deep: #386f7c;
-	--warning: #d6a64e;
-	--warning-deep: #855f18;
-	--danger: #d97868;
-	--danger-deep: #9f4437;
+	/* Neutrals carry no hue: on this canvas, colour always means state or action. */
+	--bg: light-dark(#e8e8e8, #151515);
+	--surface: light-dark(#ffffff, #232323);
+	--surface-alt: light-dark(#f2f2f2, #2e2e2e);
+	--well: light-dark(#f4f4f4, #1a1a1a);
+	--border: light-dark(#cfcfcf, #454545);
+	--line-soft: light-dark(#e6e6e6, #323232);
+	--canvas-line: light-dark(#d3d3d3, #2c2c2c);
+	--plate-line: transparent;
+	--text: light-dark(#161616, #f4f4f4);
+	--text-muted: light-dark(#616161, #a3a3a3);
 
-	--sidebar-bg: var(--surface-alt);
-	--sidebar-text: #515b55;
+	--primary: light-dark(#008a72, #14c9a3);
+	--primary-deep: light-dark(#006b58, #52dfc0);
+	--secondary: light-dark(#7a7a7a, #8c8c8c);
+	--secondary-deep: light-dark(#4a4a4a, #c6c6c6);
+	--success: light-dark(#1f9d57, #27ae68);
+	--success-deep: light-dark(#14693a, #4fd68f);
+	--info: light-dark(#1f7fd1, #4aa8f5);
+	--info-deep: light-dark(#135a99, #84c4fa);
+	--warning: light-dark(#e07b00, #f7941d);
+	--warning-deep: light-dark(#8a4b00, #ffb258);
+	--danger: light-dark(#d32f34, #e5484d);
+	--danger-deep: light-dark(#a51d23, #ff8f8f);
+
+	--sidebar-bg: var(--bg);
+	--sidebar-text: light-dark(#4d4d4d, #a9a9a9);
 	--sidebar-text-active: var(--text);
-	--sidebar-active-bg: color-mix(in srgb, var(--text) 7%, transparent);
+	--sidebar-active-bg: light-dark(#ffffff, #2a2a2a);
+	--thead-bg: var(--well);
+	--thead-text: var(--text-muted);
+	--tooltip-bg: light-dark(#1c1c1c, #3a3a3a);
 
-	/* Table headers use a dedicated neutral surface so dense route data remains
-	   easy to scan without competing with status colors. */
-	--thead-bg: #eef1ef;
-	--thead-text: #515b55;
+	/* Bright accents need dark ink on the dark canvas; the light canvas uses the
+	   darker shade with white ink. Both stay above 4.5:1. */
+	--btn-primary-bg: light-dark(#00705c, #14c9a3);
+	--btn-primary-hover: light-dark(#005a4a, #52dfc0);
+	--btn-primary-ink: light-dark(#ffffff, #0d1413);
+	--btn-success-bg: var(--btn-primary-bg);
+	--btn-success-hover: var(--btn-primary-hover);
+	--btn-success-ink: var(--btn-primary-ink);
+	--solid-status-ink: light-dark(#ffffff, #151515);
 
-	/* Solid action fills use fixed accessible shades; the softer semantic tokens
-	   remain available for badges, borders and status backgrounds. */
-	--btn-primary-bg: #347b63;
-	--btn-primary-hover: #286650;
-	--btn-primary-ink: #fff;
-	--solid-status-ink: #fff;
-	--btn-success-bg: #39794a;
-	--btn-success-hover: #2e663e;
+	--radius-card: 2px;
+	--radius-control: 2px;
+	--radius-badge: 2px;
+	--radius-nav: 2px;
+	--control-height: 34px;
+	--control-height-sm: 28px;
+	--card-gutter: var(--space-4);
+	/* Tables sit in a card as an inset strip. Cell padding makes up the rest of
+	   the gutter, so cell text lines up with the card title above it. */
+	--table-inset: var(--space-2);
+	--plate-gap: var(--space-2);
+	--shadow-float: 0 12px 32px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.5));
 
-	--radius-card: 6px;
-	--radius-control: 4px;
-	--radius-badge: 3px;
-	--control-height: 30px;
-	--control-height-sm: 26px;
-	--card-gutter: var(--space-3);
-	--radius-nav: 6px;
-	--shadow-card: 0 1px 2px rgba(22, 29, 25, 0.055);
-	--shadow-topbar: none;
-	--shadow-sidebar: none;
+	--font-sans: "Host Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+	--font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
 
-	--font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-	--font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
-
-	/* Type scale — one modular ladder (~1.2 ratio) on a 16px root, so 1rem = 16px
-	   and body copy is 15px, not the ~12px this sheet's double-shrunk root
-	   produced (font-size was set on html AND body, compounding). Every size sizes
-	   off these; the floor is --fs-2xs (11px) so no label drops into 9-10px. */
-	--fs-2xs: 0.6875rem;  /* 11px — micro uppercase labels (eyebrows, pills) */
-	--fs-xs: 0.75rem;     /* 12px — meta: timestamps, hints, captions */
-	--fs-sm: 0.8125rem;   /* 13px — secondary / dense table text */
-	--fs-base: 0.9375rem; /* 15px — body copy */
-	--fs-md: 1.0625rem;   /* 17px — card titles, lead paragraphs */
-	--fs-lg: 1.25rem;     /* 20px — section headings */
-	--fs-xl: 1.5rem;      /* 24px — page titles */
-	--fs-2xl: 1.875rem;   /* 30px — hero */
-	--fs-num: 1.75rem;    /* 28px — big gauge / stat numerals */
-	--line-heading: 1.2;  /* headings: compact, so stacked titles align crisply */
+	--fs-2xs: 0.6875rem;
+	--fs-xs: 0.75rem;
+	--fs-sm: 0.8125rem;
+	--fs-base: 0.875rem;
+	--fs-md: 1rem;
+	--fs-lg: 1.25rem;
+	--fs-xl: 2rem;
+	--fs-num: 2.5rem;
+	--line-heading: 1.15;
 	--line-tight: 1.3;
-	--line-base: 1.55;    /* body: comfortable measure for running text */
-	--line-relaxed: 1.65;
+	--line-base: 1.5;
 
-	/* Spacing scale — an 8pt grid with 4pt half-steps, so structural gaps share
-	   one rhythm instead of the ad-hoc 9/13/14/18px mix this drifted into. */
 	--space-1: 4px;
 	--space-2: 8px;
 	--space-3: 12px;
@@ -125,112 +98,47 @@
 	--space-5: 20px;
 	--space-6: 24px;
 	--space-8: 32px;
+
+	/* A gauge is a row of ticks cut out of a solid bar, so the server and the poll
+	   script only ever set a width. */
+	--ticks: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px);
 }
-
-/* The --*-deep hues are dark ink for light surfaces. On a dark surface they
-   read as mud, so dark mode swaps them for light ink of the same hue. Every
-   consumer (badge text, stat label, link, gauge fill) wants that inversion. */
-:root[data-theme="dark"] {
-	color-scheme: dark;
-	--bg: #151816;
-	--surface: #1e221f;
-	--surface-alt: #252a27;
-	--border: #343a36;
-	--text: #edf0ee;
-	--text-muted: #9ba49f;
-	--sidebar-bg: #111412;
-	--sidebar-text: #aeb6b1;
-	--sidebar-active-bg: rgba(255, 255, 255, 0.06);
-	--shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
-	--shadow-topbar: none;
-	--shadow-sidebar: none;
-
-	--primary: #64a88f;
-	--primary-deep: #8cc8b2;
-	--secondary: #858e89;
-	--secondary-deep: #bbc2be;
-	--success: #6eb780;
-	--success-deep: #91d2a0;
-	--info: #6ca7b4;
-	--info-deep: #95cbd5;
-	--warning: #d7aa57;
-	--warning-deep: #edc97f;
-	--danger: #d87b6c;
-	--danger-deep: #efa397;
-
-	--thead-bg: #292e2b;
-	--thead-text: #c5cdc8;
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 /* ---------- accent palettes (data-theme-accent) ----------
-   A second axis on top of light/dark. Default (no attribute) is the Modern green
-   defined above — unchanged. Each palette recolours only the accent tokens
-   (primary, links, solid buttons), keeping Modern's neutral surfaces, borders and
-   table header. The -deep tokens take a lighter value in dark mode so link and
-   heading text keeps its contrast. Ocean is the old "original" blue, folded in. */
+   A second axis on top of light/dark; no attribute means green. An accent only
+   recolours links, selection and solid buttons, never the neutrals or a status. */
 :root[data-theme-accent="ocean"] {
-	--primary: #5ea3cb; --primary-deep: #2c6690;
-	--secondary: #7084c7; --secondary-deep: #414f8f;
-	--btn-primary-bg: #3f86b3; --btn-primary-hover: #35789f;
+	--primary: light-dark(#1f7fd1, #4aa8f5);
+	--primary-deep: light-dark(#135a99, #84c4fa);
+	--btn-primary-bg: light-dark(#1565ae, #4aa8f5);
+	--btn-primary-hover: light-dark(#104f89, #84c4fa);
+	--btn-primary-ink: light-dark(#ffffff, #0c131a);
 }
-:root[data-theme-accent="ocean"][data-theme="dark"] { --primary-deep: #93c8e8; --secondary-deep: #a7b4e6; }
-@media (prefers-color-scheme: dark) { :root[data-theme-accent="ocean"]:not([data-theme="light"], [data-theme="ng-dark"]) { --primary-deep: #93c8e8; --secondary-deep: #a7b4e6; } }
-
 :root[data-theme-accent="violet"] {
-	--primary: #8b7cd8; --primary-deep: #5a4bab;
-	--secondary: #9a7cd0; --secondary-deep: #6a4ba0;
-	--btn-primary-bg: #6b5bc4; --btn-primary-hover: #5b4cb0;
+	--primary: light-dark(#6f58d9, #a08ff5);
+	--primary-deep: light-dark(#533db5, #c0b4fa);
+	--btn-primary-bg: light-dark(#5c45c4, #a08ff5);
+	--btn-primary-hover: light-dark(#4835a0, #c0b4fa);
+	--btn-primary-ink: light-dark(#ffffff, #12101c);
 }
-:root[data-theme-accent="violet"][data-theme="dark"] { --primary-deep: #bcaef0; --secondary-deep: #c9b0ec; }
-@media (prefers-color-scheme: dark) { :root[data-theme-accent="violet"]:not([data-theme="light"], [data-theme="ng-dark"]) { --primary-deep: #bcaef0; --secondary-deep: #c9b0ec; } }
-
 :root[data-theme-accent="amber"] {
-	--primary: #cf9a44; --primary-deep: #8a6015;
-	--secondary: #c9924e; --secondary-deep: #855c1c;
-	--btn-primary-bg: #bd8a34; --btn-primary-hover: #a5772a;
-}
-:root[data-theme-accent="amber"][data-theme="dark"] { --primary-deep: #edc06a; --secondary-deep: #e6bf82; }
-@media (prefers-color-scheme: dark) { :root[data-theme-accent="amber"]:not([data-theme="light"], [data-theme="ng-dark"]) { --primary-deep: #edc06a; --secondary-deep: #e6bf82; } }
-
-@media (prefers-color-scheme: dark) {
-	:root:not([data-theme="light"], [data-theme="ng-dark"]) {
-		color-scheme: dark;
-		--bg: #151816;
-		--surface: #1e221f;
-		--surface-alt: #252a27;
-		--border: #343a36;
-		--text: #edf0ee;
-		--text-muted: #9ba49f;
-		--sidebar-bg: #111412;
-		--sidebar-text: #aeb6b1;
-		--sidebar-active-bg: rgba(255, 255, 255, 0.06);
-		--shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
-		--shadow-topbar: none;
-		--shadow-sidebar: none;
-		--primary: #64a88f;
-		--primary-deep: #8cc8b2;
-		--secondary: #858e89;
-		--secondary-deep: #bbc2be;
-		--success: #6eb780;
-		--success-deep: #91d2a0;
-		--info: #6ca7b4;
-		--info-deep: #95cbd5;
-		--warning: #d7aa57;
-		--warning-deep: #edc97f;
-		--danger: #d87b6c;
-		--danger-deep: #efa397;
-		--thead-bg: #292e2b;
-		--thead-text: #c5cdc8;
-	}
+	--primary: light-dark(#c47a00, #f2b03d);
+	--primary-deep: light-dark(#835000, #f9cd7c);
+	--btn-primary-bg: light-dark(#8a5500, #f2b03d);
+	--btn-primary-hover: light-dark(#6d4300, #f9cd7c);
+	--btn-primary-ink: light-dark(#ffffff, #1a1409);
 }
 
 * { box-sizing: border-box; }
 
-/* One font-size on the root only. Setting a sub-1rem size on BOTH html and body
-   (as this file used to: 0.875rem on each) double-shrinks every rem in the sheet,
-   which is how body text had collapsed to ~12px. */
+/* Only the root sets a size: a second sub-1rem size on body would compound and
+   shrink every rem in the sheets. */
 html {
 	font-size: 100%;
+	accent-color: var(--primary);
+	scrollbar-color: var(--border) transparent;
 }
 body {
 	margin: 0;
@@ -241,13 +149,18 @@ body {
 	font-size: var(--fs-base);
 	font-weight: 400;
 	line-height: var(--line-base);
+	caret-color: var(--primary);
+	-webkit-font-smoothing: antialiased;
 }
 
-a { color: var(--primary-deep); text-decoration: none; }
+a { color: var(--primary-deep); text-decoration: none; text-underline-offset: 0.2em; }
 a:hover { text-decoration: underline; }
-/* Headings share one compact line-height and a hair of negative tracking, so
-   larger sizes read tight and optically even rather than loose and gappy. */
-h1, h2, h3 { font-weight: 700; color: var(--text); margin: 0; line-height: var(--line-heading); letter-spacing: -0.011em; }
-.mono { font-family: var(--font-mono); font-variant-ligatures: none; }
+h1, h2, h3 { font-weight: 500; color: var(--text); margin: 0; line-height: var(--line-heading); letter-spacing: -0.015em; text-wrap: balance; }
+strong, b { font-weight: 600; }
+code, pre, .mono { font-family: var(--font-mono); font-variant-ligatures: none; }
+code { font-size: 0.94em; }
+/* A name set as a page title or picked from a list reads as a label, not as code. */
+h1.mono, h1 .mono, select.mono { font-family: var(--font-sans); }
 
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+::selection { background: color-mix(in srgb, var(--primary) 32%, transparent); }

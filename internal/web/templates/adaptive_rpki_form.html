@@ -24,7 +24,7 @@
 			{{if .Err}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}
 			{{if .Why}}
 			<div class="card panel-warning">
-				<div class="panel-head">{{template "icon-alert"}}Read-only</div>
+				<div class="panel-head">Read-only</div>
 				<div class="card-body">{{.Why}}</div>
 			</div>
 			{{end}}
@@ -38,7 +38,7 @@
 			{{end}}
 			{{if .Blockers}}
 			<div class="card panel-warning">
-				<div class="panel-head">{{template "icon-alert"}}The config updater refuses this change</div>
+				<div class="panel-head">The config updater refuses this change</div>
 				<div class="card-body">
 					<ul class="lint-list">{{range .Blockers}}<li class="lint-danger mono">{{.}}</li>{{end}}</ul>
 				</div>
@@ -48,7 +48,7 @@
 			<form class="rtr-form" method="post" action="{{if .IsNew}}/rpki/new{{else}}/rpki/{{.Segment}}/edit{{end}}">
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-shield"}}RTR endpoint</span></div>
+				<div class="card-header"><span class="card-title">RTR endpoint</span></div>
 				<div class="card-body">
 					<div class="field">
 						<label for="name">Name</label>
@@ -83,7 +83,7 @@
 			</div>
 
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-clock"}}Timers</span></div>
+				<div class="card-header"><span class="card-title">Timers</span></div>
 				<div class="card-body">
 					<div class="field-row rtr-timers">
 						{{range .Timers}}
@@ -101,7 +101,7 @@
 
 			{{if .ROAChannels}}
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-info"}}ROA channels</span></div>
+				<div class="card-header"><span class="card-title">ROA channels</span></div>
 				<div class="card-body">
 					<p class="text-muted">
 						{{if .IsNew}}Choose at least one ROA table already declared in the config.
@@ -130,7 +130,7 @@
 
 			{{if .Unsupported}}
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-info"}}Read-only: not in birdy's model</span></div>
+				<div class="card-header"><span class="card-title">Read-only: not in birdy's model</span></div>
 				<div class="card-body">
 					{{range $at, $construct := .Unsupported}}
 					<div class="field">

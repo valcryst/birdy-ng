@@ -1,7 +1,7 @@
 {{define "adaptive-peers"}}
 <div class="card">
 	<div class="card-header">
-		<h1 class="card-title">{{template "icon-peers"}}Peers in your config files {{template "help-button" "adaptive-peers-help"}}</h1>
+		<h1 class="card-title">Peers in your config files {{template "help-button" "adaptive-peers-help"}}</h1>
 		<div class="card-header-actions">
 			{{if .CanEdit}}<a class="btn btn-success" href="/peers/new" title="Stage a new protocol bgp block as a pending draft">{{template "icon-plus"}}Add peer</a>{{end}}
 			<a class="btn" href="/changes" title="Preview the pending draft and apply it">{{template "icon-changes"}}Changes</a>

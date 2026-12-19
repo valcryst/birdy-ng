@@ -37,7 +37,7 @@
 			{{if .Err}}
 			{{if and .Configured (not .InstanceRemote)}}
 			<div class="card panel-warning">
-				<div class="panel-head">{{template "icon-alert"}}{{if .Adaptive}}Not running{{else}}Not applied{{end}}</div>
+				<div class="panel-head">{{if .Adaptive}}Not running{{else}}Not applied{{end}}</div>
 				<div class="card-body">
 					{{if .Adaptive}}BIRD did not return a live protocol named <span class="mono">{{.Name}}</span>.
 					{{else}}BIRD has no protocol named <span class="mono">{{.Name}}</span>. birdy holds this peer in its model but has never
@@ -53,10 +53,10 @@
 
 			<nav class="page-tabs" data-tabs role="tablist">
 				<a href="?tab=general" data-tab="general" role="tab" aria-selected="{{if eq .Tab "general"}}true{{else}}false{{end}}">
-					{{template "icon-activity"}}General
+					General
 				</a>
 				<a href="?tab=bird" data-tab="bird" role="tab" aria-selected="{{if eq .Tab "bird"}}true{{else}}false{{end}}">
-					{{template "icon-terminal"}}BIRD output
+					BIRD output
 				</a>
 			</nav>
 
@@ -64,18 +64,22 @@
 				{{if .HasHistory}}
 				<div class="card">
 					<div class="card-header">
-						<span class="card-title">{{template "icon-activity"}}Route history</span>
+						<span class="card-title">Route history</span>
 						<span class="text-muted" style="font-size:0.75rem">last 24h</span>
 					</div>
 					<div class="card-body">
-						<div class="spark-panel">
-							<div class="spark-row">
-								<span class="spark-label">Imported</span>
+						<div class="spark-panel" data-spark-group>
+							<div class="spark-row" data-spark-label="Imported">
+								<span class="spark-label">Imported<small>{{seriesRange .Imported}}</small></span>
 								<span class="spark-lg spark-imported">{{sparkline .Imported 480 56}}</span>
 							</div>
-							<div class="spark-row">
-								<span class="spark-label">Exported</span>
+							<div class="spark-row" data-spark-label="Exported">
+								<span class="spark-label">Exported<small>{{seriesRange .Exported}}</small></span>
 								<span class="spark-lg spark-exported">{{sparkline .Exported 480 56}}</span>
+							</div>
+							<div class="spark-row">
+								<span class="spark-label"></span>
+								<div class="spark-axis" data-spark-axis aria-hidden="true"></div>
 							</div>
 						</div>
 					</div>
@@ -84,7 +88,7 @@
 
 				{{if .Detail.BGPState}}
 				<div class="card">
-					<div class="card-header"><span class="card-title">{{template "icon-activity"}}BGP session</span></div>
+					<div class="card-header"><span class="card-title">BGP session</span></div>
 					<div class="card-body">
 						<dl class="kv">
 							<dt>State</dt><dd>{{sessionBadge (eq .Detail.BGPState "Established") .Detail.BGPState}}</dd>
@@ -103,7 +107,7 @@
 
 				{{if .Detail.Channels}}
 				<div class="card">
-					<div class="card-header"><span class="card-title">{{template "icon-route"}}Channels</span></div>
+					<div class="card-header"><span class="card-title">Channels</span></div>
 					<div class="table-scroll">
 					<table>
 						<thead><tr><th>AFI</th><th>State</th><th>Table</th><th>Pref</th><th>Import filter</th><th>Export filter</th><th style="min-width:120px">Import limit</th><th class="num">Imported</th><th class="num">Exported</th><th class="num">Preferred</th></tr></thead>
@@ -169,7 +173,7 @@
 			<section data-tab-panel="bird" {{if ne .Tab "bird"}}hidden{{end}} class="tab-panel">
 				<div class="card">
 					<div class="card-header">
-						<span class="card-title">{{template "icon-terminal"}}<span class="mono">show protocols all {{.Name}}</span></span>
+						<span class="card-title"><span class="mono">show protocols all {{.Name}}</span></span>
 					</div>
 					<pre class="code-block">{{range .Detail.RawLines}}{{.}}
 {{end}}</pre>
@@ -184,6 +188,6 @@
 </div>
 <script src="/static/tabs.js"></script>
 <script src="/static/peer-routes.js"></script>
-<script src="/static/spark-hover.js"></script>
+<script src="/static/spark-hover.js?v=dev-ui8"></script>
 </body>
 </html>

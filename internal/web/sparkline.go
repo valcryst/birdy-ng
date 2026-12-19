@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,44 +52,37 @@ func (s Series) values() []int {
 	return out
 }
 
-// sparklineHTML renders a series as an inline SVG polyline scaled to fill w×h.
-// A series with fewer than two points has no shape to draw, so it renders a
-// muted dash instead. preserveAspectRatio="none" lets the line stretch to the
-// cell; a non-scaling stroke keeps it a hairline despite that stretch.
-//
-// The points ride along in a data attribute so the hover script can name the one
-// under the cursor. It is the same series the line is drawn from, so the tooltip
-// can never disagree with the shape.
+// The hover script reads the same samples as the SVG so it can label the plotted points.
 func sparklineHTML(s Series, w, h int) template.HTML {
 	if len(s) < 2 {
 		return template.HTML(`<span class="spark-empty text-muted">&mdash;</span>`)
 	}
 	vals := s.values()
-	lo, hi := vals[0], vals[0]
-	for _, v := range vals {
-		if v < lo {
-			lo = v
-		}
-		if v > hi {
-			hi = v
-		}
-	}
-	span := float64(hi - lo)
+	lo, hi := slices.Min(vals), slices.Max(vals)
 	const pad = 2.0
 	fw, fh := float64(w), float64(h)
-	n := len(vals)
+	start := s[0].Ts
+	duration := float64(max(1, s[len(s)-1].Ts-start))
 
-	var b strings.Builder
-	for i, v := range vals {
-		x := pad + float64(i)/float64(n-1)*(fw-2*pad)
-		y := fh / 2 // a flat series sits centred
-		if span != 0 {
-			y = fh - pad - float64(v-lo)/span*(fh-2*pad)
+	var line, area strings.Builder
+	for _, run := range s.runs() {
+		for i, p := range run {
+			x := pad + float64(p.Ts-start)/duration*(fw-2*pad)
+			y := fh / 2
+			if hi != lo {
+				y = fh - pad - float64(p.V-lo)/float64(hi-lo)*(fh-2*pad)
+			}
+			if i == 0 {
+				// The extra zero-length segment makes a lone sample show as a dot.
+				fmt.Fprintf(&line, "M%.1f,%.1fh0", x, y)
+				fmt.Fprintf(&area, "M%.1f,%d", x, h)
+			}
+			fmt.Fprintf(&line, "L%.1f,%.1f", x, y)
+			fmt.Fprintf(&area, "L%.1f,%.1f", x, y)
+			if i == len(run)-1 {
+				fmt.Fprintf(&area, "L%.1f,%dZ", x, h)
+			}
 		}
-		if i > 0 {
-			b.WriteByte(' ')
-		}
-		fmt.Fprintf(&b, "%.1f,%.1f", x, y)
 	}
 
 	data, err := json.Marshal(s)
@@ -98,9 +92,42 @@ func sparklineHTML(s Series, w, h int) template.HTML {
 	svg := fmt.Sprintf(
 		`<svg class="sparkline" viewBox="0 0 %d %d" preserveAspectRatio="none" role="img" aria-label="route-count history"`+
 			` data-spark="%s" data-spark-w="%d" data-spark-h="%d" data-spark-pad="%d">`+
-			`<polyline fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" points="%s"/>`+
-			`</svg>`, w, h, template.HTMLEscapeString(string(data)), w, h, int(pad), b.String())
+			`<path class="spark-area" d="%s"/><path class="spark-line" d="%s"/></svg>`,
+		w, h, template.HTMLEscapeString(string(data)), w, h, int(pad), area.String(), line.String())
 	return template.HTML(svg)
+}
+
+// Autoscaling makes small and large drops look alike without a range label.
+func seriesRange(s Series) string {
+	if len(s) < 2 {
+		return ""
+	}
+	vals := s.values()
+	lo, hi := slices.Min(vals), slices.Max(vals)
+	if lo == hi {
+		return "steady at " + commaVal(lo)
+	}
+	return commaVal(lo) + " to " + commaVal(hi)
+}
+
+// Downsampling alone can double the spacing, so only longer gaps suggest an outage.
+func (s Series) runs() []Series {
+	steps := make([]int64, 0, len(s)-1)
+	for i := 1; i < len(s); i++ {
+		steps = append(steps, s[i].Ts-s[i-1].Ts)
+	}
+	slices.Sort(steps)
+	limit := steps[len(steps)/2] * 5 / 2
+
+	var out []Series
+	from := 0
+	for i := 1; i < len(s); i++ {
+		if s[i].Ts-s[i-1].Ts > limit {
+			out = append(out, s[from:i])
+			from = i
+		}
+	}
+	return append(out, s[from:])
 }
 
 // downsample picks at most max evenly spaced points from a series, always keeping
@@ -129,4 +156,17 @@ func seriesByProtocol(samples []store.Sample, points int) map[string]Series {
 		out[name] = downsample(s, points)
 	}
 	return out
+}
+
+// All samples from one poll share a timestamp; down sessions do not emit samples.
+func importTotal(samples []store.Sample, points int) Series {
+	var total Series
+	for _, sm := range samples {
+		ts := sm.Ts.UnixMilli()
+		if n := len(total); n == 0 || total[n-1].Ts != ts {
+			total = append(total, Point{Ts: ts})
+		}
+		total[len(total)-1].V += sm.Imported
+	}
+	return downsample(total, points)
 }

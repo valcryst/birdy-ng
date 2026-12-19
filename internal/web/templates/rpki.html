@@ -49,7 +49,7 @@
 			{{else}}
 			<div class="card">
 				<div class="card-header">
-					<h2 class="card-title">{{template "icon-shield"}}RTR servers {{template "help-button" "rtr-help"}}</h2>
+					<h2 class="card-title">RTR servers {{template "help-button" "rtr-help"}}</h2>
 					{{if not (remoteView .)}}<div class="card-header-actions">
 						<a class="btn" href="/rpki/seed" title="Create RTR servers from the RPKI protocols BIRD is already running">{{template "icon-download"}}Import from BIRD</a>
 						<a class="btn btn-success" href="/rpki/new">{{template "icon-plus"}}Add RTR server</a>
@@ -124,7 +124,7 @@
 			{{if .Unmanaged}}
 			<div class="card">
 				<div class="card-header">
-					<h2 class="card-title">{{template "icon-activity"}}Unmanaged RTR sessions {{template "help-button" "unmanaged-rtr-help"}}</h2>
+					<h2 class="card-title">Unmanaged RTR sessions {{template "help-button" "unmanaged-rtr-help"}}</h2>
 				</div>
 				<div popover id="unmanaged-rtr-help" class="section-help" aria-label="About unmanaged RTR sessions">
 					{{template "help-close" "unmanaged-rtr-help"}}
@@ -158,7 +158,7 @@
 
 			<div class="card">
 				<div class="card-header">
-					<h2 class="card-title">{{template "icon-filter"}}Which policies validate {{template "help-button" "rov-help"}}</h2>
+					<h2 class="card-title">Which policies validate {{template "help-button" "rov-help"}}</h2>
 				</div>
 				<div popover id="rov-help" class="section-help" aria-label="Reading the RPKI policy table">
 					{{template "help-close" "rov-help"}}
@@ -229,7 +229,7 @@
 			{{if .HasLogging}}
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">{{template "icon-alert"}}RPKI-invalid routes (dry run)</span>
+					<span class="card-title">RPKI-invalid routes (dry run)</span>
 					{{if .InvalidTotal}}<span class="badge badge-danger">{{comma .InvalidTotal}} would be dropped</span>{{end}}
 				</div>
 				<p class="card-intro">

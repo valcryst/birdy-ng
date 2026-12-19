@@ -24,11 +24,11 @@
 			{{else if and .RemoteAdaptive .RemoteAdaptive.Communities}}
 			{{with .RemoteAdaptive.Communities}}
 			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-info"}}Adaptive config files</div>
+				<div class="panel-head">Adaptive config files</div>
 				<div class="card-body" style="font-size:0.8125rem">These are the communities the target's config files declare. Its native model communities are not the source of truth there.</div>
 			</div>
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-library"}}Communities</span></div>
+				<div class="card-header"><span class="card-title">Communities</span></div>
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Name</th><th>Community</th><th>Declared at</th></tr></thead>
@@ -46,7 +46,7 @@
 			{{else}}
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">{{template "icon-library"}}Named communities {{template "help-button" "named-communities-help"}}</span>
+					<span class="card-title">Named communities {{template "help-button" "named-communities-help"}}</span>
 					{{if not (remoteView .)}}<a class="btn btn-success" href="/library/communities/new">{{template "icon-plus"}}Add community</a>{{end}}
 				</div>
 				<div popover id="named-communities-help" class="section-help" aria-label="About named communities">

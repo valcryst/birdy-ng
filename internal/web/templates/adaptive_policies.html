@@ -19,13 +19,13 @@
 			<div class="card">
 				<div class="card-header">
 					{{if eq .Active "policies/functions"}}
-					<h1 class="card-title">{{template "icon-terminal"}}Functions in your config files</h1>
+					<h1 class="card-title">Functions in your config files</h1>
 					<div class="card-header-actions">
 						{{if .CanEdit}}<a class="btn btn-success" href="/policies/functions/new">{{template "icon-plus"}}Add function</a>{{end}}
 						<a class="btn" href="/changes">{{template "icon-changes"}}Changes</a>
 					</div>
 					{{else}}
-					<h1 class="card-title">{{template "icon-filter"}}Filters in your config files</h1>
+					<h1 class="card-title">Filters in your config files</h1>
 					<div class="card-header-actions">
 						{{if .CanEdit}}<a class="btn btn-success" href="/policies/new">{{template "icon-plus"}}Add Filter</a>{{end}}
 						<a class="btn" href="/changes">{{template "icon-changes"}}Changes</a>

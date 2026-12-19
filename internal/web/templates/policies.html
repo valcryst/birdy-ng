@@ -33,7 +33,7 @@
 			{{else if and .RemoteAdaptive .RemoteAdaptive.Policies}}
 			{{with .RemoteAdaptive.Policies}}
 			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-info"}}Adaptive config files</div>
+				<div class="panel-head">Adaptive config files</div>
 				<div class="card-body" style="font-size:0.8125rem">This read-only view lists the filters and functions the target's config files declare. Its native model policies are not the source of truth there.</div>
 			</div>
 			{{if not .HasFilters}}
@@ -41,7 +41,7 @@
 			{{end}}
 			{{range .Sections}}{{if .Rows}}
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-filter"}}{{.Title}}</span></div>
+				<div class="card-header"><span class="card-title">{{.Title}}</span></div>
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Name</th><th>Kind</th><th>Used by</th></tr></thead>
@@ -59,7 +59,7 @@
 			</div>
 			{{end}}{{end}}
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-terminal"}}Functions</span></div>
+				<div class="card-header"><span class="card-title">Functions</span></div>
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Name</th><th>Used by</th></tr></thead>
@@ -80,7 +80,7 @@
 			{{else}}
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">{{template "icon-filter"}}Import policies</span>
+					<span class="card-title">Import policies</span>
 					{{if not (remoteView .)}}<a class="btn btn-success" href="/policies/new?direction=import">{{template "icon-plus"}}Add import policy</a>{{end}}
 				</div>
 				<div class="table-scroll">
@@ -130,7 +130,7 @@
 
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">{{template "icon-filter"}}Export policies</span>
+					<span class="card-title">Export policies</span>
 					{{if not (remoteView .)}}<a class="btn btn-success" href="/policies/new?direction=export">{{template "icon-plus"}}Add export policy</a>{{end}}
 				</div>
 				<div class="table-scroll">

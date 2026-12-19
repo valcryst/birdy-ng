@@ -20,8 +20,8 @@
 				{{if .Config}}<div class="page-header-actions"><a class="btn" href="/policies/pipes/config/{{.Config.ID}}">{{template "icon-edit"}}{{if .CanWrite}}Edit configuration{{else}}View configuration{{end}}</a></div>{{end}}
 			</div>
 			<nav class="page-tabs" data-tabs role="tablist">
-				<a href="?tab=general" data-tab="general" role="tab" aria-selected="{{eq .Tab "general"}}">{{template "icon-activity"}}General</a>
-				<a href="?tab=bird" data-tab="bird" role="tab" aria-selected="{{eq .Tab "bird"}}">{{template "icon-terminal"}}BIRD output</a>
+				<a href="?tab=general" data-tab="general" role="tab" aria-selected="{{eq .Tab "general"}}">General</a>
+				<a href="?tab=bird" data-tab="bird" role="tab" aria-selected="{{eq .Tab "bird"}}">BIRD output</a>
 			</nav>
 			<section class="tab-panel" data-tab-panel="general" {{if ne .Tab "general"}}hidden{{end}}>
 				<div class="card">
@@ -40,7 +40,7 @@
 			</section>
 			<section class="tab-panel" data-tab-panel="bird" {{if ne .Tab "bird"}}hidden{{end}}>
 				<div class="card">
-					<div class="card-header"><h2 class="card-title">{{template "icon-terminal"}}<span class="mono">show protocols all {{.Detail.Name}}</span></h2></div>
+					<div class="card-header"><h2 class="card-title"><span class="mono">show protocols all {{.Detail.Name}}</span></h2></div>
 					{{if .Output}}<pre class="code-block">{{.Output}}</pre>{{else}}<div class="card-body text-muted">No detail output available.</div>{{end}}
 				</div>
 			</section>

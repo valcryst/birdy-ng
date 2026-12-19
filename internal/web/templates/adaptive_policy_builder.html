@@ -5,7 +5,7 @@
 {{template "community-datalist" .Communities}}
 
 <details class="card collapse-card" name="peer-setup" open>
-	<summary class="card-header"><span class="card-title">{{template "icon-filter"}}Filter</span><span class="badge">{{if $export}}export{{else}}import{{end}}</span></summary>
+	<summary class="card-header"><span class="card-title">Filter</span><span class="badge">{{if $export}}export{{else}}import{{end}}</span></summary>
 	<div class="card-body">
 		<div class="field">
 			<label for="name">Name</label>
@@ -40,7 +40,7 @@
 </details>
 
 <details class="card collapse-card" name="peer-setup">
-	<summary class="card-header"><span class="card-title">{{template "icon-route"}}Prefixes</span></summary>
+	<summary class="card-header"><span class="card-title">Prefixes</span></summary>
 	<div class="card-body">
 		<div class="field-row">
 			<div class="field">
@@ -164,7 +164,7 @@
 
 {{if not $export}}
 <details class="card collapse-card" name="peer-setup">
-	<summary class="card-header"><span class="card-title">{{template "icon-shield"}}RPKI</span></summary>
+	<summary class="card-header"><span class="card-title">RPKI</span></summary>
 	<div class="card-body">
 		<div class="field">
 			<label for="rov">Route-origin validation</label>
@@ -216,7 +216,7 @@
 </details>
 
 <details class="card collapse-card" name="peer-setup">
-	<summary class="card-header"><span class="card-title">{{template "icon-activity"}}AS path</span></summary>
+	<summary class="card-header"><span class="card-title">AS path</span></summary>
 	<div class="card-body">
 		<div class="checks">
 			<label class="check"><input type="checkbox" name="rejectOwnAsn" {{if .RejectOwnASN}}checked{{end}}> Reject routes with our own ASN in the path (a routing loop)</label>
@@ -258,7 +258,7 @@
 
 {{if $export}}
 <details class="card collapse-card" name="peer-setup">
-	<summary class="card-header"><span class="card-title">{{template "icon-bolt"}}Role marker</span><span class="badge">optional</span></summary>
+	<summary class="card-header"><span class="card-title">Role marker</span><span class="badge">optional</span></summary>
 	<div class="card-body">
 		<div class="field">
 			<label for="roleTag">Local marker communities</label>
@@ -273,7 +273,7 @@
 {{end}}
 
 <details class="card collapse-card" name="peer-setup">
-	<summary class="card-header"><span class="card-title">{{template "icon-list"}}Communities</span></summary>
+	<summary class="card-header"><span class="card-title">Communities</span></summary>
 	<div class="card-body">
 		<div class="field">
 			<label for="matchCommunity">{{if $export}}Announce routes carrying this community{{else}}Reject routes carrying this community{{end}}</label>
@@ -305,7 +305,7 @@
 </details>
 
 <details class="card collapse-card" name="peer-setup">
-	<summary class="card-header"><span class="card-title">{{template "icon-library"}}Definition</span><span class="badge">optional</span></summary>
+	<summary class="card-header"><span class="card-title">Definition</span><span class="badge">optional</span></summary>
 	<div class="card-body">
 		<div class="field-row">
 			<div class="field">

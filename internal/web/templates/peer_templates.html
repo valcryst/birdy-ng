@@ -18,7 +18,7 @@
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 
 			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-info"}}What a template owns</div>
+				<div class="panel-head">What a template owns</div>
 				<div class="card-body" style="font-size:0.8125rem">
 					A template is a peer without an identity: the <strong>role, policy chains, import limit, transport safeguards and export
 					transforms</strong> a kind of session should have, kept once. Link peers to it and they take that shape; <strong>save the
@@ -33,7 +33,7 @@
 			{{else if and .RemoteAdaptive .RemoteAdaptive.PeerTemplates}}
 			{{with .RemoteAdaptive.PeerTemplates}}
 			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-info"}}Adaptive config files</div>
+				<div class="panel-head">Adaptive config files</div>
 				<div class="card-body" style="font-size:0.8125rem">These are the BGP templates the target's config files declare. Its native model templates are not the source of truth there.</div>
 			</div>
 			<div class="card table-scroll">
@@ -56,7 +56,7 @@
 			{{else}}
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">{{template "icon-peers"}}Templates{{if not (remoteView .)}} {{template "help-button" "peer-templates-help"}}{{end}}</span>
+					<span class="card-title">Templates{{if not (remoteView .)}} {{template "help-button" "peer-templates-help"}}{{end}}</span>
 					{{if not (remoteView .)}}<a class="btn btn-success" href="/peers/templates/new">{{template "icon-plus"}}Add template</a>{{end}}
 				</div>
 				{{if not (remoteView .)}}

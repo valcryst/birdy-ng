@@ -41,7 +41,7 @@
 			<div data-preview-warnings {{if not .Warnings}}hidden{{end}}>
 				{{if .Warnings}}
 				<div class="card panel-warning">
-					<div class="panel-head">{{template "icon-alert"}}Review before you apply this</div>
+					<div class="panel-head">Review before you apply this</div>
 					<div class="card-body">
 						<ul class="lint-list">
 							{{range .Warnings}}<li class="lint-{{.Severity}}">{{if .Peer}}<span class="chip">{{.Peer}}</span> {{end}}{{.Message}}</li>{{end}}
@@ -53,7 +53,7 @@
 
 			{{if and .IsTemplate (not .IsNew)}}
 			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-info"}}{{if .Usage}}{{.Usage}} peer{{if ne .Usage 1}}s{{end}} linked{{else}}No peers linked yet{{end}}</div>
+				<div class="panel-head">{{if .Usage}}{{.Usage}} peer{{if ne .Usage 1}}s{{end}} linked{{else}}No peers linked yet{{end}}</div>
 				<div class="card-body">
 					{{if .Usage}}Saving this template rewrites the policy chains, limits and safeguards of
 					<a href="/peers?template={{or .StoredName .Peer.Name}}">{{if eq .Usage 1}}the peer linked to it{{else}}all {{.Usage}} peers linked to it{{end}}</a>.
@@ -101,7 +101,7 @@
 				<div>
 					{{if $accordion}}<details class="card collapse-card" name="peer-setup" open>{{else}}<div class="card">{{end}}
 						{{if $accordion}}<summary class="card-header">{{else}}<div class="card-header">{{end}}
-							<span class="card-title">{{template "icon-activity"}}{{if .IsTemplate}}Template{{else}}Session{{end}}</span>
+							<span class="card-title">{{if .IsTemplate}}Template{{else}}Session{{end}}</span>
 						{{if $accordion}}</summary>{{else}}</div>{{end}}
 						<div class="card-body">
 							<div class="field">
@@ -191,7 +191,7 @@
 
 					{{if $accordion}}<details class="card collapse-card" name="peer-setup">{{else}}<div class="card">{{end}}
 						{{if $accordion}}<summary class="card-header">{{else}}<div class="card-header">{{end}}
-							<span class="card-title">{{template "icon-filter"}}Policies</span>
+							<span class="card-title">Policies</span>
 						{{if $accordion}}</summary>{{else}}</div>{{end}}
 						<div class="card-body">
 							{{template "peer-inherit-note" .}}
@@ -289,7 +289,7 @@
 
 					{{if $accordion}}<details class="card collapse-card" name="peer-setup" data-role-only="ebgp" {{if eq .Peer.Role "ibgp"}}hidden{{end}}>{{else}}<div class="card" data-role-only="ebgp" {{if eq .Peer.Role "ibgp"}}hidden{{end}}>{{end}}
 						{{if $accordion}}<summary class="card-header">{{else}}<div class="card-header">{{end}}
-							<span class="card-title">{{template "icon-route"}}Traffic engineering</span>
+							<span class="card-title">Traffic engineering</span>
 						{{if $accordion}}</summary>{{else}}</div>{{end}}
 						<div class="card-body">
 							{{template "peer-inherit-note" .}}
@@ -321,7 +321,7 @@
 
 					{{if $accordion}}<details class="card collapse-card" name="peer-setup">{{else}}<div class="card">{{end}}
 						{{if $accordion}}<summary class="card-header">{{else}}<div class="card-header">{{end}}
-							<span class="card-title">{{template "icon-shield"}}Transport &amp; limits</span>
+							<span class="card-title">Transport &amp; limits</span>
 						{{if $accordion}}</summary>{{else}}</div>{{end}}
 						<div class="card-body">
 							{{template "peer-inherit-note" .}}
@@ -472,7 +472,7 @@
 
 				<div>
 					<div class="card sticky-preview">
-						<div class="card-header"><span class="card-title">{{template "icon-changes"}}Generated BIRD code</span><span class="live-badge">live</span></div>
+						<div class="card-header"><span class="card-title">Generated BIRD code</span><span class="live-badge">live</span></div>
 						<div data-preview-body>
 						{{if .Preview}}
 						<pre class="code-block">{{.Preview}}</pre>

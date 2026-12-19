@@ -9,7 +9,9 @@
 		var query = (filter ? filter.value : "").trim().toLowerCase();
 		var wanted = statusFilter ? statusFilter.value : "all";
 		rows.forEach(function (row) {
-			var textMatch = !query || row.textContent.toLowerCase().indexOf(query) >= 0;
+			// Name, group and tags are edit fields, so textContent does not hold them.
+			var text = Array.from(row.querySelectorAll("input"), function (input) { return input.value; }).join(" ") + " " + row.textContent;
+			var textMatch = !query || text.toLowerCase().indexOf(query) >= 0;
 			var state = Array.prototype.slice.call(row.querySelectorAll(".instance-state"))[0];
 			var statusMatch = wanted === "all" || (state && state.classList.contains(wanted));
 			row.hidden = !(textMatch && statusMatch);
@@ -55,11 +57,10 @@
 			items.forEach(function (item) {
 				var event = item.event || {};
 				var row = document.createElement("div"); row.className = "activity-row";
-				var main = document.createElement("div"); main.className = "activity-main";
-				var title = document.createElement("strong"); title.textContent = item.instance; main.appendChild(title);
-				var message = document.createElement("span"); message.textContent = event.message || event.kind || "Event"; main.appendChild(message);
 				var time = document.createElement("time"); time.dateTime = event.ts || ""; time.textContent = event.ts ? new Date(event.ts).toLocaleString() : "";
-				row.appendChild(main); row.appendChild(time); activity.appendChild(row);
+				var title = document.createElement("strong"); title.textContent = item.instance;
+				var message = document.createElement("span"); message.textContent = event.message || event.kind || "Event";
+				row.append(time, title, message); activity.appendChild(row);
 			});
 		})
 		.catch(function () { activity.innerHTML = '<div class="empty">Activity is unavailable.</div>'; });

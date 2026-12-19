@@ -25,17 +25,17 @@
 			{{if .Err}}<div class="flash flash-error">{{.Err}}</div>{{end}}
 
 			<nav class="page-tabs" data-tabs role="tablist">
-				<a href="?tab=general" data-tab="general" role="tab" aria-selected="{{if eq .Tab "general"}}true{{else}}false{{end}}">{{template "icon-settings"}}General</a>
-				<a href="?tab=theme" data-tab="theme" role="tab" aria-selected="{{if eq .Tab "theme"}}true{{else}}false{{end}}">{{template "icon-sun"}}Theme</a>
-				<a href="?tab=bogons" data-tab="bogons" role="tab" aria-selected="{{if eq .Tab "bogons"}}true{{else}}false{{end}}">{{template "icon-shield"}}Bogons</a>
-				<a href="?tab=access" data-tab="access" role="tab" aria-selected="{{if eq .Tab "access"}}true{{else}}false{{end}}">{{template "icon-key"}}Access</a>
-				<a href="?tab=alerts" data-tab="alerts" role="tab" aria-selected="{{if eq .Tab "alerts"}}true{{else}}false{{end}}">{{template "icon-bell"}}Alerts</a>
-				<a href="?tab=advanced" data-tab="advanced" role="tab" aria-selected="{{if eq .Tab "advanced"}}true{{else}}false{{end}}">{{template "icon-terminal"}}Advanced</a>
+				<a href="?tab=general" data-tab="general" role="tab" aria-selected="{{if eq .Tab "general"}}true{{else}}false{{end}}">General</a>
+				<a href="?tab=theme" data-tab="theme" role="tab" aria-selected="{{if eq .Tab "theme"}}true{{else}}false{{end}}">Theme</a>
+				<a href="?tab=bogons" data-tab="bogons" role="tab" aria-selected="{{if eq .Tab "bogons"}}true{{else}}false{{end}}">Bogons</a>
+				<a href="?tab=access" data-tab="access" role="tab" aria-selected="{{if eq .Tab "access"}}true{{else}}false{{end}}">Access</a>
+				<a href="?tab=alerts" data-tab="alerts" role="tab" aria-selected="{{if eq .Tab "alerts"}}true{{else}}false{{end}}">Alerts</a>
+				<a href="?tab=advanced" data-tab="advanced" role="tab" aria-selected="{{if eq .Tab "advanced"}}true{{else}}false{{end}}">Advanced</a>
 			</nav>
 
 			<section data-tab-panel="general" {{if ne .Tab "general"}}hidden{{end}} class="tab-panel settings-general">
 				<div class="card settings-router-identity">
-					<div class="card-header"><span class="card-title">{{template "icon-settings"}}Router identity</span></div>
+					<div class="card-header"><span class="card-title">Router identity</span></div>
 					<div class="card-body">
 						{{if .AdaptiveMode}}
 						<div>
@@ -97,8 +97,8 @@
 							</div>
 							<div class="field">
 								<label>Kernel forwarding table</label>
-								<label class="check-row"><input type="checkbox" name="kernelExportBgpV4" {{if .Settings.KernelExportBGPV4}}checked{{end}}> Install selected IPv4 BGP routes</label>
-								<label class="check-row"><input type="checkbox" name="kernelExportBgpV6" {{if .Settings.KernelExportBGPV6}}checked{{end}}> Install selected IPv6 BGP routes</label>
+								<label class="check"><input type="checkbox" name="kernelExportBgpV4" {{if .Settings.KernelExportBGPV4}}checked{{end}}> Install selected IPv4 BGP routes</label>
+								<label class="check"><input type="checkbox" name="kernelExportBgpV6" {{if .Settings.KernelExportBGPV6}}checked{{end}}> Install selected IPv6 BGP routes</label>
 								<div class="hint">Advanced router mode. Exports only BIRD's selected <code class="mono">RTS_BGP</code> route for each prefix, never a blanket <code class="mono">export all</code>. Routes covering configured peers or local control-plane addresses are excluded. This can install a full Internet table. Linux forwarding and firewall policy are configured separately.</div>
 							</div>
 							<div class="field">
@@ -162,7 +162,7 @@
 
 			<section data-tab-panel="theme" {{if ne .Tab "theme"}}hidden{{end}} class="tab-panel">
 				<div class="card">
-					<div class="card-header"><span class="card-title">{{template "icon-sun"}}Accent colour</span></div>
+					<div class="card-header"><span class="card-title">Accent colour</span></div>
 					<div class="card-body">
 						<p class="theme-custom-accent text-muted" style="margin-top:0">The accent used for links, primary buttons and highlights. Green is Birdy’s default; the neutral surfaces stay the same. Saved to your account, so it follows you across browsers.</p>
 						<div class="accent-grid theme-custom-accent">
@@ -190,7 +190,7 @@
 
 			<section data-tab-panel="bogons" {{if ne .Tab "bogons"}}hidden{{end}} class="tab-panel">
 				<div class="card">
-					<div class="card-header"><span class="card-title settings-help">{{template "icon-shield"}}Bogons {{template "help-button" "settings-bogons-help"}}</span></div>
+					<div class="card-header"><span class="card-title settings-help">Bogons {{template "help-button" "settings-bogons-help"}}</span></div>
 					<div popover id="settings-bogons-help" class="section-help" aria-label="About bogon lists">
 						{{template "help-close" "settings-bogons-help"}}
 						<p>
@@ -238,7 +238,7 @@
 
 			<section data-tab-panel="access" {{if ne .Tab "access"}}hidden{{end}} class="tab-panel">
 				<div class="card">
-					<div class="card-header"><span class="card-title settings-help">{{template "icon-key"}}Access control {{template "help-button" "settings-access-help"}}</span>{{if .WideOpen}}<span class="badge badge-warning">open to any IP</span>{{end}}</div>
+					<div class="card-header"><span class="card-title settings-help">Access control {{template "help-button" "settings-access-help"}}</span>{{if .WideOpen}}<span class="badge badge-warning">open to any IP</span>{{end}}</div>
 					<div popover id="settings-access-help" class="section-help" aria-label="How IP access control works">
 						{{template "help-close" "settings-access-help"}}
 						<p>
@@ -275,7 +275,7 @@
 					</div>
 				</div>
 				<div class="card">
-					<div class="card-header"><span class="card-title settings-help">{{template "icon-key"}}Allowed host names {{template "help-button" "settings-hosts-help"}}</span></div>
+					<div class="card-header"><span class="card-title settings-help">Allowed host names {{template "help-button" "settings-hosts-help"}}</span></div>
 					<div popover id="settings-hosts-help" class="section-help" aria-label="How host name filtering works">
 						{{template "help-close" "settings-hosts-help"}}
 						<p>
@@ -306,7 +306,7 @@
 			<section data-tab-panel="alerts" {{if ne .Tab "alerts"}}hidden{{end}} class="tab-panel">
 				<div class="card">
 					<div class="card-header">
-						<span class="card-title settings-help">{{template "icon-bell"}}Alert destinations {{template "help-button" "settings-alerts-help"}}</span>
+						<span class="card-title settings-help">Alert destinations {{template "help-button" "settings-alerts-help"}}</span>
 						<a class="btn btn-success" href="/alerts/new">{{template "icon-plus"}}Add destination</a>
 					</div>
 					<div popover id="settings-alerts-help" class="section-help" aria-label="About alert destinations">
@@ -347,7 +347,7 @@
 			<section data-tab-panel="advanced" {{if ne .Tab "advanced"}}hidden{{end}} class="tab-panel">
 				{{if .AdaptiveMode}}
 				<div class="card panel-info">
-					<div class="panel-head">{{template "icon-terminal"}}Raw configuration</div>
+					<div class="panel-head">Raw configuration</div>
 					<div class="card-body">
 						<p style="margin:0">The raw configuration editor is unavailable in adaptive mode.</p>
 					</div>

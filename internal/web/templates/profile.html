@@ -24,7 +24,7 @@
 			{{if .Msg}}<div class="flash">{{.Msg}}</div>{{end}}
 
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-user"}}Username</span></div>
+				<div class="card-header"><span class="card-title">Username</span></div>
 				<div class="card-body">
 					<p class="text-muted" style="margin-top:0">This is the name you type at the login screen. Changing it does not sign you out, but it needs your current password. A stolen session alone should not be enough to rename the account out from under you.</p>
 					<form method="post" action="/profile/identity">
@@ -47,7 +47,7 @@
 			</div>
 
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-key"}}Password</span></div>
+				<div class="card-header"><span class="card-title">Password</span></div>
 				<div class="card-body">
 					<p class="text-muted" style="margin-top:0">Confirming your current password is required. A stolen session alone should not be enough to change it.</p>
 					<form method="post" action="/profile/password" autocomplete="off">

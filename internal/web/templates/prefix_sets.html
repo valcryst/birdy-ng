@@ -24,11 +24,11 @@
 			{{else if and .RemoteAdaptive .RemoteAdaptive.PrefixSets}}
 			{{with .RemoteAdaptive.PrefixSets}}
 			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-info"}}Adaptive config files</div>
+				<div class="panel-head">Adaptive config files</div>
 				<div class="card-body" style="font-size:0.8125rem">These are the prefix sets the target's config files declare. Its native model sets are not the source of truth there.</div>
 			</div>
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-library"}}Prefix sets</span></div>
+				<div class="card-header"><span class="card-title">Prefix sets</span></div>
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Name</th><th>Declared at</th><th class="num">Prefixes</th></tr></thead>
@@ -46,7 +46,7 @@
 			{{else}}
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">{{template "icon-library"}}Prefix sets {{template "help-button" "prefix-sets-help"}}</span>
+					<span class="card-title">Prefix sets {{template "help-button" "prefix-sets-help"}}</span>
 					{{if not (remoteView .)}}<a class="btn btn-success" href="/library/prefix-sets/new">{{template "icon-plus"}}Add prefix set</a>{{end}}
 				</div>
 				<div popover id="prefix-sets-help" class="section-help" aria-label="About prefix sets">
@@ -101,7 +101,7 @@
 			{{end}}
 
 			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-info"}}About the starter pack</div>
+				<div class="panel-head">About the starter pack</div>
 				<div class="card-body text-muted" style="font-size:0.8125rem">
 					The bogon lists are not here. <span class="chip">BOGONS_V4</span>, <span class="chip">BOGONS_V6</span> and the
 					bogon AS numbers are router-wide settings, named directly by every generated filter, so they cannot be

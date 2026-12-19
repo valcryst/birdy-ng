@@ -54,7 +54,7 @@
 
 					{{if .Policy.IsImport}}
 					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-route"}}Prefixes</span></div>
+						<div class="card-header"><span class="card-title">Prefixes</span></div>
 						<div class="card-body">
 							<div class="field">
 								<label for="defaultRoute">The default route</label>
@@ -119,7 +119,7 @@
 					</div>
 
 					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-shield"}}RPKI</span></div>
+						<div class="card-header"><span class="card-title">RPKI</span></div>
 						<div class="card-body">
 							<div class="field">
 								<label for="rov">Route-origin validation</label>
@@ -139,7 +139,7 @@
 					</div>
 
 					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-shield"}}AS path</span></div>
+						<div class="card-header"><span class="card-title">AS path</span></div>
 						<div class="card-body">
 							<div class="checks">
 								<label class="check"><input type="checkbox" name="rejectOwnAsn" {{if .Policy.RejectOwnASN}}checked{{end}}> Reject routes with our own ASN in the path (a routing loop)</label>
@@ -188,7 +188,7 @@
 					</div>
 					{{else}}
 					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-route"}}Announce</span></div>
+						<div class="card-header"><span class="card-title">Announce</span></div>
 						<div class="card-body">
 							<div class="checks">
 								<label class="check"><input type="checkbox" name="announceEverything" {{if .Policy.AnnounceEverything}}checked{{end}}> <strong>The full table</strong>: everything we know</label>
@@ -241,7 +241,7 @@
 
 				<div>
 					<div class="card sticky-preview">
-						<div class="card-header"><span class="card-title">{{template "icon-changes"}}Generated BIRD code</span><span class="live-badge">live</span></div>
+						<div class="card-header"><span class="card-title">Generated BIRD code</span><span class="live-badge">live</span></div>
 						<div data-preview-body>
 						{{if .Preview}}
 						<pre class="code-block">{{.Preview}}</pre>

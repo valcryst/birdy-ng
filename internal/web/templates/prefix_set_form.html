@@ -26,7 +26,7 @@
 				<div>
 					{{if .Set.System}}
 					<div class="card panel-info">
-						<div class="panel-head">{{template "icon-info"}}This is a system set</div>
+						<div class="panel-head">This is a system set</div>
 						<div class="card-body" style="font-size:0.8125rem">
 							Generated filters name <span class="chip">{{.Set.Name}}</span> directly, so it cannot be renamed,
 							moved to another address family, or deleted. Edit it under <a href="/settings">Settings &rarr; Bogons</a>.
@@ -122,7 +122,7 @@
 
 				<div>
 					<div class="card sticky-preview">
-						<div class="card-header"><span class="card-title">{{template "icon-changes"}}Generated BIRD code</span><span class="live-badge">live</span></div>
+						<div class="card-header"><span class="card-title">Generated BIRD code</span><span class="live-badge">live</span></div>
 						<div data-preview-body>
 						{{if .Preview}}
 						<pre class="code-block">{{.Preview}}</pre>

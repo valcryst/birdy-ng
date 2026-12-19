@@ -36,18 +36,20 @@
 
 	var compact = document.getElementById("compact-toggle");
 	if (compact) {
-		var enabled = false;
-		try { enabled = localStorage.getItem("birdy-compact") === "1"; } catch (_) {}
-		function setCompact(value) {
-			enabled = value;
-			document.body.classList.toggle("compact", value);
-			compact.setAttribute("aria-pressed", value ? "true" : "false");
-			compact.setAttribute("aria-label", value ? "Use comfortable layout" : "Use compact layout");
-			compact.title = value ? "Use comfortable layout" : "Use compact layout";
-			try { localStorage.setItem("birdy-compact", value ? "1" : "0"); } catch (_) {}
+		var root = document.documentElement;
+		function syncCompact() {
+			var on = root.classList.contains("compact");
+			compact.setAttribute("aria-pressed", on ? "true" : "false");
+			compact.setAttribute("aria-label", on ? "Use comfortable layout" : "Use compact layout");
+			compact.title = on ? "Use comfortable layout" : "Use compact layout";
 		}
-		setCompact(enabled);
-		compact.addEventListener("click", function () { setCompact(!enabled); });
+		syncCompact();
+		// Stored on a click only, so a browser without a choice follows the default.
+		compact.addEventListener("click", function () {
+			var on = root.classList.toggle("compact");
+			try { localStorage.setItem("birdy-density", on ? "compact" : "comfortable"); } catch (_) {}
+			syncCompact();
+		});
 	}
 
 	document.addEventListener("submit", function (event) {

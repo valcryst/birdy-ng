@@ -63,7 +63,7 @@
 
 			{{if .DraftErrs}}
 			<div class="card panel-danger">
-				<div class="panel-head">{{template "icon-alert"}}{{if and .PendingDraft .PendingDraft.Stale}}The pending draft is stale{{else}}The draft cannot be written{{end}}</div>
+				<div class="panel-head">{{if and .PendingDraft .PendingDraft.Stale}}The pending draft is stale{{else}}The draft cannot be written{{end}}</div>
 				<div class="card-body">
 					<p style="margin-top:0">
 						{{if and .PendingDraft .PendingDraft.Stale}}The pending draft was written against other config files, so it cannot be applied to the ones
@@ -85,7 +85,7 @@
 
 			{{if .WouldRemove}}
 			<div class="card panel-danger">
-				<div class="panel-head">{{template "icon-alert"}}Applying would remove {{len .WouldRemove}} live BGP session{{if ne (len .WouldRemove) 1}}s{{end}}
+				<div class="panel-head">Applying would remove {{len .WouldRemove}} live BGP session{{if ne (len .WouldRemove) 1}}s{{end}}
 					{{if .EstablishedAtRisk}}<span class="badge badge-danger">{{.EstablishedAtRisk}} established</span>{{end}}
 				</div>
 				<div class="card-body">
@@ -113,7 +113,7 @@
 			     revert unless it is confirmed. This is the one screen state that is
 			     time-critical, so it leads and it carries a countdown. */}}
 			<div class="card panel-warning" id="apply-pending" data-secs="{{.PendingSecs}}">
-				<div class="panel-head">{{template "icon-alert"}}Applied, waiting for you to confirm</div>
+				<div class="panel-head">Applied, waiting for you to confirm</div>
 				<div class="card-body">
 					<p style="margin-top:0">
 						BIRD is running this config now, but it will <strong>revert on its own</strong>
@@ -167,7 +167,7 @@
 			</div>
 			{{else if and (not .Adaptive) (or (eq .Ownership "foreign") (eq .Ownership "edited"))}}
 			<div class="card panel-danger" id="adopt">
-				<div class="panel-head">{{template "icon-alert"}}birdy has not adopted this router</div>
+				<div class="panel-head">birdy has not adopted this router</div>
 				<div class="card-body">
 					{{if eq .Ownership "foreign"}}
 					<p style="margin-top:0"><span class="mono">{{.LivePath}}</span> was not written by birdy. Applying would replace it entirely.
@@ -196,7 +196,7 @@
 			</div>
 			{{else if and (not (remoteView .)) .ReadOnly}}
 			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-info"}}Read-only</div>
+				<div class="panel-head">Read-only</div>
 				<div class="card-body">
 					birdy is running with <span class="mono">--read-only</span>, so it will not write to BIRD. This page {{if .Adaptive}}reads your config files{{else}}renders the config{{end}},
 					checks it with <span class="chip">bird -p</span>, and diffs it against the running file. Drop <span class="mono">--read-only</span> to enable apply.
@@ -204,12 +204,12 @@
 			</div>
 			{{else if and (not .RenderErr) (not .Check.OK) (not .Check.Skipped)}}
 			<div class="card panel-danger">
-				<div class="panel-head">{{template "icon-alert"}}Fix the syntax error before applying</div>
+				<div class="panel-head">Fix the syntax error before applying</div>
 				<div class="card-body"><span class="mono">bird -p</span> rejected the rendered config, so applying is blocked: BIRD would refuse it. The error is in the syntax check below.</div>
 			</div>
 			{{else if and (not (remoteView .)) (not .InSync) (not .RenderErr) (not .DraftErrs)}}
 			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-bolt"}}Ready to apply</div>
+				<div class="panel-head">Ready to apply</div>
 				<div class="card-body">
 					<p style="margin-top:0">
 						{{if .Adaptive}}Applying writes the changed files (the rest stay untouched), asks BIRD to load the config with a
@@ -239,7 +239,7 @@
 
 			{{if and (remoteView .) .RemoteTarget}}
 			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-file"}}What {{.RemoteTarget.Name}} would write
+				<div class="panel-head">What {{.RemoteTarget.Name}} would write
 					<span class="badge">{{.RemoteTarget.ConfigMode}}</span>
 					<span class="badge">{{.RemoteTarget.BirdMode}}</span>
 					<span class="badge">v{{.RemoteTarget.Version}}</span>
@@ -314,7 +314,7 @@
 
 			{{if .Warnings}}
 			<div class="card {{if .Dangers}}panel-danger{{else}}panel-warning{{end}}">
-				<div class="panel-head">{{template "icon-alert"}}Review before you apply this
+				<div class="panel-head">Review before you apply this
 					{{if .Dangers}}<span class="badge badge-danger">{{.Dangers}} serious</span>{{end}}
 				</div>
 				<div class="card-body">
@@ -333,7 +333,7 @@
 			<div class="changes-checks">
 				<div class="card">
 					<div class="card-header">
-						<h2 class="card-title">{{template "icon-check"}}Candidate and running config</h2>
+						<h2 class="card-title">Candidate and running config</h2>
 						{{if and .CandidateHash .RunningHash}}
 							{{if eq .CandidateHash .RunningHash}}<span class="badge badge-success">matches</span>
 							{{else}}<span class="badge badge-warning">diverges</span>{{end}}
@@ -353,7 +353,7 @@
 				</div>
 				{{if not .RenderErr}}
 				<div class="card {{if .Check.Skipped}}card-warning{{else if not .Check.OK}}card-danger{{end}}">
-					<div class="card-header"><h2 class="card-title">{{template "icon-check"}}Syntax check</h2></div>
+					<div class="card-header"><h2 class="card-title">Syntax check</h2></div>
 					<div class="card-body">
 						{{if .Check.Skipped}}
 							<div><span class="badge badge-warning">skipped</span> {{.Check.Skipped}}</div>
@@ -372,7 +372,7 @@
 			{{if and .Adaptive .Structures}}
 			<details class="card collapse-card">
 				<summary class="card-header">
-					<span class="card-title">{{template "icon-file"}}Config structure <span class="chip">{{.Structures.Total}}</span></span>
+					<span class="card-title">Config structure <span class="chip">{{.Structures.Total}}</span></span>
 					<span class="collapse-hint"></span>
 				</summary>
 				<div class="card-body">
@@ -410,7 +410,7 @@
 			<div id="structure-modal-{{$index}}" class="structure-modal" hidden>
 				<div class="command-panel structure-panel" role="dialog" aria-modal="true" aria-label="{{$category.Rubric}}: {{$category.Label}}">
 					<div class="card-header">
-						<span class="card-title">{{template "icon-file"}}<span class="mono">{{$category.Label}}</span> <span class="chip">{{len $category.Findings}}</span></span>
+						<span class="card-title"><span class="mono">{{$category.Label}}</span> <span class="chip">{{len $category.Findings}}</span></span>
 						<button type="button" class="btn btn-sm" data-structure-close>Close</button>
 					</div>
 					<div class="structure-panel-body">
@@ -432,7 +432,7 @@
 
 			{{if .RenderErr}}
 			<div class="card panel-danger">
-				<div class="panel-head">{{template "icon-alert"}}{{if .Adaptive}}Cannot read the config files{{else}}Cannot render a config{{end}}</div>
+				<div class="panel-head">{{if .Adaptive}}Cannot read the config files{{else}}Cannot render a config{{end}}</div>
 				<div class="card-body error-text">{{.RenderErr}}</div>
 			</div>
 			{{else}}
@@ -441,10 +441,10 @@
 			{{/* The candidate and the diff are this router's file; a remote view has neither. */}}
 			<nav class="page-tabs" data-tabs role="tablist">
 				<a href="?tab=config" data-tab="config" role="tab" aria-selected="{{if eq .Tab "config"}}true{{else}}false{{end}}">
-					{{template "icon-file"}}Candidate config
+					Candidate config
 				</a>
 				<a href="?tab=diff" data-tab="diff" role="tab" aria-selected="{{if eq .Tab "diff"}}true{{else}}false{{end}}">
-					{{template "icon-changes"}}Diff
+					Diff
 					{{if .Hunks}}<span class="diff-stat"><span class="add">+{{.Added}}</span> <span class="del">&minus;{{.Removed}}</span></span>
 					{{else if .Identical}}<span class="badge badge-success">in sync</span>{{end}}
 				</a>
@@ -453,7 +453,7 @@
 			<section data-tab-panel="config" {{if ne .Tab "config"}}hidden{{end}} class="tab-panel">
 				<div class="card">
 					<div class="card-header">
-						<span class="card-title">{{template "icon-file"}}{{if .Adaptive}}The logical config your files add up to{{else}}The full config birdy would write{{end}}</span>
+						<span class="card-title">{{if .Adaptive}}The logical config your files add up to{{else}}The full config birdy would write{{end}}</span>
 						<button type="button" id="copy-config" class="btn btn-sm">Copy</button>
 					</div>
 					<pre class="code-block code-numbered" id="candidate-config">{{range .CandidateLines}}<span class="cl" id="candidate-line-{{.Number}}">{{.Text}}</span>{{end}}</pre>
@@ -469,7 +469,7 @@
 			<section data-tab-panel="diff" id="changes-diff" {{if ne .Tab "diff"}}hidden{{end}} class="tab-panel">
 				<div class="card">
 					<div class="card-header">
-						<span class="card-title">{{template "icon-changes"}}Against the running config</span>
+						<span class="card-title">Against the running config</span>
 						{{if .Hunks}}<span class="diff-stat"><span class="add">+{{.Added}}</span> <span class="del">&minus;{{.Removed}}</span></span>{{end}}
 					</div>
 					{{if .LiveErr}}

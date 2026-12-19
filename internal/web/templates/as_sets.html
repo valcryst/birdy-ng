@@ -23,11 +23,11 @@
 			{{else if and .RemoteAdaptive .RemoteAdaptive.ASSets}}
 			{{with .RemoteAdaptive.ASSets}}
 			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-info"}}Adaptive config files</div>
+				<div class="panel-head">Adaptive config files</div>
 				<div class="card-body" style="font-size:0.8125rem">These are the AS sets the target's config files declare. Its native model sets are not the source of truth there.</div>
 			</div>
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-library"}}AS sets</span></div>
+				<div class="card-header"><span class="card-title">AS sets</span></div>
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Name</th><th>Declared at</th><th class="num">Members</th></tr></thead>
@@ -44,7 +44,7 @@
 			{{end}}
 			{{else}}
 			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-info"}}What an AS set is for</div>
+				<div class="panel-head">What an AS set is for</div>
 				<div class="card-body" style="font-size:0.8125rem">
 					<p style="margin-top:0">
 						BIRD has no idea what an IRR <strong>AS-SET</strong> is. When a customer hands you <span class="chip">AS-CUSTOMER</span>,
@@ -73,7 +73,7 @@
 
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">{{template "icon-library"}}AS sets</span>
+					<span class="card-title">AS sets</span>
 					{{if not (remoteView .)}}<a class="btn btn-success" href="/library/as-sets/new">{{template "icon-plus"}}Add AS set</a>{{end}}
 				</div>
 				<div class="table-scroll">

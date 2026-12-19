@@ -4,7 +4,6 @@
 (function () {
 	try {
 		var el = document.documentElement;
-		el.setAttribute("data-theme-style", "modern"); // the only style now
 		var m = document.cookie.match(/(?:^|;\s*)birdy_theme=([^;]+)/);
 		const [mode, accent = 'green'] = m ? decodeURIComponent(m[1]).split('.') : [];
 		// System leaves the decision to the prefers-color-scheme media query.
@@ -16,4 +15,12 @@
 	} catch (_) {
 		// Storage/cookie access can be blocked; the CSS defaults are a full fallback.
 	}
+})();
+
+// Compact unless the operator picked the comfortable layout in this browser. Set
+// here and not in ui.js, so the page does not jump after its first paint.
+(function () {
+	var density = null;
+	try { density = localStorage.getItem("birdy-density"); } catch (_) {}
+	document.documentElement.classList.toggle("compact", density !== "comfortable");
 })();

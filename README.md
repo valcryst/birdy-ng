@@ -166,6 +166,6 @@ no node build step and there will not be one.
 [BSD Zero Clause](LICENSE), public-domain-equivalent. Do whatever you like with it; you owe no
 attribution and get no warranty.
 
-The bundled webfonts are [IBM Plex](https://github.com/IBM/plex), copyright IBM Corp., used under the
-SIL Open Font License 1.1; see [`internal/web/static/fonts/LICENSE.txt`](internal/web/static/fonts/LICENSE.txt).
+The bundled webfonts are [Host Grotesk](https://github.com/Element-Type/HostGrotesk) and
+[Geist Mono](https://github.com/vercel/geist-font), used under the SIL Open Font License 1.1; see [`internal/web/static/fonts/LICENSE.txt`](internal/web/static/fonts/LICENSE.txt).
 That license covers the fonts only, not birdy-ng.

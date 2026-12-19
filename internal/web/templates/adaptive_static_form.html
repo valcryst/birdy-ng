@@ -26,7 +26,7 @@
 			<div class="split split-chain-editor static-builder-columns">
 				<div>
 					<details class="card collapse-card" open{{if not .IsNew}} data-static-panel="fields"{{if .Raw}} hidden{{end}}{{end}}>
-						<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Block</span></summary>
+						<summary class="card-header"><span class="card-title">Block</span></summary>
 						<div class="card-body">
 							<div class="field-row">
 								<div class="field" data-static-panel="fields"{{if .Raw}} hidden{{end}}>
@@ -45,7 +45,7 @@
 
 					<div data-static-panel="fields"{{if .Raw}} hidden{{end}}>
 						<details class="card collapse-card" open>
-							<summary class="card-header"><span class="card-title">{{template "icon-filter"}}Channel</span></summary>
+							<summary class="card-header"><span class="card-title">Channel</span></summary>
 							<div class="card-body">
 								<div class="field-row">
 									<div class="field">
@@ -69,7 +69,7 @@
 						</details>
 
 						<details class="card collapse-card" open>
-							<summary class="card-header"><span class="card-title">{{template "icon-route"}}Routes</span></summary>
+							<summary class="card-header"><span class="card-title">Routes</span></summary>
 							<div class="card-body">
 								<fieldset class="rules static-rules" aria-label="Routes"{{if not .CanSave}} disabled{{end}}>
 									<div data-static-routes>{{range .Routes}}{{template "static-builder-route" .}}{{end}}</div>
@@ -79,7 +79,7 @@
 						</details>
 
 						<details class="card collapse-card"{{if or .CheckLink .IGPTable}} open{{end}}>
-							<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Options</span></summary>
+							<summary class="card-header"><span class="card-title">Options</span></summary>
 							<div class="card-body">
 								<div class="field-row">
 									<div class="field">
@@ -123,7 +123,7 @@
 
 				<div>
 					<div class="card sticky-preview">
-						<div class="card-header"><span class="card-title">{{template "icon-changes"}}Generated BIRD code</span>{{if .CanSave}}<span class="live-badge">live</span>{{end}}</div>
+						<div class="card-header"><span class="card-title">Generated BIRD code</span>{{if .CanSave}}<span class="live-badge">live</span>{{end}}</div>
 						<div data-preview-body>
 							{{if .Preview}}<div class="card-body"><span class="file-path mono">{{.FileLabel}}</span></div><pre class="code-block">{{.Preview}}</pre>
 							{{else}}<div class="card-body text-muted">The static protocol and its destination file appear here.</div>{{end}}

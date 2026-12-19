@@ -19,9 +19,9 @@
 			</div>
 
 			<nav class="page-tabs" data-tabs role="tablist">
-				{{if remoteLink . "/lg"}}<a href="/lg?tab=routes" data-tab="routes" role="tab" aria-selected="{{if eq .Tab "routes"}}true{{else}}false{{end}}">{{template "icon-search"}}Routes</a>{{end}}
-				{{if remoteLink . "/lg"}}<a href="/lg?tab=trace" data-tab="trace" role="tab" aria-selected="{{if eq .Tab "trace"}}true{{else}}false{{end}}">{{template "icon-route"}}AS-path trace</a>{{end}}
-				{{if not (remoteView .)}}<a href="/lg?tab=diag" data-tab="diag" role="tab" aria-selected="{{if eq .Tab "diag"}}true{{else}}false{{end}}">{{template "icon-activity"}}Diagnostics</a>{{end}}
+				{{if remoteLink . "/lg"}}<a href="/lg?tab=routes" data-tab="routes" role="tab" aria-selected="{{if eq .Tab "routes"}}true{{else}}false{{end}}">Routes</a>{{end}}
+				{{if remoteLink . "/lg"}}<a href="/lg?tab=trace" data-tab="trace" role="tab" aria-selected="{{if eq .Tab "trace"}}true{{else}}false{{end}}">AS-path trace</a>{{end}}
+				{{if not (remoteView .)}}<a href="/lg?tab=diag" data-tab="diag" role="tab" aria-selected="{{if eq .Tab "diag"}}true{{else}}false{{end}}">Diagnostics</a>{{end}}
 			</nav>
 
 			<section data-tab-panel="routes" {{if ne .Tab "routes"}}hidden{{end}} class="tab-panel">
@@ -88,7 +88,7 @@
 					{{else}}
 					<div class="card" id="lg-results-controls" hidden>
 						<div class="card-header">
-							<div class="lg-results-label"><span class="card-title">{{template "icon-route"}}Routes</span><span class="hint" id="lg-route-count" role="status"></span></div>
+							<div class="lg-results-label"><span class="card-title">Routes</span><span class="hint" id="lg-route-count" role="status"></span></div>
 							<div class="lg-results-filters">
 								<select data-route-filter="type" aria-label="Filter by route type"><option value="">All route types</option></select>
 								<select data-route-filter="protocol" aria-label="Filter by protocol"><option value="">All protocols</option></select>
@@ -187,7 +187,7 @@
 					{{if .Graph.Nodes}}
 					<div class="card trace-topology">
 						<div class="card-header">
-							<span class="card-title">{{template "icon-route"}}Path topology</span>
+							<span class="card-title">Path topology</span>
 							<span class="trace-count mono" id="trace-count">{{len .Graph.Routes}} paths</span>
 							<div class="card-header-actions">
 								<button type="button" class="btn btn-sm" data-trace-mode="all" aria-pressed="true">All paths</button>
@@ -279,7 +279,7 @@
 			<section data-tab-panel="diag" {{if ne .Tab "diag"}}hidden{{end}} class="tab-panel">
 				{{if not .Diag.Enabled}}
 				<div class="card panel-info">
-					<div class="panel-head">{{template "icon-info"}}Diagnostics are disabled</div>
+					<div class="panel-head">Diagnostics are disabled</div>
 					<div class="card-body" style="font-size:0.8125rem">
 						ping and traceroute run external tools on the router, so they are opt-in. Start birdy with
 						<span class="mono">--netdiag</span> to enable them. It stays a read-only operation. Nothing about
@@ -288,7 +288,7 @@
 				</div>
 				{{else}}
 				<div class="card">
-					<div class="card-header"><span class="card-title">{{template "icon-activity"}}Run a check</span></div>
+					<div class="card-header"><span class="card-title">Run a check</span></div>
 					<div class="card-body">
 						<form method="get" action="/lg" class="lg-form" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
 							<input type="hidden" name="tab" value="diag">
