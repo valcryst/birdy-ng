@@ -72,6 +72,35 @@ func TestDashboardPeerMapUsesObservedChannelsAndRole(t *testing.T) {
 	}
 }
 
+func TestDashboardClassifiesPeerBeforeItEstablishes(t *testing.T) {
+	env := newTestEnv(t, false)
+	const name = "peer"
+	env.fc.protocols = []birdc.ProtocolSummary{{Name: name, Proto: "BGP", State: "start", Info: "Active Socket: Connection refused"}}
+	detail := birdc.ProtocolDetail{BGPState: "Active", NeighborAS: "64500", LocalAS: "64500"}
+	env.fc.details[name] = detail
+
+	env.srv.poller.Run(cancelledCtx())
+	dashboard := func() DashboardView {
+		return decodePeerContractAnswer[DashboardView](t, env.do(t, "GET", "/api/dashboard", nil))
+	}
+	view := dashboard()
+	if len(view.Protocols) != 1 || view.SessionDown != 1 {
+		t.Fatalf("expected one down session, got %+v", view.Protocols)
+	}
+	if peer := view.Protocols[0]; peer.SessionRole != "iBGP" || peer.Up || peer.HasCounts {
+		t.Fatalf("expected an iBGP peer without live route counts, got %+v", peer)
+	}
+
+	env.fc.protocols[0].State, env.fc.protocols[0].Info = "up", "Established"
+	detail.BGPState, detail.SessionType = "Established", "external AS4"
+	env.fc.details[name] = detail
+	env.srv.poller.Run(cancelledCtx())
+	view = dashboard()
+	if len(view.Protocols) != 1 || view.Protocols[0].SessionRole != "eBGP" || !view.Protocols[0].Up {
+		t.Fatalf("expected BIRD's explicit role to override the AS pair, got %+v", view.Protocols)
+	}
+}
+
 func TestDashboardPassiveSessionUsesWarningBadge(t *testing.T) {
 	env := newTestEnv(t, false)
 	env.fc.protocols = []birdc.ProtocolSummary{

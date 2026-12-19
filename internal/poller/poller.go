@@ -65,9 +65,8 @@ type ProtoState struct {
 	// peer cannot read as a flap.
 	LastChange time.Time
 	LimitHit   map[string]bool // by channel AFI
-	// Channels holds the per-AFI route counts and limits from the most
-	// recent detail fetch; nil for non-BGP protocols and for sessions
-	// that are down (no detail is fetched then).
+	// Channels holds the per-AFI route counts and limits; nil for non-BGP
+	// protocols and for sessions that are down.
 	Channels []birdc.ChannelDetail
 	// Imported is the total accepted routes across the session's channels, kept
 	// so a poll can spot a sharp drop against the previous one.
@@ -515,6 +514,11 @@ func (p *Poller) poll(ctx context.Context) {
 					case "ipv6":
 						state.IPv6 = true
 					}
+				}
+			} else if state.SessionType == "" && (state.NeighborAS == "" || state.LocalAS == "") {
+				// BIRD can report both ASNs before the session has ever established.
+				if detail, err := p.client.ProtocolDetail(ctx, proto.Name); err == nil {
+					state.SessionType, state.NeighborAS, state.LocalAS = detail.SessionType, detail.NeighborAS, detail.LocalAS
 				}
 			}
 		}
