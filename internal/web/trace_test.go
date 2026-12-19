@@ -196,7 +196,7 @@ func TestTraceReadsTheSelectedRouterThroughTheLookingGlass(t *testing.T) {
 	default:
 		t.Fatal("the trace never asked the target for the routes")
 	}
-	want := url.Values{"type": {"for"}, "target": {"203.0.113.0/24"}, "all": {"1"}, "offset": {"0"}, "limit": {"50"}, "sessions": {"1"}}
+	want := url.Values{"type": {"for"}, "target": {"203.0.113.0/24"}, "all": {"1"}, "offset": {"0"}, "limit": {"500"}, "sessions": {"1"}}
 	if encoded := got.Encode(); encoded != want.Encode() {
 		t.Errorf("the target was asked %q, want %q", encoded, want.Encode())
 	}
@@ -370,7 +370,7 @@ func TestTraceGroupsByRoleAndLinksSessionsToThePath(t *testing.T) {
 func TestTraceRemoteSessionContextIsOptInAndOptional(t *testing.T) {
 	const route = `{"Network":"203.0.113.0/24","Protocol":"remote_v4","Primary":true,"Attrs":["bgp_path: 64500 64496"]}`
 	answer := func(sessions string) string {
-		return `{"type":"for","target":"203.0.113.0/24","all":true,"ran":true,"offset":0,"limit":50,"hasMore":false,` + sessions +
+		return `{"type":"for","target":"203.0.113.0/24","all":true,"ran":true,"offset":0,"limit":500,"hasMore":false,` + sessions +
 			`"tables":[{"Name":"master4","Routes":[` + route + `]}]}`
 	}
 	withSession := newRemoteSelectionEnv(t, newAnsweringLookingGlassTarget(t,

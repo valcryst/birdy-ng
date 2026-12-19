@@ -36,7 +36,7 @@ type asPathTraceView struct {
 	Families traceFamilyCounts
 	Tables   []traceTable
 	Graph    traceGraph
-	Pager    Pager
+	HasMore  bool
 }
 
 // traceFamilyCounts counts route entries, not unique prefixes or distinct
@@ -171,7 +171,6 @@ const traceASNRefusal = "This is a prefix trace and takes no AS number. To trace
 // and a remote instance is read through the federation contract it already
 // serves. An origin query scans tables, so it is time-bounded there.
 func (s *Server) runAsPathTrace(r *http.Request) asPathTraceView {
-	offset, limit := parsePageParams(r)
 	v := asPathTraceView{
 		Remote:  selectedInstanceID(r) != 0,
 		Type:    strings.TrimSpace(r.URL.Query().Get("type")),
@@ -198,7 +197,7 @@ func (s *Server) runAsPathTrace(r *http.Request) asPathTraceView {
 	}
 	lg := s.answerLookingGlass(r, LGView{
 		Type: v.Type, Target: v.Target, Transit: v.Transit, Table: v.Table,
-		All: true, WantSessions: true, Offset: offset, Limit: limit,
+		All: true, WantSessions: true, Limit: maxPageSize,
 	})
 	v.Remote, v.Err, v.Target, v.Transit = lg.Remote, lg.Err, lg.Target, lg.Transit
 	if v.Err != "" {
@@ -210,7 +209,7 @@ func (s *Server) runAsPathTrace(r *http.Request) asPathTraceView {
 		v.Routes += len(table.Routes)
 	}
 	v.Families = countTraceFamilies(v.Tables)
-	v.Pager = lg.Pager
+	v.HasMore = lg.HasMore
 	return v
 }
 

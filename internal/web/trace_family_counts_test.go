@@ -50,24 +50,31 @@ func TestTraceOriginShowsFamilyCountsInsteadOfRows(t *testing.T) {
 	}
 }
 
-func TestTraceOriginLabelsFamilyCountsPerPageAndKeepsZero(t *testing.T) {
+func TestTraceOriginShowsBoundedResultsWithoutPagination(t *testing.T) {
 	env := newTestEnv(t, false)
-	env.fc.routeLookup = func(string, birdc.RoutePageQuery) (birdc.RoutePage, error) {
+	env.fc.routeLookup = func(_ string, query birdc.RoutePageQuery) (birdc.RoutePage, error) {
+		if query.Offset != 0 || query.Limit != maxPageSize {
+			t.Errorf("trace query: offset=%d limit=%d, want offset=0 limit=%d", query.Offset, query.Limit, maxPageSize)
+		}
 		return birdc.RoutePage{
 			Tables:  []birdc.RouteTable{{Name: "master4", Routes: []birdc.RouteEntry{familyRoute("203.0.113.0/24", "edge_a", "64500 64496")}}},
 			HasMore: true,
 		}, nil
 	}
 
-	rec := env.do(t, http.MethodGet, "/lg?tab=trace&type=origin&target=AS64496&limit=1", nil)
+	rec := env.do(t, http.MethodGet, "/lg?tab=trace&type=origin&target=AS64496&offset=1&limit=1", nil)
 	page := rec.Body.String()
 	for _, want := range []string{
-		`<dt class="mono">IPv4</dt><dd><b class="mono">1</b> routes on this page</dd>`,
-		`<dt class="mono">IPv6</dt><dd><b class="mono">0</b> routes on this page</dd>`,
+		`<dt class="mono">IPv4</dt><dd><b class="mono">1</b> routes</dd>`,
+		`<dt class="mono">IPv6</dt><dd><b class="mono">0</b> routes</dd>`,
+		`Showing the first 1 matching routes.`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page does not contain %q", want)
 		}
+	}
+	if strings.Contains(page, `class="pager"`) || strings.Contains(page, "routes on this page") {
+		t.Error("an ASN trace shows pagination")
 	}
 }
 

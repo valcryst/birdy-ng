@@ -207,7 +207,7 @@
 						<div popover id="trace-help" class="section-help" aria-label="How the AS-path trace works">
 							{{template "help-close" "trace-help"}}
 							<p>Read-only. BIRD answers the routes for the target and the AS path of each. Enter a prefix or an IP address, or switch to ASN to trace the routes of one AS. A transit ASN is optional and only applies to an ASN query.</p>
-							<p>A prefix or IP trace lists its routes. An ASN trace draws the topology and shows only how many IPv4 and IPv6 routes the page holds.</p>
+							<p>A prefix or IP trace lists its routes. An ASN trace draws the topology and shows how many IPv4 and IPv6 routes were returned.</p>
 							<p>Path hops come from the AS_PATH only. An AS_SET or a confederation segment is one group, because the path gives no order inside it.</p>
 							<p>The local AS and the BGP neighbors come from BIRD's session state when the router reports it. A route learned over iBGP or from a route server is drawn through that neighbor to the first AS of its path.</p>
 						</div>
@@ -226,6 +226,9 @@
 					</div></div>
 					{{end}}
 
+					{{if .HasMore}}
+					<div class="card"><div class="card-body hint">Showing the first {{comma .Routes}} matching routes.</div></div>
+					{{end}}
 					{{if .Graph.Nodes}}
 					<div class="card trace-topology">
 						<div class="card-header">
@@ -272,12 +275,12 @@
 						<div class="card">
 							<div class="card-header">
 								<span class="card-title">Available routes</span>
-								<span class="trace-count mono">{{.Routes}} routes{{if and (not .ListsRoutes) .Pager.Show}} on this page{{end}}</span>
+								<span class="trace-count mono">{{comma .Routes}} routes</span>
 							</div>
 							{{if not .ListsRoutes}}
 							<dl class="trace-families" id="trace-families">
-								<div><dt class="mono">IPv4</dt><dd><b class="mono">{{comma .Families.IPv4}}</b> routes{{if .Pager.Show}} on this page{{end}}</dd></div>
-								<div><dt class="mono">IPv6</dt><dd><b class="mono">{{comma .Families.IPv6}}</b> routes{{if .Pager.Show}} on this page{{end}}</dd></div>
+								<div><dt class="mono">IPv4</dt><dd><b class="mono">{{comma .Families.IPv4}}</b> routes</dd></div>
+								<div><dt class="mono">IPv6</dt><dd><b class="mono">{{comma .Families.IPv6}}</b> routes</dd></div>
 							</dl>
 							{{else}}
 							<div id="trace-routes">
@@ -317,7 +320,6 @@
 							</div>
 						</div>
 					</div>
-					{{template "pager" .Pager}}
 					{{end}}
 
 					{{if .Graph.Nodes}}<script type="application/json" id="trace-data">{{.Graph}}</script>{{end}}

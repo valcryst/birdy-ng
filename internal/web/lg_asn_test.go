@@ -244,7 +244,11 @@ func TestRemoteLookingGlassRefusesAnAnswerThatDroppedAnASNFilter(t *testing.T) {
 		{"exclude changed", "/lg?type=for&target=203.0.113.0%2F24&exclude_transit=64501", `"type":"for","target":"203.0.113.0/24","excludeTransit":"64502"`},
 		{"transit", "/lg?tab=trace&type=origin&target=64496&transit=64500", `"type":"origin","target":"64496"`},
 	} {
-		target := newAnsweringLookingGlassTarget(t, `{`+tc.echo+`,"all":true,"ran":true,"offset":0,"limit":50,"hasMore":false,`+route+`}`)
+		limit := defaultPageSize
+		if strings.Contains(tc.path, "tab=trace") {
+			limit = maxPageSize
+		}
+		target := newAnsweringLookingGlassTarget(t, fmt.Sprintf(`{%s,"all":true,"ran":true,"offset":0,"limit":%d,"hasMore":false,%s}`, tc.echo, limit, route))
 		env := newRemoteSelectionEnv(t, target)
 		page := env.do(t, http.MethodGet, tc.path).Body.String()
 		if !strings.Contains(page, errRemoteLGView.Error()) || strings.Contains(page, "data-trace-route=") {

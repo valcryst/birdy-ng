@@ -9,7 +9,10 @@ import (
 	"strconv"
 )
 
-const defaultPageSize = 50
+const (
+	defaultPageSize = 50
+	maxPageSize     = 500
+)
 
 // parsePageParams reads "offset"/"limit" query params shared by every
 // paginated route listing (peer detail tabs, looking glass).
@@ -26,7 +29,7 @@ func parsePageParamsNamed(r *http.Request, param string) (offset, limit int) {
 		offset = 0
 	}
 	limit, _ = strconv.Atoi(r.URL.Query().Get("limit"))
-	if limit <= 0 || limit > 500 {
+	if limit <= 0 || limit > maxPageSize {
 		limit = defaultPageSize
 	}
 	return offset, limit
