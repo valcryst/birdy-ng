@@ -82,6 +82,9 @@ func TestTracePrefixKeepsRouteRowsWithoutFamilyCounts(t *testing.T) {
 	if !strings.Contains(page, `data-trace-route="1"`) || !strings.Contains(page, `id="trace-routes"`) {
 		t.Error("a prefix trace lost its route rows")
 	}
+	if !strings.Contains(page, `id="trace-expand" aria-controls="trace-graph" aria-expanded="false"`) {
+		t.Error("the topology has no expand button")
+	}
 	if strings.Contains(page, `id="trace-families"`) {
 		t.Error("a prefix trace shows family counts")
 	}

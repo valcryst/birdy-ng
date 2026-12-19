@@ -239,6 +239,7 @@
 									<span class="trace-zoom-label mono" id="trace-zoom-label">100%</span>
 									<button type="button" class="btn btn-sm" data-trace-zoom="in" aria-label="Zoom in">+</button>
 									<button type="button" class="btn btn-sm" data-trace-zoom="fit">Fit</button>
+									<button type="button" class="btn btn-sm" id="trace-expand" aria-controls="trace-graph" aria-expanded="false">Expand</button>
 								</span>
 							</div>
 						</div>
@@ -259,7 +260,7 @@
 							<span><i class="trace-legend-line is-selected"></i>Selected</span>
 							<span><i class="trace-legend-line is-group"></i>AS_SET / confederation group</span>
 							<span><i class="trace-legend-line is-session"></i>BGP session, not an AS_PATH hop</span>
-							<span class="trace-legend-hint">Drag to pan. Click an AS, a link{{if .ListsRoutes}} or a route{{end}} to inspect it.</span>
+							<span class="trace-legend-hint">Drag to pan. <span class="trace-legend-inspect">Click an AS, a link{{if .ListsRoutes}} or a route{{end}} to inspect it.</span></span>
 						</div>
 					</div>
 					{{else if .Tables}}
@@ -381,6 +382,6 @@
 </div>
 <script src="/static/tabs.js"></script>
 <script src="/static/explore.js?v=dev-ui4"></script>
-<script src="/static/trace.js?v=dev-ui9"></script>
+<script src="/static/trace.js?v=dev-ui10"></script>
 </body>
 </html>

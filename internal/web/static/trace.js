@@ -614,6 +614,13 @@
 		});
 	});
 
+	var expandButton = document.getElementById("trace-expand");
+	expandButton.addEventListener("click", function () {
+		var expanded = svg.closest(".trace-topology").classList.toggle("is-expanded");
+		expandButton.setAttribute("aria-expanded", expanded ? "true" : "false");
+		expandButton.textContent = expanded ? "Collapse" : "Expand";
+	});
+
 	var drag = null;
 	svg.addEventListener("pointerdown", function (e) {
 		if (e.target.closest("[data-trace-node],[data-trace-edge]")) return;
@@ -642,15 +649,8 @@
 		if (e.key === "Escape" && state.selection) clearSelection();
 	});
 
-	var resizeQueued = false;
-	window.addEventListener("resize", function () {
-		if (resizeQueued) return;
-		resizeQueued = true;
-		requestAnimationFrame(function () {
-			resizeQueued = false;
-			render();
-		});
-	});
-
 	render();
+	new ResizeObserver(function () {
+		if (state.box && svg.clientWidth && svg.clientHeight) fitView(state.box);
+	}).observe(svg);
 })();
