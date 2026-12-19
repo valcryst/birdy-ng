@@ -96,7 +96,7 @@
 		const grid = element("div", "map-grid");
 		const largest = Math.max(1, ...parts.map(part => part.length));
 		const rows = Math.ceil(largest / 48);
-		const cols = role === "Unknown" && peers.length < 10 ? Math.min(3, largest) : Math.ceil(largest / rows);
+		const cols = Math.ceil(largest / rows);
 		grid.style.setProperty("--columns", cols);
 		grid.style.setProperty("--rows", parts.reduce((n, part) => n + Math.ceil(part.length / cols), 0));
 		if (peers.length < 10) grid.classList.add("map-labelled");
@@ -245,20 +245,13 @@
 	function draw(peers) {
 		const focused = map.contains(document.activeElement) ? document.activeElement : null;
 		const board = element("div", "map-board");
-		if (peers.length < 20) board.classList.add("map-small");
 		const groups = roles.map(role => peers.filter(p => p.sessionRole === role));
-		const unknown = peers.filter(p => !roles.includes(p.sessionRole));
-		buttons = new Map(peers.map(p => [p.name, peerButton(p)]));
+		const classified = groups.flat();
+		if (classified.length < 20) board.classList.add("map-small");
+		buttons = new Map(classified.map(p => [p.name, peerButton(p)]));
 		const left = element("div", "map-sessions");
-		const onlyUnknown = unknown.length > 0 && unknown.length === peers.length;
-		board.append(left);
-		if (!onlyUnknown) {
-			groups.forEach((group, i) => left.append(sessionGroup(roles[i], group)));
-			board.append(streams(groups));
-		}
-		if (unknown.length) left.append(sessionGroup("Unknown", unknown));
-		else if (map.dataset.role === "Unknown") delete map.dataset.role;
-		board.append(totals);
+		groups.forEach((group, i) => left.append(sessionGroup(roles[i], group)));
+		board.append(left, streams(groups), totals);
 		map.replaceChildren(board, hint);
 		map.append(note);
 		pinned = replacement(pinned);
@@ -291,7 +284,8 @@
 				const old = previous[i];
 				if (p.imported === old.imported && p.exported === old.exported && p.hasCounts === old.hasCounts &&
 					p.info === old.info && p.state === old.state) return;
-				describePeer(buttons.get(p.name), p);
+				const button = buttons.get(p.name);
+				if (button) describePeer(button, p);
 			});
 		}
 		previous = peers;

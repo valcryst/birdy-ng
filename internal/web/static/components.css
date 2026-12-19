@@ -164,7 +164,7 @@ td.num, th.num { text-align: right; }
 .badge-warning { background: color-mix(in srgb, var(--warning) 20%, transparent); color: var(--warning-deep); }
 .badge-danger { background: color-mix(in srgb, var(--danger) 20%, transparent); color: var(--danger-deep); }
 /* BIRD appends the last error to a down state; unwrapped it pushes columns out. */
-#session-table .badge { max-width: 12rem; white-space: normal; }
+#session-table .badge { white-space: nowrap; }
 #session-table td[data-col="model"] .badge {
 	padding: 0; background: none; color: var(--text-muted); font-size: var(--fs-sm); font-weight: 400;
 }

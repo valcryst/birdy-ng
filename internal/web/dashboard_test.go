@@ -72,6 +72,28 @@ func TestDashboardPeerMapUsesObservedChannelsAndRole(t *testing.T) {
 	}
 }
 
+func TestDashboardPassiveSessionUsesWarningBadge(t *testing.T) {
+	env := newTestEnv(t, false)
+	env.fc.protocols = []birdc.ProtocolSummary{
+		{Name: "listener", Proto: "BGP", State: "start", Info: "Passive"},
+		{Name: "connector", Proto: "BGP", State: "start", Info: "Active Socket: Connection refused"},
+	}
+	env.srv.poller.Run(cancelledCtx())
+	page := env.do(t, "GET", "/", nil).Body.String()
+	for _, badge := range []string{
+		`class="badge badge-warning"><span class="dot"></span>Passive</span>`,
+		`class="badge badge-danger"><span class="dot"></span>Active Socket: Connection refused</span>`,
+	} {
+		if !strings.Contains(page, badge) {
+			t.Errorf("missing badge: %s", badge)
+		}
+	}
+	view := decodePeerContractAnswer[DashboardView](t, env.do(t, "GET", "/api/dashboard", nil))
+	if view.SessionDown != 2 || view.StatusOK {
+		t.Fatalf("passive session changed dashboard health: down=%d, OK=%t", view.SessionDown, view.StatusOK)
+	}
+}
+
 func TestDashboardAdaptiveCoverage(t *testing.T) {
 	target, _ := newAdaptiveEnv(t)
 	const declared = "AS702_SR3_V4"

@@ -87,8 +87,7 @@
 }
 .map-summary > *, .map-routes > * { position: relative; }
 #peer-map[data-role="eBGP"] :is(.map-group, .map-bundle):not([data-role="eBGP"]),
-#peer-map[data-role="iBGP"] :is(.map-group, .map-bundle):not([data-role="iBGP"]),
-#peer-map[data-role="Unknown"] :is(.map-group, .map-bundle):not([data-role="Unknown"]) { --role-muted: 0.18; }
+#peer-map[data-role="iBGP"] :is(.map-group, .map-bundle):not([data-role="iBGP"]) { --role-muted: 0.18; }
 .map-peer, .map-bundle { opacity: var(--role-muted, 1); }
 #peer-map[data-family="ipv4"] :is(.map-peer, .map-bundle).ipv6,
 #peer-map[data-family="ipv6"] :is(.map-peer, .map-bundle).ipv4,

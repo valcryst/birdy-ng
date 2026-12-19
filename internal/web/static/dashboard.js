@@ -1,7 +1,7 @@
 (function () {
 	var POLL_MS = 5000;
 	var sessionFilters = { state: "all", family: "all", model: "all", search: "", sort: "name" };
-	var lastProtocols = [], lastHistory = {}, lastRows;
+	var lastProtocols = [], lastRows;
 
 	function esc(s) {
 		var d = document.createElement("div");
@@ -74,33 +74,6 @@
 		);
 	}
 
-	// Keep this in sync with sparklineHTML so hover works after a live update.
-	function sparkline(series, w, h) {
-		if (!series || series.length < 2) return '<span class="spark-empty text-muted">—</span>';
-		var values = series.map(function (p) { return p.v; });
-		var lo = Math.min.apply(null, values), hi = Math.max.apply(null, values);
-		var pad = 2, start = series[0].t;
-		var duration = Math.max(1, series[series.length - 1].t - start);
-		var steps = series.slice(1).map(function (p, i) { return p.t - series[i].t; });
-		var limit = steps.slice().sort(function (a, b) { return a - b; })[Math.floor(steps.length / 2)] * 2.5;
-
-		var line = "", area = "";
-		series.forEach(function (p, i) {
-			var x = (pad + (p.t - start) / duration * (w - 2 * pad)).toFixed(1);
-			var y = (hi === lo ? h / 2 : h - pad - (p.v - lo) / (hi - lo) * (h - 2 * pad)).toFixed(1);
-			if (i === 0 || steps[i - 1] > limit) {
-				line += "M" + x + "," + y + "h0";
-				area += "M" + x + "," + h;
-			}
-			line += "L" + x + "," + y;
-			area += "L" + x + "," + y;
-			if (i === series.length - 1 || steps[i] > limit) area += "L" + x + "," + h + "Z";
-		});
-		return '<svg class="sparkline" viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none" role="img" aria-label="route-count history"' +
-			' data-spark="' + escAttr(JSON.stringify(series)) + '" data-spark-w="' + w + '" data-spark-h="' + h + '" data-spark-pad="' + pad + '">' +
-			'<path class="spark-area" d="' + area + '"/><path class="spark-line" d="' + line + '"/></svg>';
-	}
-
 	// Only BGP belongs in the sessions table. Device/kernel/static are rendered
 	// once, server-side, in the collapsed infrastructure card.
 	function isBGP(p) {
@@ -125,12 +98,11 @@
 		window.birdyRefreshPeerTrace?.();
 	}
 
-	function renderRows(protocols, history) {
+	function renderRows(protocols) {
 		var body = document.getElementById("proto-table-body");
 		if (!body) return;
 		var sessions = (protocols || []).filter(isBGP);
 		lastProtocols = protocols || [];
-		lastHistory = history || {};
 		sessions.sort(function (a, b) {
 			if (sessionFilters.sort === "imported" || sessionFilters.sort === "exported") return (Number(b[sessionFilters.sort]) || 0) - (Number(a[sessionFilters.sort]) || 0);
 			if (sessionFilters.sort === "state") return String(b.info || b.state).localeCompare(String(a.info || a.state));
@@ -145,15 +117,14 @@
 				var importLink = canImport ? '<a class="btn" href="/peers/seed">Import from BIRD</a>' : "";
 				actions = hint + '<div><a class="btn btn-primary" href="/peers/new">Add peer</a>' + importLink + "</div>";
 			}
-			replaceRows(body, '<tr><td colspan="10"><div class="empty-state"><strong>No BGP sessions are running</strong>' + actions + '</div></td></tr>');
+			replaceRows(body, '<tr><td colspan="9"><div class="empty-state"><strong>No BGP sessions are running</strong>' + actions + '</div></td></tr>');
 			window.birdyRefreshPeerTrace?.();
 			return;
 		}
-		var hist = history || {};
 		var markup = sessions.map(function (p) {
-			var badgeClass = p.up ? "badge-success" : "badge-danger";
 			// BIRD's own vocabulary: Established, Active, Connect, Idle.
 			var state = p.info || p.state;
+			var badgeClass = p.up ? "badge-success" : String(state).toLowerCase() === "passive" ? "badge-warning" : "badge-danger";
 			// A peer switched off in birdy is down on purpose. BIRD reports it as
 			// plain "down", same as a session that failed — only the model knows
 			// which is which, so it rides along in the JSON.
@@ -192,7 +163,6 @@
 				'<td><span class="badge ' + badgeClass + '"><span class="dot"></span>' + esc(state) + "</span></td>" +
 				'<td class="mono" data-col="since">' + esc(p.since) + "</td>" +
 				countCells(p) +
-				'<td class="spark-cell" data-col="trend">' + sparkline(hist[p.name], 108, 26) + "</td>" +
 				'<td data-col="model">' + managed + "</td>" +
 				"</tr>"
 			);
@@ -280,7 +250,7 @@
 			.then(function (data) {
 				if (!data) return;
 				document.body.setAttribute("data-remote", data.instanceRemote ? "true" : "false");
-				renderRows(data.protocols, data.history);
+				renderRows(data.protocols);
 				renderEvents(data.recentEvents);
 
 				var importLink = document.getElementById("map-import");
@@ -310,7 +280,7 @@
 	var search = document.getElementById("session-search");
 	if (search) search.addEventListener("input", function () { sessionFilters.search = search.value.trim().toLowerCase(); applySessionFilters(); });
 	var sort = document.getElementById("session-sort");
-	if (sort) sort.addEventListener("change", function () { sessionFilters.sort = sort.value; if (lastProtocols.length) renderRows(lastProtocols, lastHistory); });
+	if (sort) sort.addEventListener("change", function () { sessionFilters.sort = sort.value; if (lastProtocols.length) renderRows(lastProtocols); });
 
 	["session-state-filter", "session-family-filter", "session-model-filter"].forEach(function (id) {
 		var select = document.getElementById(id);

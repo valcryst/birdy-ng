@@ -116,6 +116,8 @@ var funcs = template.FuncMap{
 		class := "badge-danger"
 		if up {
 			class = "badge-success"
+		} else if strings.EqualFold(state, "Passive") {
+			class = "badge-warning"
 		}
 		return template.HTML(`<span class="badge ` + class + `"><span class="dot"></span>` + template.HTMLEscapeString(state) + `</span>`)
 	},
