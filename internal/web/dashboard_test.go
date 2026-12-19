@@ -12,8 +12,62 @@ import (
 	"testing"
 
 	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/poller"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
+
+func TestDashboardRIBCountsTablesOncePerFamily(t *testing.T) {
+	snap := poller.Snapshot{
+		States: map[string]poller.ProtoState{
+			"a": {Channels: []birdc.ChannelDetail{{AFI: "ipv4", Table: "transit", RoutesImported: 20}}},
+			"b": {Channels: []birdc.ChannelDetail{{AFI: "ipv4", Table: "transit", RoutesImported: 30}}},
+		},
+		RouteTables: []birdc.RouteCountEntry{
+			{Table: "master4", Routes: 7}, {Table: "transit", Routes: 51}, {Table: "master6", Routes: 92},
+		},
+		RouteTables6h: []birdc.RouteCountEntry{
+			{Table: "master4", Routes: 6}, {Table: "transit", Routes: 50}, {Table: "master6", Routes: 95},
+		},
+	}
+	families := map[string]string{"master4": "ipv4", "master6": "ipv6", "transit": "ipv6"}
+	rib := dashboardRouteCounts(snap, families)
+	if rib.IPv4 != 58 || rib.IPv6 != 92 || rib.Delta4 == nil || *rib.Delta4 != 2 || rib.Delta6 == nil || *rib.Delta6 != -3 {
+		t.Fatalf("unexpected route counts: %+v", rib)
+	}
+	snap.RouteTables = append(snap.RouteTables, birdc.RouteCountEntry{Table: "unknown6", Routes: 9})
+	rib = dashboardRouteCounts(snap, families)
+	if rib.Other != 9 || rib.IPv6 != 92 || rib.Delta4 != nil || rib.Delta6 != nil {
+		t.Fatalf("guessed family or delta for unclassified routes: %+v", rib)
+	}
+}
+
+func TestDashboardPeerMapUsesObservedChannelsAndRole(t *testing.T) {
+	env := newTestEnv(t, false)
+	env.fc.protocols = []birdc.ProtocolSummary{{Name: "edge", Proto: "BGP", State: "up", Info: "Established"}}
+	env.fc.details["edge"] = birdc.ProtocolDetail{
+		BGPState: "Established", SessionType: "internal AS4", NeighborAS: "64496",
+		Channels: []birdc.ChannelDetail{{AFI: "ipv6", State: "UP", RoutesReported: true}},
+	}
+	env.srv.poller.Run(cancelledCtx())
+	view := decodePeerContractAnswer[DashboardView](t, env.do(t, "GET", "/api/dashboard", nil))
+	if len(view.Protocols) != 1 || view.RIB == nil || view.RIB.IPv4 != 5 || view.RIB.Delta4 != nil {
+		t.Fatalf("unexpected dashboard data: %+v", view)
+	}
+	peer := view.Protocols[0]
+	if peer.SessionRole != "iBGP" || peer.NeighborAS != "64496" || peer.IPv4 || !peer.IPv6 {
+		t.Errorf("unexpected peer: %+v", peer)
+	}
+	page := env.do(t, "GET", "/", nil).Body.String()
+	_, data, ok := strings.Cut(page, `<script type="application/json" id="peer-map-data">`)
+	data, _, _ = strings.Cut(data, "</script>")
+	var initial struct {
+		Sessions []protoRow
+		RIB      *dashboardRIB
+	}
+	if !ok || json.Unmarshal([]byte(data), &initial) != nil || len(initial.Sessions) != 1 || initial.Sessions[0] != peer || initial.RIB == nil || *initial.RIB != *view.RIB {
+		t.Fatalf("initial map differs from API: %s", data)
+	}
+}
 
 func TestDashboardAdaptiveCoverage(t *testing.T) {
 	target, _ := newAdaptiveEnv(t)

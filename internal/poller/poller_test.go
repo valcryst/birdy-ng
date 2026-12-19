@@ -111,6 +111,54 @@ func (f *fakeClient) RouteCount(_ context.Context) ([]birdc.RouteCountEntry, err
 	return []birdc.RouteCountEntry{{Table: "master4", Routes: 5, Networks: 4}}, nil
 }
 
+func TestRIBBaselineNeedsSixHoursOfSuccessfulCounts(t *testing.T) {
+	fc := &fakeClient{
+		polls:  [][]birdc.ProtocolSummary{{bgp("edge", "up", "Established")}},
+		counts: []birdc.RouteCountEntry{{Table: "master4", Routes: 42}},
+	}
+	p := New(fc, openTestStore(t), time.Second, nil)
+	now := time.Now()
+	p.clock = func() time.Time { return now }
+	p.poll(t.Context())
+	fc.counts[0].Routes = 45
+	now = now.Add(6*time.Hour - routeCountInterval)
+	p.poll(t.Context())
+	if old := p.Snapshot().RouteTables6h; len(old) != 0 {
+		t.Fatalf("premature baseline: %+v", old)
+	}
+	now = now.Add(routeCountInterval)
+	p.poll(t.Context())
+	snap := p.Snapshot()
+	if len(snap.RouteTables6h) != 1 || snap.RouteTables6h[0].Routes != 42 || snap.TotalRoutes != 45 {
+		t.Fatalf("baseline %+v, current total %d", snap.RouteTables6h, snap.TotalRoutes)
+	}
+	now = now.Add(5 * routeCountInterval)
+	p.poll(t.Context())
+	if old := p.Snapshot().RouteTables6h; len(old) != 0 {
+		t.Fatalf("stale baseline after a gap: %+v", old)
+	}
+}
+
+func TestDownPeerRetainsGroupWithoutRouteCounts(t *testing.T) {
+	detail := established(birdc.ChannelDetail{AFI: "ipv4", RoutesImported: 42}, birdc.ChannelDetail{AFI: "ipv6"})
+	detail.SessionType, detail.NeighborAS = "external", "64496"
+	fc := &fakeClient{
+		polls: [][]birdc.ProtocolSummary{
+			{bgp("edge", "up", "Established")},
+			{bgp("edge", "start", "Active")},
+		},
+		detail: map[string]birdc.ProtocolDetail{"edge": detail},
+	}
+	p := New(fc, openTestStore(t), time.Second, nil)
+	p.poll(t.Context())
+	p.poll(t.Context())
+	state := p.Snapshot().States["edge"]
+	if state.Up || state.Imported != 0 || len(state.Channels) != 0 || state.SessionType != "external" ||
+		state.NeighborAS != "64496" || !state.IPv4 || !state.IPv6 || fc.detailReads["edge"] != 1 {
+		t.Fatalf("unexpected state after loss: %+v, reads %d", state, fc.detailReads["edge"])
+	}
+}
+
 func TestRouteCountFailureKeepsPublishedSessionsAndPreviousTotal(t *testing.T) {
 	st := openTestStore(t)
 	fc := &fakeClient{

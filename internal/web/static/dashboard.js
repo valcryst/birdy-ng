@@ -44,19 +44,9 @@
 		return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 	}
 
-	function ratio(part, total) {
-		if (!total || total <= 0) return 0;
-		return Math.min((part / total) * 100, 100);
-	}
-
 	function setText(id, text) {
 		var el = document.getElementById(id);
 		if (el) el.textContent = text;
-	}
-
-	function setWidth(id, pct) {
-		var el = document.getElementById(id);
-		if (el) el.style.width = Math.round(pct) + "%";
 	}
 
 	function countCells(p) {
@@ -109,23 +99,6 @@
 		return '<svg class="sparkline" viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none" role="img" aria-label="route-count history"' +
 			' data-spark="' + escAttr(JSON.stringify(series)) + '" data-spark-w="' + w + '" data-spark-h="' + h + '" data-spark-pad="' + pad + '">' +
 			'<path class="spark-area" d="' + area + '"/><path class="spark-line" d="' + line + '"/></svg>';
-	}
-
-	function seriesRange(series) {
-		if (!series || series.length < 2) return "";
-		var values = series.map(function (p) { return p.v; });
-		var lo = Math.min.apply(null, values), hi = Math.max.apply(null, values);
-		return lo === hi ? "steady at " + comma(lo) : comma(lo) + " to " + comma(hi);
-	}
-
-	function renderMatrix(sessions) {
-		var el = document.getElementById("session-matrix");
-		if (!el) return;
-		el.innerHTML = sessions.map(function (p) {
-			var off = p.disabled && !p.up;
-			return "<i" + (off ? ' class="is-off"' : p.up ? "" : ' class="is-down"') +
-				' title="' + escAttr(p.name + ": " + (off ? "disabled" : p.info || p.state)) + '"></i>';
-		}).join("");
 	}
 
 	// Only BGP belongs in the sessions table. Device/kernel/static are rendered
@@ -294,27 +267,9 @@
 				renderRows(data.protocols, data.history);
 				renderEvents(data.recentEvents);
 
-				// Session stats count BGP only; infrastructure protocols
-				// (device/kernel/static/RPKI) are not sessions.
-				var bgp = (data.protocols || []).filter(isBGP);
-				var sessions = bgp.length;
-				renderMatrix(bgp);
-				var trend = document.getElementById("import-trend");
-				if (trend) trend.innerHTML = sparkline(data.importTrend, 320, 36);
-				setText("import-range", seriesRange(data.importTrend));
-				var down = document.getElementById("stat-down-figure");
-				if (down) down.classList.toggle("has-down", data.sessionDown > 0);
-				setText("stat-up", data.sessionUp);
-				setText("stat-up-total", sessions);
-				setText("stat-down", data.sessionDown);
-				setText("stat-routes", comma(data.totalRoutes));
-				setText("stat-managed", data.sessionManaged);
-				setText("stat-model-total", sessions);
-				var modelCount = document.getElementById("model-count");
-				if (modelCount) modelCount.hidden = !!data.configUnavailable;
-				setText("model-note", data.configUnavailable ? "Peer configuration unavailable" :
-					data.sessionUnmanaged ? data.sessionUnmanaged + " unmanaged" : "all live sessions represented");
-				setWidth("bar-managed", ratio(data.sessionManaged, sessions));
+				var importLink = document.getElementById("map-import");
+				if (importLink) importLink.hidden = !data.sessionUnmanaged || !!data.configUnavailable;
+				window.birdyPeerMap?.((data.protocols || []).filter(isBGP), data.rib, data.totalRoutes);
 
 				var hero = document.getElementById("hero-status");
 				if (hero) {

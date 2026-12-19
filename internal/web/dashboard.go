@@ -48,7 +48,10 @@ type protoRow struct {
 	// SessionRole is the iBGP/eBGP role BIRD reported for this session, from its
 	// Session line or the local/remote AS pair. Empty when neither settled it; it
 	// is never inferred from the peer's name.
-	SessionRole string `json:"-"`
+	SessionRole string `json:"sessionRole,omitempty"`
+	NeighborAS  string `json:"neighborAS,omitempty"`
+	IPv4        bool   `json:"ipv4,omitempty"`
+	IPv6        bool   `json:"ipv6,omitempty"`
 	// SessionRoleNote says where SessionRole came from or why it is empty.
 	SessionRoleNote string `json:"-"`
 }
@@ -98,6 +101,7 @@ type DashboardView struct {
 	SessionUnmanaged  int           `json:"sessionUnmanaged"`
 	ConfigUnavailable bool          `json:"configUnavailable,omitempty"`
 	TotalRoutes       int           `json:"totalRoutes"`
+	RIB               *dashboardRIB `json:"rib,omitempty"`
 	PollErr           string        `json:"pollErr,omitempty"`
 	UpdatedAt         time.Time     `json:"updatedAt"`
 	RecentEvents      []store.Event `json:"recentEvents"`
@@ -169,6 +173,7 @@ func buildProtoRows(snap poller.Snapshot) (rows []protoRow, up, down int) {
 			row.Up = st.Up
 			if row.IsBGP() {
 				row.SessionRole, row.SessionRoleNote = bgpSessionRoleLabel(st.SessionType, st.NeighborAS, st.LocalAS)
+				row.NeighborAS, row.IPv4, row.IPv6 = st.NeighborAS, st.IPv4, st.IPv6
 			}
 		}
 		if row.Up {
@@ -229,10 +234,12 @@ func (s *Server) buildDashboardView() DashboardView {
 	}
 	v.Protocols, v.UpCount, v.DownCount = buildProtoRows(snap)
 
+	tableFamilies := map[string]string{"master4": "ipv4", "master6": "ipv6"}
 	var enabledByName map[string]bool
 	if configErr == nil && slices.ContainsFunc(v.Protocols, protoRow.IsBGP) {
-		enabledByName, configErr = s.dashboardPeerNames(settings)
+		enabledByName, configErr = s.dashboardPeerNames(settings, tableFamilies)
 	}
+	v.RIB = dashboardRouteCounts(snap, tableFamilies)
 	v.ConfigUnavailable = configErr != nil
 	for i := range v.Protocols {
 		row := &v.Protocols[i]
@@ -273,7 +280,52 @@ func (s *Server) buildDashboardView() DashboardView {
 	return v
 }
 
-func (s *Server) dashboardPeerNames(settings store.Settings) (map[string]bool, error) {
+type dashboardRIB struct {
+	IPv4   int  `json:"ipv4"`
+	IPv6   int  `json:"ipv6"`
+	Other  int  `json:"other"`
+	Delta4 *int `json:"delta4,omitempty"`
+	Delta6 *int `json:"delta6,omitempty"`
+}
+
+func dashboardRouteCounts(snap poller.Snapshot, families map[string]string) *dashboardRIB {
+	if len(snap.RouteTables) == 0 {
+		return nil
+	}
+	// A live channel is stronger evidence than a declaration not yet applied.
+	for _, state := range snap.States {
+		for _, ch := range state.Channels {
+			if ch.Table != "" && ch.Table != "---" && ch.AFI != "" {
+				families[ch.Table] = ch.AFI
+			}
+		}
+	}
+	sum := func(tables []birdc.RouteCountEntry) dashboardRIB {
+		var rib dashboardRIB
+		for _, t := range tables {
+			switch families[t.Table] {
+			case "ipv4":
+				rib.IPv4 += t.Routes
+			case "ipv6":
+				rib.IPv6 += t.Routes
+			default:
+				rib.Other += t.Routes
+			}
+		}
+		return rib
+	}
+	rib := sum(snap.RouteTables)
+	if len(snap.RouteTables6h) > 0 {
+		before := sum(snap.RouteTables6h)
+		if before.Other == 0 && rib.Other == 0 {
+			d4, d6 := rib.IPv4-before.IPv4, rib.IPv6-before.IPv6
+			rib.Delta4, rib.Delta6 = &d4, &d6
+		}
+	}
+	return &rib
+}
+
+func (s *Server) dashboardPeerNames(settings store.Settings, tableFamilies map[string]string) (map[string]bool, error) {
 	if settings.ConfigMode != store.ConfigModeAdaptive {
 		return s.store.PeerNameEnabled()
 	}
@@ -285,6 +337,9 @@ func (s *Server) dashboardPeerNames(settings store.Settings) (map[string]bool, e
 	parsed := birdcfg.ParseConfigTree(root, filepath.Clean(s.birdConfPath))
 	if len(parsed.Diagnostics) != 0 {
 		return nil, fmt.Errorf("adaptive peer configuration unavailable")
+	}
+	for _, table := range configmap.TableDeclarations(parsed) {
+		tableFamilies[table.Name] = table.Family
 	}
 	peers := configmap.ProjectConfig(parsed).Peers
 	enabled := make(map[string]bool, len(peers))

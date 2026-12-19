@@ -75,6 +75,7 @@ type ProtoState struct {
 	SessionType string
 	NeighborAS  string
 	LocalAS     string
+	IPv4, IPv6  bool
 	Disabled    bool
 	// staleSince is set while this state is carried forward because the latest
 	// reply had no usable row for the protocol; zero when the row was read.
@@ -92,9 +93,10 @@ type Snapshot struct {
 	TotalRoutes int // sum of RouteCountEntry.Routes across all tables
 	// RouteTables is the last "show route count" per routing table, ROA tables
 	// left out. It refreshes on routeCountInterval, not on every poll.
-	RouteTables []birdc.RouteCountEntry
-	UpdatedAt   time.Time
-	Err         error
+	RouteTables   []birdc.RouteCountEntry
+	RouteTables6h []birdc.RouteCountEntry
+	UpdatedAt     time.Time
+	Err           error
 }
 
 // birdClient is the subset of *birdc.Client the poller needs; it exists so
@@ -137,6 +139,7 @@ type Poller struct {
 	sampleRetain   time.Duration
 	lastSample     time.Time
 	lastRouteCount time.Time
+	ribHistory     []ribReading
 	eventRetain    time.Duration
 	lastEventPrune time.Time
 
@@ -331,13 +334,14 @@ func (p *Poller) Snapshot() Snapshot {
 	states := make(map[string]ProtoState, len(p.snap.States))
 	maps.Copy(states, p.snap.States)
 	return Snapshot{
-		Status:      p.snap.Status,
-		Protocols:   append([]birdc.ProtocolSummary(nil), p.snap.Protocols...),
-		States:      states,
-		TotalRoutes: p.snap.TotalRoutes,
-		RouteTables: append([]birdc.RouteCountEntry(nil), p.snap.RouteTables...),
-		UpdatedAt:   p.snap.UpdatedAt,
-		Err:         p.snap.Err,
+		Status:        p.snap.Status,
+		Protocols:     append([]birdc.ProtocolSummary(nil), p.snap.Protocols...),
+		States:        states,
+		TotalRoutes:   p.snap.TotalRoutes,
+		RouteTables:   append([]birdc.RouteCountEntry(nil), p.snap.RouteTables...),
+		RouteTables6h: append([]birdc.RouteCountEntry(nil), p.snap.RouteTables6h...),
+		UpdatedAt:     p.snap.UpdatedAt,
+		Err:           p.snap.Err,
 	}
 }
 
@@ -489,8 +493,26 @@ func (p *Poller) poll(ctx context.Context) {
 			}
 		}
 
-		if proto.Proto == "BGP" && up {
-			p.updateCounts(ctx, proto, prior, seen, first, now, &state)
+		if proto.Proto == "BGP" {
+			// A failed session still belongs to its last observed group, but its
+			// old route counts must not appear as live traffic.
+			state.SessionType, state.NeighborAS, state.LocalAS = prior.SessionType, prior.NeighborAS, prior.LocalAS
+			state.IPv4, state.IPv6 = prior.IPv4, prior.IPv6
+			if up {
+				p.updateCounts(ctx, proto, prior, seen, first, now, &state)
+				state.IPv4, state.IPv6 = false, false
+				for _, ch := range state.Channels {
+					if !strings.EqualFold(ch.State, "UP") {
+						continue
+					}
+					switch ch.AFI {
+					case "ipv4":
+						state.IPv4 = true
+					case "ipv6":
+						state.IPv6 = true
+					}
+				}
+			}
 		}
 
 		next[proto.Name] = state
@@ -522,7 +544,8 @@ func (p *Poller) poll(ctx context.Context) {
 	// poll rather than deep-copying the whole snapshot a second time.
 	p.mu.Lock()
 	p.initialized = true
-	p.snap = Snapshot{Status: status, Protocols: protocols, States: next, TotalRoutes: prev.TotalRoutes, RouteTables: prev.RouteTables, UpdatedAt: now}
+	p.snap.Status, p.snap.Protocols, p.snap.States = status, protocols, next
+	p.snap.UpdatedAt, p.snap.Err = now, nil
 	p.mu.Unlock()
 
 	p.refreshRPKI(ctx, rpkiProtos, p.clock())
@@ -543,7 +566,9 @@ func (p *Poller) poll(ctx context.Context) {
 				totalRoutes += c.Routes
 				tables = append(tables, c)
 			}
+			baseline := p.ribBaseline(now, tables)
 			p.mu.Lock()
+			p.snap.RouteTables6h = baseline
 			p.snap.TotalRoutes = totalRoutes
 			p.snap.RouteTables = tables
 			p.mu.Unlock()
@@ -551,6 +576,27 @@ func (p *Poller) poll(ctx context.Context) {
 	}
 
 	p.maybeSample(next, p.clock())
+}
+
+type ribReading struct {
+	at     time.Time
+	tables []birdc.RouteCountEntry
+}
+
+// Session samples measure imports, not the RIB. Keep the immutable count replies
+// for one comparison window, without issuing more full-table queries.
+func (p *Poller) ribBaseline(now time.Time, tables []birdc.RouteCountEntry) []birdc.RouteCountEntry {
+	cutoff := now.Add(-6 * time.Hour)
+	for len(p.ribHistory) > 0 && p.ribHistory[0].at.Before(cutoff.Add(-2*routeCountInterval)) {
+		p.ribHistory = p.ribHistory[1:]
+	}
+	p.ribHistory = append(p.ribHistory, ribReading{now, tables})
+	for i := len(p.ribHistory) - 1; i >= 0; i-- {
+		if !p.ribHistory[i].at.After(cutoff) {
+			return p.ribHistory[i].tables
+		}
+	}
+	return nil
 }
 
 // sessionUp reports whether a protocol is up, and whether its row is complete

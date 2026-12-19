@@ -3,6 +3,7 @@
 <head>
 	<title>birdy - dashboard</title>
 	{{template "head" .}}
+	<link rel="stylesheet" href="/static/peer-map.css?v=2">
 </head>
 <body data-remote="{{.InstanceRemote}}" data-peer-import="{{.PeerImport}}">
 <div class="app-shell">
@@ -39,31 +40,13 @@
 			<div class="card card-danger"><div class="card-body error-text">Could not reach BIRD: {{.PollErr}}</div></div>
 			{{end}}
 
-			<div class="stat-grid dashboard-stats">
-				<div class="stat">
-					<div class="stat-label">BGP sessions{{if .Infra}} · {{len .Infra}} infra{{end}}</div>
-					<div class="stat-figures">
-						<span><span class="stat-value"><span id="stat-up">{{.SessionUp}}</span><span class="stat-total"> / <span id="stat-up-total">{{len .Sessions}}</span></span></span><span class="stat-note">established</span></span>
-						<span id="stat-down-figure"{{if .SessionDown}} class="has-down"{{end}}><span class="stat-value" id="stat-down">{{.SessionDown}}</span><span class="stat-note">down</span></span>
-					</div>
-					<div class="stat-foot session-matrix" id="session-matrix" aria-hidden="true">{{range .Sessions}}<i{{if and .Disabled (not .Up)}} class="is-off"{{else if not .Up}} class="is-down"{{end}} title="{{.Name}}: {{if and .Disabled (not .Up)}}disabled{{else}}{{.BGPState}}{{end}}"></i>{{end}}</div>
+			<section class="peer-map" aria-label="BGP sessions and routing tables">
+				<div id="peer-map">
+					<div class="map-note">{{.SessionUp}} / {{len .Sessions}} BGP sessions established · {{comma .TotalRoutes}} routes in RIB</div>
 				</div>
-				<div class="stat">
-					<div class="stat-head"><span class="stat-label">Routes in RIB</span><span class="stat-note">excludes RPKI ROA tables</span></div>
-					<span class="stat-value" id="stat-routes">{{comma .TotalRoutes}}</span>
-					<div class="stat-foot"><div class="stat-head hint"><span>Imports, last 6 hours</span><span id="import-range">{{seriesRange .ImportTrend}}</span></div><div id="import-trend">{{sparkline .ImportTrend 320 36}}</div></div>
-				</div>
-				<div class="stat">
-					<div class="stat-label">Model coverage</div>
-					<span class="stat-value" id="model-count"{{if .ConfigUnavailable}} hidden{{end}}><span id="stat-managed">{{.SessionManaged}}</span><span class="stat-total"> / <span id="stat-model-total">{{len .Sessions}}</span></span></span>
-					{{if and .SessionUnmanaged .PeerImport}}
-					<a class="stat-link" href="/peers/seed"><span id="model-note">{{.SessionUnmanaged}} unmanaged</span></a>
-					{{else}}
-					<span class="stat-note" id="model-note">{{if .ConfigUnavailable}}Peer configuration unavailable{{else if .SessionUnmanaged}}{{.SessionUnmanaged}} unmanaged{{else}}all live sessions represented{{end}}</span>
-					{{end}}
-					<div class="stat-foot"><div class="stat-rule"><span class="stat-rule-fill" id="bar-managed" style="width:{{printf "%.0f" (ratio .SessionManaged (len .Sessions))}}%"></span></div></div>
-				</div>
-			</div>
+				{{if .PeerImport}}<a id="map-import" class="map-note" href="/peers/seed"{{if not .SessionUnmanaged}} hidden{{end}}>Import unmanaged sessions</a>{{end}}
+			</section>
+			<script type="application/json" id="peer-map-data">{"sessions":{{.Sessions}},"rib":{{.RIB}},"totalRoutes":{{.TotalRoutes}}}</script>
 
 			<div class="card">
 				<div class="card-header"><span class="card-title">BGP sessions</span><div class="dashboard-filters"><input id="session-search" type="search" placeholder="Find session" aria-label="Search BGP sessions"><select id="session-sort" aria-label="Sort BGP sessions"><option value="name">Name</option><option value="imported">Imported routes</option><option value="exported">Exported routes</option><option value="state">State</option></select><select id="session-state-filter" aria-label="Filter session state"><option value="all">All states</option><option value="up">Established</option><option value="down">Down</option></select><select id="session-family-filter" aria-label="Filter address family"><option value="all">All families</option><option value="v4">IPv4</option><option value="v6">IPv6</option></select><select id="session-model-filter" aria-label="Filter model status"><option value="all">All model states</option><option value="managed">In Birdy</option><option value="unmanaged">Unmanaged</option></select><details class="column-menu"><summary class="btn btn-sm">Columns</summary><div><label class="check"><input type="checkbox" data-session-column="table" checked>Table</label><label class="check"><input type="checkbox" data-session-column="since" checked>Since</label><label class="check"><input type="checkbox" data-session-column="rejected" checked>Rejected</label><label class="check"><input type="checkbox" data-session-column="trend" checked>Trend</label><label class="check"><input type="checkbox" data-session-column="model" checked>Model</label></div></details></div></div>
@@ -144,7 +127,8 @@
 		</div>
 	</div>
 </div>
-<script src="/static/dashboard.js?v=remote10"></script>
+<script src="/static/peer-map.js?v=2"></script>
+<script src="/static/dashboard.js?v=remote11"></script>
 <script src="/static/spark-hover.js?v=dev-ui8"></script>
 </body>
 </html>

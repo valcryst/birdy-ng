@@ -1,0 +1,222 @@
+.peer-map {
+	--map-v4: var(--primary-deep);
+	--map-v6: light-dark(#6045b5, #b2a1ff);
+	--cell-v4: var(--btn-primary-bg);
+	--cell-v6: light-dark(#6146b4, #a795ea);
+	container-type: inline-size;
+	background: var(--surface);
+	color: var(--text);
+	border: 1px solid var(--plate-line);
+	border-radius: var(--radius-card);
+	margin-bottom: var(--plate-gap);
+	font-variant-numeric: tabular-nums;
+}
+
+[data-theme-accent="violet"] .peer-map {
+	--map-v6: light-dark(#006b58, #52dfc0);
+	--cell-v6: light-dark(#00705c, #14c9a3);
+}
+[data-theme="ng-dark"] .peer-map {
+	--map-v6: var(--info-deep);
+	--cell-v6: var(--info);
+}
+
+#peer-map { position: relative; }
+.map-board {
+	display: grid;
+	grid-template-columns: max(43.5%, 420px) minmax(0, 1fr) 255px;
+	padding-block: 10px;
+}
+.map-board.map-small { grid-template-columns: max(33%, 404px) minmax(0, 1fr) 255px; }
+.map-sessions, .map-totals { display: grid; grid-template-rows: repeat(2, 1fr); min-width: 0; }
+.map-sessions { padding-left: 24px; }
+.map-totals { padding-right: 24px; }
+.map-group {
+	display: grid;
+	grid-template-columns: 168px minmax(0, 1fr);
+	min-height: 80px;
+	align-items: center;
+}
+.map-group + .map-group, .map-routes + .map-routes { border-top: 1px solid var(--line-soft); }
+#peer-map > .map-group { border-top: 1px solid var(--line-soft); margin-inline: 24px; }
+.map-head { display: flex; align-items: center; gap: 16px; font-size: var(--fs-xs); color: var(--text-muted); }
+.map-head strong { font-size: 15px; color: var(--text); font-weight: 700; }
+.map-ok { color: var(--success-deep); }
+.map-down {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 9px;
+	border-radius: var(--radius-badge);
+	background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+	color: var(--danger-deep);
+	font-weight: 700;
+}
+.map-down::before {
+	content: "";
+	width: 5px;
+	height: 5px;
+	border: solid currentColor;
+	border-width: 0 1.5px 1.5px 0;
+	transform: translateY(-1px) rotate(45deg);
+}
+.map-count { font-size: 32px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.14; }
+.map-count span { margin-left: 10px; font-size: 20px; font-weight: 400; color: var(--text-muted); }
+.map-summary, .map-routes {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	position: relative;
+	background: none;
+	border: none;
+	padding: 0;
+	text-align: left;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+.map-summary { align-self: stretch; margin-right: 12px; }
+.map-summary::before, .map-routes::before {
+	content: "";
+	position: absolute;
+	inset: 7px -10px;
+	border-radius: var(--radius-control);
+}
+.map-summary::before { inset-inline: -9px 0; }
+:is(.map-summary, .map-routes):is(:hover, :focus-visible, [aria-pressed="true"])::before {
+	background: color-mix(in srgb, var(--af, var(--text)) 10%, transparent);
+}
+:is(.map-summary, .map-routes)[aria-pressed="true"]::before {
+	border: 1px solid color-mix(in srgb, var(--af, var(--text)) 45%, var(--border));
+}
+.map-summary > *, .map-routes > * { position: relative; }
+#peer-map[data-role="eBGP"] :is(.map-group, .map-bundle):not([data-role="eBGP"]),
+#peer-map[data-role="iBGP"] :is(.map-group, .map-bundle):not([data-role="iBGP"]),
+#peer-map[data-role="Unknown"] :is(.map-group, .map-bundle):not([data-role="Unknown"]) { --role-muted: 0.18; }
+.map-peer, .map-bundle { opacity: var(--role-muted, 1); }
+#peer-map[data-family="ipv4"] :is(.map-peer, .map-bundle).ipv6,
+#peer-map[data-family="ipv6"] :is(.map-peer, .map-bundle).ipv4,
+#peer-map[data-family] .map-peer:not(.ipv4, .ipv6, .dual) { opacity: 0.18; }
+#peer-map[data-family="ipv4"] .map-peer.dual:not(.is-down, .is-off, .traced) { --cell: var(--cell-v4); }
+#peer-map[data-family="ipv6"] .map-peer.dual:not(.is-down, .is-off, .traced) { --cell: var(--cell-v6); }
+.map-routes .map-head { font-size: var(--fs-base); gap: 10px; }
+.map-routes .map-head strong { color: var(--af); }
+.map-delta { margin-left: auto; font: var(--fs-xs) var(--font-mono); }
+.map-routes .map-count { font-size: 31px; }
+.peer-map .ipv4 { --af: var(--map-v4); --cell: var(--cell-v4); }
+.peer-map .ipv6 { --af: var(--map-v6); --cell: var(--cell-v6); }
+
+.map-grid {
+	display: grid;
+	gap: 4px;
+	max-width: calc(84px * var(--columns));
+}
+.map-lane {
+	display: grid;
+	grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+	grid-auto-rows: clamp(6px, 60px / var(--rows), 14px);
+}
+.map-labelled .map-lane { grid-auto-rows: 25px; }
+.map-peer {
+	--inset: clamp(0.5px, 20%, 3px);
+	container-type: inline-size;
+	position: relative;
+	background: none;
+	border: 0;
+	padding: 0;
+	margin: 0;
+	font: 700 11px var(--font-sans);
+	color: var(--solid-status-ink);
+	cursor: pointer;
+}
+.map-peer.dual { --cell: linear-gradient(var(--cell-v4) 50%, var(--cell-v6) 50%); }
+.map-peer::before {
+	content: "";
+	position: absolute;
+	inset: 1.25px var(--inset);
+	background: var(--cell, var(--text-muted));
+	border-radius: 1.25px;
+}
+.map-peer.is-down { --cell: var(--danger-deep); box-shadow: inset 0 0 0 1px var(--danger-deep); border-radius: 2px; }
+.map-peer.is-off { --cell: var(--surface-alt); color: var(--text-muted); }
+.map-peer.traced { --cell: var(--text); color: var(--surface); }
+.map-peer:focus-visible { z-index: 1; }
+.map-peer span { display: none; }
+@container (min-width: 61px) {
+	.map-labelled .map-peer span {
+		display: block;
+		position: relative;
+		margin-inline: 5px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
+
+.map-streams {
+	position: relative;
+	height: 160px;
+	align-self: center;
+	margin-inline: 28px 32px;
+	background: radial-gradient(circle, color-mix(in srgb, var(--border) 65%, transparent) 0.7px, transparent 0.9px) 2px 2px / 12px 12px;
+}
+.map-port { position: absolute; width: 2px; border-radius: 1px; background: var(--af); }
+.map-streams svg { display: block; width: calc(100% - 10px); height: 100%; margin-inline: 5px; }
+.map-bundle {
+	fill: none;
+	stroke: var(--af);
+	stroke-width: 1.5;
+	stroke-opacity: 0.8;
+	cursor: pointer;
+}
+.map-bundle path { vector-effect: non-scaling-stroke; }
+.map-hit { stroke: transparent; pointer-events: stroke; }
+.map-streams:has(path.traced) path:not(.traced),
+.map-streams:has(.map-bundle.traced) .map-bundle:not(.traced) { opacity: 0.18; }
+.map-bundle.traced { stroke-opacity: 1; }
+.map-bundle.traced path:first-child, .map-bundle path.traced {
+	stroke: var(--text);
+	stroke-dasharray: 6 18;
+	stroke-opacity: 1;
+}
+.map-hint {
+	position: absolute;
+	z-index: 2;
+	width: max-content;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	pointer-events: none;
+	padding: 9px 12px;
+	border-radius: var(--radius-control);
+	font-size: var(--fs-xs);
+	line-height: 1.65;
+	color: var(--text);
+	background: var(--well);
+	border: 1px solid var(--border);
+	box-shadow: var(--shadow-float);
+}
+.map-hint small { display: block; font-size: inherit; color: var(--secondary-deep); }
+.map-note:not([hidden]) { display: block; padding: 6px 24px; font-size: var(--fs-xs); }
+
+@container (width < 900px) {
+	.map-board, .map-board.map-small { grid-template-columns: minmax(0, 1fr); padding: 10px 14px; }
+	.map-sessions { padding: 0; }
+	.map-group { grid-template-columns: 143px minmax(0, 1fr); }
+	.map-streams { display: none; }
+	.map-totals { grid-template-rows: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; border-top: 1px solid var(--line-soft); }
+	.map-routes { padding: 10px 12px 0 0; }
+	.map-routes + .map-routes { border: 0; padding-inline: 12px 0; }
+	.map-routes::before { inset: 5px -4px -5px; }
+	.map-routes .map-count { font-size: 24px; }
+	.map-routes .map-head { flex-wrap: wrap; gap: 0 6px; }
+	#peer-map > .map-group { margin-inline: 14px; }
+}
+@container (width < 470px) {
+	.map-group { grid-template-columns: 1fr; gap: 4px; padding-block: 10px; }
+	.map-summary { flex-direction: row; justify-content: space-between; align-items: center; margin: 0; }
+	.map-summary::before { inset: -3px -4px; }
+	.map-count { font-size: 24px; }
+	.map-count span { margin-left: 6px; font-size: 16px; }
+	.map-routes .map-count { font-size: clamp(17px, 5.5cqi, 24px); }
+	.map-delta { margin: 0; flex-basis: 100%; }
+}
