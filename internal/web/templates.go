@@ -73,6 +73,10 @@ var funcs = template.FuncMap{
 	"eventTable": func(bodyID string, events []store.Event) eventTableView {
 		return eventTableView{BodyID: bodyID, Events: events}
 	},
+	"timelineEventTable": func(v TimelineView) eventTableView {
+		return eventTableView{Events: v.Events, ShowSeverity: true, Filtered: v.Filter.Active()}
+	},
+	"eventSeverity": store.EventSeverity,
 	"since": func(t time.Time) string {
 		if t.IsZero() {
 			return "-"
@@ -99,9 +103,14 @@ var funcs = template.FuncMap{
 		}
 		return t.UTC().Format(time.RFC3339)
 	},
-	"eventBadge": func(kind string) template.HTML {
+	"eventBadge": func(kind string, neutral bool) template.HTML {
 		class, label := eventBadgeParts(kind)
-		return template.HTML(`<span class="badge ` + class + `">` + template.HTMLEscapeString(label) + `</span>`)
+		if neutral || class == "" {
+			class = "badge"
+		} else {
+			class = "badge " + class
+		}
+		return template.HTML(`<span class="` + class + `">` + template.HTMLEscapeString(label) + `</span>`)
 	},
 	"sessionBadge": func(up bool, state string) template.HTML {
 		class := "badge-danger"
@@ -241,8 +250,10 @@ func eventBadgeParts(kind string) (class, label string) {
 // eventTableView keeps the table head and column widths out of reach of the
 // dashboard's poll, which replaces only the rows in BodyID.
 type eventTableView struct {
-	BodyID string
-	Events []store.Event
+	BodyID       string
+	Events       []store.Event
+	ShowSeverity bool
+	Filtered     bool
 }
 
 // A page that renders a remote view embeds remoteState and answers IsRemote; the

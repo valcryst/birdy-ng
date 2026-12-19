@@ -70,8 +70,8 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 }
 
 @media (max-width: 560px) {
-	.dashboard-filters, .lg-results-filters { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	:is(.dashboard-filters, .lg-results-filters) select, .dashboard-filters input[type=search] { width: 100%; min-width: 0; }
+	.dashboard-filters, .lg-results-filters, .timeline-filters { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	:is(.dashboard-filters, .lg-results-filters, .timeline-filters) select, .dashboard-filters input[type=search] { width: 100%; min-width: 0; }
 	.column-menu { justify-self: end; }
 }
 

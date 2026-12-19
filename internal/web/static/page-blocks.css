@@ -109,6 +109,8 @@
 .unsaved-bar > span { display: grid; }
 .unsaved-bar small { color: var(--text-muted); font-size: var(--fs-2xs); }
 .event-table { table-layout: fixed; min-width: 40rem; }
+.event-table-with-severity { min-width: 46rem; }
+.event-table .col-severity { width: 6rem; }
 .event-table td { white-space: nowrap; }
 .event-table .col-time { width: 13rem; }
 .event-table .col-kind { width: 8rem; }
@@ -116,7 +118,7 @@
 .event-table .event-peer, .event-table .event-message { overflow: hidden; text-overflow: ellipsis; }
 .event-table tr.is-new td { background: color-mix(in srgb, var(--primary) 8%, transparent); }
 /* Hangs in the cell padding, so a badge lines up with its column heading. */
-.event-kind { position: relative; }
+.event-kind, .event-severity { position: relative; }
 .event-table tr.is-new .event-new-dot { position: absolute; left: 0; top: calc(50% - 3px); width: 6px; height: 6px; background: var(--primary); }
 
 /* Theme pickers (Settings -> Theme): accent swatches and light/dark choices. */

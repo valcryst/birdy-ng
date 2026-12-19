@@ -22,13 +22,35 @@
 			</div>
 			<div class="card">
 				{{if .RemoteError}}<div class="card-body error-text">Could not read the remote timeline: {{.RemoteError}}</div>{{else}}
-				<div class="table-scroll">{{template "event-table" (eventTable "" .Events)}}</div>
+				<div class="card-header">
+					<h2 class="card-title">Events</h2>
+					<form class="timeline-filters" method="get" action="/timeline" aria-label="Filter events">
+						<select name="kind" aria-label="Event type">
+							<option value="">All event types</option>
+							{{range .Kinds}}<option value="{{.Value}}"{{if eq $.Filter.Kind .Value}} selected{{end}}>{{.Label}}</option>{{end}}
+						</select>
+						<select name="protocol" aria-label="Peer or source">
+							<option value="">All sources</option>
+							{{range .Protocols}}<option value="{{.}}"{{if eq $.Filter.Protocol .}} selected{{end}}>{{.}}</option>{{end}}
+						</select>
+						<select name="severity" aria-label="Severity">
+							<option value="">All severities</option>
+							<option value="error"{{if eq .Filter.Severity "error"}} selected{{end}}>Error</option>
+							<option value="warn"{{if eq .Filter.Severity "warn"}} selected{{end}}>Warning</option>
+							<option value="info"{{if eq .Filter.Severity "info"}} selected{{end}}>Info</option>
+						</select>
+						<button type="submit" class="btn btn-sm">Filter</button>
+						{{if and .Filter.Active .Events}}<a class="btn btn-sm btn-ghost" href="/timeline">Clear filters</a>{{end}}
+					</form>
+				</div>
+				<div class="table-scroll">{{template "event-table" (timelineEventTable .)}}</div>
 				{{end}}
 				{{template "pager" .Pager}}
 			</div>
 		</div>
 	</div>
 </div>
-{{if not .InstanceRemote}}<script src="/static/timeline.js?v=dev-ui2"></script>{{end}}
+{{/* Filtered rows cannot advance the seen marker without acknowledging hidden events. */}}
+{{if and (not .InstanceRemote) (not .Filter.Active)}}<script src="/static/timeline.js?v=dev-ui2"></script>{{end}}
 </body>
 </html>

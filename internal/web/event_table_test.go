@@ -15,11 +15,22 @@ func TestDashboardAndTimelineDrawTheSameEventTable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	const head = `<thead><tr><th class="col-time" title="UTC">Date / Time</th><th class="col-kind">Event</th><th class="col-peer">Peer</th><th>Message</th></tr></thead>`
 	for _, path := range []string{"/", "/timeline"} {
 		page := env.do(t, http.MethodGet, path, nil).Body.String()
-		if !strings.Contains(page, head) {
-			t.Errorf("%s does not draw the shared event table head", path)
+		const severityHead = `<th class="col-severity">Severity</th>`
+		if strings.Contains(page, severityHead) != (path == "/timeline") {
+			t.Errorf("%s: only the timeline should show severity", path)
+		}
+		if path == "/timeline" {
+			columns := []string{"Date / Time</th>", "Severity</th>", "Peer</th>", "Event</th>", "Message</th>"}
+			last := -1
+			for _, column := range columns {
+				i := strings.Index(page, column)
+				if i <= last {
+					t.Fatalf("timeline column %q is missing or out of order", column)
+				}
+				last = i
+			}
 		}
 		if !strings.Contains(page, `<td class="event-peer mono" title="edge_v4">edge_v4</td>`) {
 			t.Errorf("%s does not put the protocol in the Peer column", path)
@@ -30,14 +41,15 @@ func TestDashboardAndTimelineDrawTheSameEventTable(t *testing.T) {
 	}
 }
 
-func TestEventTableColoursInstanceAndAuditEvents(t *testing.T) {
+func TestTimelineEventBadgesAreNeutral(t *testing.T) {
 	tests := []struct {
-		name, kind, want string
+		name, kind, label, severity string
 	}{
-		{"instance down", store.EventInstanceDown, `<span class="badge badge-danger">instance down</span>`},
-		{"instance up", store.EventInstanceUp, `<span class="badge badge-success">instance up</span>`},
-		{"operator change", store.EventModelChange, `<span class="badge badge-info">change</span>`},
-		{"sign-in", store.EventAuth, `<span class="badge badge-info">account</span>`},
+		{"instance down", store.EventInstanceDown, "instance down", `<span class="badge badge-danger">error</span>`},
+		{"instance up", store.EventInstanceUp, "instance up", `<span class="badge badge-info">info</span>`},
+		{"operator change", store.EventModelChange, "change", `<span class="badge badge-info">info</span>`},
+		{"sign-in", store.EventAuth, "account", `<span class="badge badge-info">info</span>`},
+		{"flap", store.EventFlap, "flap", `<span class="badge badge-warning">warn</span>`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -46,8 +58,11 @@ func TestEventTableColoursInstanceAndAuditEvents(t *testing.T) {
 				t.Fatal(err)
 			}
 			body := env.do(t, http.MethodGet, "/timeline", nil).Body.String()
-			if !strings.Contains(body, tt.want) {
-				t.Errorf("timeline renders no %s badge", tt.want)
+			if !strings.Contains(body, `<td class="event-kind"><span class="badge">`+tt.label+`</span></td>`) {
+				t.Errorf("timeline renders no neutral %s event badge", tt.label)
+			}
+			if !strings.Contains(body, tt.severity) {
+				t.Errorf("timeline renders no %s severity badge", tt.name)
 			}
 		})
 	}

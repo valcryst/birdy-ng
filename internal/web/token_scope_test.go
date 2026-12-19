@@ -53,7 +53,7 @@ func TestTokenReadOfEventsIsLimited(t *testing.T) {
 		}
 	}
 
-	for _, query := range []string{"", "?limit=500", "?limit=500&offset=100", "?offset=120", "?limit=51"} {
+	for _, query := range []string{"", "?limit=500", "?limit=500&offset=100", "?offset=120", "?limit=51", "?kind=session_up&protocol=edge&severity=error"} {
 		events := eventsVia(t, env, query, "remote-secret")
 		if len(events) != 50 {
 			t.Errorf("token read %q: %d events, want 50", query, len(events))

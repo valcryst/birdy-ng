@@ -3,13 +3,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/static/brand/favicon.svg">
 <link rel="stylesheet" href="/static/style.css?v=dev-ui62">
-<link rel="stylesheet" href="/static/layout.css?v=dev-ui62">
+<link rel="stylesheet" href="/static/layout.css?v=dev-ui63">
 <link rel="stylesheet" href="/static/cards.css?v=dev-ui64">
 <link rel="stylesheet" href="/static/components.css?v=dev-ui63">
 <link rel="stylesheet" href="/static/forms.css?v=dev-ui62">
 <link rel="stylesheet" href="/static/config-editor.css?v=dev-ui62">
-<link rel="stylesheet" href="/static/page-blocks.css?v=dev-ui62">
-<link rel="stylesheet" href="/static/theme-responsive.css?v=dev-ui63">
+<link rel="stylesheet" href="/static/page-blocks.css?v=dev-ui64">
+<link rel="stylesheet" href="/static/theme-responsive.css?v=dev-ui64">
 <link rel="stylesheet" href="/static/page-navigation.css?v=dev-ui62">
 <link rel="stylesheet" href="/static/looking-glass.css?v=dev-ui62">
 <link rel="stylesheet" href="/static/ng-dark.css?v=dev-ui62">
@@ -90,23 +90,32 @@
 {{end}}
 
 {{define "event-table"}}
-<table class="event-table">
-	<thead><tr><th class="col-time" title="UTC">Date / Time</th><th class="col-kind">Event</th><th class="col-peer">Peer</th><th>Message</th></tr></thead>
+<table class="event-table{{if .ShowSeverity}} event-table-with-severity{{end}}">
+	<thead><tr>
+		<th class="col-time" title="UTC">Date / Time</th>
+		{{if .ShowSeverity}}<th class="col-severity">Severity</th>{{else}}<th class="col-kind">Event</th>{{end}}
+		<th class="col-peer">Peer</th>
+		{{if .ShowSeverity}}<th class="col-kind">Event</th>{{end}}
+		<th>Message</th>
+	</tr></thead>
 	<tbody{{if .BodyID}} id="{{.BodyID}}"{{end}} data-search-target>
-		{{range .Events}}{{template "event-row" .}}{{else}}
-		<tr><td colspan="4" class="text-muted">No events yet.</td></tr>
+		{{range .Events}}
+		<tr class="event-row" data-event-id="{{.ID}}">
+			<td class="event-time mono">{{fmteventtime .Ts}}</td>
+			{{if $.ShowSeverity}}
+			{{with eventSeverity .Kind}}<td class="event-severity"><span class="event-new-dot" aria-hidden="true"></span><span class="badge {{if eq . "error"}}badge-danger{{else if eq . "warn"}}badge-warning{{else}}badge-info{{end}}">{{.}}</span></td>{{end}}
+			{{else}}
+			<td class="event-kind"><span class="event-new-dot" aria-hidden="true"></span>{{eventBadge .Kind false}}</td>
+			{{end}}
+			<td class="event-peer mono" title="{{.Protocol}}">{{.Protocol}}</td>
+			{{if $.ShowSeverity}}<td class="event-kind">{{eventBadge .Kind true}}</td>{{end}}
+			<td class="event-message" title="{{.Message}}{{if .Actor}} by {{.Actor}}{{end}}">{{.Message}}{{if .Actor}} <span class="text-muted">by {{.Actor}}</span>{{end}}</td>
+		</tr>
+		{{else}}
+		<tr><td colspan="{{if .ShowSeverity}}5{{else}}4{{end}}" class="text-muted">{{if .Filtered}}No events match these filters. <a href="/timeline">Clear filters</a>{{else}}No events yet.{{end}}</td></tr>
 		{{end}}
 	</tbody>
 </table>
-{{end}}
-
-{{define "event-row"}}
-<tr class="event-row" data-event-id="{{.ID}}">
-	<td class="event-time mono">{{fmteventtime .Ts}}</td>
-	<td class="event-kind"><span class="event-new-dot" aria-hidden="true"></span>{{eventBadge .Kind}}</td>
-	<td class="event-peer mono" title="{{.Protocol}}">{{.Protocol}}</td>
-	<td class="event-message" title="{{.Message}}{{if .Actor}} by {{.Actor}}{{end}}">{{.Message}}{{if .Actor}} <span class="text-muted">by {{.Actor}}</span>{{end}}</td>
-</tr>
 {{end}}
 
 {{define "library-nav"}}

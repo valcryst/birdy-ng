@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -98,12 +99,80 @@ func (s *Store) ListEvents(limit int, beforeID int64) ([]Event, error) {
 	return out, rows.Err()
 }
 
-// ListEventsPage is ListEvents by page number rather than cursor. The timeline
-// needs it to offer numbered pages: a "before this id" cursor can only ever walk
-// forwards one page at a time, which is exactly the limitation being removed.
-func (s *Store) ListEventsPage(limit, offset int) ([]Event, error) {
-	rows, err := s.db.Query(
-		`SELECT id, ts, kind, protocol, actor, message FROM events ORDER BY id DESC LIMIT ? OFFSET ?`, limit, offset)
+type EventFilter struct {
+	Kind     string
+	Protocol string
+	Severity string
+}
+
+const (
+	EventSeverityInfo  = "info"
+	EventSeverityWarn  = "warn"
+	EventSeverityError = "error"
+)
+
+var eventWarningKinds = []string{EventFlap, EventLimitHit, EventConfigDrift}
+var eventErrorKinds = []string{EventSessionDown, EventBirdUnreach, EventPrefixDrop, EventInstanceDown}
+
+func EventSeverity(kind string) string {
+	switch {
+	case slices.Contains(eventErrorKinds, kind):
+		return EventSeverityError
+	case slices.Contains(eventWarningKinds, kind):
+		return EventSeverityWarn
+	default:
+		return EventSeverityInfo
+	}
+}
+
+func (f EventFilter) Active() bool {
+	return f.Kind != "" || f.Protocol != "" || f.Severity != ""
+}
+
+func (f EventFilter) Matches(e Event) bool {
+	return (f.Kind == "" || f.Kind == e.Kind) &&
+		(f.Protocol == "" || f.Protocol == e.Protocol) &&
+		(f.Severity == "" || f.Severity == EventSeverity(e.Kind))
+}
+
+func (f EventFilter) where() (string, []any) {
+	var clauses []string
+	var args []any
+	if f.Kind != "" {
+		clauses = append(clauses, "kind = ?")
+		args = append(args, f.Kind)
+	}
+	if f.Protocol != "" {
+		clauses = append(clauses, "protocol = ?")
+		args = append(args, f.Protocol)
+	}
+	var kinds []string
+	op := " IN "
+	switch f.Severity {
+	case EventSeverityWarn:
+		kinds = eventWarningKinds
+	case EventSeverityError:
+		kinds = eventErrorKinds
+	case EventSeverityInfo:
+		kinds = slices.Concat(eventWarningKinds, eventErrorKinds)
+		op = " NOT IN "
+	}
+	if len(kinds) > 0 {
+		clauses = append(clauses, "kind"+op+"("+strings.Repeat("?,", len(kinds)-1)+"?)")
+		for _, kind := range kinds {
+			args = append(args, kind)
+		}
+	}
+	if len(clauses) == 0 {
+		return "", nil
+	}
+	return " WHERE " + strings.Join(clauses, " AND "), args
+}
+
+func (s *Store) ListEventsPage(limit, offset int, filter EventFilter) ([]Event, error) {
+	where, args := filter.where()
+	rows, err := s.db.Query(`SELECT id, ts, kind, protocol, actor, message FROM events`+where+` ORDER BY id DESC LIMIT ? OFFSET ?`,
+		append(args, limit, offset)...)
 	if err != nil {
 		return nil, fmt.Errorf("store: list events page: %w", err)
 	}
@@ -125,15 +194,37 @@ func (s *Store) ListEventsPage(limit, offset int) ([]Event, error) {
 	return out, rows.Err()
 }
 
-// CountEvents is the total the timeline's pager needs to know how many pages
-// there are. Cheap: the events table is indexed and bounded by retention (see
-// PruneEvents).
-func (s *Store) CountEvents() (int, error) {
+func (s *Store) CountEvents(filter EventFilter) (int, error) {
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM events`).Scan(&n); err != nil {
+	where, args := filter.where()
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM events`+where, args...).Scan(&n); err != nil {
 		return 0, fmt.Errorf("store: count events: %w", err)
 	}
 	return n, nil
+}
+
+func (s *Store) EventFilterValues() (kinds, protocols []string, err error) {
+	rows, err := s.db.Query(`SELECT DISTINCT kind, protocol FROM events`)
+	if err != nil {
+		return nil, nil, fmt.Errorf("store: list event filter values: %w", err)
+	}
+	defer rows.Close()
+	kindSet, protocolSet := map[string]bool{}, map[string]bool{}
+	for rows.Next() {
+		var kind, protocol string
+		if err := rows.Scan(&kind, &protocol); err != nil {
+			return nil, nil, fmt.Errorf("store: scan event filter values: %w", err)
+		}
+		if kind != "" && !kindSet[kind] {
+			kinds = append(kinds, kind)
+			kindSet[kind] = true
+		}
+		if protocol != "" && !protocolSet[protocol] {
+			protocols = append(protocols, protocol)
+			protocolSet[protocol] = true
+		}
+	}
+	return kinds, protocols, rows.Err()
 }
 
 // PruneEvents deletes system and BIRD events older than before and reports how
