@@ -62,6 +62,8 @@
 	--btn-success-hover: var(--btn-primary-hover);
 	--btn-success-ink: var(--btn-primary-ink);
 	--solid-status-ink: light-dark(#ffffff, #151515);
+	--peer-ipv6: light-dark(#674d91, #aa99cb);
+	--peer-ipv6-ink: var(--peer-ipv6);
 
 	--radius-card: 2px;
 	--radius-control: 2px;
@@ -115,6 +117,7 @@
 	--btn-primary-bg: light-dark(#1565ae, #4aa8f5);
 	--btn-primary-hover: light-dark(#104f89, #84c4fa);
 	--btn-primary-ink: light-dark(#ffffff, #0c131a);
+	--peer-ipv6: light-dark(#8e5047, #c89587);
 }
 :root[data-theme-accent="violet"] {
 	--primary: light-dark(#6f58d9, #a08ff5);
@@ -122,6 +125,7 @@
 	--btn-primary-bg: light-dark(#5c45c4, #a08ff5);
 	--btn-primary-hover: light-dark(#4835a0, #c0b4fa);
 	--btn-primary-ink: light-dark(#ffffff, #12101c);
+	--peer-ipv6: light-dark(#386e64, #80b9ab);
 }
 :root[data-theme-accent="amber"] {
 	--primary: light-dark(#c47a00, #f2b03d);
@@ -129,6 +133,7 @@
 	--btn-primary-bg: light-dark(#8a5500, #f2b03d);
 	--btn-primary-hover: light-dark(#6d4300, #f9cd7c);
 	--btn-primary-ink: light-dark(#ffffff, #1a1409);
+	--peer-ipv6: light-dark(#45658c, #87a9cb);
 }
 
 * { box-sizing: border-box; }

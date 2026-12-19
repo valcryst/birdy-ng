@@ -51,7 +51,7 @@
 						<tr>
 							<td><input type="checkbox" name="peer" value="{{.Name}}" form="bulk-attach" aria-label="Select {{.Name}}"></td>
 							<td class="mono">
-								<a href="/peers/{{.Name}}">{{.Name}}</a>
+								{{template "peer-family-marker" (peerFamily (not .IsV6) .IsV6)}}<a href="/peers/{{.Name}}">{{.Name}}</a>
 								{{if .Description}}<div class="text-muted" style="font-size:0.75rem">{{.Description}}</div>{{end}}
 							</td>
 							<td>

@@ -3,7 +3,7 @@
 <head>
 	<title>birdy - dashboard</title>
 	{{template "head" .}}
-	<link rel="stylesheet" href="/static/peer-map.css?v=2">
+	<link rel="stylesheet" href="/static/peer-map.css?v=8">
 </head>
 <body data-remote="{{.InstanceRemote}}" data-peer-import="{{.PeerImport}}">
 <div class="app-shell">
@@ -55,8 +55,8 @@
 					<thead><tr><th>Name</th><th data-col="table">Table</th><th>State</th><th data-col="since">Since</th><th class="num">Imported</th><th class="num" data-col="rejected">Rejected</th><th class="num">Exported</th><th style="min-width:130px">Import limit</th><th data-col="trend">Trend</th><th data-col="model">In birdy</th></tr></thead>
 					<tbody id="proto-table-body" data-search-target>
 						{{range .Sessions}}
-						<tr class="{{if not $.InstanceRemote}}row-link{{end}}" {{if not $.InstanceRemote}}data-href="/peers/{{.Name}}"{{end}}>
-							<td class="mono">{{if $.InstanceRemote}}<a class="cell-link" href="/peer/{{.Name}}">{{.Name}}</a>{{else}}<a class="cell-link" href="/peers/{{.Name}}">{{.Name}}</a>{{end}}</td>
+						<tr data-peer="{{.Name}}" class="{{if not $.InstanceRemote}}row-link{{end}}" {{if not $.InstanceRemote}}data-href="/peers/{{.Name}}"{{end}}>
+							<td class="mono">{{template "peer-family-marker" (peerFamily .IPv4 .IPv6)}}{{if $.InstanceRemote}}<a class="cell-link" href="/peer/{{.Name}}">{{.Name}}</a>{{else}}<a class="cell-link" href="/peers/{{.Name}}">{{.Name}}</a>{{end}}</td>
 							<td class="mono" data-col="table">{{if .DefaultTables}}default{{else}}{{.Table}}{{end}}</td>
 							{{/* A peer switched off in birdy is not a session that failed. BIRD calls both
 							     "down"; painting them the same red is how you learn to ignore red. */}}
@@ -127,8 +127,8 @@
 		</div>
 	</div>
 </div>
-<script src="/static/peer-map.js?v=2"></script>
-<script src="/static/dashboard.js?v=remote11"></script>
+<script src="/static/peer-map.js?v=4"></script>
+<script src="/static/dashboard.js?v=remote12"></script>
 <script src="/static/spark-hover.js?v=dev-ui8"></script>
 </body>
 </html>

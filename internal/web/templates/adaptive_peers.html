@@ -50,7 +50,7 @@
 			{{range .Peers}}
 			<tr>
 				<td class="mono">
-					{{if .LiveHref}}<a href="{{.LiveHref}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}
+					{{template "peer-family-marker" (peerFamily (hasString .AFI "ipv4") (hasString .AFI "ipv6"))}}{{if .LiveHref}}<a href="{{.LiveHref}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}
 					{{if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this peer">pending removal</span></div>
 					{{else if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this peer">pending edit</span></div>{{end}}
 				</td>

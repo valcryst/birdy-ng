@@ -66,6 +66,19 @@ tbody tr:hover td > a:not(.btn, .icon-action), tbody td > a:not(.btn, .icon-acti
 /* Counts and timestamps are figures, not code. Host Grotesk's digits are tabular. */
 td.num.mono, td.event-time.mono, td.mono[data-col="since"] { font-family: var(--font-sans); }
 td.mono { font-size: 0.78125rem; }
+.peer-family {
+	display: inline-block;
+	width: 3px;
+	height: 11px;
+	margin-inline-end: 9px;
+	vertical-align: -1px;
+	border-radius: 1px;
+}
+.peer-family[aria-label="IPv4"] { background: var(--primary-deep); }
+.peer-family[aria-label="IPv6"] { background: var(--peer-ipv6-ink); }
+.peer-family[aria-label="IPv4 + IPv6"] {
+	background: linear-gradient(var(--primary-deep) 50%, var(--peer-ipv6-ink) 50%);
+}
 td[data-col="since"], .progress-label { white-space: nowrap; }
 td.num, th.num { text-align: right; }
 

@@ -39,6 +39,8 @@
 	--btn-success-hover: #326d51;
 	--btn-success-ink: #fff;
 	--solid-status-ink: var(--bg);
+	--peer-ipv6: var(--info);
+	--peer-ipv6-ink: var(--info-deep);
 }
 
 [data-theme="ng-dark"] ::selection { background: var(--primary); color: var(--btn-primary-ink); }

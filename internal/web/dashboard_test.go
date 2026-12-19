@@ -58,6 +58,9 @@ func TestDashboardPeerMapUsesObservedChannelsAndRole(t *testing.T) {
 		t.Errorf("unexpected peer: %+v", peer)
 	}
 	page := env.do(t, "GET", "/", nil).Body.String()
+	if !strings.Contains(page, `data-peer="edge"`) || !strings.Contains(page, `class="peer-family" role="img" aria-label="IPv6"`) {
+		t.Fatal("session row lacks its peer key or observed family marker")
+	}
 	_, data, ok := strings.Cut(page, `<script type="application/json" id="peer-map-data">`)
 	data, _, _ = strings.Cut(data, "</script>")
 	var initial struct {

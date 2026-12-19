@@ -171,7 +171,20 @@ var funcs = template.FuncMap{
 	// ratio drives the gauge bars on the stat cards. Templates cannot divide.
 	"ratio": ratio,
 	// has reports membership in an id list, for pre-selecting multi-selects.
-	"has": func(ids []int64, id int64) bool { return slices.Contains(ids, id) },
+	"has":       func(ids []int64, id int64) bool { return slices.Contains(ids, id) },
+	"hasString": slices.Contains[[]string, string],
+	"peerFamily": func(ipv4, ipv6 bool) string {
+		switch {
+		case ipv4 && ipv6:
+			return "IPv4 + IPv6"
+		case ipv4:
+			return "IPv4"
+		case ipv6:
+			return "IPv6"
+		default:
+			return ""
+		}
+	},
 	// sparkline draws a route-count history series as an inline SVG line.
 	"sparkline":   sparklineHTML,
 	"seriesRange": seriesRange,

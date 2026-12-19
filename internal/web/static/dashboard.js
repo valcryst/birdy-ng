@@ -1,7 +1,7 @@
 (function () {
 	var POLL_MS = 5000;
 	var sessionFilters = { state: "all", family: "all", model: "all", search: "", sort: "name" };
-	var lastProtocols = [], lastHistory = {};
+	var lastProtocols = [], lastHistory = {}, lastRows;
 
 	function esc(s) {
 		var d = document.createElement("div");
@@ -107,11 +107,9 @@
 		return String(p.proto).toUpperCase() === "BGP";
 	}
 
-	function familyOf(p) {
-		var name = String(p.name || "").toLowerCase();
-		if (name.indexOf("_v4") !== -1 || name.indexOf("ipv4") !== -1) return "v4";
-		if (name.indexOf("_v6") !== -1 || name.indexOf("ipv6") !== -1) return "v6";
-		return "all";
+	function familyMarker(p) {
+		var label = p.ipv4 && p.ipv6 ? "IPv4 + IPv6" : p.ipv4 ? "IPv4" : p.ipv6 ? "IPv6" : "";
+		return label ? '<span class="peer-family" role="img" aria-label="' + label + '" title="' + label + '"></span>' : "";
 	}
 
 	function applySessionFilters() {
@@ -119,11 +117,12 @@
 		if (!body) return;
 		Array.prototype.forEach.call(body.querySelectorAll("tr[data-state]"), function (row) {
 			var stateOK = sessionFilters.state === "all" || row.dataset.state === sessionFilters.state;
-			var familyOK = sessionFilters.family === "all" || row.dataset.family === sessionFilters.family;
+			var familyOK = sessionFilters.family === "all" || row.hasAttribute("data-" + sessionFilters.family);
 			var modelOK = sessionFilters.model === "all" || row.dataset.model === sessionFilters.model;
 			var searchOK = !sessionFilters.search || row.dataset.name.indexOf(sessionFilters.search) >= 0;
 			row.hidden = !(stateOK && familyOK && modelOK && searchOK);
 		});
+		window.birdyRefreshPeerTrace?.();
 	}
 
 	function renderRows(protocols, history) {
@@ -146,11 +145,12 @@
 				var importLink = canImport ? '<a class="btn" href="/peers/seed">Import from BIRD</a>' : "";
 				actions = hint + '<div><a class="btn btn-primary" href="/peers/new">Add peer</a>' + importLink + "</div>";
 			}
-			body.innerHTML = '<tr><td colspan="10"><div class="empty-state"><strong>No BGP sessions are running</strong>' + actions + '</div></td></tr>';
+			replaceRows(body, '<tr><td colspan="10"><div class="empty-state"><strong>No BGP sessions are running</strong>' + actions + '</div></td></tr>');
+			window.birdyRefreshPeerTrace?.();
 			return;
 		}
 		var hist = history || {};
-		body.innerHTML = sessions.map(function (p) {
+		var markup = sessions.map(function (p) {
 			var badgeClass = p.up ? "badge-success" : "badge-danger";
 			// BIRD's own vocabulary: Established, Active, Connect, Idle.
 			var state = p.info || p.state;
@@ -178,13 +178,16 @@
 			// encoded with encodeURIComponent: hence no data-href on a remote row,
 			// and the link below builds a /peer/ path, which no literal /peers route
 			// can shadow.
-			var rowStart = remote ? '<tr data-name="' + escAttr(String(p.name).toLowerCase()) + '" data-state="' + filterState + '" data-family="' + familyOf(p) + '" data-model="' + model + '">' : '<tr data-name="' + escAttr(String(p.name).toLowerCase()) + '" data-state="' + filterState + '" data-family="' + familyOf(p) + '" data-model="' + model + '" class="row-link" data-href="/peers/' + encodeURIComponent(p.name) + '">';
+			var rowStart = '<tr data-peer="' + escAttr(p.name) + '" data-name="' + escAttr(String(p.name).toLowerCase()) +
+				'" data-state="' + filterState + '" data-model="' + model + '"' +
+				(p.ipv4 ? ' data-v4' : '') + (p.ipv6 ? ' data-v6' : '') +
+				(remote ? '>' : ' class="row-link" data-href="/peers/' + encodeURIComponent(p.name) + '">');
 			// A real link makes the session reachable by keyboard, screen readers,
 			// and with JS off; the row-level data-href stays for mouse convenience.
 			var nameCell = '<a class="cell-link" href="' + (remote ? "/peer/" : "/peers/") + encodeURIComponent(p.name) + '">' + esc(p.name) + "</a>";
 			return (
 				rowStart +
-				'<td class="mono">' + nameCell + "</td>" +
+				'<td class="mono">' + familyMarker(p) + nameCell + "</td>" +
 				'<td class="mono" data-col="table">' + esc(p.defaultTables ? "default" : p.table) + "</td>" +
 				'<td><span class="badge ' + badgeClass + '"><span class="dot"></span>' + esc(state) + "</span></td>" +
 				'<td class="mono" data-col="since">' + esc(p.since) + "</td>" +
@@ -194,8 +197,21 @@
 				"</tr>"
 			);
 		}).join("");
+		replaceRows(body, markup);
 		applyColumnVisibility();
 		applySessionFilters();
+	}
+
+	function replaceRows(body, markup) {
+		if (markup === lastRows) return;
+		var active = document.activeElement;
+		var focused = body.contains(active) && active.closest("tr[data-peer]");
+		body.innerHTML = markup;
+		lastRows = markup;
+		if (focused) {
+			var row = Array.from(body.rows).find(function (r) { return r.dataset.peer === focused.dataset.peer; });
+			row?.querySelector(".cell-link")?.focus({ preventScroll: true });
+		}
 	}
 
 	var hiddenColumns = {};

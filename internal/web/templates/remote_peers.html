@@ -20,7 +20,7 @@
 				<tbody data-search-target>
 					{{range .Sessions}}
 					<tr>
-						<td class="mono"><a href="/peer/{{.Name}}">{{.Name}}</a></td>
+						<td class="mono">{{template "peer-family-marker" (peerFamily .IPv4 .IPv6)}}<a href="/peer/{{.Name}}">{{.Name}}</a></td>
 						<td>{{sessionBadge .Up .BGPState}}</td>
 						<td class="mono">{{.Table}}</td>
 						{{if .HasCounts}}<td>{{comma .Imported}}</td><td>{{comma .Exported}}</td>{{else}}<td>&mdash;</td><td>&mdash;</td>{{end}}

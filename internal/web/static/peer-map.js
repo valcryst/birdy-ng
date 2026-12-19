@@ -2,6 +2,7 @@
 	"use strict";
 
 	const map = document.getElementById("peer-map");
+	const table = document.getElementById("proto-table-body");
 	const initial = JSON.parse(document.getElementById("peer-map-data").textContent);
 	const roles = ["eBGP", "iBGP"];
 	const families = ["ipv4", "ipv6"];
@@ -16,7 +17,7 @@
 	hint.append(title, detail);
 	const totals = element("div", "map-totals");
 	const note = element("div", "map-note");
-	let previous, lastCounts, pinned, traced;
+	let previous, lastCounts, pinned, traced, rowPointer, tracingRow;
 	let bounds, hintWidth, hintHeight;
 	let buttons = new Map();
 
@@ -95,7 +96,7 @@
 		const grid = element("div", "map-grid");
 		const largest = Math.max(1, ...parts.map(part => part.length));
 		const rows = Math.ceil(largest / 48);
-		const cols = Math.ceil(largest / rows);
+		const cols = role === "Unknown" && peers.length < 10 ? Math.min(3, largest) : Math.ceil(largest / rows);
 		grid.style.setProperty("--columns", cols);
 		grid.style.setProperty("--rows", parts.reduce((n, part) => n + Math.ceil(part.length / cols), 0));
 		if (peers.length < 10) grid.classList.add("map-labelled");
@@ -120,6 +121,15 @@
 		const chart = element("div", "map-streams");
 		const svg = svgNode("svg", {viewBox: "0 0 500 160", preserveAspectRatio: "none"});
 		chart.append(svg);
+		const defs = svgNode("defs", {});
+		for (const af of families) {
+			const fade = svgNode("linearGradient", {id: "map-fade-" + af, class: af, gradientUnits: "userSpaceOnUse", x2: 500});
+			for (const [offset, opacity] of [[0, 0.6], [0.56, 0.83], [1, 1]]) {
+				fade.append(svgNode("stop", {offset, "stop-opacity": opacity}));
+			}
+			defs.append(fade);
+		}
+		svg.append(defs);
 
 		function port(af, center, height, side) {
 			const bar = element("span", "map-port " + af);
@@ -141,7 +151,7 @@
 				const count = Math.min(active.length, bundleLimit);
 				const id = "map-" + i + "-" + a;
 				const bundle = svgNode("g", {
-					class: "map-bundle " + af, role: "button", tabindex: 0, "aria-pressed": false, "data-bundle": id, "data-role": roles[i], "data-family": af
+					class: "map-bundle " + af, stroke: "url(#map-fade-" + af + ")", role: "button", tabindex: 0, "aria-pressed": false, "data-bundle": id, "data-role": roles[i], "data-family": af
 				});
 				describe(bundle, roles[i] + " · " + (a ? "IPv6" : "IPv4") + " · " + active.length + " established",
 					"Show these established sessions");
@@ -151,15 +161,16 @@
 					const t = count === 1 ? 0.5 : k / (count - 1);
 					const y = start + (t - 0.5) * 17;
 					const to = end + (t - 0.5) * 17;
-					const bend = i === a ? (i ? 1 : -1) * (t - 0.5) * 20 : 0;
-					const d = `M0 ${y} C${150 + 120*t} ${y + bend} ${220 + 100*t} ${to + bend} 500 ${to}`;
+					const bend = i === a ? (i ? 1 : -1) * (-8 + 20 * t) : 0;
+					const d = `M0 ${y} C${150 + 120 * t} ${y + bend} ${220 + 100 * t} ${to + bend + 0.1} 500 ${to}`;
 					lines.append(svgNode("path", {d}));
 				}
 				// Reuse the curves for hit testing without widening the visible strokes.
 				const hit = svgNode("use", {
 					href: "#" + id, class: "map-hit", "stroke-width": count === 1 ? 21 : 17 / (count - 1) + 2
 				});
-				bundle.append(lines, hit);
+				const guide = svgNode("path", {class: "map-guide", d: `M0 ${start} C200 ${start} 300 ${end} 500 ${end}`});
+				bundle.append(lines, guide, hit);
 				svg.append(bundle);
 				const members = active.map(p => buttons.get(p.name));
 				links.set(bundle, members);
@@ -203,11 +214,13 @@
 	}
 
 	function trace(target, event) {
-		if (traced) mark(traced, false);
-		traced = target;
-		hint.hidden = !target;
-		if (!target) return;
-		mark(target, true);
+		if (target !== traced) {
+			if (traced) mark(traced, false);
+			traced = target;
+			if (target) mark(target, true);
+		}
+		hint.hidden = !target || tracingRow;
+		if (hint.hidden) return;
 		title.textContent = target.dataset.heading;
 		detail.textContent = target.dataset.detail;
 		bounds = map.getBoundingClientRect();
@@ -237,17 +250,22 @@
 		const unknown = peers.filter(p => !roles.includes(p.sessionRole));
 		buttons = new Map(peers.map(p => [p.name, peerButton(p)]));
 		const left = element("div", "map-sessions");
-		groups.forEach((group, i) => left.append(sessionGroup(roles[i], group)));
-		board.append(left, streams(groups), totals);
-		map.replaceChildren(board, hint);
-		if (unknown.length) map.append(sessionGroup("Unknown", unknown));
+		const onlyUnknown = unknown.length > 0 && unknown.length === peers.length;
+		board.append(left);
+		if (!onlyUnknown) {
+			groups.forEach((group, i) => left.append(sessionGroup(roles[i], group)));
+			board.append(streams(groups));
+		}
+		if (unknown.length) left.append(sessionGroup("Unknown", unknown));
 		else if (map.dataset.role === "Unknown") delete map.dataset.role;
+		board.append(totals);
+		map.replaceChildren(board, hint);
 		map.append(note);
 		pinned = replacement(pinned);
 		pinned?.setAttribute("aria-pressed", "true");
 		const focus = replacement(focused);
 		focus?.focus({preventScroll: true});
-		trace(focus || pinned);
+		if (!refreshRowTrace()) trace(focus || pinned);
 	}
 
 	function update(sessions, rib, totalRoutes) {
@@ -346,6 +364,42 @@
 	map.addEventListener("focusin", highlight);
 	map.addEventListener("pointerout", unhighlight);
 	map.addEventListener("focusout", unhighlight);
+
+	function tableRow(node) {
+		const row = node?.closest("tr[data-peer]");
+		return table.contains(row) ? row : null;
+	}
+
+	function refreshRowTrace(focused = document.activeElement) {
+		// Polling may replace a row without moving the pointer.
+		const hovered = rowPointer && tableRow(document.elementFromPoint(...rowPointer));
+		const row = hovered || tableRow(focused?.matches(":focus-visible") ? focused : null);
+		const target = row && !row.hidden && row.style.display !== "none" && buttons.get(row.dataset.peer);
+		if (target) {
+			tracingRow = true;
+			trace(target);
+		} else if (tracingRow) {
+			tracingRow = false;
+			trace(pinned);
+		}
+		return !!target;
+	}
+
+	table.addEventListener("pointermove", event => {
+		if (event.pointerType !== "touch") rowPointer = [event.clientX, event.clientY];
+	});
+	table.addEventListener("pointerover", event => {
+		if (event.pointerType === "touch") return;
+		rowPointer = [event.clientX, event.clientY];
+		if (tableRow(event.target) !== tableRow(event.relatedTarget)) refreshRowTrace();
+	});
+	table.addEventListener("pointerleave", () => {
+		rowPointer = null;
+		refreshRowTrace();
+	});
+	table.addEventListener("focusin", () => refreshRowTrace());
+	table.addEventListener("focusout", event => refreshRowTrace(event.relatedTarget));
+	window.birdyRefreshPeerTrace = refreshRowTrace;
 	window.birdyPeerMap = update;
 	update(initial.sessions, initial.rib, initial.totalRoutes);
 })();
