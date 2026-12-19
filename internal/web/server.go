@@ -1,18 +1,14 @@
 // Package web is birdy's embedded UI and JSON API: login, the live session
 // dashboard, per-peer detail, the on-demand looking glass, the event
-// timeline, and settings/snapshot management. No frontend build step —
+// timeline, and settings/snapshot management. No frontend build step:
 // server-rendered html/template pages plus a little vanilla JS for polling.
 package web
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
-	"net/url"
-	"strings"
 	"sync"
 	"time"
 
@@ -29,7 +25,7 @@ import (
 // be tested against a fake instead of a live BIRD socket.
 //
 // Route listings always go through the paginated Page methods, even from
-// the looking glass — a peer carrying a full table could otherwise mean
+// the looking glass, a peer carrying a full table could otherwise mean
 // loading millions of routes into memory to answer one query.
 type birdClient interface {
 	ProtocolDetail(ctx context.Context, name string) (birdc.ProtocolDetail, error)
@@ -40,7 +36,7 @@ type birdClient interface {
 	RoutesExportPage(ctx context.Context, name string, query birdc.RoutePageQuery) (birdc.RoutePage, error)
 	RoutesNoExportPage(ctx context.Context, name string, query birdc.RoutePageQuery) (birdc.RoutePage, error)
 	RoutesRPKIInvalidPage(ctx context.Context, localASN int64, offset, limit int) (birdc.RoutePage, error)
-	// RoutesRPKIInvalidCount is how many there are in total — BIRD counts them, so
+	// RoutesRPKIInvalidCount is how many there are in total, BIRD counts them, so
 	// the dry run can answer "how many would I drop" without listing them all.
 	RoutesRPKIInvalidCount(ctx context.Context, localASN int64) ([]birdc.RouteCountEntry, error)
 
@@ -54,7 +50,7 @@ type birdClient interface {
 	// Reload re-runs filters on existing routes without restarting protocols;
 	// birdy pairs it with a soft reconfigure so a filter change actually applies.
 	Reload(ctx context.Context) (birdc.ConfigureResult, error)
-	// RestartProtocol bounces one protocol without touching the config — used to
+	// RestartProtocol bounces one protocol without touching the config, used to
 	// give an RTR session a fresh connection to its cache.
 	RestartProtocol(ctx context.Context, name string) error
 	// SetProtocolEnabled switches one running protocol without touching the
@@ -251,260 +247,6 @@ func New(cfg Config) *Server {
 	return s
 }
 
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !s.accessAllowed(r) {
-		// A blocked client gets no HTTP response at all: the connection is closed,
-		// so a scanner cannot even tell there is a service listening. Falls back to
-		// a bare 403 when the connection cannot be hijacked (e.g. under test).
-		if hj, ok := w.(http.Hijacker); ok {
-			if conn, _, err := hj.Hijack(); err == nil {
-				_ = conn.Close()
-				return
-			}
-		}
-		w.WriteHeader(http.StatusForbidden)
-		return
-	}
-	secure := s.cookieSecure(r)
-	setSecurityHeaders(w, secure)
-	// Nothing birdy answers with is for a cache: pages behind the login, the
-	// database and backup downloads, the page that shows a new token once, and
-	// the redirects and refusals around them. A browser's disk cache or its
-	// back button must not hand any of it to the next person at the machine.
-	// Set before the handler runs, so a handler that wants something else just
-	// sets its own value over this one. The embedded static assets are public
-	// and identical for everyone, and keep the caching they have.
-	if !strings.HasPrefix(r.URL.Path, "/static/") {
-		w.Header().Set("Cache-Control", "no-store")
-	}
-	if !s.hostAllowed(r) {
-		s.refuseHost(w, r)
-		return
-	}
-	if !sameOriginWrite(r, secure) {
-		http.Error(w, "cross-origin write rejected", http.StatusForbidden)
-		return
-	}
-	if !limitRequestBody(w, r) {
-		return
-	}
-	s.mux.ServeHTTP(w, r)
-}
-
-// Request-body caps, by route. net/http bounds a form at 10 MB when nothing
-// else does, and reads it for anyone: /login parses its form before the login
-// limiter is consulted, so each unauthenticated request could have birdy
-// buffer 10 MB. The caps are sized from the forms birdy actually has.
-const (
-	// maxLoginBody: a username (64 characters at most) and a password (72 bytes
-	// at most), percent-encoded. 8 KiB is an order of magnitude of headroom.
-	maxLoginBody = 8 << 10
-	// maxFormBody covers every ordinary form. The largest is the raw config
-	// block, bounded at 64 KiB (maxRawConfig) — at worst 192 KiB on the wire,
-	// with every byte percent-encoded. The seed import sends three short fields
-	// per BGP session, so 1 MiB is room for several thousand sessions.
-	maxFormBody = 1 << 20
-	// maxSetFormBody is for the forms that carry a whole prefix or AS list in a
-	// textarea: prefix sets, AS sets and the bogon lists, with their live
-	// previews. Nothing bounds how many entries a set has, and a set expanded
-	// from the IRR for a large customer cone comes back through the edit form
-	// in full — 60,000 IPv6 entries are about 2.5 MB encoded. These keep the
-	// 10 MB net/http applied to them before, so no set that could be saved in an
-	// earlier release is refused now.
-	maxSetFormBody = 10 << 20
-)
-
-// postBodyLimit is the cap for a POST to path, or 0 where the handler sets its
-// own: the snapshot restore takes a database upload and bounds it itself.
-func postBodyLimit(path string) int64 {
-	switch {
-	case path == "/login":
-		return maxLoginBody
-	case path == "/api/snapshot/restore":
-		return 0
-	case path == "/settings/bogons",
-		strings.HasPrefix(path, "/library/prefix-sets/"),
-		strings.HasPrefix(path, "/library/as-sets/"):
-		return maxSetFormBody
-	}
-	return maxFormBody
-}
-
-// limitRequestBody caps the body of every POST and reports whether the request
-// may go on. A body that declares itself too large is refused here with a 413
-// before a byte of it is read. One that hides its length (chunked) is stopped
-// by the reader after the cap: the handler's ParseForm then fails and it
-// answers as it does for any unreadable form, without the rest being read.
-func limitRequestBody(w http.ResponseWriter, r *http.Request) bool {
-	if r.Method != http.MethodPost {
-		return true
-	}
-	limit := postBodyLimit(r.URL.Path)
-	if limit == 0 {
-		return true
-	}
-	if r.ContentLength > limit {
-		http.Error(w, fmt.Sprintf("request body too large: this form accepts at most %d bytes", limit), http.StatusRequestEntityTooLarge)
-		return false
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, limit)
-	return true
-}
-
-// sameOriginWrite rejects browser write requests originating on another site.
-// SameSite=Strict cookies and CSP form-action already cover modern browsers;
-// this validates the request at the server as a separate boundary. Requests
-// without browser origin headers remain supported for local CLI automation.
-func sameOriginWrite(r *http.Request, secure bool) bool {
-	if r.Method != http.MethodPost {
-		return true
-	}
-	if site := strings.ToLower(r.Header.Get("Sec-Fetch-Site")); site == "cross-site" || site == "same-site" {
-		return false
-	}
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		return true
-	}
-	u, err := url.Parse(origin)
-	if err != nil || u.Host == "" {
-		return false
-	}
-	expectedScheme := "http"
-	if secure {
-		expectedScheme = "https"
-	}
-	return strings.EqualFold(u.Scheme, expectedScheme) && strings.EqualFold(u.Host, r.Host)
-}
-
-// reloadAccess refreshes the cached access whitelist and allowed host names
-// from settings. Called at startup and whenever either list is edited.
-//
-// A list that cannot be loaded is never replaced by an empty one, because an
-// empty access list means "no restriction": a transient database error or a
-// stored value that no longer parses would silently open birdy to every
-// address. Instead the list already in force stays in force. At startup there
-// is none yet, and birdy then answers loopback only — the SSH tunnel every
-// lock-out message points to always works — until a load succeeds. Failing the
-// start instead would take the UI away from the operator who has to fix it.
-func (s *Server) reloadAccess() {
-	list, hosts, listErr, hostsErr := s.loadAccess()
-
-	s.accessMu.Lock()
-	defer s.accessMu.Unlock()
-	first := !s.accessLoaded
-	s.accessLoaded = true
-
-	switch {
-	case listErr == nil:
-		s.accessList = list
-	case first:
-		s.accessList = loopbackOnly()
-		s.log.Error("ACCESS LIST COULD NOT BE LOADED AT STARTUP: birdy is answering loopback only until it can be. "+
-			"Reach it over an SSH tunnel and re-save Settings → Access control.", "error", listErr)
-	default:
-		s.log.Error("access list could not be reloaded; keeping the list already in force", "error", listErr)
-	}
-
-	switch {
-	case hostsErr == nil:
-		s.allowedHosts = hosts
-	case first:
-		// No names: birdy is then reached by IP address or as localhost only,
-		// which is the restrictive reading of an unreadable list.
-		s.allowedHosts = map[string]bool{}
-		s.log.Error("allowed host names could not be loaded at startup: birdy answers a browser by IP address or as localhost only until they can be", "error", hostsErr)
-	default:
-		s.log.Error("allowed host names could not be reloaded; keeping the names already in force", "error", hostsErr)
-	}
-}
-
-// loadAccess reads and parses both lists, each with its own error so that a
-// problem with one does not hold back the other. No settings row at all (a
-// database `birdy init` has not run on) is not an error: there is no list.
-func (s *Server) loadAccess() (list []netip.Prefix, hosts map[string]bool, listErr, hostsErr error) {
-	hosts = map[string]bool{}
-	settings, ok, err := s.store.GetSettings()
-	if err != nil {
-		return nil, nil, err, err
-	}
-	if !ok {
-		return nil, hosts, nil, nil
-	}
-	list, errs := store.ParseAccessWhitelist(settings.AccessWhitelist)
-	if len(errs) > 0 {
-		listErr = fmt.Errorf("stored access whitelist does not parse: %s", strings.Join(errs, "; "))
-	}
-	names, errs := store.ParseAllowedHosts(settings.AllowedHosts)
-	if len(errs) > 0 {
-		hostsErr = fmt.Errorf("stored allowed host names do not parse: %s", strings.Join(errs, "; "))
-	}
-	for _, name := range names {
-		hosts[name] = true
-	}
-	return list, hosts, listErr, hostsErr
-}
-
-// loopbackOnly is the access list installed when the real one cannot be loaded
-// at startup. Loopback is allowed whatever the list says (store.AccessAllowed),
-// so a list of only loopback admits nothing else — and, being non-empty, it
-// also counts as restricted wherever that is asked.
-func loopbackOnly() []netip.Prefix {
-	return []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
-}
-
-func (s *Server) accessAllowed(r *http.Request) bool {
-	ip := clientAddr(r)
-	if !ip.IsValid() {
-		return false
-	}
-	s.accessMu.RLock()
-	defer s.accessMu.RUnlock()
-	return store.AccessAllowed(s.accessList, ip)
-}
-
-// clientAddr is the request's real TCP peer address — never a spoofable
-// X-Forwarded-For header, since birdy is reached directly or over an SSH tunnel,
-// not behind a proxy. Callers deny an invalid address rather than letting a
-// malformed peer bypass the access allow-list.
-func clientAddr(r *http.Request) netip.Addr {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	addr, err := netip.ParseAddr(host)
-	if err != nil {
-		return netip.Addr{}
-	}
-	return addr.Unmap()
-}
-
-// setSecurityHeaders hardens every response. birdy serves only its own embedded
-// assets and is never framed, so the policy can be tight: no external resource
-// loads, no framing, forms post only to birdy itself, and scripts must be loaded
-// from embedded static assets. Styles retain inline support because route gauges
-// and several compact layout values are data-driven style attributes.
-func setSecurityHeaders(w http.ResponseWriter, secure bool) {
-	h := w.Header()
-	h.Set("X-Frame-Options", "DENY")
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Referrer-Policy", "same-origin")
-	h.Set("Cross-Origin-Opener-Policy", "same-origin")
-	h.Set("Cross-Origin-Resource-Policy", "same-origin")
-	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
-	h.Set("Content-Security-Policy",
-		"default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "+
-			"frame-ancestors 'none'; img-src 'self' data:; "+
-			"style-src 'self' 'unsafe-inline'; script-src 'self'")
-	// HSTS only over a secure transport (native TLS, or a trusted loopback proxy
-	// that terminated TLS) — never on plaintext, where it would pin a scheme birdy
-	// is not serving. Pins the browser to HTTPS after the first secure visit,
-	// closing the SSL-strip window on later ones.
-	if secure {
-		h.Set("Strict-Transport-Security", "max-age=31536000")
-	}
-}
-
 func (s *Server) routes() {
 	// Public
 	s.mux.HandleFunc("GET /login", s.handleLoginForm)
@@ -526,7 +268,7 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /peers", s.requireAuth(s.handlePeersList))
 	s.mux.Handle("GET /peers/new", s.requireAuth(s.handlePeerNew))
 	s.mux.Handle("POST /peers/new", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePeerSave)))
-	// Seed the model from the sessions BIRD is already running — the adoption
+	// Seed the model from the sessions BIRD is already running, the adoption
 	// warm start. Model-only, so it is allowed in read-only mode.
 	s.mux.Handle("GET /peers/seed", s.requireAuth(s.handleSeedPage))
 	s.mux.Handle("POST /peers/seed", s.requireAuth(s.handleSeedSave))
