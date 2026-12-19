@@ -60,7 +60,6 @@ func (v *adaptivePolicyBuilderView) readStructuredPolicy(form url.Values, stagin
 	v.Errs = map[string]string{}
 	v.problems = nil
 	v.readBuilderIdentity(form)
-	v.Callable = form.Get("callable") == "on"
 	// The define is read first because the filters may name it: the updater writes it
 	// ahead of them in the same pass.
 	definition := v.readBuilderDefinition(form)
@@ -152,7 +151,7 @@ func (v *adaptivePolicyBuilderView) checkBuilderFamiliesOff(form url.Values) {
 		for _, field := range family.fields {
 			for _, value := range form[field] {
 				if text := strings.TrimSpace(value); text != "" && (text != "0" || !adaptiveBuilderNumberField(field)) {
-					v.builderProblem(adaptiveBuilderFamilyFieldKey(field), family.name+" is switched off for this policy.")
+					v.builderProblem(adaptiveBuilderFamilyFieldKey(field), family.name+" is switched off for this "+v.objectKind()+".")
 				}
 			}
 		}
@@ -184,18 +183,18 @@ func adaptiveBuilderFamilyFieldKey(control string) string {
 func (v *adaptivePolicyBuilderView) checkBuilderName() {
 	switch {
 	case v.Name == "":
-		v.builderProblem("name", "A policy needs a name.")
+		v.builderProblem("name", "A "+v.objectKind()+" needs a name.")
 	case !birdc.SymbolName(v.Name):
 		v.builderProblem("name", "A name is letters, digits and underscores, and does not start with a digit.")
 	case len(v.Name) > store.MaxPolicyNameLen:
 		v.builderProblem("name", "A name is at most "+strconv.Itoa(store.MaxPolicyNameLen)+
-			" characters, so the filter names it derives stay inside BIRD's 64.")
+			" characters, so the "+v.blockKind()+" names it derives stay inside BIRD's 64.")
 	}
 }
 
 func (v *adaptivePolicyBuilderView) checkBuilderFile() {
 	if len(v.Files) == 0 {
-		v.builderProblem("file", "No file offers a placement for a new filter.")
+		v.builderProblem("file", "No file offers a placement for a new "+v.blockKind()+".")
 		return
 	}
 	for _, file := range v.Files {
@@ -336,7 +335,7 @@ func (v *adaptivePolicyBuilderView) builderPrefixSetName(field, name, family str
 		v.builderProblem(field, "The config declares no prefix set called "+name+".")
 		return ""
 	case set.Family == "":
-		v.builderProblem(field, name+" does not commit to one address family, so a filter cannot bind it.")
+		v.builderProblem(field, name+" does not commit to one address family, so a "+v.blockKind()+" cannot bind it.")
 		return ""
 	case set.Family != family:
 		v.builderProblem(field, name+" is an "+adaptiveBuilderFamilyLabel(set.Family)+
@@ -579,7 +578,7 @@ func (v *adaptivePolicyBuilderView) checkBuilderExportActions(spec birdconf.Stru
 			continue
 		}
 		v.builderProblem(family.field, "The "+adaptiveBuilderFamilyLabel(family.channel)+
-			" filter permits no route, so the community changes would never run. Announce a set of this"+
+			" "+v.blockKind()+" permits no route, so the community changes would never run. Announce a set of this"+
 			" family, the default route, a role marker or a matching community.")
 	}
 }
@@ -668,7 +667,7 @@ func (v *adaptivePolicyBuilderView) checkBuilderFamilyBlocks(blocks []adaptiveBu
 			continue
 		}
 		if !slices.ContainsFunc(blocks, func(block adaptiveBuilderBlock) bool { return block.Family == family.channel }) {
-			v.builderProblem(family.field, family.name+" is checked, but no rule of this policy applies to it.")
+			v.builderProblem(family.field, family.name+" is checked, but no rule of this "+v.objectKind()+" applies to it.")
 		}
 	}
 }

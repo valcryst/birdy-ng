@@ -29,7 +29,10 @@ type adaptivePolicyBuilderView struct {
 	FamilyV4 bool
 	FamilyV6 bool
 
-	Callable bool
+	Callable   bool
+	FormAction string
+	PreviewURL string
+	ListPath   string
 
 	// A list is empty when the config declares nothing the matching control could
 	// bind, which keeps a preset from naming a symbol that does not exist.
@@ -417,4 +420,19 @@ func adaptivePrefixEntryFamily(pattern string) (string, bool) {
 		return store.FamilyV4, true
 	}
 	return store.FamilyV6, true
+}
+
+func (v adaptivePolicyBuilderView) Title() string {
+	return "New " + v.Direction + " " + v.objectKind()
+}
+
+func (v adaptivePolicyBuilderView) objectKind() string {
+	if v.Callable {
+		return "function"
+	}
+	return "policy"
+}
+
+func (v adaptivePolicyBuilderView) blockKind() string {
+	return adaptiveBuilderBlock{Callable: v.Callable}.kind()
 }

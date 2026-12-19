@@ -5,12 +5,12 @@
 {{template "community-datalist" .Communities}}
 
 <details class="card collapse-card" name="peer-setup" open>
-	<summary class="card-header"><span class="card-title">Filter</span><span class="badge">{{if $export}}export{{else}}import{{end}}</span></summary>
+	<summary class="card-header"><span class="card-title">{{if .Callable}}Function{{else}}Filter{{end}}</span><span class="badge">{{if $export}}export{{else}}import{{end}}</span></summary>
 	<div class="card-body">
 		<div class="field">
 			<label for="name">Name</label>
 			<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required>
-			<div class="hint">The generated filter names add the address family, e.g. <code>NAME_v4</code> and <code>NAME_v6</code>.</div>
+			{{if not .Callable}}<div class="hint">The generated filter names add the address family, e.g. <code>NAME_v4</code> and <code>NAME_v6</code>.</div>{{end}}
 			{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 			{{with index .Errs "direction"}}<div class="field-error">{{.}}</div>{{end}}
 		</div>
@@ -19,8 +19,8 @@
 			<select id="file" name="file">
 				{{range .Files}}<option value="{{.Path}}" {{if eq $.File .Path}}selected{{end}}>{{.Label}}</option>{{end}}
 			</select>
-			<div class="hint">Choose a file that BIRD reads after any definitions you select and before the peers that will use these filters.</div>
-			{{if not .Files}}<div class="field-error">No file offers a placement for a new filter.</div>{{end}}
+			<div class="hint">Choose a file that BIRD reads after any definitions you select and {{if .Callable}}before the filters that call these functions.{{else}}before the peers that will use these filters.{{end}}</div>
+			{{if not .Files}}<div class="field-error">No file offers a placement.</div>{{end}}
 			{{with index .Errs "file"}}<div class="field-error">{{.}}</div>{{end}}
 		</div>
 		<div class="field">
@@ -28,13 +28,9 @@
 				<label class="check"><input type="checkbox" name="familyV4" {{if .FamilyV4}}checked{{end}}> IPv4</label>
 				<label class="check"><input type="checkbox" name="familyV6" {{if .FamilyV6}}checked{{end}}> IPv6</label>
 			</div>
-			<div class="hint">One filter per checked family. Nothing is derived from the name: the rules of an unchecked family are disabled and refused.</div>
+			{{if not .Callable}}<div class="hint">One filter per checked family. Nothing is derived from the name: the rules of an unchecked family are disabled and refused.</div>{{end}}
 			{{with index .Errs "familyV4"}}<div class="field-error">{{.}}</div>{{end}}
 			{{with index .Errs "familyV6"}}<div class="field-error">{{.}}</div>{{end}}
-		</div>
-		<div class="field">
-			<label class="check"><input type="checkbox" name="callable" {{if .Callable}}checked{{end}}> Chainable functions</label>
-			<div class="hint">Generate <code>() -&gt; bool</code> functions instead of standalone filters.</div>
 		</div>
 	</div>
 </details>
@@ -86,10 +82,10 @@
 				{{with index .Errs "announceV6"}}<div class="field-error">{{.}}</div>{{end}}
 			</div>
 		</div>
-		<div class="hint">
+		{{if not .Callable}}<div class="hint">
 			A prefix set the config declares, one per family. An export filter permits nothing until a set here, a
 			role marker or a community match names what to announce.
-		</div>
+		</div>{{end}}
 		{{else}}
 		<div class="field">
 			<label for="defaultRoute">Default route</label>
@@ -133,7 +129,7 @@
 			</div>
 		</div>
 		<div class="hint">
-			Only routes inside the selected sets survive. If you select a set for only one family, the generated filter rejects the other checked family.
+			If you select a set for only one family, the generated code rejects routes from the other checked family.
 		</div>
 		<div class="checks">
 			<label class="check"><input type="checkbox" name="acceptBlackhole" {{if .AcceptBlackhole}}checked{{end}}> Accept customer blackhole requests (RFC 7999)</label>
@@ -198,7 +194,7 @@
 			</div>
 		</div>
 		<div class="hint">
-			Log only and reject need a ROA table for every family you checked under Filter, or the
+			Log only and reject need a ROA table for every family you checked under {{if .Callable}}Function{{else}}Filter{{end}}, or the
 			check would validate nothing there. Off needs none.
 		</div>
 		<div class="field">

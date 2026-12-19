@@ -29,7 +29,7 @@ func (v *adaptivePolicyBuilderView) loadStructuredPolicyPresets(preset string, a
 		v.PresetNotice = "No built-in policy is named " + preset + "."
 		return
 	case seeded.Direction != direction:
-		v.PresetNotice = seeded.Name + " is a " + seeded.Direction + " policy; this form builds " + direction + " filters."
+		v.PresetNotice = seeded.Name + " is a " + seeded.Direction + " policy; this form builds " + direction + " " + v.blockKind() + "s."
 		return
 	}
 	v.Preset = seeded.Name
@@ -251,7 +251,7 @@ func (v *adaptivePolicyBuilderView) structuredPresetGap(preset string) string {
 	if len(gaps) == 0 {
 		return ""
 	}
-	return "This filter differs from the " + seeded.Name + " preset: " + strings.Join(gaps, "; ") + "."
+	return "This " + v.blockKind() + " differs from the " + seeded.Name + " preset: " + strings.Join(gaps, "; ") + "."
 }
 
 func (v *adaptivePolicyBuilderView) presetBindingGaps(seeded store.SeededPolicy) []string {
@@ -267,7 +267,7 @@ func (v *adaptivePolicyBuilderView) presetBindingGaps(seeded store.SeededPolicy)
 				continue
 			}
 			if v.AnnounceV4 != name && v.AnnounceV6 != name {
-				gaps = append(gaps, "it announces "+name+", but the filter does not bind that set")
+				gaps = append(gaps, "it announces "+name+", but the "+v.blockKind()+" does not bind that set")
 			}
 		}
 	}
@@ -340,15 +340,15 @@ func (v *adaptivePolicyBuilderView) presetAnnounceGaps(seeded store.SeededPolicy
 	var gaps []string
 	switch {
 	case seeded.AnnounceEverything && !v.AnnounceEverything:
-		gaps = append(gaps, "it announces the full table, but the filter does not")
+		gaps = append(gaps, "it announces the full table, but the "+v.blockKind()+" does not")
 	case !seeded.AnnounceEverything && v.AnnounceEverything:
-		gaps = append(gaps, "it does not announce the full table, but the filter announces everything")
+		gaps = append(gaps, "it does not announce the full table, but the "+v.blockKind()+" announces everything")
 	}
 	switch {
 	case seeded.AnnounceDefault && !v.AnnounceDefault:
-		gaps = append(gaps, "it announces the default route, but the filter does not")
+		gaps = append(gaps, "it announces the default route, but the "+v.blockKind()+" does not")
 	case !seeded.AnnounceDefault && v.AnnounceDefault:
-		gaps = append(gaps, "it does not announce the default route, but the filter does")
+		gaps = append(gaps, "it does not announce the default route, but the "+v.blockKind()+" does")
 	}
 	return gaps
 }

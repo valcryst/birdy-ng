@@ -22,6 +22,8 @@
 				</div>
 			</div>
 
+			{{if and .IsNew (not .CloneFrom)}}<div class="setup-assistant policy-setup">{{template "function-mode-switch" "code"}}</div>{{end}}
+
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 			{{if .Err}}<div class="card card-danger"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}
 			{{if .Why}}

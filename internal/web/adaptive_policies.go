@@ -139,7 +139,7 @@ func (s *Server) saveCheckedPolicyDraft(w http.ResponseWriter, r *http.Request, 
 		if res.Skipped != "" {
 			v.Err = "Cannot verify the filter with bird -p: " + res.Skipped
 		} else {
-			v.Err = policyCheckFailure(res, masked)
+			v.Err = policyCheckFailure(res, masked, "the filter")
 		}
 		render(w, s.log, "adaptive_policy_form.html", v)
 		return
@@ -173,7 +173,7 @@ func (s *Server) requiredCandidateCheck(ctx context.Context, staged adaptiveStag
 		return "Cannot verify " + subject + " with bird -p: " + res.Skipped
 	}
 	if !res.OK {
-		return policyCheckFailure(res, masked)
+		return policyCheckFailure(res, masked, subject)
 	}
 	return ""
 }
@@ -181,8 +181,8 @@ func (s *Server) requiredCandidateCheck(ctx context.Context, staged adaptiveStag
 // policyCheckFailure reports what bird -p refused and the candidate line it named,
 // so the form shows the code that failed instead of a line number in a file the
 // operator never sees.
-func policyCheckFailure(res birdconf.CheckResult, candidate string) string {
-	message := "bird -p rejected the filter: " + res.Output
+func policyCheckFailure(res birdconf.CheckResult, candidate, subject string) string {
+	message := "bird -p rejected " + subject + ": " + res.Output
 	if line := policyCheckLine(res.Output, candidate); line != "" {
 		message += "\n" + line
 	}

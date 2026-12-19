@@ -1,0 +1,9 @@
+{{define "function-mode-switch"}}
+<nav class="policy-type-picker" aria-labelledby="function-mode-label">
+	<strong id="function-mode-label">Function editor</strong>
+	<div class="policy-type-options">
+		<a class="btn" href="/policies/functions/new/builder"{{if eq . "builder"}} aria-current="page"{{end}}>Builder{{if eq . "builder"}}{{template "icon-check"}}{{end}}</a>
+		<a class="btn" href="/policies/functions/new"{{if eq . "code"}} aria-current="page"{{end}}>BIRD code{{if eq . "code"}}{{template "icon-check"}}{{end}}</a>
+	</div>
+</nav>
+{{end}}
