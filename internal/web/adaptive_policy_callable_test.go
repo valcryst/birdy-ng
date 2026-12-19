@@ -120,60 +120,91 @@ func TestAdaptiveFunctionFormOffersBothWaysToCreate(t *testing.T) {
 
 func TestAdaptiveFunctionBuilderPageSharesTheStructuredFormWithoutACheckbox(t *testing.T) {
 	env := policyEnv(t)
-	for _, direction := range []string{"import", "export"} {
-		rec := env.do(t, "GET", functionBuilderPath+"?direction="+direction, nil)
+	for _, query := range []string{"", "?direction=export", "?direction=import&preset=EXPORT_OWN"} {
+		rec := env.do(t, "GET", functionBuilderPath+query, nil)
 		if rec.Code != 200 {
-			t.Fatalf("%s builder answered %d", direction, rec.Code)
+			t.Fatalf("builder%s answered %d", query, rec.Code)
 		}
 		page := rec.Body.String()
 		if control := adaptiveBuilderControlTag(page, "callable"); control != "" {
-			t.Errorf("%s: the function builder shows a callable checkbox: %q", direction, control)
+			t.Errorf("builder%s shows a callable checkbox: %q", query, control)
 		}
-		for _, want := range []string{`name="name"`, `href="/policies/functions/new"`, subnavFunctions} {
+		for _, want := range []string{`name="name"`, `href="/policies/functions/new"`, subnavFunctions, "<h1>New function</h1>", `name="maxAsPathLen"`} {
 			if !strings.Contains(page, want) {
-				t.Errorf("%s: the function builder lacks %q", direction, want)
+				t.Errorf("builder%s lacks %q", query, want)
+			}
+		}
+		for _, banned := range []string{`name="direction"`, `name="announceEverything"`, `name="roleTag"`, "Direction", `class="badge">import`, `class="badge">export`, "New import", "New export", subnavFilters} {
+			if strings.Contains(page, banned) {
+				t.Errorf("builder%s still shows %q", query, banned)
 			}
 		}
 	}
-	if page := env.do(t, "GET", functionBuilderPath+"?direction=import", nil).Body.String(); strings.Contains(page, subnavFilters) {
-		t.Error("the function builder marks Filters in the sidebar")
+}
+
+func TestAdaptiveFunctionsPageOpensTheBuilderAndKeepsClone(t *testing.T) {
+	env := policyEnv(t)
+	page := env.do(t, "GET", "/policies?tab=functions", nil).Body.String()
+	if !strings.Contains(page, `href="`+functionBuilderPath+`">`) {
+		t.Error("Add function does not open the builder")
+	}
+	if strings.Contains(page, `href="/policies/functions/new">`) {
+		t.Error("Add function still opens the BIRD code form")
 	}
 }
 
 func TestAdaptiveFunctionBuilderStagesOnlyBoolFunctions(t *testing.T) {
-	rules := map[string]string{"import": "maxAsPathLen", "export": "announceEverything"}
-	for direction, rule := range rules {
-		t.Run(direction, func(t *testing.T) {
-			env := policyEnv(t)
-			value := "on"
-			if direction == "import" {
-				value = "64"
-			}
-			rec := postAdaptiveForm(t, env, functionBuilderPath+"?direction="+direction, url.Values{
-				"policyBuilder": {"1"}, "direction": {direction}, "name": {"LAB"}, "file": {peerFile(env)},
-				"familyV4": {"on"}, "familyV6": {"on"}, rule: {value},
-			})
-			assertSeeOther(t, rec, "stage builder functions")
-			if got := rec.Header().Get("Location"); got != "/policies?tab=functions" {
-				t.Fatalf("redirect = %q, want the Functions tab", got)
-			}
-			changes := storedDraft(t, env).Changes
-			if len(changes.Policies) != 0 || len(changes.Functions) != 2 {
-				t.Fatalf("staged changes = %+v, want two functions and no filter", changes)
-			}
-			for _, function := range changes.Functions {
-				if function.Kind != configmap.ChangeCreate || function.Signature == nil || *function.Signature != "() -> bool" {
-					t.Errorf("staged function = %+v, want a create with () -> bool", function)
-				}
-			}
-		})
+	env := policyEnv(t)
+	rec := postAdaptiveForm(t, env, functionBuilderPath, url.Values{
+		"policyBuilder": {"1"}, "name": {"LAB"}, "file": {peerFile(env)},
+		"familyV4": {"on"}, "familyV6": {"on"}, "maxAsPathLen": {"64"},
+	})
+	assertSeeOther(t, rec, "stage builder functions")
+	if got := rec.Header().Get("Location"); got != "/policies?tab=functions" {
+		t.Fatalf("redirect = %q, want the Functions tab", got)
 	}
+	changes := storedDraft(t, env).Changes
+	if len(changes.Policies) != 0 || len(changes.Functions) != 2 {
+		t.Fatalf("staged changes = %+v, want two functions and no filter", changes)
+	}
+	for _, function := range changes.Functions {
+		if function.Kind != configmap.ChangeCreate || function.Signature == nil || *function.Signature != "() -> bool" {
+			t.Errorf("staged function = %+v, want a create with () -> bool", function)
+		}
+	}
+}
+
+// A stale direction in the URL or the post must not select the export rule set.
+func TestAdaptiveFunctionBuilderIgnoresAStaleDirection(t *testing.T) {
+	env := policyEnv(t)
+	rec := postAdaptiveForm(t, env, functionBuilderPath+"?direction=export", url.Values{
+		"policyBuilder": {"1"}, "direction": {"export"}, "name": {"LAB"}, "file": {peerFile(env)},
+		"familyV4": {"on"}, "announceEverything": {"on"},
+	})
+	if rec.Code != 200 {
+		t.Fatalf("export rule answered %d, want the form back refusing it", rec.Code)
+	}
+	if draft, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Errorf("a refused form stored a draft: %+v (ok %t, err %v)", draft, ok, err)
+	}
+	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
+	v.Callable = true
+	if _, err := v.structuredPolicyDraft(url.Values{
+		"direction": {"export"}, "name": {"LAB"}, "file": {v.File}, "familyV4": {"on"}, "announceEverything": {"on"},
+	}); err == nil || v.Errs["announceEverything"] != "AnnounceEverything is an export setting and has no place in an import policy." {
+		t.Errorf("announceEverything error = %q (err %v), want the import rule set to refuse it", v.Errs["announceEverything"], err)
+	}
+	rec = postAdaptiveForm(t, env, functionBuilderPath+"?direction=export", url.Values{
+		"policyBuilder": {"1"}, "direction": {"bogus"}, "name": {"LAB"}, "file": {peerFile(env)},
+		"familyV4": {"on"}, "maxAsPathLen": {"64"},
+	})
+	assertSeeOther(t, rec, "stage a function despite a stale direction")
 }
 
 func TestAdaptiveFunctionBuilderRefusesAnEmptyFunction(t *testing.T) {
 	env := policyEnv(t)
-	rec := postAdaptiveForm(t, env, functionBuilderPath+"?direction=import", url.Values{
-		"policyBuilder": {"1"}, "direction": {"import"}, "name": {"LAB"}, "file": {peerFile(env)}, "familyV4": {"on"},
+	rec := postAdaptiveForm(t, env, functionBuilderPath, url.Values{
+		"policyBuilder": {"1"}, "name": {"LAB"}, "file": {peerFile(env)}, "familyV4": {"on"},
 	})
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "An empty policy cannot be saved.") {
 		t.Fatalf("empty function answered %d, want the form back with the refusal", rec.Code)
@@ -186,7 +217,7 @@ func TestAdaptiveFunctionBuilderRefusesAnEmptyFunction(t *testing.T) {
 func TestAdaptiveFunctionBuilderPreviewShowsFunctions(t *testing.T) {
 	env := policyEnv(t)
 	rec := env.do(t, "POST", functionBuilderPath+"/preview", url.Values{
-		"policyBuilder": {"1"}, "direction": {"import"}, "name": {"LAB"}, "file": {peerFile(env)}, "familyV4": {"on"}, "maxAsPathLen": {"64"},
+		"policyBuilder": {"1"}, "name": {"LAB"}, "file": {peerFile(env)}, "familyV4": {"on"}, "maxAsPathLen": {"64"},
 	})
 	if rec.Code != 200 {
 		t.Fatalf("preview answered %d: %s", rec.Code, rec.Body.String())

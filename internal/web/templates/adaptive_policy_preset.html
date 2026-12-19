@@ -2,9 +2,9 @@
 {{define "adaptive-policy-preset"}}
 {{$export := eq .Direction "export"}}
 <div class="setup-assistant policy-setup">
-	{{if .Callable}}{{template "policy-type-picker" (printf "function-%s" .Direction)}}{{else}}{{template "policy-type-picker" .Direction}}{{end}}
+	{{if not .Callable}}{{template "policy-type-picker" .Direction}}{{end}}
 	<form class="preset-control" method="get" action="{{.FormAction}}">
-		<input type="hidden" name="direction" value="{{if $export}}export{{else}}import{{end}}">
+		{{if not .Callable}}<input type="hidden" name="direction" value="{{if $export}}export{{else}}import{{end}}">{{end}}
 		<label class="sr-only" for="policy-preset">Preset</label>
 		<select id="policy-preset" name="preset">
 			<option value="">Choose a preset...</option>

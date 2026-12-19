@@ -1,11 +1,11 @@
 {{define "adaptive-policy-builder"}}
 {{$export := eq .Direction "export"}}
 <input type="hidden" name="draftView" value="{{.DraftView}}">
-<input type="hidden" name="direction" value="{{if $export}}export{{else}}import{{end}}">
+{{if not .Callable}}<input type="hidden" name="direction" value="{{if $export}}export{{else}}import{{end}}">{{end}}
 {{template "community-datalist" .Communities}}
 
 <details class="card collapse-card" name="peer-setup" open>
-	<summary class="card-header"><span class="card-title">{{if .Callable}}Function{{else}}Filter{{end}}</span><span class="badge">{{if $export}}export{{else}}import{{end}}</span></summary>
+	<summary class="card-header"><span class="card-title">{{if .Callable}}Function{{else}}Filter{{end}}</span>{{if not .Callable}}<span class="badge">{{if $export}}export{{else}}import{{end}}</span>{{end}}</summary>
 	<div class="card-body">
 		<div class="field">
 			<label for="name">Name</label>

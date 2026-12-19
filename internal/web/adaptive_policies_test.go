@@ -181,7 +181,7 @@ cli "/run/birdy/bird.ctl";
 
 	page := env.do(t, "GET", "/policies?tab=functions", nil).Body.String()
 	for _, want := range []string{
-		`href="/policies/functions/new"`,
+		`href="/policies/functions/new/builder"`,
 		"Add function</a>",
 		`href="/policies/functions/helper_idle/edit"`,
 		`action="/policies/functions/helper_idle/delete"`,

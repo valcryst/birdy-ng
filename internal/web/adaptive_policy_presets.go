@@ -28,6 +28,9 @@ func (v *adaptivePolicyBuilderView) loadStructuredPolicyPresets(preset string, a
 	case !found:
 		v.PresetNotice = "No built-in policy is named " + preset + "."
 		return
+	case v.Callable && seeded.Direction != direction:
+		v.PresetNotice = seeded.Name + " is not available for functions."
+		return
 	case seeded.Direction != direction:
 		v.PresetNotice = seeded.Name + " is a " + seeded.Direction + " policy; this form builds " + direction + " " + v.blockKind() + "s."
 		return

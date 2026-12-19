@@ -96,6 +96,10 @@ func (v *adaptivePolicyBuilderView) readStructuredPolicy(form url.Values, stagin
 // or the pending draft already uses is refused once the derived filter names are known.
 func (v *adaptivePolicyBuilderView) readBuilderIdentity(form url.Values) {
 	v.Direction = strings.TrimSpace(form.Get("direction"))
+	if v.Callable {
+		// A function has no direction; the renderer still needs one, and a posted value must not pick the rule set.
+		v.Direction = store.DirImport
+	}
 	if v.Direction == "" {
 		v.Direction = store.DirImport
 	}

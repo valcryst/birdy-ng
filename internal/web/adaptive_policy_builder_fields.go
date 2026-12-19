@@ -423,7 +423,10 @@ func adaptivePrefixEntryFamily(pattern string) (string, bool) {
 }
 
 func (v adaptivePolicyBuilderView) Title() string {
-	return "New " + v.Direction + " " + v.objectKind()
+	if v.Callable {
+		return "New function"
+	}
+	return "New " + v.Direction + " policy"
 }
 
 func (v adaptivePolicyBuilderView) objectKind() string {

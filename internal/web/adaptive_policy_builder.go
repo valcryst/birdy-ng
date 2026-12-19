@@ -27,6 +27,7 @@ func (s *Server) adaptivePolicyBuilder(callable bool) adaptivePolicyBuilderView 
 		v.Active, v.FormAction, v.PreviewURL = "policies/functions", adaptiveFunctionBuilderPath, adaptiveFunctionBuilderPreviewPath
 		v.ListPath = adaptiveFunctionsPath
 	}
+	v.Direction = store.DirImport
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
@@ -64,8 +65,7 @@ func (s *Server) handleAdaptiveFunctionBuilder(w http.ResponseWriter, r *http.Re
 
 func (s *Server) renderAdaptivePolicyBuilder(w http.ResponseWriter, r *http.Request, callable bool) {
 	v := s.adaptivePolicyBuilder(callable)
-	v.Direction = store.DirImport
-	if r.URL.Query().Get("direction") == store.DirExport {
+	if !callable && r.URL.Query().Get("direction") == store.DirExport {
 		v.Direction = store.DirExport
 	}
 	v.loadStructuredPolicyPresets(r.URL.Query().Get("preset"), true)
