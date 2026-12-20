@@ -48,7 +48,7 @@
 			<div class="page-header"><div>
 				<h1>{{if .New}}New pipe{{else if .ConfirmDelete}}Remove {{.EditLabel}}{{else}}{{.EditLabel}}{{end}}</h1>
 			</div></div>
-			<form method="post" action="{{if .New}}/policies/pipes/new{{else}}/policies/pipes/config/{{.Config.ID}}{{end}}">
+			<form method="post" action="{{if .New}}/policies/pipes/new{{else}}/policies/pipes/config/{{.Config.ID}}{{end}}" data-pipe-builder>
 				<input type="hidden" name="draftView" value="{{.DraftView}}">
 				<div class="card"><div class="card-body">
 					{{if .ConfirmDelete}}
@@ -56,10 +56,49 @@
 					{{end}}
 					{{if .Config.Pending}}<p><span class="badge badge-warning">{{.Config.Pending}}</span></p>{{end}}
 					{{if not .ConfirmDelete}}
-					<div class="field">
+					{{$locked := or (not .CanWrite) (eq .Config.Pending "pending removal")}}
+					{{if .Form.Problem}}<p class="hint">{{.Form.Problem}}</p>{{end}}
+					<div class="mode-grid" role="radiogroup" aria-label="Editing mode">
+						<label class="mode-choice"><input type="radio" name="mode" value="fields" data-mode-radio{{if not .Form.Raw}} checked{{end}}{{if or $locked .Form.Problem}} disabled{{end}}> Form fields</label>
+						<label class="mode-choice"><input type="radio" name="mode" value="source" data-mode-radio{{if .Form.Raw}} checked{{end}}{{if $locked}} disabled{{end}}> BIRD block</label>
+					</div>
+					<div data-pipe-panel="fields"{{if .Form.Raw}} hidden{{end}}>
+						{{if .New}}
+						<div class="field">
+							<label for="pipe-name">Name</label>
+							<input type="text" id="pipe-name" class="mono" name="name" value="{{.Form.Name}}" autocomplete="off" spellcheck="false"{{if $locked}} disabled{{end}}>
+						</div>
+						{{end}}
+						{{if .Config.Template}}<p class="hint">Directives left unset are inherited from <span class="mono">{{.Config.Template}}</span>.</p>{{end}}
+						<div class="field-row">
+							<div class="field">
+								<label for="pipe-table">Table</label>
+								<select id="pipe-table" name="table"{{if $locked}} disabled{{end}}>
+									<option value="">Not set</option>
+									{{range $.TableNames .Form.Fields.Table}}<option value="{{.}}"{{if eq . $.Form.Fields.Table}} selected{{end}}>{{.}}</option>{{end}}
+								</select>
+								<div class="hint">The primary table the pipe is connected to.</div>
+							</div>
+							<div class="field">
+								<label for="pipe-peer-table">Peer table</label>
+								<select id="pipe-peer-table" name="peerTable"{{if $locked}} disabled{{end}}>
+									<option value="">Not set</option>
+									{{range $.TableNames .Form.Fields.PeerTable}}<option value="{{.}}"{{if eq . $.Form.Fields.PeerTable}} selected{{end}}>{{.}}</option>{{end}}
+								</select>
+								<div class="hint">The secondary table. Both tables need the same network type.</div>
+							</div>
+						</div>
+						<div class="field-row">
+							{{template "pipe-filter" (.FilterView "import")}}
+							{{template "pipe-filter" (.FilterView "export")}}
+						</div>
+						<p class="hint">Other statements in the pipe, such as limits or <code>max generation</code>, stay as written. Use BIRD block to change them.</p>
+					</div>
+					<div class="field" data-pipe-panel="source"{{if not .Form.Raw}} hidden{{end}}>
 						<label for="pipe-block">Pipe configuration</label>
-						<textarea id="pipe-block" name="block" class="mono" rows="14" spellcheck="false" {{if .New}}aria-describedby="pipe-new-hint"{{end}} {{if or (not .CanWrite) (eq .Config.Pending "pending removal")}}readonly{{end}}>{{.Block}}</textarea>
+						<textarea id="pipe-block" name="block" class="mono" rows="14" spellcheck="false" {{if .New}}aria-describedby="pipe-new-hint"{{end}} {{if $locked}}readonly{{end}}>{{.Block}}</textarea>
 						{{if .New}}<div id="pipe-new-hint" class="hint">Add a name after <code>protocol pipe</code>.</div>{{end}}
+						<div class="hint">Only the selected mode is staged.</div>
 					</div>
 					{{end}}
 				</div></div>
@@ -110,5 +149,23 @@
 	</div>
 </div>
 {{if .Detail}}<script src="/static/tabs.js"></script>{{end}}
+{{if and .Config (not .Detail)}}<script src="/static/pipe-builder.js"></script>{{end}}
 </body>
 </html>
+
+{{define "pipe-filter"}}
+<div class="field" data-pipe-filter>
+	<label for="pipe-{{.Direction}}-mode">{{.Label}}</label>
+	<select id="pipe-{{.Direction}}-mode" name="{{.Direction}}Mode" data-pipe-filter-mode{{if .Disabled}} disabled{{end}}>
+		<option value=""{{if eq .Filter.Kind ""}} selected{{end}}>Not set (BIRD default or template)</option>
+		<option value="all"{{if eq .Filter.Kind "all"}} selected{{end}}>All routes</option>
+		<option value="none"{{if eq .Filter.Kind "none"}} selected{{end}}>No routes</option>
+		<option value="filter"{{if eq .Filter.Kind "filter"}} selected{{end}}>Named filter</option>
+		{{if eq .Filter.Kind "keep"}}<option value="keep" selected>Keep as written</option>{{end}}
+	</select>
+	<select name="{{.Direction}}Filter" aria-label="{{.Label}} name" data-pipe-filter-name{{if .Disabled}} disabled{{end}}>
+		{{$name := .Filter.Name}}{{range .Names}}<option value="{{.}}"{{if eq . $name}} selected{{end}}>{{.}}</option>{{end}}
+	</select>
+	{{if eq .Filter.Kind "keep"}}<div class="hint mono">{{.Filter.Written}}</div>{{else}}<div class="hint">{{.Hint}}</div>{{end}}
+</div>
+{{end}}

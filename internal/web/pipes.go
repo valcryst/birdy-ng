@@ -26,6 +26,8 @@ type pipePage struct {
 	Block, EditLabel                   string
 	ImportFilter, ExportFilter         string
 	New, ConfirmDelete                 bool
+	Form                               pipeForm
+	Tables, Filters                    []string
 }
 
 type pipeConfigRow struct {
@@ -144,6 +146,8 @@ func (s *Server) loadPipeConfig(v *pipePage) {
 	}
 	v.DraftView = held.Status.ViewToken
 	v.CanWrite = !s.readOnly && v.Why == ""
+	v.Tables = pipeTableChoices(configmap.TableDeclarations(source.parsed))
+	v.Filters = pipeFilterChoices(configmap.FilterChannelMarkers(source.parsed))
 	staged := make(map[string]configmap.PipeDraft, len(held.Pending.Pipes))
 	for _, change := range held.Pending.Pipes {
 		if change.Kind == configmap.ChangeCreate {
@@ -278,6 +282,7 @@ func (s *Server) handlePipeConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if v.Config != nil {
 		v.Block = strings.ReplaceAll(v.Config.BlockText(), "\r\n", "\n")
+		v.Form = pipeFormFromBody(strings.ReplaceAll(v.Config.Body, "\r\n", "\n"))
 		v.EditLabel = v.Config.Label()
 		if !v.New && v.Config.Name == "" {
 			for _, row := range pipeRows(livePipes(s.poller.Snapshot().Protocols), v.Configured) {
@@ -390,6 +395,18 @@ func (s *Server) stagePipe(w http.ResponseWriter, r *http.Request, v pipePage, s
 func fillPipeBlockChange(r *http.Request, v *pipePage, change *configmap.PipeDraft) bool {
 	row := v.Config
 	block := strings.ReplaceAll(r.PostForm.Get("block"), "\r\n", "\n")
+	if r.PostForm.Get("mode") == pipeModeFields {
+		form := pipeFormPosted(r, v.Form)
+		v.Form = form
+		generated, err := v.buildPipeFieldsBlock(form)
+		if err != nil {
+			v.Err = err.Error()
+			return false
+		}
+		block = generated
+	} else {
+		v.Form.Raw = true
+	}
 	if len(block) > maxRawConfig {
 		v.Err = "The pipe block is too large."
 		return false
