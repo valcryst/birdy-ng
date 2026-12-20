@@ -47,6 +47,7 @@ type adaptivePolicyFormView struct {
 	Block           string
 	functionSources map[string]string
 	PendingRemoval  bool
+	editSource      adaptivePolicyEditSource
 	// Err stops the form because the files cannot be read; Why is a refusal that
 	// leaves the page readable.
 	Err       string
@@ -75,6 +76,10 @@ func (s *Server) handleAdaptivePolicyForm(w http.ResponseWriter, r *http.Request
 		return
 	}
 	v.Flash = s.flashMsg(w, r)
+	if !v.IsNew && r.URL.Query().Get("mode") != "code" {
+		s.renderAdaptivePolicyEdit(w, v.policyEdit())
+		return
+	}
 	render(w, s.log, "adaptive_policy_form.html", v)
 }
 
@@ -103,6 +108,10 @@ func (s *Server) handleAdaptivePolicySave(w http.ResponseWriter, r *http.Request
 	}
 	if v.Err != "" || !v.CanSave {
 		render(w, s.log, "adaptive_policy_form.html", v)
+		return
+	}
+	if !v.IsNew && r.PostForm.Get("policyBuilder") == "1" {
+		s.stageAdaptivePolicyEdit(w, r, v.policyEdit(), shown)
 		return
 	}
 	change, unchanged, valid := adaptivePolicyChangeFromForm(r, &v)
@@ -285,6 +294,7 @@ func (s *Server) adaptivePolicyForm(name, clone string) (adaptivePolicyFormView,
 	}
 	v.DraftView = held.Status.ViewToken
 	v.staged = stagedPolicies(held.Pending)
+	v.editSource = adaptivePolicyEditSource{source, held.Pending}
 	if !v.IsNew || v.CloneFrom != "" {
 		if err := fillPolicyFormBody(&v, source, policyFormSource(v.Name, v.CloneFrom)); err != nil {
 			return v, err
@@ -314,12 +324,13 @@ func fillPolicyFormBody(v *adaptivePolicyFormView, source adaptiveConfig, name s
 	case problem != "":
 		v.Why = problem
 	case !found:
-		return errAdaptivePolicyMissing
-	default:
-		v.Body = policy.Text
-		if v.CloneFrom != "" {
-			v.File = policy.Span.File
+		change, staged := v.staged[name]
+		if v.IsNew || !staged || change.Kind != configmap.ChangeCreate || change.Body == nil {
+			return errAdaptivePolicyMissing
 		}
+		v.Body, v.File = *change.Body, change.File
+	default:
+		v.Body, v.File = policy.Text, policy.Span.File
 	}
 	if change, staged := v.staged[name]; staged {
 		v.PendingRemoval = change.Kind == configmap.ChangeDelete
@@ -366,6 +377,8 @@ func adaptivePolicyChangeFromForm(r *http.Request, v *adaptivePolicyFormView) (c
 	change = configmap.PolicyDraft{Name: v.Name, Kind: configmap.ChangeUpdate, Body: &body}
 	if v.IsNew {
 		change.Kind, change.File, change.CloneFrom = configmap.ChangeCreate, v.File, v.CloneFrom
+	} else {
+		change = updateAdaptivePolicyBody(v, body)
 	}
 	return change, false, true
 }

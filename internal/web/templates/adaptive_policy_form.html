@@ -23,6 +23,8 @@
 
 			{{if and .IsNew (not .CloneFrom)}}<div class="setup-assistant policy-setup">{{template "policy-type-picker" "custom"}}</div>{{end}}
 
+			{{if not .IsNew}}<div class="setup-assistant policy-setup">{{template "adaptive-policy-edit-mode" .ModeSwitch}}</div>{{end}}
+
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 			{{if .Err}}<div class="card card-danger"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}
 			{{if .Why}}
@@ -104,19 +106,7 @@
 							<pre class="code-block" data-filter-preview data-name="{{.Name}}">{{.Block}}</pre>
 						</div>
 					</div>
-					{{with .CalledFunctions}}
-					<div class="card">
-						<div class="card-header"><span class="card-title">Called functions</span></div>
-						<div class="card-body">
-							{{range .}}
-							<details>
-								<summary class="mono">{{.Name}}()</summary>
-								<pre class="code-block">{{.Code}}</pre>
-							</details>
-							{{end}}
-						</div>
-					</div>
-					{{end}}
+					{{template "adaptive-called-functions" .CalledFunctions}}
 				</div>
 			</div>
 			</form>

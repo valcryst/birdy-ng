@@ -1,0 +1,62 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - {{.Title}}</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="{{.ListPath}}">{{if .Callable}}Functions{{else}}Filters{{end}}</a><span class="sep">/</span><span class="current mono">{{.BlockName}}</span></div>
+			</div>
+			<div class="page-header"><div><h1>{{.Title}}</h1>{{if .PendingCreate}}<div class="page-sub"><span class="badge badge-info">pending new {{if .Callable}}function{{else}}filter{{end}}</span> Saving updates the pending draft.</div>{{end}}</div></div>
+			<div class="setup-assistant policy-setup">{{template "adaptive-policy-edit-mode" .ModeSwitch}}</div>
+			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
+			{{if and .Err (not .Errs)}}<div class="card card-danger" role="alert"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}
+			{{if .Why}}<div class="card panel-warning"><div class="card-body">{{.Why}}</div></div>{{end}}
+			{{if .Notice}}<div class="card"><div class="card-body">{{.Notice}}</div></div>{{end}}
+			{{if and .CanSave .BuilderMode}}
+			<form method="post" action="{{.FormAction}}" data-preview-url="{{.PreviewURL}}" data-preview-keep-code data-editor>
+				<input type="hidden" name="policyBuilder" value="1">
+				<input type="hidden" name="editMode" value="{{.BuilderMode}}">
+				{{if not .Structured}}<input type="hidden" name="draftView" value="{{.DraftView}}">{{end}}
+			{{end}}
+			<div class="split">
+				<div>
+					{{if .CanSave}}
+					{{if .Structured}}
+					{{template "adaptive-policy-builder" .}}
+					{{else if .Rule}}
+					<div class="card">
+						<div class="card-header"><span class="card-title">Rules</span></div>
+						<div class="card-body">{{template "adaptive-policy-rule-fields" .Rule}}</div>
+					</div>
+					{{end}}
+					{{end}}
+					<div class="form-actions">
+						{{if and .CanSave .BuilderMode}}<button type="submit" class="btn btn-primary">Stage change</button>{{end}}
+						<a class="btn" href="{{.ListPath}}">{{if and .CanSave .BuilderMode}}Cancel{{else}}Back{{end}}</a>
+					</div>
+				</div>
+				<div>
+					{{if .Preview}}
+					<div class="card sticky-preview">
+						<div class="card-header"><span class="card-title">BIRD code</span>{{if and .CanSave .BuilderMode}}<span class="live-badge">live</span>{{end}}</div>
+						<div data-preview-body aria-live="polite"><pre class="code-block">{{.Preview}}</pre></div>
+					</div>
+					{{end}}
+					{{template "adaptive-called-functions" .CalledFunctions}}
+				</div>
+			</div>
+			{{if and .CanSave .BuilderMode}}</form>{{end}}
+		</div>
+	</div>
+</div>
+<script src="/static/live-preview.js?v=dev-ui3"></script>
+<script src="/static/peer-form-accordion.js"></script>
+</body>
+</html>

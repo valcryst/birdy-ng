@@ -45,7 +45,7 @@ func deleteStagedFunction(t *testing.T, env *testEnv, name string) *httptest.Res
 func TestAdaptiveFunctionEditFormKeepsTheHeadAndShowsCalledFunctions(t *testing.T) {
 	env := functionEnv(t)
 
-	page := env.do(t, "GET", "/policies/functions/pick/edit", nil).Body.String()
+	page := env.do(t, "GET", "/policies/functions/pick/edit?mode=code", nil).Body.String()
 	for _, want := range []string{
 		`<textarea id="block" name="block"`,
 		">function pick(int a; prefix p) -&gt; bool\nint seen; {\n  seen = a;\n  return true;\n}</textarea>",

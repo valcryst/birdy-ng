@@ -92,7 +92,7 @@ func TestAdaptivePendingFunctionCloneCanBeEditedButKeepsItsSource(t *testing.T) 
 	}), "stage a clone")
 	path := "/policies/functions/unused_copy/edit"
 	page := env.do(t, http.MethodGet, path, nil).Body.String()
-	if !strings.Contains(page, ">function unused_copy() -&gt; bool {\n  return true;\n}</textarea>") {
+	if !strings.Contains(page, ">function unused_copy() -&gt; bool {\n  return true;\n}</pre>") {
 		t.Fatal("the reopened draft does not display the cloned declaration")
 	}
 	assertSeeOther(t, postAdaptiveForm(t, env, path, url.Values{

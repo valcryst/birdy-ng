@@ -55,7 +55,7 @@ var funcs = template.FuncMap{
 	},
 	"policyFunctionsAvailable": func(v any) bool {
 		switch v := v.(type) {
-		case adaptivePoliciesView, adaptivePolicyFormView, adaptivePolicyBuilderView, adaptiveFunctionFormView:
+		case adaptivePoliciesView, adaptivePolicyFormView, adaptivePolicyBuilderView, adaptiveFunctionFormView, adaptivePolicyEditView:
 			return true
 		case pipePage:
 			return v.Adaptive

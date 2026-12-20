@@ -17,10 +17,10 @@ import (
 // memory once skipped.
 const pageQueryTimeout = 20 * time.Second
 
-// identRe matches safe BIRD symbol names (protocol names, table names, config
-// constants); used to guard against injecting extra commands via user-supplied
-// input, since the wire protocol is plain newline-delimited text.
-var identRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+const SymbolNamePattern = `[A-Za-z_][A-Za-z0-9_]*`
+
+// The CLI sends plain newline-delimited text, so a symbol cannot contain command separators.
+var identRe = regexp.MustCompile(`^` + SymbolNamePattern + `$`)
 
 // SymbolName reports whether name has the shape of a BIRD symbol: the identifier
 // form BIRD gives protocol names and the constants a config defines.

@@ -1,0 +1,25 @@
+{{define "adaptive-policy-edit-mode"}}
+<nav class="policy-type-picker" aria-labelledby="policy-editor-label">
+	<strong id="policy-editor-label">Editor</strong>
+	<div class="policy-type-options">
+		<a class="btn" href="{{.Path}}"{{if .Builder}} aria-current="page"{{end}}>Builder{{if .Builder}}{{template "icon-check"}}{{end}}</a>
+		<a class="btn" href="{{.Path}}?mode=code"{{if not .Builder}} aria-current="page"{{end}}>BIRD code{{if not .Builder}}{{template "icon-check"}}{{end}}</a>
+	</div>
+</nav>
+{{end}}
+
+{{define "adaptive-called-functions"}}
+{{if .}}
+<div class="card">
+	<div class="card-header"><span class="card-title">Called functions</span></div>
+	<div class="card-body">
+		{{range .}}
+		<details>
+			<summary class="mono">{{.Name}}()</summary>
+			<pre class="code-block">{{.Code}}</pre>
+		</details>
+		{{end}}
+	</div>
+</div>
+{{end}}
+{{end}}

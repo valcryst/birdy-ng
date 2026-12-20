@@ -1,0 +1,158 @@
+package web
+
+import (
+	"errors"
+	"net/url"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/valcryst/birdy-ng/internal/configmap"
+)
+
+func renderedProjectionBlocks(t *testing.T, v adaptivePolicyBuilderView, form url.Values, callable bool) []adaptiveBuilderBlock {
+	t.Helper()
+	v.Callable = callable
+	form.Set("file", v.File)
+	draft, err := v.structuredPolicyDraft(form)
+	if err != nil {
+		t.Fatalf("render the source form: %v (errs %v)", err, v.Errs)
+	}
+	var blocks []adaptiveBuilderBlock
+	for _, policy := range draft.Policies {
+		blocks = append(blocks, adaptiveBuilderBlock{Name: policy.Name, Body: *policy.Body})
+	}
+	for _, function := range draft.Functions {
+		blocks = append(blocks, adaptiveBuilderBlock{Name: function.Name, Body: *function.Body, Callable: true})
+	}
+	return blocks
+}
+
+func TestAdaptivePolicyProjectionRegeneratesEveryRenderedBlock(t *testing.T) {
+	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
+	both := func(pairs ...string) url.Values {
+		form := url.Values{"name": {"LAB_RT"}, "familyV4": {"on"}, "familyV6": {"on"}}
+		for at := 0; at < len(pairs); at += 2 {
+			form.Set(pairs[at], pairs[at+1])
+		}
+		return form
+	}
+	cases := []struct {
+		name     string
+		form     url.Values
+		callable bool
+	}{
+		{"import with every community action and a log-only tag", both(
+			"direction", "import", "bogonV4", "DISTRUST_V4", "bogonV6", "SHARED_V6", "matchCommunity", "BLOCKED",
+			"addCommunity", "65000:666\n(65547, 900, 1)", "removeCommunity", "BLOCKED\n(65547, 2, 1)",
+			"rov", "log", "roa4", "rpki4", "roa6", "rpki6", "rovLogTag", "(65547, 2, 1)", "localASN", "65547",
+			"rejectOwnAsn", "on", "acceptOnlyV4", "ALLOW_V4", "acceptOnlyV6", "ALLOW_V6", "clearCommunities", "on"), false},
+		{"import with blackhole, windows and a reject-mode ROV", both(
+			"direction", "import", "defaultRoute", "accept", "minLenV4", "8", "maxLenV4", "24", "minLenV6", "16",
+			"acceptOnlyV4", "ALLOW_V4", "acceptOnlyV6", "ALLOW_V6", "acceptBlackhole", "on", "rov", "reject",
+			"roa4", "rpki4", "roa6", "rpki6", "maxAsPathLen", "50", "setLocalPref", "200", "originASSet", "CUSTOMER_AS",
+			"bogonASSet", "CUSTOMER_AS", "clearLargeCommunities", "on"), false},
+		{"import that drops the default route", both(
+			"direction", "import", "defaultRoute", "reject", "maxLenV4", "24", "maxLenV6", "48"), false},
+		{"import that takes only the default route", both("direction", "import", "defaultRoute", "only"), false},
+		{"export with sets, markers and actions", both(
+			"direction", "export", "announceV4", "ALLOW_V4", "announceV6", "ALLOW_V6", "announceDefault", "on",
+			"roleTag", "BLOCKED\n(65547, 1, 1)", "matchCommunity", "65000:777", "bogonV4", "DISTRUST_V4",
+			"addCommunity", "(65000, 1)", "removeCommunity", "BLOCKED", "clearCommunities", "on"), false},
+		{"export of one match community", both("direction", "export", "matchCommunity", "BLOCKED"), false},
+		{"export of everything", both("direction", "export", "announceEverything", "on", "addCommunity", "(65000, 1)"), false},
+		{"function with a log-only tag", both(
+			"direction", "import", "bogonV4", "DISTRUST_V4", "rov", "log", "roa4", "rpki4", "roa6", "rpki6",
+			"rovLogTag", "(65547, 2, 1)", "defaultRoute", "accept", "maxLenV4", "24"), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, block := range renderedProjectionBlocks(t, v, tc.form, tc.callable) {
+				projection, err := v.projectStructuredPolicyBlock(adaptiveProjectionInput{Block: block, File: v.File})
+				if err != nil {
+					t.Fatalf("project %s: %v\n%s", block.Name, err, block.Body)
+				}
+				again := renderedProjectionBlocks(t, v, projection.Form, tc.callable)
+				if len(again) != 1 || again[0].Body != block.Body {
+					t.Errorf("saving the prefilled form of %s writes %+v, want the body unchanged:\n%s", block.Name, again, block.Body)
+				}
+			}
+		})
+	}
+}
+
+func TestAdaptivePolicyProjectionPrefillsFieldsAndWeighsEvidence(t *testing.T) {
+	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
+	source := url.Values{
+		"direction": {"import"}, "name": {"LAB_IN"}, "familyV4": {"on"}, "bogonV4": {"DISTRUST_V4"},
+		"defaultRoute": {"reject"}, "minLenV4": {"8"}, "maxLenV4": {"24"}, "addCommunity": {"65000:666"},
+	}
+	blocks := renderedProjectionBlocks(t, v, source, false)
+	projection, err := v.projectStructuredPolicyBlock(adaptiveProjectionInput{Block: blocks[0], File: v.File})
+	if err != nil {
+		t.Fatalf("project: %v", err)
+	}
+	want := url.Values{
+		"direction": {"import"}, "name": {"LAB_IN"}, "familyV4": {"on"}, "file": {v.File},
+		"bogonV4": {"DISTRUST_V4"}, "defaultRoute": {"reject"}, "minLenV4": {"8"}, "maxLenV4": {"24"},
+		"addCommunity": {"(65000, 666)"},
+	}
+	if !reflect.DeepEqual(projection.Form, want) {
+		t.Errorf("Form = %v, want %v", projection.Form, want)
+	}
+	if projection.Family != "ipv4" || projection.Name != "LAB_IN" ||
+		projection.Direction != "import" || projection.AlternativeDirection != "" {
+		t.Errorf("projection = %+v, want LAB_IN as an unambiguous ipv4 import", projection)
+	}
+
+	ambiguous := adaptiveBuilderBlock{Name: "LAB_OUT_v4", Body: "\tif net ~ DISTRUST_V4 then reject \"bogon prefix\";\n\tbgp_community.empty;\n\taccept;\n"}
+	byName, err := v.projectStructuredPolicyBlock(adaptiveProjectionInput{Block: ambiguous})
+	if err != nil || byName.Direction != "export" || byName.AlternativeDirection != "import" || byName.Form.Get("announceEverything") != "on" {
+		t.Errorf("name evidence: projection = %+v, err = %v; want export with import as the alternative", byName, err)
+	}
+	hinted, err := v.projectStructuredPolicyBlock(adaptiveProjectionInput{Block: ambiguous, Direction: "import"})
+	if err != nil || hinted.Direction != "import" || hinted.AlternativeDirection != "" || hinted.Form.Get("clearCommunities") != "on" {
+		t.Errorf("direction hint: projection = %+v, err = %v; want a binding import reading", hinted, err)
+	}
+
+	unsuffixed := adaptiveBuilderBlock{Name: "LAB_IN", Body: ambiguous.Body}
+	inferred, err := v.projectStructuredPolicyBlock(adaptiveProjectionInput{Block: unsuffixed, Direction: "import"})
+	if err != nil || inferred.Family != "ipv4" {
+		t.Errorf("family from the bound bogon set: projection = %+v, err = %v; want ipv4", inferred, err)
+	}
+}
+
+func TestAdaptivePolicyProjectionRefusesWhatItCannotRegenerate(t *testing.T) {
+	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
+	const base = "\tif net ~ DISTRUST_V4 then reject \"bogon prefix\";\n\tbgp_community.add((65000, 666));\n\taccept;\n"
+	cases := []struct {
+		name  string
+		block adaptiveBuilderBlock
+		hint  string
+		want  string
+	}{
+		{"a hand-written comment", adaptiveBuilderBlock{Name: "LAB_v4", Body: "\t# kept by hand\n" + base},
+			"", `line 1 "\t# kept by hand"`},
+		{"a statement after the verdict", adaptiveBuilderBlock{Name: "LAB_v4", Body: base + "\tbgp_local_pref = 10;\n"},
+			"", "a statement follows the final verdict"},
+		{"a set the config does not declare", adaptiveBuilderBlock{Name: "LAB_v4", Body: strings.Replace(base, "DISTRUST_V4", "NOPE_V4", 1)},
+			"", "The config declares no prefix set called NOPE_V4."},
+		{"a family the body does not reveal", adaptiveBuilderBlock{Name: "LAB", Body: "\tbgp_community.empty;\n\taccept;\n"},
+			"", "the family cannot be inferred"},
+		{"an export function", adaptiveBuilderBlock{Name: "LAB_v4", Callable: true, Body: base},
+			"export", "the function builder only builds import rules"},
+		{"two match communities", adaptiveBuilderBlock{Name: "LAB_v4", Body: "\tif BLOCKED ~ bgp_community then reject \"matched community BLOCKED\";\n" +
+			"\tif (65000, 1) ~ bgp_community then reject \"matched community (65000, 1)\";\n\taccept;\n"},
+			"import", "the builder holds one match community"},
+		{"two-space indentation, which is no tab of four columns", adaptiveBuilderBlock{Name: "LAB_v4", Body: "  if net ~ DISTRUST_V4 then reject \"bogon prefix\";\n  accept;\n"},
+			"", "no builder rule writes this line"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := v.projectStructuredPolicyBlock(adaptiveProjectionInput{Block: tc.block, Direction: tc.hint})
+			if !errors.Is(err, errAdaptiveProjectionUnsupported) || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want the unsupported refusal containing %q", err, tc.want)
+			}
+		})
+	}
+}

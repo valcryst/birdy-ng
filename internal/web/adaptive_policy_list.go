@@ -11,9 +11,6 @@ const (
 	policiesTabFunctions = "functions"
 )
 
-// adaptiveFilterKind classifies a filter the config files declare. birdy did not
-// generate it, so the page calls it custom; the native library's rows are a
-// separate model and do not appear on this page.
 const adaptiveFilterKind = "CUSTOM"
 
 type adaptivePolicyRow struct {
@@ -27,6 +24,7 @@ type adaptivePolicyRow struct {
 	// still declare the filter as it stands.
 	PendingEdit    bool
 	PendingRemoval bool
+	PendingCreate  bool
 }
 
 // Each table needs its own offset parameter so paging one does not move another.
@@ -160,6 +158,11 @@ func adaptivePolicyRows(projection *configmap.Projection, pending configmap.Draf
 			row.PendingRemoval = change.Kind == configmap.ChangeDelete
 		}
 		rows = append(rows, row)
+	}
+	for _, change := range pending.Policies {
+		if change.Kind == configmap.ChangeCreate && declared[change.Name] == 0 {
+			rows = append(rows, adaptivePolicyRow{Name: change.Name, Kind: adaptiveFilterKind, PendingCreate: true, Users: users[change.Name]})
+		}
 	}
 	return rows
 }

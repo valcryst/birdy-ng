@@ -7,6 +7,10 @@
 <details class="card collapse-card" name="peer-setup" open>
 	<summary class="card-header"><span class="card-title">{{if .Callable}}Function{{else}}Filter{{end}}</span>{{if not .Callable}}<span class="badge">{{if $export}}export{{else}}import{{end}}</span>{{end}}</summary>
 	<div class="card-body">
+		{{if not .IsNew}}
+		<div class="mono">{{.BlockName}}</div>
+		<div class="hint">{{.FamilyLabel}} only. The name, file and other address family stay unchanged.</div>
+		{{else}}
 		<div class="field">
 			<label for="name">Name</label>
 			<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required>
@@ -32,6 +36,7 @@
 			{{with index .Errs "familyV4"}}<div class="field-error">{{.}}</div>{{end}}
 			{{with index .Errs "familyV6"}}<div class="field-error">{{.}}</div>{{end}}
 		</div>
+		{{end}}
 	</div>
 </details>
 
@@ -300,6 +305,7 @@
 	</div>
 </details>
 
+{{if .IsNew}}
 <details class="card collapse-card" name="peer-setup">
 	<summary class="card-header"><span class="card-title">Definition</span><span class="badge">optional</span></summary>
 	<div class="card-body">
@@ -325,4 +331,5 @@
 		{{end}}
 	</div>
 </details>
+{{end}}
 {{end}}

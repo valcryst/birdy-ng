@@ -48,6 +48,7 @@ type adaptiveFunctionFormView struct {
 	DraftView       string
 	functionSources map[string]string
 	staged          map[string]configmap.FunctionDraft
+	editSource      adaptivePolicyEditSource
 }
 
 // CalledFunctions shows the declarations the body calls, like the policy form does.
@@ -72,6 +73,10 @@ func (s *Server) handleAdaptiveFunctionForm(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	v.Flash = s.flashMsg(w, r)
+	if !v.IsNew && r.URL.Query().Get("mode") != "code" {
+		s.renderAdaptivePolicyEdit(w, v.policyEdit())
+		return
+	}
 	render(w, s.log, "adaptive_function_form.html", v)
 }
 
@@ -101,6 +106,10 @@ func (s *Server) handleAdaptiveFunctionSave(w http.ResponseWriter, r *http.Reque
 	}
 	if v.Err != "" || !v.CanSave {
 		render(w, s.log, "adaptive_function_form.html", v)
+		return
+	}
+	if !v.IsNew && r.PostForm.Get("policyBuilder") == "1" {
+		s.stageAdaptivePolicyEdit(w, r, v.policyEdit(), shown)
 		return
 	}
 	change, unchanged, valid := adaptiveFunctionChangeFromForm(r, &v)
@@ -244,6 +253,7 @@ func (s *Server) adaptiveFunctionForm(name, clone string) (adaptiveFunctionFormV
 	}
 	v.DraftView = held.Status.ViewToken
 	v.staged = stagedFunctions(held.Pending)
+	v.editSource = adaptivePolicyEditSource{source, held.Pending}
 	v.functionSources = adaptiveFunctionSources(source.parsed)
 	if v.IsNew && v.CloneFrom == "" {
 		v.Signature = defaultFunctionSignature
@@ -280,10 +290,7 @@ func fillFunctionFormBody(v *adaptiveFunctionFormView, source adaptiveConfig, na
 		}
 		return fillPendingCreate(v)
 	default:
-		v.Signature, v.Body = function.Signature, function.Text
-		if v.CloneFrom != "" {
-			v.File = function.Span.File
-		}
+		v.Signature, v.Body, v.File = function.Signature, function.Text, function.Span.File
 	}
 	if change, staged := v.staged[name]; staged {
 		v.PendingRemoval = change.Kind == configmap.ChangeDelete
@@ -337,12 +344,7 @@ func adaptiveFunctionChangeFromForm(r *http.Request, v *adaptiveFunctionFormView
 		return change, true, true
 	}
 	body := v.Body
-	change = configmap.FunctionDraft{Name: v.Name, Kind: configmap.ChangeUpdate, Body: &body}
-	if v.IsNew || v.PendingCreate {
-		signature := v.Signature
-		change.Kind, change.File, change.Signature, change.CloneFrom = configmap.ChangeCreate, v.File, &signature, v.CloneFrom
-	}
-	return change, false, true
+	return updateAdaptiveFunctionBody(v, body), false, true
 }
 
 // newFunctionNameProblem checks what the updater does not: the shape of the name, the

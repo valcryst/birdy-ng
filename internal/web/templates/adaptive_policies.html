@@ -99,7 +99,8 @@
 						<tr>
 							<td class="mono">
 								{{if and $.CanEdit (not .ReadOnlyReason)}}<a href="/policies/{{.Name}}/edit">{{.Name}}</a>{{else}}{{.Name}}{{end}}
-								{{if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this filter">pending removal</span></div>
+								{{if .PendingCreate}}<div><span class="badge badge-info" title="Only the pending draft declares this filter">pending new</span></div>
+								{{else if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this filter">pending removal</span></div>
 								{{else if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this filter">pending edit</span></div>{{end}}
 								{{if .ReadOnlyReason}}<div><span class="badge badge-warning" title="{{.ReadOnlyReason}}">read-only</span></div>{{end}}
 							</td>
@@ -110,11 +111,12 @@
 							<td class="row-actions">
 								{{if and $.CanEdit (not .ReadOnlyReason)}}
 								<a class="icon-action a-primary" href="/policies/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
+								{{if not .PendingCreate}}
 								{{if not .PendingRemoval}}<a class="icon-action" href="/policies/new?clone={{.Name}}" title="Clone {{.Name}}" aria-label="Clone {{.Name}}">{{template "icon-copy"}}</a>{{end}}
 								<form method="post" action="/policies/{{.Name}}/delete" data-confirm="Stage the removal of filter {{.Name}}?">
 									<input type="hidden" name="draftView" value="{{$.DraftView}}">
 									<button type="submit" class="icon-action a-danger" title="Stage the removal of {{.Name}}" aria-label="Remove {{.Name}}">{{template "icon-trash"}}</button>
-								</form>
+								</form>{{end}}
 								{{else}}<span class="badge" title="{{if .ReadOnlyReason}}{{.ReadOnlyReason}}{{else}}birdy may not save to these files here, so the page stays read-only.{{end}}">read-only</span>{{end}}
 							</td>
 						</tr>

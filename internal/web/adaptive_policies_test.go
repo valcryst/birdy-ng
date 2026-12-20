@@ -301,7 +301,7 @@ func TestAdaptivePolicyCreateAndEditStageTheBodyWithoutWritingFiles(t *testing.T
 	assertAdaptiveCandidateExact(t, env, draft.Changes, "bgp.d/verizon.conf",
 		"filter orphan_import {\n"+body+"\n}\n\n"+adaptivePeerConf)
 
-	edit := env.do(t, "GET", "/policies/orphan_export/edit", nil).Body.String()
+	edit := env.do(t, "GET", "/policies/orphan_export/edit?mode=code", nil).Body.String()
 	for _, want := range []string{`<textarea id="block" name="block"`, ">filter orphan_export {\n reject;\n}</textarea>"} {
 		if !strings.Contains(edit, want) {
 			t.Errorf("the edit form should contain %q", want)
