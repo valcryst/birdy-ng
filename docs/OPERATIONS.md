@@ -1,0 +1,279 @@
+<div align="center">
+
+[Home](../README.md) · [Installation](USAGE.md#3-installing-birdy-ng) · [User guide](USAGE.md) · [Features](FEATURES.md) · [Labs](LABS.md) · [Secure deployment](SECURITY.md)
+
+</div>
+
+# birdy-ng operations
+
+- [Monitoring](#monitoring)
+- [Looking Glass](#looking-glass)
+- [AS-path trace](#as-path-trace)
+- [RPKI](#rpki)
+- [BMP monitoring](#bmp-monitoring)
+- [Alerts](#alerts)
+- [Remote control](#remote-control)
+
+## Monitoring
+
+### Dashboard
+
+If the imported route count drops while a session stays established, hover
+over its history chart to find the first low sample. Compare that time with
+the [timeline](#timeline) and the most recent apply.
+
+birdy-ng stores route counts locally. These [server flags](CLI.md#birdy-server)
+control sampling:
+
+| Flag | Default | Effect |
+| :--- | :--- | :--- |
+| `--sample-interval` | `1m` | How often a route count is recorded. `0` disables history. |
+| `--sample-retain` | `168h` | How long samples are kept. |
+
+### Peer detail
+
+Open a peer to see one row per channel (IPv4, IPv6) with its table, import
+and export filter, route counts and how much of the import limit is used. Below
+that, the route browser has three tabs:
+
+| Tab | Shows |
+| :--- | :--- |
+| Imports | Routes BIRD accepted from this peer. |
+| Exports | Routes that pass the current export policy for this peer. |
+| Rejected on export | Routes rejected by that policy. |
+
+For a missing prefix, compare *Exports* and *Rejected on export*. A route
+in *Exports* doesn’t prove the neighbor received it. Check the neighbor’s
+imports, particularly after a soft reconfigure.
+
+### Timeline
+
+Compare session transitions, flaps, prefix-limit events and BIRD outages
+with configuration changes. The audit trail keeps operator actions and the
+account responsible. Other events expire after `--event-retain` (90 days
+by default).
+
+### Diagnostics
+
+*Looking Glass → Diagnostics* runs `ping` or `traceroute` on the local
+router. It requires the corresponding tool and `--netdiag` (on by default).
+The selected remote instance cannot run these commands for you.
+
+### Metrics and health
+
+| Endpoint | What to check |
+| :--- | :--- |
+| `/healthz` | `birdReachable` reports the last poll’s result. Check `lastPollUnix` for its age. |
+| `/metrics` | Prometheus metrics. Returns 403 until you [restrict the access list](SECURITY.md#ip-allow-list-and-metrics). |
+
+Neither endpoint requires a login. A successful HTTP response from
+`/healthz` alone doesn’t tell you whether BIRD answered the poll.
+
+## Looking Glass
+
+Select the router first. The *Routes* tab queries its BIRD daemon directly.
+
+| Query | Input | Use it to |
+| :--- | :--- | :--- |
+| Prefix / IP | `43.170.27.0/24` or an address | Compare the routes BIRD holds for it. |
+| Origin AS | `64496` | See what a network originates. |
+| Intermediate AS | `64500` | Find routes that cross a transit. |
+| Imported | Peer name | List routes accepted from the peer. |
+| Exported | Peer name | Check what passes the export policy. |
+| Rejected on export | Peer name | Find routes the policy rejects. |
+
+A prefix lookup for `43.170.27.0/24` returns two routes in this example.
+They have the same AS path, `64501 293 6453 139341`, but the Protocol column
+shows one learned from the eBGP peer and one over iBGP from R2. Compare *Best*,
+*Pref* and *Next hop* to see why BIRD chose one.
+
+[![Prefix lookup with the selected path highlighted](screenshots/looking-glass-dark2.png)](screenshots/looking-glass-dark2.png)
+
+Run the same lookup with *Exclude transit ASN* set to `6453` to look for
+alternatives. This option applies only to prefix and IP queries.
+
+Use *Address family* to restrict the query to IPv4 or IPv6. The route type,
+protocol and best-path filters above the results act on the current page.
+
+## AS-path trace
+
+The *AS-path trace* tab draws the paths behind a query. Use it to see where
+paths converge before you act on one transit.
+
+| Field | Meaning |
+| :--- | :--- |
+| Query type | *Prefix / IP* includes a route list. *ASN* traces routes originated by that AS. |
+| Transit ASN | Optional. Applies to an ASN query only. |
+| Routing table | Defaults to BIRD’s own tables. Pick a table such as `master4`. |
+
+R1 holds 48 paths to AS2856 through AS5400. Select a link in the graph to list
+the routes that use it. *Best only* hides everything BIRD didn’t select. *Fit*
+and *Expand* resize the graph.
+
+[![AS-path trace from R1 to AS2856 through AS5400, with best and alternative paths](screenshots/looking-glass-dark1.png)](screenshots/looking-glass-dark1.png)
+
+Dotted links show BGP sessions. A route server or iBGP neighbor can appear
+here without adding its ASN to the path. Select the session and compare it
+with the first AS in `AS_PATH`. The [mesh example](LABS.md#where-did-the-route-server-go)
+shows this with AS64505. The graph groups AS sets and confederation segments.
+
+A trace displays at most 500 matching routes. If the result is truncated,
+choose a routing table or narrow an ASN trace to one transit.
+
+## RPKI
+
+Open **RPKI** to see the RTR feeds that fill BIRD’s ROA tables. Each feed
+shows the RTR version, session ID, serial, the IPv4 and IPv6 ROA counts and
+how long the serial has been unchanged.
+
+A successful refresh can leave the serial unchanged. If one feed looks
+stale, compare its ROA counts and serial with another router using the
+same cache. The corresponding Prometheus metrics are:
+
+```text
+birdy_rpki_roas
+birdy_rpki_serial
+birdy_rpki_serial_unchanged_seconds
+birdy_rpki_feed_established
+```
+
+### Which policies validate
+
+| Mode | What to check |
+| :--- | :--- |
+| Adaptive | Follow `roa_check()` through named functions to the import filters and peers that use them. Read the invalid branch to see whether it tags or rejects. |
+| Native | Review each import policy’s validation mode and the peers using it, including policies with validation turned off. |
+
+In Adaptive, a new RTR session needs an existing `roa4` or `roa6` table.
+Removing a server leaves the tables and filters in place. If no server
+feeds a table, the checks return unknown once its data expires.
+
+### Dry run
+
+In Native, set the relevant import policy to *log only*, apply it and
+check the RPKI page. The dry run counts routes carrying `RPKI_INVALID`
+across all log-only policies, grouped by table. Review the prefix, source
+protocol and AS path before switching a policy to *reject invalid*.
+
+For an Adaptive policy that uses its own marker, inspect the function and
+the routes it tags. See the [IPv4 and IPv6 example](LABS.md#what-happens-to-an-invalid-route).
+
+### Import what BIRD already runs
+
+In Native, *RPKI → Import from BIRD* lists running sessions without a model
+entry. Check the proposed endpoint and timers. Missing intervals use the
+model defaults. SSH and TCP-MD5 sessions aren’t eligible for import.
+
+Import updates the model only and works in read-only mode. On a writable
+local Native instance, *Restart* reconnects one RTR session without
+restarting BGP.
+
+### RTR version
+
+If an RTR cache fails to negotiate down from version 2, set *Highest RTR
+version* to `1` on the Native server entry. This renders `max version 1;`.
+Leave it unset for normal negotiation.
+
+## BMP monitoring
+
+A [BMP](https://www.rfc-editor.org/rfc/rfc7854) station streams session data
+to a collector. The BIRD build must include BMP support. Check the candidate
+with `bird -p` under *Changes*.
+
+| Field | Meaning |
+| :--- | :--- |
+| Station address | The collector’s IP address. A hostname isn’t accepted. |
+| Port | TCP port of the collector. `1790` by convention. |
+| Monitor pre-policy RIB | What a peer sent, before your import filters. |
+| Monitor post-policy RIB | What survived the import filters. |
+| Send buffer limit (MB) | Queue for a slow collector. `0` uses BIRD’s default (1024). |
+
+Enable both RIBs to compare routes before and after import filtering.
+With neither selected, the collector still receives session state and
+statistics. If the send buffer fills, BIRD reconnects the station.
+
+In Adaptive, editing an existing station changes its address, port and
+buffer limit. The `monitoring rib in` statements stay as written. In Native,
+disabling a station removes it from the generated configuration.
+
+## Alerts
+
+Under *Settings → Alerts*, add a Slack, Discord, SMTP or JSON webhook
+destination. Save it and select *Test* to check delivery.
+
+| Group | Events |
+| :--- | :--- |
+| Sessions | Session down, session recovery, flap, import limit, prefix drop |
+| BIRD | BIRD unreachable, with its recovery |
+| Configuration | Config applied, config reverted |
+| Remote routers | Remote instance down, remote instance recovery |
+
+Leave the filter empty to receive every event, including configuration
+drift and IRR refresh notices. Those two events have no individual checkbox.
+Drift checks compare files on disk with the configuration Native last wrote.
+
+| Setting | Default | Effect |
+| :--- | :--- | :--- |
+| `--alert-cooldown` | `5m` | Holds repeats for the same session or remote. The latest state is sent when the window closes. `0` disables. |
+| `--prefix-drop-ratio` | `0.5` | Prefix drop fires when imports fall to this fraction of the previous poll. `0` disables. |
+| `--drift-check-interval` | `30s` | How often to compare `bird.conf` with what birdy-ng applied. `0` disables. |
+
+## Remote control
+
+> [!IMPORTANT]
+> In *System → Instances* the field is labeled *Read-only API token*.
+> A token for a writable router can authorize changes. Set `--read-only`
+> **on the target** for monitoring only. The central panel’s flag protects
+> its own BIRD instance.
+
+1. On the target, generate a token under [Settings → General](SETTINGS.md#remote-dashboard-access).
+2. Allow the central panel’s address in the target’s [access list](SECURITY.md#ip-allow-list-and-metrics).
+3. On the central panel, open *System → Instances*. Enter the target’s
+   HTTPS URL and token, test the connection and add the instance.
+4. Select the router in the top bar. Check its name before opening *Changes*.
+
+| Page | Remote |
+| :--- | :--- |
+| Dashboard, timeline, peer list, peer detail and routes | Yes |
+| Looking Glass (Routes and AS-path trace) | Yes |
+| RPKI and BMP | Yes, view only |
+| Policies, prefix and AS sets, communities, static routes, templates | Yes, view only |
+| Changes and apply history | Review on all supported targets. Apply, confirm and roll back on writable targets. |
+| Diagnostics, settings, backups, library edits, RPKI restart, enable and disable | No, local only |
+
+The token is valid only on the router that issued it. Older instances that
+lack the remote apply API remain view-only. The central panel stores the
+token in its database, so protect [backups](SETTINGS.md#backups-and-restore)
+as you would the original token.
+
+### Apply from the central panel
+
+Select the router and open **Changes**:
+
+1. Read the router’s redacted diff, `bird -p` result and the sessions the
+   candidate would remove.
+2. Choose soft or hard reload and acknowledge listed risks if needed.
+3. Select **Apply**. The target checks and writes its own candidate and
+   starts BIRD’s rollback timer.
+4. Confirm or roll back within the router’s `--apply-timeout`.
+
+If the candidate has changed since your preview, the target rejects the
+apply because the hashes differ. Confirm and rollback refer to that specific
+pending apply. Switching routers while a form is open invalidates the form.
+
+This works in both [configuration modes](CONFIGURATION.md#configuration-modes).
+See [Apply and rollback](CONFIGURATION.md#apply-and-rollback) for the timer
+and what a soft reload does.
+
+### Change a neighbor address
+
+An Adaptive peer with its own `neighbor` line shows a pencil on the remote
+peer list. Enter a single IPv4 or IPv6 address. The router stages the new value in
+its draft and reports the draft revision. The change doesn’t reach BIRD
+yet. Review it under **Changes**, then apply and confirm it as above.
+
+Remote edits require a writable Adaptive target that supports peer changes.
+The address must be declared on the peer itself, not inherited from a
+template. Resolve any pending apply before editing the peer again.
+
+Adoption and configuration mode changes remain local to the target.

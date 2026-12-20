@@ -1,85 +1,251 @@
-# What works today
+<div align="center">
 
-**Observe**
-- Live dashboard of every BIRD protocol, split into BGP sessions and infrastructure
-- Per-peer detail: BGP state, channels, import limits, and the raw control-socket output
-- Route browser per session: imports, exports, and what was rejected on export
-- On-demand looking glass (`show route for …`), also for the routes an AS originates or transits
-  (a time-bounded scan, on remote instances too)
-- Ping and traceroute from the router itself (on when those tools are installed): a reachability
-  looking glass to go alongside the route one
-- Timeline of session transitions, flaps, and prefix-limit hits, interleaved with an audit trail of
-  operator actions: who changed which peer or policy, and every config apply or revert
-- Alerts to any number of destinations (Slack, Discord, email/SMTP, or a generic JSON webhook)
-  when a session drops, recovers, flaps, hits its limit, or a config is applied/reverted; with
-  per-destination event filtering and repeat-suppression
-- An alert when BIRD itself becomes unreachable: the one failure session alerts can't catch
-- A config-drift alert when `bird.conf` changes outside birdy-ng: a hand edit, a `birdc` reconfigure, or a
-  revert birdy-ng did not perform
-- Route-count history charts, on the dashboard grid and per peer, from samples birdy-ng records itself:
-  no Prometheus or Grafana needed to see when a session started leaking. Hover one and it names the
-  point under the cursor: how many routes, and when
-- A Prometheus `/metrics` endpoint (on once the access list is narrowed) and a public `/healthz` probe
-- Login rate-limiting (a per-client lockout, IPv6 counted per /64, and a router-wide budget that never
-  locks out loopback), DNS-rebinding protection (an allowed-host-name list), and a downloadable off-box
-  backup bundle
-- Live BIRD-code preview on every editor: the generated config updates as you type, before you save
-- Every table paginated with numbered pages: the route browsers, the timeline, the apply history, and
-  each library list
-- Stable or development update tracking in the panel, with the installed build and available upstream
-  release or commit shown without allowing the privileged web process to self-update
-- Read-only multi-instance dashboard targets, selected from the top bar and authenticated with a
-  dedicated dashboard token; configuration actions stay on the local router
-- A collapsible, contextual navigation shell; keyboard command palette; saved dashboard filters and
-  columns; and an explicit local/remote router indicator
-- A per-user theme saved on your account, not the browser, so it follows you across machines:
-  **light / dark / system** mode plus an accent colour: Green, Ocean, Violet, or Amber
+[Home](../README.md) · [Installation](USAGE.md#3-installing-birdy-ng) · [User guide](USAGE.md) · Features · [Labs](LABS.md) · [Secure deployment](SECURITY.md)
 
-**Model**
-- Peers with roles (upstream, IX peer, customer, iBGP), which drive automatic origin tagging
-- Guided peer profiles for transit, IX route-server, bilateral/PNI, customer, and iBGP sessions.
-  Profiles fill conservative transport and limit defaults but never choose export policy, save, or apply.
-- Disable a session from the peers list: it renders BIRD's `disabled`, so BIRD stops connecting
-  entirely, and birdy-ng reads that back as *disabled*, not as a session that failed
-- iBGP with next-hop-self and route reflection; AS-path prepending, export communities, one-click
-  drain (RFC 8326 graceful shutdown), and BFD per peer
-- Adaptive channel rules: ordered import and export rules with match conditions, actions per
-  accepting rule, and a default decision.
-- **Peer templates**: the shape of a session (chains, limits, safeguards, transforms) kept once and
-  linked from any number of peers; save the template and every linked peer is rewritten, reviewed on
-  the Changes page like any other edit. Rendered as BIRD's own `template bgp` with each linked peer
-  declared `from` it
-- A library of prefix sets, AS sets, and static routes: both set kinds can be expanded from an IRR
-  AS-SET with `bgpq4` (used automatically when installed), and kept current on a schedule (never
-  auto-applied)
-- Seed peers from the running BIRD: scaffold the model from the sessions BIRD already runs, so adopting
-  a router is a review-and-import rather than re-typing every session by hand
-- RFC 7999 customer blackhole (RTBH); PeeringDB lookups on the peer form
-- BMP monitoring stations (RFC 7854): stream every session's pre- and post-policy RIB to a collector
-- Bogon prefixes and bogon ASNs, editable, in Settings
-- RPKI: RTR servers and per-policy validation (log-only or drop-invalid). The dry run says how many
-  routes BIRD is tagging invalid right now (**the number you would drop by enforcing**) and lists
-  them; a table shows every import policy, whether it validates, and which peers ride on it. Each RTR
-  session shows its serial, how long that serial has stood still, and the ROAs it holds (also on
-  `/metrics`), so a feed that is connected but stale is visible, and it can be restarted from there.
-  The highest RTR version can be pinned per server, for a cache that will not negotiate down
-- A raw config block for everything birdy-ng does not model, checked by `bird -p` before it saves
+</div>
 
-**Preview and apply**
-- The whole candidate `bird.conf`, rendered from the model, with a syntax check via `bird -p`
-- A unified diff against the running config
-- A four-stage readiness summary for rendering, syntax, policy review, and apply state
-- A linter for what `bird -p` cannot catch: route leaks, sessions that would accept nothing,
-  unreachable filter branches, an RTR server nobody validates against
-- **Apply** (when not read-only): back up the current file, write the new one, `configure check` on
-  the daemon, then `configure [soft] timeout`: BIRD holds the new config with an armed auto-revert.
-  Confirm within the window to keep it; do nothing and BIRD reverts on its own. Soft reload re-runs
-  filters without bouncing sessions.
-- **The authorship guard**: birdy-ng stores a hash of what it wrote and refuses to overwrite a
-  `bird.conf` it did not author. A hand-managed file must be explicitly adopted (which backs it up).
-- **Apply history**: every applied config is kept: browse it, diff any version against what is
-  running, and re-apply an old one (the emergency-rollback path). `birdy doctor` checks readiness.
+# birdy-ng features
 
-For apply to work, birdy-ng needs write access to `bird.conf` and its directory, and `--bird-conf` must
-be the same path BIRD was started with (`bird -c`). Passwords go to disk (BIRD needs them) but are
-still masked everywhere in the browser.
+- [Configuration modes](#configuration-modes)
+- [Peer and policy builders](#peer-and-policy-builders)
+- [Looking Glass](#looking-glass)
+- [AS-path trace](#as-path-trace)
+- [RPKI](#rpki)
+- [Remote control](#remote-control)
+- [Apply and rollback](#apply-and-rollback)
+- [Monitoring](#monitoring)
+- [Labs](#labs)
+
+## Configuration modes
+
+If you already maintain `bird.conf` and its includes, start with **Adaptive**.
+Choose **Native** if you want birdy-ng to generate the entire configuration.
+Native is the default.
+
+| | Adaptive | Native |
+| :--- | :--- | :--- |
+| Source of configuration | Your BIRD files | The birdy-ng database |
+| When you save | Edits accumulate in a draft against the files you opened. | The database model changes. |
+| When you apply | birdy-ng writes only the files affected by the draft. | birdy-ng replaces the entire configuration with a generated `bird.conf` and `birdy.d/` tree. |
+
+### Adaptive
+
+Open a peer to see where it’s defined, which settings it inherits from a BGP
+template and what BIRD is running. You can edit the IPv6 export policy in an
+included file without importing the rest of the router into birdy-ng.
+
+You can also edit templates, filters, functions, prefix and AS sets,
+community definitions, static routes, pipes, RTR servers and BMP stations.
+The editors leave unsupported constructs alone. For example, the prefix set
+editor won’t replace a list if doing so would erase comments inside it.
+
+If someone edits the files while you have a draft open, birdy-ng blocks the
+stale draft. Discard it and make the change against the current files.
+
+### Native
+
+Start with an empty model or use *Import from BIRD* to populate it from live
+BGP and RTR sessions. Importing a session doesn’t reconstruct the filters
+behind it. Review the generated configuration before adopting a router.
+Adoption backs up the existing configuration and authorizes its replacement.
+
+Native checks the model for policy errors that pass a syntax check. It can
+flag a full table headed for an upstream, for example, or two import policies
+that together reject every route. A raw BIRD block covers options outside
+the model. It gets a syntax check but no policy analysis.
+
+### Read-only access
+
+You can [try birdy-ng read-only](USAGE.md#read-only-trial) in either mode.
+The dashboard and Looking Glass query BIRD directly, even with no peers in
+the database. `--read-only` protects the BIRD instance on that router.
+For a central panel, see [Remote control](#remote-control).
+
+Set `--config-mode=adaptive` during [initialization](CONFIGURATION.md#configuration-modes)
+or switch modes locally with `birdy config-mode`. Leave `--bird-mode=3` at
+its default for either mode. It selects the BIRD 3.3.x control socket dialect.
+
+## Peer and policy builders
+
+### Channel rules in Adaptive
+
+On the IX route server session `RR1_V4`, the import rule accepts a route
+only if it carries large community `6695:1912:0` and `is_ownas_net4()` returns
+false. It adds `64500:6695` to accepted routes. Everything else is rejected.
+
+[![RR1_V4 channel rules and the generated import and export filters in bgp.d/sessions.conf](screenshots/peer-form-dark1.png)](screenshots/peer-form-dark1.png)
+
+The export rule calls the same function. This time it accepts only our own
+prefixes, clears standard and large communities, then adds `6695:0:0` and
+`6695:913:276`.
+
+Build rules in evaluation order for each IPv4 or IPv6 channel. Combine
+conditions with AND, OR and negation. You can match an AS path mask, call a
+function from your configuration or check membership in a prefix set. The
+BIRD preview updates as you edit, including the final decision for routes
+that match no rule.
+
+If a hand-written filter doesn’t fit numbered rules, open *BIRD block* to
+work on the source directly.
+
+### Reusable filters and functions
+
+Start from a policy preset or build a filter around the sets and functions
+in your files. For customer transit, you can restrict announcements to a
+prefix set and check the origin against an AS set covering the customer
+and its downstreams.
+For a customer using RTBH, the builder can accept RFC 7999 blackhole requests
+within the allowed address space.
+
+The [import policy builder](screenshots/policies-dark1.png) generates a
+separate filter for each selected family. In the example, both filters reject
+the default route and RPKI-invalid announcements. Only IPv4 has a prefix
+length check, from /8 through /24.
+
+In Adaptive, creating a filter and assigning it to a channel are separate
+edits. You can stage both in one draft. Before changing an existing filter
+or function, check *Used by* to see which peers or filters depend on it.
+
+In Native, `bgpq4` can expand an IRR AS-SET into origin ASNs or prefixes
+and refresh the [resulting sets](PEERING.md#library)
+on a schedule. You review the changes before applying them.
+
+### Peers and templates
+
+For a network with two upstreams, a single Native [peer template](CONFIGURATION.md#peer-templates)
+can hold the export policy for both. Override the import limit on one peer
+if it carries a full table and the other sends only a default route.
+Changes to the template appear in the diff for all linked peers.
+
+Native profiles for transit, IX route servers, bilateral peering, customers
+and iBGP suggest transport settings and limits. You choose the export policy.
+The peer editor also supports PeeringDB lookups, BFD and route reflection.
+For maintenance, drain a session with graceful shutdown (RFC 8326) before
+taking it down.
+
+In Adaptive, you can edit an existing `template bgp` or clone a peer that
+inherits from one. The clone keeps the channels and template reference but
+omits an explicit password. The live enable and disable controls act on BIRD
+immediately, without changing the files. A reconfigure can bring a disabled
+session back.
+
+## Looking Glass
+
+A peer reports a missing prefix. Look it up on your router, then check
+*Exported* and *Rejected on export* for that peer. These views show how
+BIRD evaluates the export policy. To verify receipt, look at imports on the
+other end.
+
+| Question | Query |
+| :--- | :--- |
+| Which route did BIRD select for this address? | Look up a prefix or IP and compare the next hop, local preference, MED and AS path across routes. |
+| Do we have another path that avoids this transit? | Exclude the transit ASN from the prefix lookup. |
+| What does this network originate? | Search by origin AS, optionally restricting the result to IPv4 or IPv6. |
+| Which routes cross that AS on the way to another origin? | Search by intermediate AS. |
+
+The [two routes to `43.170.27.0/24`](screenshots/looking-glass-dark2.png)
+have the same AS path. The protocol column distinguishes the eBGP route from
+the one learned over iBGP from R2.
+
+For a reachability check from the router itself, the Diagnostics tab runs
+`ping` or `traceroute` when installed and enabled.
+
+## AS-path trace
+
+Trace an origin ASN to see where its paths converge. R1 has 48 paths to
+AS2856 through AS5400 in this example. Select a link to see which routes use
+it, or switch to *Best only* to see which paths BIRD selected.
+
+[![AS-path trace from R1 to AS2856 through AS5400, with best and alternative paths](screenshots/looking-glass-dark1.png)](screenshots/looking-glass-dark1.png)
+
+The dotted links on the left represent BGP sessions. A route learned from
+an IX route server can start with a member’s ASN, and an iBGP neighbor can
+pass on the path unchanged. The graph shows the neighbor separately rather
+than inserting it into `AS_PATH`.
+
+You can also trace a prefix or IP address and select a routing table.
+A trace shows up to 500 matching routes. For a large origin, narrow the
+trace to a particular transit ASN or table.
+
+## RPKI
+
+An established RTR session can keep reporting the same serial for hours.
+Each feed shows the negotiated RTR version, serial and time since it last
+changed, alongside the IPv4 and IPv6 ROA counts.
+
+In **Adaptive**, the RPKI page follows `roa_check()` calls through named
+functions to the import filters and peers that use them. A call alone
+doesn’t tell you whether the filter drops invalid routes. Open the function
+to see what it returns. New RTR sessions use ROA tables already declared in
+your files.
+
+In **Native**, the [dry run](OPERATIONS.md#rpki) counts routes tagged
+`RPKI_INVALID` by policies in *log only* mode. Review the totals by table and
+inspect each prefix, source protocol and AS path before switching to
+*reject invalid*. You can restart an RTR session without restarting BGP.
+
+## Remote control
+
+Connect other birdy-ng instances to one panel with a token from each router.
+Switch routers to compare session state, run the same Looking Glass query
+or trace a path from another point in the network.
+
+On a writable target, you can review its redacted diff, apply the candidate
+and confirm or roll back the change from the central panel. The target checks
+the candidate hash against the preview and writes its own files. If you
+switch routers while a form is open, birdy-ng refuses to send the change
+to the new selection.
+
+For an Adaptive peer with its own neighbor address, you can also stage a
+new IPv4 or IPv6 address remotely. Adopting a configuration and switching
+modes are local operations.
+
+> [!IMPORTANT]
+> Set `--read-only` on each router you want to monitor without granting
+> write access. Running the central panel read-only still lets it send
+> commands to writable targets. Protect their tokens accordingly.
+
+## Apply and rollback
+
+[Changes](screenshots/changes-dark1.png) shows the file diff, the result of
+`bird -p` and any live BGP sessions the candidate would remove. In this
+Adaptive draft, deleting the filter removes 12 lines from
+`bgp.d/sessions.conf`. The other three files stay untouched.
+
+On apply, birdy-ng backs up the affected configuration, writes the candidate
+and asks the running daemon to check it. BIRD then loads it with a rollback
+timer. **You have 60 seconds by default to confirm.** If the change cuts off
+your access, BIRD reverts on its own.
+
+During the countdown, check the routes you expected to change. The panel
+flags sessions that were established before the apply and have since gone
+down. You can roll back immediately rather than wait for the timer.
+
+With a soft reload, birdy-ng requests a route refresh so new filters also
+affect existing routes. It reports peers that couldn’t be refreshed.
+Apply history records the outcome. Native can reapply a stored configuration;
+Adaptive history records the change but can’t rebuild your source files.
+
+## Monitoring
+
+The dashboard separates BGP sessions from infrastructure protocols. Open a
+peer to compare channel counters with its route history and the raw BIRD
+output. If imports dropped while the session stayed up, the timeline puts
+prefix-limit events and configuration changes next to each other, including
+who made the change.
+
+- [Alerts](OPERATIONS.md#alerts) can send prefix drops, flaps, BIRD outages and
+  remote instance failures to different destinations via Slack, Discord,
+  SMTP or JSON webhooks.
+- [BMP stations](OPERATIONS.md#bmp-monitoring) stream pre-policy and post-policy
+  routes to a collector. Prometheus can scrape [`/metrics`](SECURITY.md#ip-allow-list-and-metrics)
+  once you restrict the access list.
+- [`/healthz`](OPERATIONS.md#metrics-and-health) reports when birdy-ng
+  last polled BIRD and whether it could reach the daemon.
+
+## Labs
+
+[Check a copy of your router configuration](LABS.md) with its original
+include paths, then test a policy change from both sides of a BGP session.
+The guide also covers the planned small and mesh labs for Docker Compose
+and Podman.

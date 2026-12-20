@@ -1,3 +1,9 @@
+<div align="center">
+
+[Home](README.md) · [Installation](docs/USAGE.md#3-installing-birdy-ng) · [User guide](docs/USAGE.md) · [Features](docs/FEATURES.md) · [Labs](docs/LABS.md) · [Secure deployment](docs/SECURITY.md)
+
+</div>
+
 # Contributing to birdy-ng
 
 Thanks for your interest. birdy-ng is a personal project released in the hope it is useful to

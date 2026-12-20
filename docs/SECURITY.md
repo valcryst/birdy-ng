@@ -1,3 +1,9 @@
+<div align="center">
+
+[Home](../README.md) · [Installation](USAGE.md#3-installing-birdy-ng) · [User guide](USAGE.md) · [Features](FEATURES.md) · [Labs](LABS.md) · Secure deployment
+
+</div>
+
 # Secure deployment
 
 - [Network access and HTTPS](#network-access-and-https)
@@ -56,6 +62,10 @@ The peer form leaves existing passwords blank, and config diffs mask them.
 
 ## Read-only mode and audit log
 
-Start birdy-ng with `--read-only` to view live state without granting it write
-access through the UI. The timeline's audit log records operator actions such
-as peer and policy edits, applies, and rollbacks, with the account that made them.
+Start birdy-ng with `--read-only` on each router you want to monitor without
+allowing changes to BIRD. This also blocks writes from other panels to that
+router. It does not stop the local panel from issuing commands to a writable
+[remote router](OPERATIONS.md#remote-control).
+
+The timeline records the account behind each peer or policy edit, apply
+and rollback.

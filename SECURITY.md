@@ -1,3 +1,9 @@
+<div align="center">
+
+[Home](README.md) · [Installation](docs/USAGE.md#3-installing-birdy-ng) · [User guide](docs/USAGE.md) · [Features](docs/FEATURES.md) · [Labs](docs/LABS.md) · [Secure deployment](docs/SECURITY.md)
+
+</div>
+
 # Security Policy
 
 birdy-ng is beta software that manages BGP (a router's control plane) and its database
