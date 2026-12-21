@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 	"github.com/valcryst/birdy-ng/internal/configmap"
 	birdconf "github.com/valcryst/birdy-ng/internal/render"
 )
@@ -25,7 +26,7 @@ type adaptivePolicyEditView struct {
 	FamilyLabel   string
 	Structured    bool
 	PendingCreate bool
-	Rule          *adaptivePolicyRuleEdit
+	Rule          *functionRules
 	Filter        *adaptiveFilterEdit
 	FilterScope   string
 	Notice        string
@@ -50,10 +51,6 @@ func (v adaptivePolicyEditView) NameField() string {
 		return v.Name
 	}
 	return v.FilterName
-}
-
-func (v adaptivePolicyEditView) CalledFunctions() []adaptivePolicyFunction {
-	return calledFunctions(v.block.Body, v.functionSources)
 }
 
 func (v adaptivePolicyEditView) filterRenamed() bool {
@@ -124,7 +121,7 @@ func (s *Server) filterEdit(v adaptivePolicyFormView) adaptivePolicyEditView {
 	return e
 }
 
-func (v adaptiveFunctionFormView) policyEdit() adaptivePolicyEditView {
+func (s *Server) functionEdit(v adaptiveFunctionFormView) adaptivePolicyEditView {
 	form := adaptivePolicyFormView{
 		Active: v.Active, Name: v.Name, File: v.File, Body: v.Body, ReadOnly: v.ReadOnly,
 		Flash: v.Flash, Err: v.Err, Errs: v.Errs, Why: v.Why, CanSave: v.CanSave, DraftView: v.DraftView,
@@ -132,6 +129,9 @@ func (v adaptiveFunctionFormView) policyEdit() adaptivePolicyEditView {
 	}
 	block := adaptiveBuilderBlock{Name: v.Name, Body: v.Body, Signature: v.Signature, Callable: true}
 	e := v.editSource.newEdit(form, block, v.Block)
+	if e.Err == "" && v.Block != "" {
+		s.loadFunctionRules(&e, v.editSource)
+	}
 	e.PendingCreate = v.PendingCreate
 	e.change = func(body, _ string) (configmap.Draft, adaptiveDraftMerge, func(int64) string) {
 		change := updateAdaptiveFunctionBody(&v, body)
@@ -178,17 +178,8 @@ func (source adaptivePolicyEditSource) newEdit(form adaptivePolicyFormView, bloc
 		return v
 	}
 
-	// The policy renderer models parameterless bool functions only; rule fields keep other signatures intact.
-	if !block.Callable || strings.Join(strings.Fields(block.Signature), "") == strings.Join(strings.Fields(birdconf.StructuredFunctionSignature), "") {
+	if !block.Callable {
 		v.loadStructuredEdit(source, form.File)
-	}
-	if !v.Structured && block.Callable {
-		rule, err := newAdaptivePolicyRuleEdit(block)
-		if err != nil {
-			v.Notice = "This body could not be split into editable rules. Use BIRD code to change it."
-		} else {
-			v.Rule = &rule
-		}
 	}
 	return v
 }
@@ -233,16 +224,7 @@ func (v *adaptivePolicyEditView) readPolicyEdit(form url.Values) (string, error)
 		return body, err
 	}
 	if v.Rule != nil {
-		posted, body, err := v.Rule.applyPostedValues(form)
-		v.Rule = &posted
-		if errors.Is(err, errAdaptivePolicyRuleInvalid) {
-			for _, field := range posted.Fields() {
-				if field.Error != "" {
-					v.Errs[field.Key] = field.Error
-				}
-			}
-		}
-		return body, err
+		return v.Rule.postedBody(form, v.block.Body)
 	}
 	v.Errs, v.problems = map[string]string{}, nil
 	policy := v.readBuilderPolicy(form)
@@ -266,16 +248,6 @@ func (v *adaptivePolicyEditView) readPolicyEdit(form url.Values) (string, error)
 	return body, nil
 }
 
-func (v adaptivePolicyEditView) editedBlock(body string) string {
-	if body == v.block.Body {
-		return v.ExistingCode
-	}
-	if v.Callable {
-		return configmap.FunctionBlockText(v.BlockName, v.block.Signature, body)
-	}
-	return birdconf.MaskPasswords(configmap.FilterBlockText(v.BlockName, body))
-}
-
 func (s *Server) renderAdaptivePolicyEdit(w http.ResponseWriter, v adaptivePolicyEditView) {
 	render(w, s.log, "adaptive_policy_edit.html", v)
 }
@@ -296,8 +268,10 @@ func (s *Server) stageAdaptivePolicyEdit(w http.ResponseWriter, r *http.Request,
 		s.flashRedirect(w, r, v.ListPath, "The form changed nothing on "+v.BlockName+"; nothing was saved.", false)
 		return
 	}
-	if v.Callable {
-		v.Preview = v.editedBlock(body)
+	if v.Rule != nil && body == birdconf.MaskPasswords(body) {
+		if projected, err := projectFunctionRules(body); err == nil {
+			v.Rule.Body = projected
+		}
 	}
 	change, merge, audit := v.change(body, v.FilterName)
 	staged, outcome, err := s.stagedConfigChange(change, merge, &shown)
@@ -344,7 +318,9 @@ func (s *Server) adaptivePolicyEditPreview(callable bool) http.HandlerFunc {
 		if callable {
 			var form adaptiveFunctionFormView
 			form, err = s.adaptiveFunctionForm(r.PathValue("name"), "")
-			v = form.policyEdit()
+			if err == nil {
+				v = s.functionEdit(form)
+			}
 		} else {
 			var form adaptivePolicyFormView
 			form, err = s.adaptivePolicyForm(r.PathValue("name"), "")
@@ -369,30 +345,46 @@ func (s *Server) adaptivePolicyEditPreview(callable bool) http.HandlerFunc {
 			writeJSON(w, previewResp{Err: err.Error(), Fields: v.Errs})
 			return
 		}
-		if v.Filter != nil {
-			preview := v.ExistingCode
-			if body != v.block.Body || v.filterRenamed() {
-				shown := v.DraftView
-				change, merge, _ := v.change(body, v.FilterName)
-				staged, outcome, err := s.stagedConfigChange(change, merge, &shown)
-				if err != nil {
-					s.log.Error("build filter preview", "error", err)
-					writeJSON(w, previewResp{Err: "Could not build the filter preview."})
-					return
-				}
-				if stagedConfigRefused(outcome) {
-					writeJSON(w, previewResp{Err: adaptiveOutcomeText(outcome)})
-					return
-				}
-				if refusal := s.requiredCandidateCheck(r.Context(), staged, "the filter"); refusal != "" {
-					writeJSON(w, previewResp{Err: refusal})
-					return
-				}
-				preview = filterCandidateBlock(staged.candidate.parsed.Files, v.FilterName)
-			}
-			writeJSON(w, previewResp{Preview: preview, File: v.PreviewFile})
+		if body == v.block.Body && !v.filterRenamed() {
+			writeJSON(w, previewResp{Preview: v.ExistingCode, File: v.PreviewFile})
 			return
 		}
-		writeJSON(w, previewResp{Preview: v.editedBlock(body)})
+		shown := v.DraftView
+		change, merge, _ := v.change(body, v.FilterName)
+		staged, outcome, err := s.stagedConfigChange(change, merge, &shown)
+		kind := v.blockKind()
+		if err != nil {
+			s.log.Error("build policy preview", "kind", kind, "error", err)
+			writeJSON(w, previewResp{Err: "Could not build the " + kind + " preview."})
+			return
+		}
+		if stagedConfigRefused(outcome) {
+			writeJSON(w, previewResp{Err: adaptiveOutcomeText(outcome)})
+			return
+		}
+		if refusal := s.requiredCandidateCheck(r.Context(), staged, "the "+kind); refusal != "" {
+			writeJSON(w, previewResp{Err: refusal})
+			return
+		}
+		files := staged.candidate.parsed.Files
+		if callable {
+			writeJSON(w, previewResp{Preview: functionCandidateBlock(files, v.BlockName)})
+			return
+		}
+		writeJSON(w, previewResp{Preview: filterCandidateBlock(files, v.FilterName), File: v.PreviewFile})
 	}
+}
+
+func functionCandidateBlock(files []*birdcfg.File, name string) string {
+	parsed := &birdcfg.ParsedConfig{Files: files}
+	for _, function := range configmap.ProjectConfig(parsed).Functions {
+		if function.Name == name {
+			src, node, ok := chainNodeAt(parsed, function.Span)
+			if ok {
+				return birdconf.MaskPasswords(src[node.Span.Start.Offset:node.Span.End.Offset])
+			}
+			break
+		}
+	}
+	return ""
 }

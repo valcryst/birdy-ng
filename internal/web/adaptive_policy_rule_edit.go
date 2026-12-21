@@ -3,289 +3,370 @@ package web
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
-	"strconv"
+	"sort"
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/configmap"
+	birdconf "github.com/valcryst/birdy-ng/internal/render"
 )
 
-const adaptivePolicyRuleDigestKey = "ruleDigest"
-
-const adaptivePolicyRuleFieldPrefix = "ruleField"
-
-// Filter and function bodies share a command grammar.
-const (
-	adaptivePolicyRuleWrapHead = "filter rule_body {\n"
-	adaptivePolicyRuleWrapTail = "\n}\n"
-)
-
-var (
-	errAdaptivePolicyRuleUnparsable = errors.New("the body cannot be split into rule fields")
-	errAdaptivePolicyRuleStale      = errors.New("the rule fields no longer match the stored body")
-	errAdaptivePolicyRuleInvalid    = errors.New("the rule fields are invalid")
-)
-
-type adaptivePolicyRuleKind string
-
-const (
-	adaptivePolicyRuleCondition   adaptivePolicyRuleKind = "condition"
-	adaptivePolicyRuleReturnValue adaptivePolicyRuleKind = "return"
-	adaptivePolicyRuleStatement   adaptivePolicyRuleKind = "statement"
-)
-
-// Verbatim pieces never round-trip through the form, so comments and separators survive unchanged.
-type adaptivePolicyRulePart struct {
-	Text    string
-	IsField bool
-
-	Key    string
-	Label  string
-	Kind   adaptivePolicyRuleKind
-	Branch string
-	Depth  int
-	Value  string
-	Error  string
-
-	original string
+type functionRules struct {
+	Digest  string
+	Body    functionRuleList
+	Bool    bool
+	Tables  []string
+	Symbols []string
 }
 
-func (p adaptivePolicyRulePart) Multiline() bool {
-	return p.Kind == adaptivePolicyRuleStatement || strings.ContainsAny(p.Value, "\r\n")
+type functionRuleList struct {
+	Rows              []functionRule
+	Open, Tail, Close string
+	Braced            bool
 }
 
-type adaptivePolicyRuleEdit struct {
-	Name      string
-	Signature string
-	Digest    string
-	Parts     []adaptivePolicyRulePart
+type functionRule struct {
+	Kind, Before, Trailing string
+	Fields                 *functionRuleFields  `json:",omitempty"`
+	Terms                  []functionRuleFields `json:",omitempty"`
+	Join                   string               `json:",omitempty"`
+	Body, Else             *functionRuleList    `json:",omitempty"`
+	ElsePrefix             string               `json:",omitempty"`
 }
 
-func (e adaptivePolicyRuleEdit) Fields() []adaptivePolicyRulePart {
-	var fields []adaptivePolicyRulePart
-	for _, part := range e.Parts {
-		if part.IsField {
-			fields = append(fields, part)
-		}
-	}
-	return fields
+// Parts surround editable operands, keeping spelling and comments outside them.
+type functionRuleFields struct {
+	Kind          string
+	Values, Parts []string
 }
 
-func (e adaptivePolicyRuleEdit) Body() string {
-	var body strings.Builder
-	for _, part := range e.Parts {
-		if part.IsField {
-			body.WriteString(part.Value)
-		} else {
-			body.WriteString(part.Text)
-		}
-	}
-	return body.String()
+func (e functionRules) JSON() (string, error) {
+	data, err := json.Marshal(e)
+	return string(data), err
 }
 
-func newAdaptivePolicyRuleEdit(block adaptiveBuilderBlock) (adaptivePolicyRuleEdit, error) {
-	parts, err := splitAdaptivePolicyRuleBody(block.Body)
-	if err != nil {
-		return adaptivePolicyRuleEdit{}, fmt.Errorf("split rule fields of %s: %w", block.Name, err)
-	}
-	edit := adaptivePolicyRuleEdit{
-		Name: block.Name, Signature: block.Signature,
-		Digest: adaptivePolicyRuleDigest(block.Body), Parts: parts,
-	}
-	if len(edit.Fields()) == 0 {
-		return adaptivePolicyRuleEdit{}, fmt.Errorf("split rule fields of %s: %w: the body has no statement", block.Name, errAdaptivePolicyRuleUnparsable)
-	}
-	return edit, nil
-}
-
-func (e adaptivePolicyRuleEdit) applyPostedValues(form url.Values) (adaptivePolicyRuleEdit, string, error) {
-	if form.Get(adaptivePolicyRuleDigestKey) != e.Digest {
-		return e, "", fmt.Errorf("apply rule fields of %s: %w: the body changed since the form was opened", e.Name, errAdaptivePolicyRuleStale)
-	}
-	posted := e
-	posted.Parts = append([]adaptivePolicyRulePart(nil), e.Parts...)
-	if err := posted.readPostedValues(form); err != nil {
-		return posted, "", err
-	}
-	if err := posted.checkSameStructure(); err != nil {
-		return posted, "", err
-	}
-	return posted, posted.Body(), nil
-}
-
-func (e *adaptivePolicyRuleEdit) readPostedValues(form url.Values) error {
-	invalid := 0
-	for i := range e.Parts {
-		part := &e.Parts[i]
-		if !part.IsField {
-			continue
-		}
-		values, ok := form[part.Key]
-		if !ok || len(values) != 1 {
-			return fmt.Errorf("apply rule fields of %s: %w: expected one value for %s", e.Name, errAdaptivePolicyRuleStale, part.Key)
-		}
-		// Browsers normalize textarea line breaks to CRLF regardless of the stored line endings.
-		value := strings.ReplaceAll(values[0], "\r\n", "\n")
-		if value == strings.ReplaceAll(part.original, "\r\n", "\n") {
-			continue
-		}
-		value = strings.TrimSpace(value)
-		part.Value, part.Error = value, ""
-		if value == "" {
-			part.Error = "This field cannot be empty."
-			invalid++
-		}
-	}
-	if invalid > 0 {
-		return fmt.Errorf("apply rule fields of %s: %w: %d empty fields", e.Name, errAdaptivePolicyRuleInvalid, invalid)
-	}
-	return nil
-}
-
-// A field must not add statements or swallow adjacent syntax.
-func (e *adaptivePolicyRuleEdit) checkSameStructure() error {
-	body := e.Body()
-	parts, err := splitAdaptivePolicyRuleBody(body)
-	if err == nil && sameAdaptivePolicyRuleLayout(e.Parts, parts) {
-		return nil
-	}
-	reason := "the edited fields no longer read back as the same conditions, values and statements"
-	if err != nil {
-		reason = err.Error()
-	}
-	if changed := e.changedFieldIndexes(); len(changed) == 1 {
-		e.Parts[changed[0]].Error = "This value must stay one " + string(e.Parts[changed[0]].Kind) + "."
-	}
-	return fmt.Errorf("apply rule fields of %s: %w: %s", e.Name, errAdaptivePolicyRuleInvalid, reason)
-}
-
-func (e adaptivePolicyRuleEdit) changedFieldIndexes() []int {
-	var changed []int
-	for i, part := range e.Parts {
-		if part.IsField && part.Value != part.original {
-			changed = append(changed, i)
-		}
-	}
-	return changed
-}
-
-func sameAdaptivePolicyRuleLayout(want, have []adaptivePolicyRulePart) bool {
-	if len(want) != len(have) {
-		return false
-	}
-	for i := range want {
-		a, b := want[i], have[i]
-		if a.IsField != b.IsField || a.Text != b.Text || a.Kind != b.Kind || a.Branch != b.Branch || a.Depth != b.Depth {
-			return false
-		}
-	}
-	return true
-}
-
-func adaptivePolicyRuleDigest(body string) string {
+func functionBodyDigest(body string) string {
 	sum := sha256.Sum256([]byte(body))
 	return hex.EncodeToString(sum[:])
 }
 
-func splitAdaptivePolicyRuleBody(body string) ([]adaptivePolicyRulePart, error) {
-	source := adaptivePolicyRuleWrapHead + body + adaptivePolicyRuleWrapTail
-	file, diagnostics := birdcfg.ParseFile("rule_body", source)
-	if len(diagnostics) > 0 {
-		return nil, fmt.Errorf("%w: %s", errAdaptivePolicyRuleUnparsable, diagnostics[0])
+func (e functionRules) postedBody(form url.Values, original string) (string, error) {
+	if form.Get("functionDigest") != e.Digest {
+		return "", errors.New("The function body changed. Reload the page before editing.")
 	}
-	if len(file.Nodes) != 1 || file.Nodes[0].Kind != birdcfg.NodeFilter {
-		return nil, fmt.Errorf("%w: the body does not read as one block", errAdaptivePolicyRuleUnparsable)
+	if !form.Has("functionBody") {
+		return "", errors.New("The function builder did not submit a body. Reload the page before editing.")
 	}
-	walker := adaptivePolicyRuleWalker{source: source, cursor: len(adaptivePolicyRuleWrapHead), limit: len(source) - len(adaptivePolicyRuleWrapTail)}
-	walker.statements(file.Nodes[0].Body, "", 0)
-	return walker.finish()
+	body := strings.ReplaceAll(form.Get("functionBody"), "\r\n", "\n")
+	if body == strings.ReplaceAll(original, "\r\n", "\n") {
+		return original, nil
+	}
+	if len(body) > maxRawConfig {
+		return "", errors.New("The generated function exceeds the config editor’s size limit.")
+	}
+	return configmap.TrimFilterBody(body), nil
 }
 
-type adaptivePolicyRuleWalker struct {
-	source string
-	cursor int
-	limit  int
-	fields int
-	parts  []adaptivePolicyRulePart
-	err    error
-}
-
-func (w *adaptivePolicyRuleWalker) finish() ([]adaptivePolicyRulePart, error) {
-	if w.err != nil {
-		return nil, w.err
+func projectFunctionRules(body string) (functionRuleList, error) {
+	const head = "function builder_body() {\n"
+	src := head + body + "\n}"
+	file, diagnostics := birdcfg.ParseFile("function body", src)
+	if len(diagnostics) != 0 {
+		return functionRuleList{}, fmt.Errorf("%s", diagnostics[0])
 	}
-	w.addVerbatim(w.limit)
-	return w.parts, nil
-}
-
-func (w *adaptivePolicyRuleWalker) addVerbatim(end int) {
-	if end > w.cursor {
-		w.parts = append(w.parts, adaptivePolicyRulePart{Text: w.source[w.cursor:end]})
-		w.cursor = end
+	if len(file.Nodes) != 1 || file.Nodes[0].Kind != birdcfg.NodeFunction {
+		return functionRuleList{}, errors.New("expected one function body")
 	}
+	tokens, _ := birdcfg.LexConfigText("function body", src)
+	p := functionRuleProjector{src, tokens}
+	return p.list(file.Nodes[0].Body, len(head), len(head)+len(body)), nil
 }
 
-func (w *adaptivePolicyRuleWalker) addField(start, end int, kind adaptivePolicyRuleKind, branch string, depth int) {
-	if w.err != nil {
+func (s *Server) loadFunctionRules(v *adaptivePolicyEditView, source adaptivePolicyEditSource) {
+	v.ExistingCode = birdconf.MaskPasswords(v.ExistingCode)
+	v.Preview = v.ExistingCode
+	if !v.CanSave {
 		return
 	}
-	if start < w.cursor || end <= start || end > w.limit {
-		w.err = fmt.Errorf("%w: the span %d-%d is out of order", errAdaptivePolicyRuleUnparsable, start, end)
+	if v.block.Body != birdconf.MaskPasswords(v.block.Body) {
+		v.Notice = "This function contains masked values and cannot be edited in the builder."
 		return
 	}
-	w.addVerbatim(start)
-	value := w.source[start:end]
-	w.parts = append(w.parts, adaptivePolicyRulePart{
-		IsField: true, Key: adaptivePolicyRuleFieldPrefix + strconv.Itoa(w.fields), Label: adaptivePolicyRuleLabel(kind),
-		Kind: kind, Branch: branch, Depth: depth, Value: value, original: value,
-	})
-	w.fields++
-	w.cursor = end
-}
-
-func adaptivePolicyRuleLabel(kind adaptivePolicyRuleKind) string {
-	switch kind {
-	case adaptivePolicyRuleCondition:
-		return "If condition"
-	case adaptivePolicyRuleReturnValue:
-		return "Return value"
+	body, err := projectFunctionRules(v.block.Body)
+	if err != nil {
+		v.Notice = "This function could not be opened in the builder. Use BIRD code to edit it."
+		return
 	}
-	return "Statement"
+	e := &functionRules{Digest: functionBodyDigest(v.block.Body), Body: body}
+	signature, _ := (configmap.Function{Signature: v.block.Signature}).ParsedSignature()
+	e.Bool = signature.ReturnType == "bool"
+	parsed := source.config.parsed
+	if !draftStagesNothing(source.pending) {
+		candidate, blockers, err := s.adaptiveEdits(parsed, source.pending)
+		if err == nil && len(blockers) == 0 {
+			parsed = &birdcfg.ParsedConfig{Files: candidate.parsed.Files, Root: candidate.parsed.Files[0]}
+		}
+	}
+	projection := configmap.ProjectConfig(parsed)
+	order := newReadOrder(parsed.Files)
+	for _, function := range projection.Functions {
+		if function.Name != v.BlockName {
+			continue
+		}
+		if pos, ok := order.at(function.Span); ok {
+			for _, table := range configmap.TableDeclarations(parsed) {
+				if (table.Family == "roa4" || table.Family == "roa6") && order.before(table.Span, pos) {
+					e.Tables = append(e.Tables, table.Name)
+				}
+			}
+			for _, f := range projection.Functions {
+				if f.CallableBool() && order.before(f.Span, pos) {
+					e.Symbols = append(e.Symbols, f.Name+"()")
+				}
+			}
+			for _, set := range projection.PrefixSets {
+				if order.before(set.Span, pos) {
+					e.Symbols = append(e.Symbols, "net ~ "+set.Name)
+				}
+			}
+		}
+		break
+	}
+	sort.Strings(e.Symbols)
+	v.Rule = e
 }
 
-func (w *adaptivePolicyRuleWalker) statement(node *birdcfg.Node, branch string, depth int) {
-	switch {
-	case node.Kind == birdcfg.NodeIf && node.Expr != nil:
-		span := node.Expr.ExprSpan()
-		w.addField(span.Start.Offset, span.End.Offset, adaptivePolicyRuleCondition, branch, depth)
-		w.statements(node.Body, "then", depth+1)
-		w.statements(node.Else, "else", depth+1)
-	case node.Kind == birdcfg.NodeReturn && node.Expr != nil:
-		span := node.Expr.ExprSpan()
-		w.addField(span.Start.Offset, span.End.Offset, adaptivePolicyRuleReturnValue, branch, depth)
-	case node.Kind == birdcfg.NodeBlock && node.Braced && len(node.Head) == 0:
-		w.statements(node.Body, branch, depth)
+type functionRuleProjector struct {
+	src    string
+	tokens []birdcfg.Token
+}
+
+func (p functionRuleProjector) token(at int) int {
+	return sort.Search(len(p.tokens), func(i int) bool { return p.tokens[i].Span.Start.Offset >= at })
+}
+
+func (p functionRuleProjector) start(i int) int { return p.tokens[i].Span.Start.Offset }
+func (p functionRuleProjector) end(i int) int   { return p.tokens[i].Span.End.Offset }
+
+func (p functionRuleProjector) list(nodes []*birdcfg.Node, lo, hi int) functionRuleList {
+	list := functionRuleList{Rows: make([]functionRule, 0, len(nodes))}
+	for _, n := range nodes {
+		r := p.rule(n)
+		r.Before = list.afterPrevious(p.src[lo:n.Span.Start.Offset])
+		lo = n.Span.End.Offset
+		list.Rows = append(list.Rows, r)
+	}
+	list.Tail = list.afterPrevious(p.src[lo:hi])
+	return list
+}
+
+func (l *functionRuleList) afterPrevious(gap string) string {
+	if len(l.Rows) == 0 || !strings.HasPrefix(strings.TrimLeft(gap, " \t"), "#") {
+		return gap
+	}
+	end := strings.IndexAny(gap, "\r\n")
+	if end < 0 {
+		end = len(gap)
+	}
+	l.Rows[len(l.Rows)-1].Trailing = gap[:end]
+	return gap[end:]
+}
+
+func (p functionRuleProjector) branch(nodes []*birdcfg.Node, at int, braced bool) (*functionRuleList, int) {
+	first := p.token(at)
+	if !braced {
+		if len(nodes) == 0 {
+			return &functionRuleList{}, at
+		}
+		end := nodes[len(nodes)-1].Span.End.Offset
+		list := p.list(nodes, p.start(first), end)
+		list.Open = p.src[at:p.start(first)]
+		return &list, end
+	}
+	lo := p.end(first)
+	end := lo
+	if len(nodes) > 0 {
+		end = nodes[len(nodes)-1].Span.End.Offset
+	}
+	last := p.token(end)
+	list := p.list(nodes, lo, p.start(last))
+	list.Open, list.Close, list.Braced = p.src[at:lo], p.tokens[last].Text, true
+	return &list, p.end(last)
+}
+
+func (p functionRuleProjector) fields(kind string, lo, hi int, spans ...birdcfg.Span) *functionRuleFields {
+	f := &functionRuleFields{Kind: kind}
+	for _, s := range spans {
+		f.Parts = append(f.Parts, p.src[lo:s.Start.Offset])
+		f.Values = append(f.Values, p.src[s.Start.Offset:s.End.Offset])
+		lo = s.End.Offset
+	}
+	f.Parts = append(f.Parts, p.src[lo:hi])
+	return f
+}
+
+func (p functionRuleProjector) rule(n *birdcfg.Node) functionRule {
+	lo, hi := n.Span.Start.Offset, n.Span.End.Offset
+	r := functionRule{}
+	switch n.Kind {
+	case birdcfg.NodeIf:
+		r.Kind = "if"
+		expr := n.Expr.ExprSpan()
+		r.Fields = p.fields("expression", lo, p.end(p.token(expr.End.Offset)), expr)
+		r.Terms, r.Join = p.conditions(n.Expr)
+		var end int
+		r.Body, end = p.branch(n.Body, p.end(p.token(expr.End.Offset)), n.Braced)
+		if n.ElseBraced || len(n.Else) > 0 {
+			keyword := p.end(p.token(end))
+			r.ElsePrefix = p.src[end:keyword]
+			r.Else, _ = p.branch(n.Else, keyword, n.ElseBraced)
+		}
+	case birdcfg.NodeCase:
+		r.Kind = "case"
+		expr := n.Expr.ExprSpan()
+		r.Fields = p.fields("expression", lo, expr.End.Offset, expr)
+		if call, ok := n.Expr.(*birdcfg.ExprCall); ok && (len(call.Args) == 1 || len(call.Args) == 3) {
+			if name, ok := call.Callee.(*birdcfg.ExprIdent); ok && name.Name == "roa_check" {
+				spans := make([]birdcfg.Span, len(call.Args))
+				for i, arg := range call.Args {
+					spans[i] = arg.ExprSpan()
+				}
+				r.Fields = p.fields("roa", lo, expr.End.Offset, spans...)
+			}
+		}
+		r.Body, _ = p.branch(n.Body, expr.End.Offset, true)
+	case birdcfg.NodeCaseArm:
+		colon := n.Head[len(n.Head)-1].Span
+		r.Kind = "else"
+		if n.Expr != nil {
+			r.Kind = "match"
+			span := n.Head[0].Span
+			span.End = n.Head[len(n.Head)-2].Span.End
+			r.Fields = p.fields("match", lo, colon.End.Offset, span)
+		} else {
+			r.Fields = p.fields("else", lo, colon.End.Offset)
+		}
+		r.Body, _ = p.branch(n.Body, colon.End.Offset, n.Braced)
+	case birdcfg.NodeFor:
+		r.Kind = "for"
+		iterator := n.Head[len(n.Head)-1].Span
+		expr := n.Expr.ExprSpan()
+		do := p.end(p.token(expr.End.Offset))
+		spans := []birdcfg.Span{iterator, expr}
+		if len(n.Head) > 2 {
+			typ := n.Head[1].Span
+			typ.End = n.Head[len(n.Head)-2].Span.End
+			spans = append([]birdcfg.Span{typ}, spans...)
+		}
+		r.Fields = p.fields("for", lo, do, spans...)
+		r.Body, _ = p.branch(n.Body, do, n.Braced)
+	case birdcfg.NodeBlock:
+		if len(n.Head) != 0 {
+			r.Kind, r.Fields = p.action(n)
+			break
+		}
+		r.Kind = "block"
+		r.Body, _ = p.branch(n.Body, lo, true)
+	case birdcfg.NodeReturn:
+		r.Kind = "return"
+		if n.Expr != nil {
+			r.Fields = p.fields("return", lo, hi, n.Expr.ExprSpan())
+		} else {
+			r.Fields = p.fields("return", lo, hi)
+		}
 	default:
-		start, end := w.statementText(node)
-		w.addField(start, end, adaptivePolicyRuleStatement, branch, depth)
+		r.Kind, r.Fields = p.action(n)
 	}
+	return r
 }
 
-func (w *adaptivePolicyRuleWalker) statements(nodes []*birdcfg.Node, branch string, depth int) {
-	for _, node := range nodes {
-		w.statement(node, branch, depth)
+func (p functionRuleProjector) action(n *birdcfg.Node) (string, *functionRuleFields) {
+	lo, hi := n.Span.Start.Offset, n.Span.End.Offset
+	if len(n.Head) > 0 {
+		switch kind := n.Head[0].Text; kind {
+		case "print", "printn", "error", "accept", "reject":
+			var spans []birdcfg.Span
+			if n.Expr != nil {
+				spans = append(spans, n.Expr.ExprSpan())
+			} else if len(n.Head) > 1 {
+				span := n.Head[1].Span
+				span.End = n.Head[len(n.Head)-1].Span.End
+				spans = append(spans, span)
+			}
+			return kind, p.fields(kind, lo, hi, spans...)
+		}
 	}
+	if len(n.Head) > 1 {
+		name := n.Head[len(n.Head)-1].Span
+		typ := n.Head[0].Span
+		typ.End = n.Head[len(n.Head)-2].Span.End
+		spans := []birdcfg.Span{typ, name}
+		if n.Expr != nil {
+			spans = append(spans, n.Expr.ExprSpan())
+		}
+		return "declare", p.fields("declare", lo, hi, spans...)
+	}
+	if binary, ok := n.Expr.(*birdcfg.ExprBinary); ok && binary.Op == "=" {
+		return "assign", p.fields("assign", lo, hi, binary.Left.ExprSpan(), binary.Right.ExprSpan())
+	}
+	if call, ok := n.Expr.(*birdcfg.ExprCall); ok && len(call.Args) == 1 {
+		arg := call.Args[0].ExprSpan()
+		if name, ok := call.Callee.(*birdcfg.ExprIdent); ok && name.Name == "unset" {
+			return "unset", p.fields("unset", lo, hi, arg)
+		}
+		if method, ok := call.Callee.(*birdcfg.ExprMember); ok {
+			if attr, ok := method.Object.(*birdcfg.ExprIdent); ok {
+				if attr.Name == "bgp_path" && method.Name == "prepend" {
+					return "prepend", p.fields("prepend", lo, hi, arg)
+				}
+				kind := map[string]string{"bgp_community": "standard", "bgp_ext_community": "extended", "bgp_large_community": "large"}[attr.Name]
+				if kind != "" && (method.Name == "add" || method.Name == "delete") {
+					kind = method.Name + "-" + kind
+					return kind, p.fields(kind, lo, hi, call.Args[0].ExprSpan())
+				}
+			}
+		}
+	}
+	return "custom", p.fields("custom", lo, hi, n.Span)
 }
 
-func (w *adaptivePolicyRuleWalker) statementText(node *birdcfg.Node) (int, int) {
-	start, end := node.Span.Start.Offset, node.Span.End.Offset
-	if end > start && end <= len(w.source) && w.source[end-1] == ';' {
-		end--
+func (p functionRuleProjector) conditions(expr birdcfg.Expr) ([]functionRuleFields, string) {
+	span := expr.ExprSpan()
+	root := expr
+	for group, ok := root.(*birdcfg.ExprGroup); ok; group, ok = root.(*birdcfg.ExprGroup) {
+		root = group.Inner
 	}
-	for end > start && strings.ContainsRune(" \t\r\n", rune(w.source[end-1])) {
-		end--
+	join := ""
+	if binary, ok := root.(*birdcfg.ExprBinary); ok && (binary.Op == "||" || binary.Op == "&&") {
+		join = binary.Op
 	}
-	return start, end
+	var terms []functionRuleFields
+	var visit func(birdcfg.Expr)
+	visit = func(term birdcfg.Expr) {
+		if b, ok := term.(*birdcfg.ExprBinary); ok && b.Op == join {
+			visit(b.Left)
+			visit(b.Right)
+			return
+		}
+		termSpan := term.ExprSpan()
+		if b, ok := term.(*birdcfg.ExprBinary); ok && b.Op == "=" {
+			l, ident := b.Left.(*birdcfg.ExprIdent)
+			r, literal := b.Right.(*birdcfg.ExprLiteral)
+			if ident && l.Name == "net" && literal && r.Kind == birdcfg.TokenPrefix {
+				terms = append(terms, *p.fields("prefix", termSpan.Start.Offset, termSpan.End.Offset, r.ExprSpan()))
+				return
+			}
+		}
+		terms = append(terms, *p.fields("expression", termSpan.Start.Offset, termSpan.End.Offset, termSpan))
+	}
+	// Keep comments between operands or around groups attached to their full expression.
+	if text := p.src[span.Start.Offset:span.End.Offset]; strings.Contains(text, "/*") || strings.Contains(text, "#") {
+		root, join = expr, ""
+	}
+	visit(root)
+	return terms, join
 }

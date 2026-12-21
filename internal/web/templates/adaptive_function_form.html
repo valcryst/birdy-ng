@@ -11,7 +11,7 @@
 		{{template "topbar" .}}
 		<div class="page">
 			<div class="page-top">
-				<span class="page-eyebrow">{{if .IsNew}}New function{{else}}Edit function{{end}}</span>
+				{{if .IsNew}}<span class="page-eyebrow">New function</span>{{end}}
 				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/policies?tab=functions">Functions</a><span class="sep">/</span><span class="current mono">{{if .IsNew}}new function{{else}}{{.Name}}{{end}}</span></div>
 			</div>
 			<div class="page-header">
@@ -115,7 +115,7 @@
 						</div>
 					</div>
 					{{end}}
-					{{template "adaptive-called-functions" .CalledFunctions}}
+					{{if .IsNew}}{{template "adaptive-called-functions" .CalledFunctions}}{{end}}
 				</div>
 			</div>
 			</form>

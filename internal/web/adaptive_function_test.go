@@ -42,7 +42,7 @@ func deleteStagedFunction(t *testing.T, env *testEnv, name string) *httptest.Res
 		url.Values{"draftView": {shownDraftView(t, env, "/policies/functions/"+name+"/edit")}})
 }
 
-func TestAdaptiveFunctionEditFormKeepsTheHeadAndShowsCalledFunctions(t *testing.T) {
+func TestAdaptiveFunctionEditKeepsTheHeadWithoutListingCalledFunctions(t *testing.T) {
 	env := functionEnv(t)
 
 	page := env.do(t, "GET", "/policies/functions/pick/edit?mode=code", nil).Body.String()
@@ -62,9 +62,66 @@ func TestAdaptiveFunctionEditFormKeepsTheHeadAndShowsCalledFunctions(t *testing.
 	writeAdaptiveFile(t, env.confPath, strings.Replace(adaptiveFunctionConf,
 		"function unused() -> bool { return false; }", "function unused() -> bool { return pick(2, net); }", 1))
 	adoptValidAdaptiveConfig(t, env)
-	page = env.do(t, "GET", "/policies/functions/unused/edit", nil).Body.String()
-	if !strings.Contains(page, "<summary") || !strings.Contains(page, "function pick(int a; prefix p) -&gt; bool") {
-		t.Error("the edit form should show the definition of a function the body calls")
+	for _, mode := range []string{"", "?mode=code"} {
+		page = env.do(t, "GET", "/policies/functions/unused/edit"+mode, nil).Body.String()
+		if strings.Contains(page, "Called functions") || strings.Contains(page, "function pick(int a; prefix p) -&gt; bool") {
+			t.Errorf("the %q edit form repeats a called function definition", mode)
+		}
+	}
+}
+
+func TestAdaptiveFunctionEditChecksAndStagesCaseArms(t *testing.T) {
+	env := functionEnv(t)
+	bird := os.Getenv("BIRDY_TEST_BIRD_BINARY")
+	if bird != "" {
+		env.srv.birdBinary = bird
+	}
+	const path = "/policies/functions/invalid_roa/edit"
+	const function = `roa6 table r6;
+function invalid_roa() -> bool {
+  case roa_check(r6, net, bgp_path.last_nonaggregated) {
+    ROA_VALID: {
+      # mark a valid route
+      bgp_ext_community.add((unknown 0x4300, 0, 0));
+      return false;
+    }
+    ROA_INVALID: return true;
+    else: return false;
+  }
+}
+`
+	original := strings.Replace(adaptiveFunctionConf, "filter orphan_export", function+"filter orphan_export", 1)
+	writeAdaptiveFile(t, env.confPath, original)
+	adoptValidAdaptiveConfig(t, env)
+	v, err := env.srv.adaptiveFunctionForm("invalid_roa", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const edited = "ROA_INVALID: return false;"
+	body := strings.Replace(v.Body, "ROA_INVALID: return true;", edited+"\n    ROA_UNKNOWN: return true;", 1)
+	form := functionEditFormFromPage(t, env, path, body)
+	if res := policyEditPreview(t, env, path, form); res.Err != "" || !strings.Contains(res.Preview, edited) || !strings.Contains(res.Preview, "# mark a valid route") {
+		t.Fatalf("preview = %+v, want the edited arm and the unchanged comment", res)
+	}
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Fatalf("preview left a draft (found=%v, err=%v)", ok, err)
+	}
+	if bird != "" {
+		bad := cloneAdaptivePolicyEditForm(form)
+		bad.Set("functionBody", strings.Replace(body, edited, "ROA_INVALID: return 42;", 1))
+		if res := policyEditPreview(t, env, path, bad); res.Err == "" || res.Preview != "" {
+			t.Fatalf("BIRD accepted the wrong return type: %+v", res)
+		}
+	}
+	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "stage the edited case arm")
+	changes := storedDraft(t, env).Changes.Functions
+	if len(changes) != 1 || changes[0].Name != "invalid_roa" || changes[0].Signature != nil ||
+		!strings.Contains(*changes[0].Body, edited) || !strings.Contains(*changes[0].Body, "ROA_UNKNOWN: return true;") ||
+		!strings.Contains(*changes[0].Body, "# mark a valid route") {
+		t.Fatalf("unexpected function draft: %+v", changes)
+	}
+	if got := readAdaptiveFile(t, env.confPath); got != original {
+		t.Fatal("EDIT wrote the source config instead of only staging a draft")
 	}
 }
 

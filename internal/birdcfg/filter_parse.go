@@ -8,13 +8,18 @@ func (p *configParser) parseFilterCommand() *Node {
 		return p.parseFilterCase()
 	case "return":
 		return p.parseFilterReturn()
+	case "for":
+		return p.parseFilterFor()
 	case "accept", "reject":
-		return p.parseFilterExit()
-	case "error", "print", "printn", "for":
+		return p.parseFilterOutput()
+	case "error", "print", "printn":
 		return p.parseWordStatement(blockContext{kind: kindFilter})
 	}
 	if isSymbol(p.peek(), "{") {
 		return p.parseBracedCommand()
+	}
+	if p.filterDeclarationWords() > 1 {
+		return p.parseFilterDeclaration()
 	}
 	return p.parseExpressionCommand()
 }
@@ -29,6 +34,48 @@ func (p *configParser) parseExpressionCommand() *Node {
 	return p.endCommand(node)
 }
 
+func (p *configParser) filterDeclarationWords() int {
+	for i := 0; ; i++ {
+		t := p.peekAt(i)
+		if t.Kind != TokenIdentifier && t.Kind != TokenKeyword {
+			return i
+		}
+	}
+}
+
+func (p *configParser) parseFilterDeclaration() *Node {
+	node := p.newNode(NodeStatement, p.peek())
+	for range p.filterDeclarationWords() {
+		node.Head = append(node.Head, p.next())
+	}
+	if p.acceptSymbol("=") {
+		node.Expr = p.parseExpr(0)
+	}
+	return p.endCommand(node)
+}
+
+func (p *configParser) parseFilterFor() *Node {
+	keyword := p.next()
+	node := p.newNode(NodeFor, keyword)
+	node.Head = []Token{keyword}
+	for p.peek().Text != "in" && (p.peek().Kind == TokenIdentifier || p.peek().Kind == TokenKeyword) {
+		node.Head = append(node.Head, p.next())
+	}
+	if len(node.Head) < 2 || !p.acceptWord("in") {
+		p.report(p.peek().Span, `syntax error: expected an iterator followed by "in"`)
+		p.skipToCommandEnd()
+		return p.finishNode(node)
+	}
+	node.Expr = p.parseExpr(0)
+	if !p.acceptWord("do") {
+		p.report(p.peek().Span, `syntax error: expected "do", found `+describeToken(p.peek()))
+		p.skipToCommandEnd()
+		return p.finishNode(node)
+	}
+	node.Body, node.Braced = p.parseBranch()
+	return p.finishNode(node)
+}
+
 func (p *configParser) parseBracedCommand() *Node {
 	open := p.next()
 	node := p.newNode(NodeBlock, open)
@@ -37,13 +84,24 @@ func (p *configParser) parseBracedCommand() *Node {
 	return p.finishNode(node)
 }
 
-// Both take an optional explanation that BIRD shows in the log and in birdc.
-func (p *configParser) parseFilterExit() *Node {
+func (p *configParser) parseFilterOutput() *Node {
 	keyword := p.next()
 	node := p.newNode(NodeStatement, keyword)
 	node.Head = []Token{keyword}
 	if !atCommandEnd(p.peek()) {
 		node.Expr = p.parseExpr(0)
+		if node.Expr != nil && p.acceptSymbol(",") {
+			items := []Expr{node.Expr}
+			for {
+				if arg := p.parseExpr(0); arg != nil {
+					items = append(items, arg)
+				}
+				if !p.acceptSymbol(",") {
+					break
+				}
+			}
+			node.Expr = &ExprTuple{exprBase: exprBase{Span: p.spanBetween(items[0].ExprSpan(), items[len(items)-1].ExprSpan())}, Items: items}
+		}
 	}
 	return p.endCommand(node)
 }
@@ -71,7 +129,7 @@ func (p *configParser) parseFilterIf() *Node {
 		return p.finishNode(node)
 	}
 	node.Body, node.Braced = p.parseBranch()
-	if p.peek().Text == "else" {
+	if p.peek().Text == "else" && !isSymbol(p.peekAt(1), ":") {
 		p.next()
 		node.Else, node.ElseBraced = p.parseBranch()
 	}
@@ -135,7 +193,10 @@ func (p *configParser) parseCaseArm() *Node {
 	if first.Text == "else" {
 		p.next()
 	} else {
-		arm.Expr = p.parseExpr(0)
+		arm.Expr = p.parseSetItem()
+		for p.acceptSymbol(",") {
+			p.parseSetItem()
+		}
 	}
 	if _, ok := p.expectSymbol(":", "after a case label"); !ok {
 		p.skipToCommandEnd()

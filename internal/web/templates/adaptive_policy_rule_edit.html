@@ -1,13 +1,12 @@
-{{define "adaptive-policy-rule-fields"}}
-<div class="rule-fields">
-	<input type="hidden" name="ruleDigest" value="{{.Digest}}">
-	{{if .Signature}}<div class="hint">Signature, kept as it is: <code class="mono">{{.Name}}{{.Signature}}</code></div>{{end}}
-	{{range .Fields}}
-	<div class="field" style="margin-left: {{.Depth}}rem">
-		<label for="{{.Key}}">{{.Label}}{{with .Branch}} <span class="badge">{{.}}</span>{{end}}</label>
-		{{if .Multiline}}<textarea id="{{.Key}}" name="{{.Key}}" rows="1" class="mono" spellcheck="false" required>{{.Value}}</textarea>{{else}}<input type="text" id="{{.Key}}" name="{{.Key}}" class="mono" value="{{.Value}}" autocomplete="off" spellcheck="false" required>{{end}}
-		{{with .Error}}<div class="field-error">{{.}}</div>{{end}}
-	</div>
-	{{end}}
+{{define "adaptive-function-rules"}}
+<div class="rules function-rules" data-function-rules="{{.JSON}}">
+	<input type="hidden" name="functionDigest" value="{{.Digest}}">
+	<input type="hidden" name="functionBody" disabled>
+	<template data-icon="up">{{template "chain-arrow-up"}}</template>
+	<template data-icon="down">{{template "chain-arrow-down"}}</template>
+	<template data-icon="remove">{{template "chain-remove"}}</template>
+	<template data-icon="add">{{template "icon-plus"}}</template>
+	<div data-function-content></div>
+	<noscript><p class="hint">The builder requires JavaScript. Use BIRD code to edit this function.</p></noscript>
 </div>
 {{end}}

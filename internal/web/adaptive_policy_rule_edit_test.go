@@ -1,212 +1,111 @@
 package web
 
 import (
-	"errors"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 )
 
-const ruleEditCommentedBody = `	# keep own space out
-	if net = 192.0.2.0/24 || is_ownas_net6() then reject; /* trailing note */
-	# local pref for the rest
-	if is_v6_rpki_invalid() then reject; else bgp_local_pref = 200;
-	accept;`
-
-func ruleEditValues(t *testing.T, block adaptiveBuilderBlock, overrides map[string]string) url.Values {
-	t.Helper()
-	edit, err := newAdaptivePolicyRuleEdit(block)
+func TestFunctionRulesProjectsConditionsAndActions(t *testing.T) {
+	const body = `
+  # The match and its return are one rule.
+  if ( net = 192.0.2.0/24 || net = 203.0.113.128/27 ) then return true;
+  return false;`
+	list, err := projectFunctionRules(body)
 	if err != nil {
-		t.Fatalf("newAdaptivePolicyRuleEdit(%s) = %v", block.Name, err)
+		t.Fatal(err)
 	}
-	form := url.Values{adaptivePolicyRuleDigestKey: {edit.Digest}}
-	for _, field := range edit.Fields() {
-		form.Set(field.Key, field.Value)
+	if len(list.Rows) != 2 || list.Rows[0].Kind != "if" || list.Rows[1].Kind != "return" {
+		t.Fatalf("rows = %+v", list.Rows)
 	}
-	for key, value := range overrides {
-		form.Set(key, value)
+	row := list.Rows[0]
+	if row.Join != "||" || len(row.Terms) != 2 || row.Terms[0].Kind != "prefix" || row.Terms[1].Values[0] != "203.0.113.128/27" {
+		t.Fatalf("condition projection = %+v", row)
 	}
-	return form
-}
-
-func TestAdaptivePolicyRuleEditSplitsScreenshotBodies(t *testing.T) {
-	tests := []struct {
-		name string
-		body string
-		want []string
-	}{
-		{
-			name: "if with condition and reject",
-			body: "\tif net = 198.51.100.0/24 || is_ownas_net6() then reject;",
-			want: []string{"condition:net = 198.51.100.0/24 || is_ownas_net6()", "statement:reject"},
-		},
-		{
-			name: "if then reject else assignment",
-			body: "\tif is_v6_rpki_invalid() then reject; else bgp_local_pref = 200;",
-			want: []string{"condition:is_v6_rpki_invalid()", "statement:reject", "statement:bgp_local_pref = 200"},
-		},
-		{
-			name: "if returns true then return false",
-			body: "\tif net = 198.51.100.0/24 then return true;\n\treturn false;",
-			want: []string{"condition:net = 198.51.100.0/24", "return:true", "return:false"},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			edit, err := newAdaptivePolicyRuleEdit(adaptiveBuilderBlock{Name: "f", Body: tt.body})
-			if err != nil {
-				t.Fatalf("newAdaptivePolicyRuleEdit() = %v", err)
-			}
-			var got []string
-			for _, field := range edit.Fields() {
-				got = append(got, string(field.Kind)+":"+field.Value)
-			}
-			if strings.Join(got, "|") != strings.Join(tt.want, "|") {
-				t.Errorf("fields = %q, want %q", got, tt.want)
-			}
-			if edit.Body() != tt.body {
-				t.Errorf("Body() = %q, want the stored body %q", edit.Body(), tt.body)
-			}
-		})
+	if row.Fields.Values[0] != "( net = 192.0.2.0/24 || net = 203.0.113.128/27 )" ||
+		row.Body.Braced || row.Body.Rows[0].Fields.Values[0] != "true" || !strings.Contains(row.Before, "# The match") {
+		t.Fatalf("source projection = %+v %+v", row, row.Body)
 	}
 }
 
-func TestAdaptivePolicyRuleEditKeepsCommentsSignatureAndKeywordsVerbatim(t *testing.T) {
-	block := adaptiveBuilderBlock{
-		Name: "is_bogon", Callable: true, Signature: "(prefix p) -> bool", Body: ruleEditCommentedBody,
-	}
-	edit, err := newAdaptivePolicyRuleEdit(block)
+func TestFunctionRulesProjectsCasesAndPreservesTrivia(t *testing.T) {
+	const body = `
+  case roa_check(r6, net, bgp_path.last_nonaggregated) {
+    ROA_VALID: {
+      /* marker */
+      bgp_ext_community.add((unknown 0x4300, 0, 0));
+      return false;
+    }
+    ROA_INVALID, ROA_UNKNOWN: return true;
+    else: { return false; }
+    # after arms
+  }`
+	list, err := projectFunctionRules(body)
 	if err != nil {
-		t.Fatalf("newAdaptivePolicyRuleEdit() = %v", err)
+		t.Fatal(err)
 	}
-	if edit.Signature != "(prefix p) -> bool" {
-		t.Errorf("Signature = %q, want the stored signature", edit.Signature)
+	row := list.Rows[0]
+	if row.Kind != "case" || row.Fields.Kind != "roa" || !reflect.DeepEqual(row.Fields.Values, []string{"r6", "net", "bgp_path.last_nonaggregated"}) {
+		t.Fatalf("selector = %+v", row.Fields)
 	}
-	form := ruleEditValues(t, block, map[string]string{
-		"ruleField0": "net = 203.0.113.0/24 ||\r\nis_ownas_net6()",
-		"ruleField4": "bgp_local_pref = 300",
-	})
-	_, body, err := edit.applyPostedValues(form)
-	if err != nil {
-		t.Fatalf("applyPostedValues() = %v", err)
+	arms := row.Body.Rows
+	if len(arms) != 3 || arms[1].Fields.Values[0] != "ROA_INVALID, ROA_UNKNOWN" || arms[2].Kind != "else" ||
+		!strings.Contains(row.Body.Tail, "# after arms") {
+		t.Fatalf("arms = %+v", row.Body)
 	}
-	want := strings.NewReplacer("192.0.2.0/24 || is_ownas_net6()", "203.0.113.0/24 ||\nis_ownas_net6()", "bgp_local_pref = 200", "bgp_local_pref = 300").Replace(ruleEditCommentedBody)
-	if body != want {
-		t.Errorf("body = %q, want %q", body, want)
+	add := arms[0].Body.Rows[0]
+	if add.Kind != "add-extended" || add.Fields.Values[0] != "(unknown 0x4300, 0, 0)" || !strings.Contains(add.Before, "/* marker */") {
+		t.Fatalf("action = %+v, fields = %+v", add, add.Fields)
 	}
 }
 
-func TestAdaptivePolicyRuleEditUnchangedFormReproducesBodyBytes(t *testing.T) {
-	block := adaptiveBuilderBlock{Name: "f", Body: ruleEditCommentedBody + "\n"}
-	edit, err := newAdaptivePolicyRuleEdit(block)
+func TestFunctionRulesProjectsScopesAndNonBooleanExpressions(t *testing.T) {
+	const body = `
+  int count = 0;
+  clist seen = -empty-;
+  for int asn in bgp_path do {
+    if (asn = 1 || (asn = 2 && count = 3)) then { int count = 1; } else count = count + 1;
+  }
+  case count {
+    0, 2..4: return 7;
+    else: return count;
+  }`
+	list, err := projectFunctionRules(body)
 	if err != nil {
-		t.Fatalf("newAdaptivePolicyRuleEdit() = %v", err)
+		t.Fatal(err)
 	}
-	_, body, err := edit.applyPostedValues(ruleEditValues(t, block, nil))
-	if err != nil {
-		t.Fatalf("applyPostedValues() = %v", err)
+	if len(list.Rows) != 4 || list.Rows[0].Kind != "declare" || list.Rows[2].Kind != "for" || list.Rows[3].Fields.Kind != "expression" {
+		t.Fatalf("rows = %+v", list.Rows)
 	}
-	if body != block.Body {
-		t.Errorf("body = %q, want the stored body unchanged", body)
+	loop := list.Rows[2]
+	if !reflect.DeepEqual(loop.Fields.Values, []string{"int", "asn", "bgp_path"}) {
+		t.Fatalf("loop controls = %+v", loop.Fields)
+	}
+	rule := loop.Body.Rows[0]
+	if len(rule.Terms) != 2 || rule.Terms[1].Values[0] != "(asn = 2 && count = 3)" ||
+		rule.Body.Rows[0].Kind != "declare" || rule.Else.Rows[0].Kind != "assign" {
+		t.Fatalf("nested rule = %+v", rule)
+	}
+	arms := list.Rows[3].Body.Rows
+	if arms[0].Fields.Values[0] != "0, 2..4" || arms[1].Body.Rows[0].Fields.Values[0] != "count" {
+		t.Fatalf("non-ROA arms = %+v", arms)
 	}
 }
 
-func TestAdaptivePolicyRuleEditSplitsNestedBranchesAndCase(t *testing.T) {
-	body := "\tif a then {\n\t\tif b then return 1; else return 2;\n\t} else if c then reject \"why\";\n\tcase net.type {\n\t\tNET_IP4: accept;\n\t}"
-	edit, err := newAdaptivePolicyRuleEdit(adaptiveBuilderBlock{Name: "f", Body: body})
-	if err != nil {
-		t.Fatalf("newAdaptivePolicyRuleEdit() = %v", err)
+func TestFunctionBuilderRefusesMissingAndStalePost(t *testing.T) {
+	const original = "  return true;\r\n  # keep line endings"
+	edit := functionRules{Digest: functionBodyDigest(original)}
+	form := url.Values{"functionBody": {strings.ReplaceAll(original, "\r\n", "\n")}}
+	if _, err := edit.postedBody(form, original); err == nil {
+		t.Fatal("accepted missing digest")
 	}
-	var got []string
-	for _, field := range edit.Fields() {
-		got = append(got, field.Branch+":"+string(field.Kind)+":"+field.Value)
+	form.Set("functionDigest", edit.Digest)
+	if got, err := edit.postedBody(form, original); err != nil || got != original {
+		t.Fatalf("unchanged body = %q, err = %v", got, err)
 	}
-	want := []string{
-		":condition:a", "then:condition:b", "then:return:1", "else:return:2",
-		"else:condition:c", "then:statement:reject \"why\"", ":statement:case net.type {\n\t\tNET_IP4: accept;\n\t}",
-	}
-	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Errorf("fields = %q, want %q", got, want)
-	}
-}
-
-func TestAdaptivePolicyRuleEditRefusals(t *testing.T) {
-	block := adaptiveBuilderBlock{Name: "f", Body: "\tif net = 192.0.2.0/24 then reject;\n\treturn true;"}
-	tests := []struct {
-		name      string
-		overrides map[string]string
-		digest    *string
-		wantErr   error
-		wantField string
-	}{
-		{name: "empty condition", overrides: map[string]string{"ruleField0": "  "}, wantErr: errAdaptivePolicyRuleInvalid, wantField: "ruleField0"},
-		{name: "condition swallows the then keyword", overrides: map[string]string{"ruleField0": "net = 192.0.2.0/24 # x"}, wantErr: errAdaptivePolicyRuleInvalid, wantField: "ruleField0"},
-		{name: "statement becomes two", overrides: map[string]string{"ruleField1": "accept; reject"}, wantErr: errAdaptivePolicyRuleInvalid, wantField: "ruleField1"},
-		{name: "value closes the block", overrides: map[string]string{"ruleField2": "true; }"}, wantErr: errAdaptivePolicyRuleInvalid, wantField: "ruleField2"},
-		{name: "digest of another body", digest: new(string), wantErr: errAdaptivePolicyRuleStale},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			edit, err := newAdaptivePolicyRuleEdit(block)
-			if err != nil {
-				t.Fatalf("newAdaptivePolicyRuleEdit() = %v", err)
-			}
-			form := ruleEditValues(t, block, tt.overrides)
-			if tt.digest != nil {
-				form.Set(adaptivePolicyRuleDigestKey, *tt.digest)
-			}
-			posted, body, err := edit.applyPostedValues(form)
-			if !errors.Is(err, tt.wantErr) || body != "" {
-				t.Fatalf("applyPostedValues() = (%q, %v), want an empty body and %v", body, err, tt.wantErr)
-			}
-			if tt.wantField == "" {
-				return
-			}
-			for _, field := range posted.Fields() {
-				if (field.Key == tt.wantField) != (field.Error != "") {
-					t.Errorf("field %s Error = %q, want an error only on %s", field.Key, field.Error, tt.wantField)
-				}
-			}
-		})
-	}
-}
-
-func TestAdaptivePolicyRuleEditRefusesBodyTheParserRejects(t *testing.T) {
-	for name, body := range map[string]string{
-		"missing then": "\tif a reject;",
-		"extra brace":  "\taccept;\n}\nfilter x {",
-		"empty":        "\t# only a comment\n",
-	} {
-		t.Run(name, func(t *testing.T) {
-			if _, err := newAdaptivePolicyRuleEdit(adaptiveBuilderBlock{Name: "f", Body: body}); err == nil {
-				t.Errorf("newAdaptivePolicyRuleEdit(%q) = nil, want an error", body)
-			}
-		})
-	}
-}
-
-func TestAdaptivePolicyRuleEditPartialRendersFieldsAndSignature(t *testing.T) {
-	edit, err := newAdaptivePolicyRuleEdit(adaptiveBuilderBlock{
-		Name: "is_bogon", Signature: "(prefix p) -> bool", Callable: true,
-		Body: "\t# keep\n\tif net = 192.0.2.0/24 then return true;\n\treturn false;",
-	})
-	if err != nil {
-		t.Fatalf("newAdaptivePolicyRuleEdit() = %v", err)
-	}
-	var out strings.Builder
-	if err := tmpl.ExecuteTemplate(&out, "adaptive-policy-rule-fields", edit); err != nil {
-		t.Fatalf("ExecuteTemplate() = %v", err)
-	}
-	html := out.String()
-	for _, want := range []string{
-		`name="ruleDigest" value="` + edit.Digest + `"`,
-		`name="ruleField0" class="mono" value="net = 192.0.2.0/24"`,
-		`name="ruleField1" class="mono" value="true"`,
-		`name="ruleField2" class="mono" value="false"`,
-		`is_bogon(prefix p) -&gt; bool`,
-	} {
-		if !strings.Contains(html, want) {
-			t.Errorf("partial lacks %q in:\n%s", want, html)
-		}
+	form.Del("functionBody")
+	if _, err := edit.postedBody(form, original); err == nil {
+		t.Fatal("accepted missing body")
 	}
 }

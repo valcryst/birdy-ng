@@ -74,7 +74,7 @@ func (s *Server) handleAdaptiveFunctionForm(w http.ResponseWriter, r *http.Reque
 	}
 	v.Flash = s.flashMsg(w, r)
 	if !v.IsNew && r.URL.Query().Get("mode") != "code" {
-		s.renderAdaptivePolicyEdit(w, v.policyEdit())
+		s.renderAdaptivePolicyEdit(w, s.functionEdit(v))
 		return
 	}
 	render(w, s.log, "adaptive_function_form.html", v)
@@ -109,7 +109,7 @@ func (s *Server) handleAdaptiveFunctionSave(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if !v.IsNew && r.PostForm.Get("policyBuilder") == "1" {
-		s.stageAdaptivePolicyEdit(w, r, v.policyEdit(), shown)
+		s.stageAdaptivePolicyEdit(w, r, s.functionEdit(v), shown)
 		return
 	}
 	change, unchanged, valid := adaptiveFunctionChangeFromForm(r, &v)

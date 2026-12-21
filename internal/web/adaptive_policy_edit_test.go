@@ -37,7 +37,6 @@ type adaptivePolicyEditCase struct {
 	editPath string
 	create   string
 	createIn url.Values
-	change   url.Values
 	marker   string
 	callable bool
 }
@@ -47,26 +46,22 @@ func adaptivePolicyEditCases(file string) []adaptivePolicyEditCase {
 		"policyBuilder": {"1"}, "direction": {"import"}, "name": {"EDIT_FN"}, "file": {file},
 		"familyV4": {"on"}, "maxAsPathLen": {"64"},
 	}
-	changed := func(form url.Values, key, value string) url.Values {
-		next := cloneAdaptivePolicyEditForm(form)
-		next.Set(key, value)
-		return next
-	}
 	return []adaptivePolicyEditCase{
 		{name: "import filter", block: "EDIT_IN", editPath: "/policies/EDIT_IN/edit", create: adaptiveFilterNewPath,
 			createIn: url.Values{"name": {"EDIT_IN"}, "file": {file}}, marker: "bgp_path.len > 50"},
 		{name: "export filter", block: "EDIT_OUT", editPath: "/policies/EDIT_OUT/edit", create: adaptiveFilterNewPath,
 			createIn: url.Values{"name": {"EDIT_OUT"}, "file": {file}}, marker: "bgp_community.add((65000, 2))"},
 		{name: "function", block: "EDIT_FN_v4", editPath: "/policies/functions/EDIT_FN_v4/edit", create: functionBuilderPath,
-			createIn: functionForm, change: changed(functionForm, "maxAsPathLen", "50"), marker: "bgp_path.len > 50", callable: true},
+			createIn: functionForm, marker: "bgp_path.len > 50", callable: true},
 	}
 }
 
 func stageAdaptivePolicyEditCases(t *testing.T, env *testEnv, cases []adaptivePolicyEditCase) {
 	t.Helper()
 	for _, tc := range cases {
-		form := tc.editForm(false)
+		form := tc.createIn
 		if !tc.callable {
+			form = tc.editForm(t, env, false)
 			form.Del("policyBuilder")
 			form.Set("name", tc.createIn.Get("name"))
 			form.Set("file", tc.createIn.Get("file"))
@@ -94,27 +89,30 @@ func assertAdaptivePolicyEditBuilder(t *testing.T, env *testEnv, tc adaptivePoli
 	page := rec.Body.String()
 	mode, field := "chain", "filter_default_action"
 	if tc.callable {
-		mode, field = "structured", "maxAsPathLen"
+		mode, field = "rules", "functionBody"
 	}
 	for _, want := range []string{`name="editMode" value="` + mode + `"`, `name="policyBuilder"`, `name="` + field + `"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("%s edit page lacks %q", tc.name, want)
 		}
 	}
-	if strings.Contains(page, `name="ruleDigest"`) {
-		t.Errorf("%s edit page offers rule fields instead of the builder", tc.name)
+	if tc.callable && strings.Contains(page, `name="maxAsPathLen"`) {
+		t.Error("function EDIT still offers filter preset controls")
 	}
 }
 
-func (tc adaptivePolicyEditCase) editForm(changed bool) url.Values {
+func (tc adaptivePolicyEditCase) editForm(t *testing.T, env *testEnv, changed bool) url.Values {
+	t.Helper()
 	if tc.callable {
-		form := tc.createIn
-		if changed {
-			form = tc.change
+		v, err := env.srv.adaptiveFunctionForm(tc.block, "")
+		if err != nil {
+			t.Fatal(err)
 		}
-		posted := cloneAdaptivePolicyEditForm(form)
-		posted.Set("editMode", "structured")
-		return posted
+		form := functionEditFormFromPage(t, env, tc.editPath, v.Body)
+		if changed {
+			form.Set("functionBody", strings.Replace(v.Body, "bgp_path.len > 64", tc.marker, 1))
+		}
+		return form
 	}
 	form := url.Values{"policyBuilder": {"1"}, "editMode": {"chain"}, "filter_default_action": {"accept"}}
 	if tc.name == "import filter" {
@@ -169,7 +167,7 @@ func TestAdaptivePolicyEditOpensPendingBuilderBlocks(t *testing.T) {
 	}
 
 	tc := cases[0]
-	form := tc.editForm(true)
+	form := tc.editForm(t, env, true)
 	assertSeeOther(t, postAdaptiveForm(t, env, tc.editPath, form), "amend a pending filter")
 	changes := storedDraft(t, env).Changes
 	for _, change := range changes.Policies {
@@ -214,7 +212,7 @@ func TestAdaptivePolicyEditUnchangedBuilderRewritesNothing(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		form := tc.editForm(false)
+		form := tc.editForm(t, env, false)
 		rec := postAdaptiveForm(t, env, tc.editPath, form)
 		assertSeeOther(t, rec, "save the unchanged "+tc.name)
 		if flash := flashOf(rec); !strings.Contains(flash, "The form changed nothing on "+tc.block+"; nothing was saved.") {
@@ -242,7 +240,7 @@ func TestAdaptivePolicyEditStagesOnlyTheSelectedBody(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			form := tc.editForm(true)
+			form := tc.editForm(t, env, true)
 			rec := postAdaptiveForm(t, env, tc.editPath, form)
 			assertSeeOther(t, rec, "save the changed "+tc.name)
 			if flash := flashOf(rec); !strings.Contains(flash, "Staged a change to "+tc.block+" (draft revision ") {
@@ -278,26 +276,15 @@ func TestAdaptivePolicyEditStagesOnlyTheSelectedBody(t *testing.T) {
 	}
 }
 
-func ruleEditFormFromPage(t *testing.T, page string) url.Values {
+func functionEditFormFromPage(t *testing.T, env *testEnv, path, body string) url.Values {
 	t.Helper()
-	form := url.Values{}
-	digest := regexp.MustCompile(`name="ruleDigest" value="([^"]*)"`).FindStringSubmatch(page)
+	page := env.do(t, "GET", path, nil).Body.String()
+	digest := regexp.MustCompile(`name="functionDigest" value="([^"]*)"`).FindStringSubmatch(page)
 	if digest == nil {
-		t.Fatalf("the page offers no rule digest:\n%s", page)
+		t.Fatalf("the page offers no function builder:\n%s", page)
 	}
-	form.Set(adaptivePolicyRuleDigestKey, digest[1])
-	for _, pattern := range []*regexp.Regexp{
-		regexp.MustCompile(`<input type="text" id="[^"]*" name="(ruleField\d+)"[^>]*value="([^"]*)"`),
-		regexp.MustCompile(`<textarea id="[^"]*" name="(ruleField\d+)"[^>]*>([^<]*)</textarea>`),
-	} {
-		for _, match := range pattern.FindAllStringSubmatch(page, -1) {
-			form.Set(match[1], html.UnescapeString(match[2]))
-		}
-	}
-	if len(form) < 2 {
-		t.Fatalf("the page offers no rule fields:\n%s", page)
-	}
-	return form
+	return url.Values{"policyBuilder": {"1"}, "editMode": {"rules"},
+		"functionDigest": {digest[1]}, "functionBody": {body}, "draftView": {shownDraftView(t, env, path)}}
 }
 
 func policyEditPreview(t *testing.T, env *testEnv, path string, form url.Values) previewResp {
@@ -316,7 +303,7 @@ func TestAdaptivePolicyEditPreviewsOnlyTheSelectedBlock(t *testing.T) {
 	stageAdaptivePolicyEditCases(t, env, cases)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			form := tc.editForm(true)
+			form := tc.editForm(t, env, true)
 			form.Set("draftView", shownDraftView(t, env, tc.editPath))
 			res := policyEditPreview(t, env, tc.editPath, form)
 			if res.Err != "" || !strings.Contains(res.Preview, tc.block) || !strings.Contains(res.Preview, tc.marker) {
@@ -330,26 +317,22 @@ func TestAdaptivePolicyEditPreviewsOnlyTheSelectedBlock(t *testing.T) {
 	}
 }
 
-func TestAdaptivePolicyEditReportsInvalidParameterizedFunctionRule(t *testing.T) {
+func TestAdaptivePolicyEditRejectsBodyOutsideFunction(t *testing.T) {
 	env := functionEnv(t)
 	const path = "/policies/functions/pick/edit"
-	form := ruleEditFormFromPage(t, env.do(t, "GET", path, nil).Body.String())
-	form.Set("policyBuilder", "1")
-	form.Set("editMode", "rules")
-	form.Set("ruleField0", "")
-	form.Set("draftView", shownDraftView(t, env, path))
-	if res := policyEditPreview(t, env, path, form); res.Fields["ruleField0"] != "This field cannot be empty." {
-		t.Fatalf("preview fields = %+v, want an empty rule error", res.Fields)
+	form := functionEditFormFromPage(t, env, path, "return true; } function other() -> bool { return false;")
+	if res := policyEditPreview(t, env, path, form); res.Err == "" || res.Preview != "" {
+		t.Fatalf("preview = %+v, want a refusal", res)
 	}
-	if rec := env.do(t, "POST", path, form); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "This field cannot be empty.") {
-		t.Fatalf("save: code=%d, want the form with an empty rule error", rec.Code)
+	if rec := env.do(t, "POST", path, form); rec.Code != http.StatusOK {
+		t.Fatalf("save: code=%d, want the form back", rec.Code)
 	}
 	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
 		t.Fatalf("invalid rules left a draft (found=%v, err=%v)", ok, err)
 	}
 }
 
-func TestAdaptivePolicyEditHandWrittenBlocksUseRuleFieldsAndKeepComments(t *testing.T) {
+func TestAdaptivePolicyEditHandWrittenFunctionKeepsComments(t *testing.T) {
 	env := policyEnv(t)
 	writeAdaptiveFile(t, env.confPath, adaptivePolicyEditHandWrittenConf)
 	adoptValidAdaptiveConfig(t, env)
@@ -367,9 +350,11 @@ func TestAdaptivePolicyEditHandWrittenBlocksUseRuleFieldsAndKeepComments(t *test
 				t.Errorf("the rule builder hides the comment %q", tc.kept)
 			}
 
-			form := ruleEditFormFromPage(t, page)
-			form.Set("policyBuilder", "1")
-			form.Set("editMode", "rules")
+			v, err := env.srv.adaptiveFunctionForm("edge_check", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			form := functionEditFormFromPage(t, env, tc.path, v.Body)
 			unchanged := postAdaptiveForm(t, env, tc.path, cloneAdaptivePolicyEditForm(form))
 			if flash := flashOf(unchanged); !strings.Contains(flash, "nothing was saved") {
 				t.Fatalf("unchanged rule form: flash = %q, want nothing saved", flash)
@@ -378,11 +363,7 @@ func TestAdaptivePolicyEditHandWrittenBlocksUseRuleFieldsAndKeepComments(t *test
 				t.Fatalf("an unchanged rule form left a draft (found=%v, err=%v)", ok, err)
 			}
 
-			for key, values := range form {
-				if strings.HasPrefix(key, adaptivePolicyRuleFieldPrefix) && strings.Contains(values[0], tc.before) {
-					form.Set(key, strings.Replace(values[0], tc.before, tc.after, 1))
-				}
-			}
+			form.Set("functionBody", strings.Replace(v.Body, tc.before, tc.after, 1))
 			rec := postAdaptiveForm(t, env, tc.path, form)
 			assertSeeOther(t, rec, "stage the rule edit of "+tc.name)
 			changes := storedDraft(t, env).Changes
@@ -421,7 +402,7 @@ func TestAdaptivePolicyEditHandWrittenRawModeStaysUsable(t *testing.T) {
 					t.Errorf("the raw %s editor lacks %q", tc.name, want)
 				}
 			}
-			if strings.Contains(page, `name="ruleDigest"`) {
+			if strings.Contains(page, `data-function-rules=`) {
 				t.Errorf("the raw %s editor still shows rule fields", tc.name)
 			}
 

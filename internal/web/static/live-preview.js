@@ -15,6 +15,10 @@
 	var warnBox = document.querySelector("[data-preview-warnings]");
 	if (!body) return;
 	const keepCode = form.hasAttribute('data-preview-keep-code');
+	const reportValidity = form.hasAttribute('data-preview-validation');
+	function setValidity(valid) {
+		if (reportValidity) form.dispatchEvent(new CustomEvent('preview:validity', { detail: valid }));
+	}
 	const status = document.createElement('div');
 	const liveBadge = keepCode ? body.closest('.card').querySelector('.live-badge') : null;
 	if (keepCode) {
@@ -160,7 +164,7 @@
 	function run() {
 		if (inflight) inflight.abort();
 		var ticket = ++asked;
-		const hint = keepCode && !form.hasAttribute('data-preview-partial-rules') ? unfinishedRuleHint() : '';
+		const hint = form.dataset.previewMissing || (keepCode && !form.hasAttribute('data-preview-partial-rules') ? unfinishedRuleHint() : '');
 		if (hint) {
 			inflight = null;
 			showPreviewStatus(hint, true);
@@ -182,15 +186,18 @@
 				renderFields(data.fields);
 				renderCode(data);
 				renderWarnings(data.warnings);
+				setValidity(!data.err && !Object.keys(data.fields || {}).length);
 			})
 			.catch(function (e) {
 				if (ticket === asked) inflight = null;
 				if (e && e.name === "AbortError") return;
+				if (reportValidity && ticket === asked) showPreviewStatus('Could not check the preview. Edit a field to retry.', true);
 				// Leave the last good preview in place on a transient error.
 			});
 	}
 
 	function schedule() {
+		setValidity(false);
 		clearTimeout(timer);
 		if (inflight && keepCode) {
 			++asked;

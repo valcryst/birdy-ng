@@ -21,12 +21,12 @@
 			{{if .Why}}<div class="card panel-warning"><div class="card-body">{{.Why}}</div></div>{{end}}
 			{{if .Notice}}<div class="card"><div class="card-body">{{.Notice}}</div></div>{{end}}
 			{{if .ShowForm}}
-			<form method="post" action="{{.FormAction}}" data-preview-url="{{.PreviewURL}}" data-preview-keep-code data-editor{{if .FilterScope}} data-filter-scope="{{.FilterScope}}"{{end}}>
+			<form method="post" action="{{.FormAction}}" data-preview-url="{{.PreviewURL}}" data-preview-keep-code data-editor{{if .Rule}} data-preview-validation{{end}}{{if .FilterScope}} data-filter-scope="{{.FilterScope}}"{{end}}>
 				{{if not .IsNew}}<input type="hidden" name="policyBuilder" value="1">{{end}}
 				<input type="hidden" name="editMode" value="{{.BuilderMode}}">
 				<input type="hidden" name="draftView" value="{{.DraftView}}">
 			{{end}}
-			<div class="split{{if not .Callable}} split-chain-editor{{end}}">
+			<div class="split split-chain-editor">
 				<div>
 					{{if or .Filter (and .IsNew .CanSave)}}
 					<div class="card">
@@ -72,14 +72,14 @@
 					{{if .Structured}}
 					{{template "adaptive-policy-builder" .}}
 					{{else if .Rule}}
-					<div class="card">
-						<div class="card-header"><span class="card-title">Rules</span></div>
-						<div class="card-body">{{template "adaptive-policy-rule-fields" .Rule}}</div>
-					</div>
+					<details class="card collapse-card" open>
+						<summary class="card-header"><span class="card-title">Function rules</span></summary>
+						<div class="card-body">{{template "adaptive-function-rules" .Rule}}</div>
+					</details>
 					{{end}}
 					{{end}}
 					<div class="form-actions">
-						{{if .ShowForm}}<button type="submit" class="btn btn-primary">{{if .IsNew}}Stage filter{{else}}Stage change{{end}}</button>{{end}}
+						{{if .ShowForm}}<button type="submit" class="btn btn-primary"{{if .Rule}} data-function-stage disabled{{end}}>{{if .IsNew}}Stage filter{{else}}Stage change{{end}}</button>{{end}}
 						<a class="btn" href="{{.ListPath}}">{{if .ShowForm}}Cancel{{else}}Back{{end}}</a>
 					</div>
 				</div>
@@ -90,7 +90,6 @@
 						<div data-preview-body aria-live="polite">{{if .PreviewFile}}<div class="card-body"><span class="file-path mono">{{.PreviewFile}}</span></div>{{end}}{{if .Preview}}<pre class="code-block">{{.Preview}}</pre>{{end}}</div>
 					</div>
 					{{end}}
-					{{if .Callable}}{{template "adaptive-called-functions" .CalledFunctions}}{{end}}
 				</div>
 			</div>
 			{{if .ShowForm}}</form>{{end}}
@@ -101,7 +100,8 @@
 <script src="/static/chain-condition-search.js?v=3"></script>
 <script src="/static/chain-rules.js?v=9"></script>
 {{end}}
-<script src="/static/live-preview.js?v=dev-ui6"></script>
+{{if and .Rule .ShowForm}}<script src="/static/function-rules.js?v=3"></script>{{end}}
+<script src="/static/live-preview.js?v=dev-ui7"></script>
 <script src="/static/peer-form-accordion.js"></script>
 </body>
 </html>

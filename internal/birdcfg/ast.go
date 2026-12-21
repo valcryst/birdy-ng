@@ -20,6 +20,7 @@ const (
 	NodeCase
 	NodeCaseArm
 	NodeReturn
+	NodeFor
 )
 
 // Node spans exclude leading trivia but include the terminator, so a replacement can leave adjacent comments untouched.

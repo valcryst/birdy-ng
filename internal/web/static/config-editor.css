@@ -255,6 +255,88 @@
 .preview-note, .preview-status { font-size: var(--fs-xs); }
 .preview-status { white-space: pre-line; overflow-wrap: anywhere; }
 .filter-builder .rule-act .field-error { overflow-wrap: anywhere; }
+
+.function-rules .fn-row {
+	display: grid;
+	grid-template-columns: var(--rule-gutter) minmax(0, 1fr) minmax(0, 1.05fr) auto;
+	align-items: start;
+	gap: var(--space-1) var(--space-2);
+	padding-block: var(--space-2);
+	border-bottom: 1px solid var(--line-soft);
+}
+.function-rules .fn-row > .fn-controls { grid-column: 4; border-inline-start: 1px solid var(--line-soft); padding-inline-start: var(--space-1); }
+.fn-row > :is(.fn-selector, .fn-loop) { grid-column: 2 / 4; }
+.fn-row > :is(.fn-case-list, .fn-else), .fn-row:is([data-kind="for"], [data-kind="block"]) > .fn-actions { grid-column: 2 / -1; }
+.fn-case-list > .fn-row { grid-template-columns: var(--rule-gutter) minmax(7rem, 0.6fr) minmax(0, 1.4fr) auto; }
+.fn-case-list > .fn-row:has(+ .fn-footer) { border-bottom: 0; }
+.fn-case-list { border-top: 1px solid var(--line-soft); }
+.fn-case-list .fn-footer { margin-bottom: var(--space-1); }
+.fn-label { min-height: var(--rule-control); display: flex; align-items: center; font-weight: 500; }
+.fn-controls, .fn-footer, .fn-inline-add { display: flex; align-items: center; gap: var(--space-1); }
+.fn-inline-add { flex-wrap: wrap; }
+.fn-footer { flex-wrap: wrap; margin-top: var(--space-2); }
+.fn-controls { justify-content: end; }
+.fn-conditions, .fn-actions { display: grid; gap: var(--space-1); min-width: 0; }
+.fn-condition, .fn-action, .fn-command, .fn-fields, .fn-loop, .fn-match, .fn-selector, .fn-else {
+	display: flex;
+	align-items: start;
+	min-width: 0;
+	gap: var(--space-1) var(--space-2);
+}
+.fn-condition { display: grid; grid-template-columns: 3.25rem 6.25rem minmax(0, 1fr) var(--rule-control); }
+.fn-condition .fn-join { padding-inline-start: var(--space-1); }
+.fn-actions > select { justify-self: start; }
+.fn-action > .fn-command { flex: 1; }
+.fn-action > .fn-controls { gap: 0; }
+.fn-command > .fn-label { flex: 0 1 10.5rem; }
+.fn-command > :not(.fn-label) { flex: 1 1 10.5rem; }
+.fn-command > select { width: auto; flex: 0 1 8rem; }
+.fn-return:has(> select) { flex-wrap: nowrap; }
+.fn-return > select { min-width: 4.75rem; }
+.fn-selector > :not(.fn-label), .fn-match > :not(.fn-label), .fn-else > .fn-actions { flex: 1; min-width: 0; }
+.fn-fields, .fn-loop, .fn-command { flex-wrap: wrap; }
+.fn-fields > *, .fn-loop > input { flex: 1 1 8rem; }
+.fn-loop > input:not(:last-child) { flex: 0 1 7rem; }
+.fn-loop > input:last-child { flex-basis: 12rem; }
+.fn-case-fields > select { flex: 0 1 auto; width: auto; }
+.fn-case-fields > input { flex: 1 1 10rem; }
+.fn-roa { display: grid; gap: var(--space-1); }
+.fn-roa-controls, .fn-roa-operands, .fn-roa label {
+	display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2);
+}
+.fn-roa label { font-size: var(--fs-xs); }
+.fn-roa select { width: auto; }
+.fn-operand { display: grid; gap: var(--space-1); min-width: 0; }
+.function-rules :is(select, input, textarea) { min-width: 0; }
+.function-rules .mono { font-family: var(--font-mono); }
+.function-rules :is(select, textarea) { max-width: 100%; }
+.function-rules .fn-add-action { width: 8.5rem; }
+.fn-else > :first-child { min-width: 3.25rem; }
+.fn-else:has(> .fn-actions) { padding-top: var(--space-1); border-top: 1px solid var(--line-soft); }
+.fn-actions .fn-row { grid-template-columns: minmax(0, 1fr) auto; }
+.fn-actions .fn-row > .rule-number { display: none; }
+.fn-actions .fn-row > :not(.fn-controls, .rule-number) { grid-column: 1 / -1; }
+.fn-actions .fn-row > .fn-controls { grid-column: 2; grid-row: 1; }
+.fn-actions .fn-row > :first-child + :not(.fn-controls) { grid-column: 1; }
+@container (max-width: 46rem) {
+	.function-rules .fn-row {
+		grid-template-columns: var(--rule-gutter) minmax(0, 1fr) auto;
+	}
+	.function-rules .fn-row > .fn-controls { grid-column: 3; grid-row: 1; }
+	.fn-row > :nth-child(2) { grid-column: 2; }
+	.fn-row > :is(.fn-actions, .fn-command):nth-child(3) { grid-column: 2 / -1; }
+	.fn-actions .fn-row > :first-child + :not(.fn-controls) { grid-column: 1 / 3; }
+}
+@container (max-width: 29rem) {
+	.function-rules .fn-row > :not(.rule-number, .fn-controls) { grid-column: 1 / -1; }
+	.fn-row > .fn-match:nth-child(2) { grid-column: 2; grid-row: 1; }
+	.fn-selector { flex-wrap: wrap; }
+	.fn-condition { grid-template-columns: 3.25rem minmax(0, 1fr) var(--rule-control); }
+	.fn-condition > :nth-child(3) { grid-column: 1 / 3; grid-row: 2; }
+	.fn-condition > .icon-action { grid-column: 3; grid-row: 2; }
+	.fn-command:not(.fn-return) > .fn-label { flex-basis: 100%; min-height: auto; }
+	.fn-action > .fn-controls { align-self: end; }
+}
 .preview-note { color: var(--text-muted); }
 
 /* The diff scrolls itself: its rows are full-bleed tinted bands, so they must

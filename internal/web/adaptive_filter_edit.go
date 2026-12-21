@@ -11,7 +11,11 @@ import (
 	birdconf "github.com/valcryst/birdy-ng/internal/render"
 )
 
-const filterRulesPrefix = "filter"
+const (
+	filterRulesPrefix          = "filter"
+	adaptivePolicyRuleWrapHead = "filter rule_body {\n"
+	adaptivePolicyRuleWrapTail = "\n}\n"
+)
 
 type filterLogView struct {
 	Field      string

@@ -86,6 +86,11 @@ func (p *configParser) parseOperand() Expr {
 
 func (p *configParser) parsePrimary() Expr {
 	t := p.peek()
+	if isSymbol(t, "+") || isSymbol(t, "-") {
+		if empty := p.parseEmptyCollection(); empty != nil {
+			return empty
+		}
+	}
 	switch {
 	case isSymbol(t, "("):
 		return p.parseGroupOrTuple(false)
@@ -102,6 +107,33 @@ func (p *configParser) parsePrimary() Expr {
 		p.report(t.Span, "syntax error: expected an expression, found "+describeToken(t))
 		p.skipBrokenToken()
 		return nil
+	}
+}
+
+func (p *configParser) parseEmptyCollection() Expr {
+	start := p.peek()
+	width := 1
+	if start.Text == "-" {
+		for width < 3 && isSymbol(p.peekAt(width), "-") {
+			width++
+		}
+	}
+	if p.peekAt(width).Text != "empty" {
+		return nil
+	}
+	for i := 1; i <= width; i++ {
+		if !isSymbol(p.peekAt(width+i), start.Text) {
+			return nil
+		}
+	}
+	var end Token
+	for range 2*width + 1 {
+		end = p.next()
+	}
+	return &ExprLiteral{
+		exprBase: exprBase{Span: p.spanBetween(start.Span, end.Span)},
+		Kind:     start.Kind,
+		Text:     strings.Repeat(start.Text, width) + "empty" + strings.Repeat(start.Text, width),
 	}
 }
 
