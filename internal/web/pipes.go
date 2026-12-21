@@ -31,6 +31,7 @@ type pipePage struct {
 	Edit                               *pipeEditBuilder
 	pipeSource                         adaptiveConfig
 	pipePending                        configmap.Draft
+	pipePreviewPartial                 bool
 	Tables, Filters                    []string
 }
 
@@ -151,8 +152,6 @@ func (s *Server) loadPipeConfig(v *pipePage) {
 	v.DraftView = held.Status.ViewToken
 	v.CanWrite = !s.readOnly && v.Why == ""
 	v.pipeSource, v.pipePending = source, held.Pending
-	v.Tables = pipeTableChoices(configmap.TableDeclarations(source.parsed))
-	v.Filters = pipeFilterChoices(configmap.FilterChannelMarkers(source.parsed))
 	staged := make(map[string]configmap.PipeDraft, len(held.Pending.Pipes))
 	for _, change := range held.Pending.Pipes {
 		if change.Kind == configmap.ChangeCreate {
@@ -267,9 +266,9 @@ func (s *Server) handlePipeConfig(w http.ResponseWriter, r *http.Request) {
 	s.loadPipeConfig(&v)
 	id := r.PathValue("id")
 	v.New = id == ""
-	if v.New {
+	if v.New && v.Err == "" {
 		v.Config = &pipeConfigRow{}
-	} else {
+	} else if !v.New {
 		for i := range v.Configured {
 			if v.Configured[i].ID == id {
 				v.Config = &v.Configured[i]
@@ -393,6 +392,9 @@ func (s *Server) stagePipe(w http.ResponseWriter, r *http.Request, v pipePage, s
 		return
 	}
 	v.Err = adaptiveOutcomeText(outcome)
+	if v.New {
+		v.Block = ""
+	}
 	render(w, s.log, "pipes.html", v)
 }
 
@@ -400,23 +402,26 @@ func fillPipeBlockChange(r *http.Request, v *pipePage, change *configmap.PipeDra
 	row := v.Config
 	block := strings.ReplaceAll(r.PostForm.Get("block"), "\r\n", "\n")
 	if r.PostForm.Get("mode") == pipeModeFields {
-		var generated string
-		var err error
-		switch {
-		case v.Edit != nil && v.Form.Problem != "":
-			err = fmt.Errorf("The fields cannot edit this pipe. Use BIRD code.")
-		case v.Edit != nil:
-			generated, err = v.postPipeEdit(r)
-		default:
-			v.Form = pipeFormPosted(r, v.Form)
-			generated, err = v.buildPipeFieldsBlock(v.Form)
+		if v.Form.Problem != "" {
+			v.Err = "The fields cannot edit this pipe. Use BIRD code."
+			return false
 		}
+		if v.New && len(block) <= maxRawConfig && block != "" {
+			if raw, err := birdcfg.MaskConfigSecrets(block); err == nil {
+				v.RawBlock = raw
+			}
+		}
+		generated, err := v.postPipeBuilder(r, v.New && preview)
 		if err != nil {
 			v.Err = err.Error()
 			return false
 		}
 		block = generated
 	} else {
+		if v.New && !preview {
+			// Preserve the inactive builder fields if staging the raw block fails.
+			_, _ = v.postPipeBuilder(r, false)
+		}
 		v.Form.Raw = true
 	}
 	if len(block) > maxRawConfig {
@@ -428,7 +433,9 @@ func fillPipeBlockChange(r *http.Request, v *pipePage, change *configmap.PipeDra
 		v.Err = "The pipe block contains an invalid token."
 		return false
 	}
-	v.Block = masked
+	if !v.New {
+		v.Block = masked
+	}
 	if v.Form.Raw {
 		v.RawBlock = masked
 	}
@@ -451,6 +458,9 @@ func fillPipeBlockChange(r *http.Request, v *pipePage, change *configmap.PipeDra
 	change.Body = submitted.Body
 	if v.New {
 		change.Name = submitted.Name
+		if display, ok := configmap.ParsePipeBlock(masked); ok {
+			v.Block = display.BlockText()
+		}
 	}
 	return true
 }

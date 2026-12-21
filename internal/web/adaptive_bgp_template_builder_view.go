@@ -10,8 +10,9 @@ import (
 )
 
 type builderChoiceView struct {
-	Value string
-	Label string
+	Value  string
+	Label  string
+	Family string
 
 	// VisibleIn lists the destination files, as ",0,2,", above which this object is
 	// declared; empty when the page has no reading order to offer.

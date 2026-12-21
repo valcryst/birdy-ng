@@ -43,6 +43,9 @@
 	margin-inline-start: calc(2 * (var(--rule-control) + var(--space-1)));
 	grid-template-columns: minmax(0, calc(100% - var(--rule-trailing) - var(--space-1))) minmax(0, 1fr) repeat(3, var(--rule-control));
 }
+.pipe-builder-sections .rule-row .rule-act {
+	grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr) repeat(3, var(--rule-control));
+}
 .rules .rule-act select { text-overflow: ellipsis; }
 .rule-act + .rule-act { margin-top: var(--space-1); }
 .rule-cond > [data-rule-command="remove-condition"] { position: absolute; inset-block-start: 0; inset-inline-start: calc(100% + var(--space-1)); }

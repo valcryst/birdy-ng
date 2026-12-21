@@ -45,9 +45,10 @@ func (r peerChainReader) chainBody(family, direction string, d bgpTemplateDirect
 }
 
 func (r peerChainReader) chainRules(req chainRulesRequest) chainRulesView {
-	req.Functions = make([]builderChoiceView, 0, len(r.catalog.Functions))
-	for _, function := range r.catalog.functionsFor(req.Family, req.Direction) {
-		req.Functions = append(req.Functions, builderChoiceView{Value: function.Name, Label: function.Name + "()"})
+	if req.Functions == nil {
+		for _, function := range r.catalog.functionsFor(req.Family, req.Direction) {
+			req.Functions = append(req.Functions, builderChoiceView{Value: function.Name, Label: function.Name + "()"})
+		}
 	}
 	req.Communities = make([]builderChoiceView, 0, len(r.catalog.Communities))
 	for _, community := range r.catalog.Communities {

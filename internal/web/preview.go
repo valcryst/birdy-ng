@@ -14,6 +14,7 @@ import (
 // has to show where their block goes.
 type previewResp struct {
 	Preview string `json:"preview"`
+	Note    string `json:"note,omitempty"`
 	// Err is the whole refusal in one string, for a form that knows no fields and
 	// for a browser still running the previous live-preview.js.
 	Err string `json:"err"`

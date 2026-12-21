@@ -10,11 +10,6 @@
 
 	function syncFilter(group) {
 		const mode = group.querySelector('[data-pipe-filter-mode]');
-		const name = group.querySelector('[data-pipe-filter-name]');
-		if (!group.hasAttribute('data-pipe-policy')) {
-			name.hidden = mode.value !== 'filter';
-			return;
-		}
 		for (const panel of group.querySelectorAll('[data-pipe-policy-mode]')) {
 			panel.hidden = panel.dataset.pipePolicyMode !== mode.value;
 			if (panel instanceof HTMLFieldSetElement) panel.disabled = panel.hidden;
@@ -28,6 +23,21 @@
 	for (const group of form.querySelectorAll('[data-pipe-filter]')) {
 		group.querySelector('[data-pipe-filter-mode]').addEventListener('change', () => syncFilter(group));
 		syncFilter(group);
+	}
+	if (form.hasAttribute('data-pipe-create')) {
+		const tables = [form.elements.table, form.elements.peerTable];
+		function syncSymbols(root) {
+			const nettype = tables.map((table) => table.selectedOptions[0]?.dataset.nettype).find(Boolean);
+			for (const option of root.querySelectorAll('option[data-nettype]')) {
+				const incompatible = option.dataset.nettype !== nettype;
+				option.hidden = option.disabled = incompatible && !option.selected;
+			}
+		}
+		for (const root of form.querySelectorAll('[data-rules-prefix]')) {
+			for (const table of tables) table.addEventListener('change', () => syncSymbols(root));
+			root.addEventListener('rules:renumber', () => syncSymbols(root));
+			root.addEventListener('change', () => syncSymbols(root));
+		}
 	}
 	showMode(form.querySelector('[data-mode-radio]:checked')?.value ?? 'fields');
 })();

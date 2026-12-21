@@ -1,6 +1,6 @@
 {{define "pipe-edit-builder"}}
 {{$writable := and .CanWrite (ne .Config.Pending "pending removal")}}
-<form method="post" action="{{.Edit.URL}}" data-pipe-builder{{if $writable}} data-preview-url="{{.Edit.URL}}/preview" data-preview-keep-code{{end}}>
+<form method="post" action="{{.Edit.URL}}" data-pipe-builder{{if .New}} data-pipe-create{{end}}{{if $writable}} data-preview-url="{{.Edit.URL}}/preview" data-preview-keep-code{{if .New}} data-preview-partial-rules{{end}}{{end}}>
 	<input type="hidden" name="draftView" value="{{.DraftView}}">
 	{{if .Config.Pending}}<p><span class="badge badge-warning">{{.Config.Pending}}</span></p>{{end}}
 	{{if .Form.Problem}}<p class="hint">{{.Form.Problem}}</p>{{end}}
@@ -13,22 +13,28 @@
 			{{if not .Form.Problem}}
 			<div class="pipe-builder-sections" data-pipe-panel="fields"{{if .Form.Raw}} hidden{{end}}>
 				<details class="card collapse-card" open>
-					<summary class="card-header"><span class="card-title">Tables</span></summary>
+					<summary class="card-header"><span class="card-title">{{if .New}}Name and tables{{else}}Tables{{end}}</span></summary>
 					<div class="card-body">
+						{{if .New}}
+						<div class="field">
+							<label for="pipe-name">Name</label>
+							<input type="text" id="pipe-name" name="name" class="mono" value="{{.Form.Name}}" autocomplete="off" spellcheck="false"{{if not $writable}} disabled{{end}}>
+						</div>
+						{{end}}
 						{{if .Config.Template}}<p class="hint">Inherits from <span class="mono">{{.Config.Template}}</span>. The builder shows local settings.</p>{{end}}
 						<div class="field-row">
 							<div class="field">
 								<label for="pipe-table">Primary table</label>
 								<select id="pipe-table" name="table"{{if not $writable}} disabled{{end}}>
 									<option value="">{{.PipeTableLabel true}}</option>
-									{{range .EditTableNames .Form.Fields.Table}}<option value="{{.Value}}"{{if eq .Value $.Form.Fields.Table}} selected{{end}}>{{.Label}}</option>{{end}}
+									{{range .EditTableNames .Form.Fields.Table}}<option value="{{.Value}}"{{if $.New}} data-nettype="{{.Family}}"{{end}}{{if eq .Value $.Form.Fields.Table}} selected{{end}}>{{.Label}}</option>{{end}}
 								</select>
 							</div>
 							<div class="field">
 								<label for="pipe-peer-table">Peer table</label>
 								<select id="pipe-peer-table" name="peerTable"{{if not $writable}} disabled{{end}}>
 									<option value="">{{.PipeTableLabel false}}</option>
-									{{range .EditTableNames .Form.Fields.PeerTable}}<option value="{{.Value}}"{{if eq .Value $.Form.Fields.PeerTable}} selected{{end}}>{{.Label}}</option>{{end}}
+									{{range .EditTableNames .Form.Fields.PeerTable}}<option value="{{.Value}}"{{if $.New}} data-nettype="{{.Family}}"{{end}}{{if eq .Value $.Form.Fields.PeerTable}} selected{{end}}>{{.Label}}</option>{{end}}
 								</select>
 								<div class="hint">Choose a different table of the same network type.</div>
 							</div>
@@ -91,14 +97,14 @@
 				</div>
 			</div>
 			<div class="form-actions">
-				{{if $writable}}<button type="submit" name="action" value="save" class="btn btn-primary">Stage change</button>{{end}}
+				{{if $writable}}<button type="submit" name="action" value="save" class="btn btn-primary">{{if .New}}Stage new pipe{{else}}Stage change{{end}}</button>{{end}}
 				<a class="btn" href="/policies/pipes">{{if $writable}}Cancel{{else}}Back to Pipes{{end}}</a>
-				{{if $writable}}<a class="btn btn-danger" href="?delete=1">Remove pipe</a>{{end}}
+				{{if and $writable (not .New)}}<a class="btn btn-danger" href="?delete=1">Remove pipe</a>{{end}}
 			</div>
 		</div>
 		<div class="card sticky-preview">
-				<div class="card-header"><span class="card-title">Generated BIRD code</span>{{if $writable}}<span class="live-badge"{{if .Err}} hidden{{end}}>live</span>{{end}}</div>
-				<div data-preview-body><div class="card-body"><span class="file-path mono">{{.Edit.File}}</span></div><pre class="code-block">{{.Block}}</pre></div>
+				<div class="card-header"><span class="card-title">Generated BIRD code</span>{{if $writable}}<span class="live-badge"{{if or .Err (and .New (not .Block))}} hidden{{end}}>live</span>{{end}}</div>
+				<div data-preview-body><div class="card-body"><span class="file-path mono">{{.Edit.File}}</span></div>{{if or .Block (not .New)}}<pre class="code-block">{{.Block}}</pre>{{else}}<div class="card-body text-muted" data-preview-initial-hint>{{if .Form.Raw}}Enter a complete pipe block to preview its code.{{else}}Enter a name and choose both tables to preview the pipe.{{end}}</div>{{end}}</div>
 				<div class="card-body preview-note">Review the draft under <a href="/changes">Changes</a> before applying it.</div>
 			</div>
 	</div>
@@ -108,12 +114,12 @@
 {{define "pipe-edit-direction"}}
 <details class="card collapse-card" open>
 	<summary class="card-header"><span class="card-title">{{if eq .Direction "import"}}Import{{else}}Export{{end}}</span></summary>
-	<div class="card-body" data-pipe-filter data-pipe-policy>
+	<div class="card-body" data-pipe-filter>
 		<div class="field-row">
 			<div class="field">
 				<label for="pipe-{{.Direction}}-mode">{{.Label}}</label>
 				<select id="pipe-{{.Direction}}-mode" name="{{.Direction}}Mode" data-pipe-filter-mode{{if .Disabled}} disabled{{end}}>
-					<option value=""{{if eq .Filter.Kind ""}} selected{{end}}>Not set (inherit or accept all)</option>
+					<option value=""{{if eq .Filter.Kind ""}} selected{{end}}>{{.UnsetLabel}}</option>
 					<option value="all"{{if eq .Filter.Kind "all"}} selected{{end}}>All routes</option>
 					<option value="none"{{if eq .Filter.Kind "none"}} selected{{end}}>No routes</option>
 					<option value="filter"{{if eq .Filter.Kind "filter"}} selected{{end}}>Named filter</option>
@@ -130,7 +136,7 @@
 		</div>
 		<div class="field" data-pipe-policy-mode="filter"{{if ne .Filter.Kind "filter"}} hidden{{end}}>
 			<label for="pipe-{{.Direction}}-filter">Filter name</label>
-			<select id="pipe-{{.Direction}}-filter" name="{{.Direction}}Filter" data-pipe-filter-name{{if .Disabled}} disabled{{end}}>
+			<select id="pipe-{{.Direction}}-filter" name="{{.Direction}}Filter"{{if .Disabled}} disabled{{end}}>
 				<option value="">Choose a filter</option>
 				{{$name := .Filter.Name}}{{range .Names}}<option value="{{.}}"{{if eq . $name}} selected{{end}}>{{.}}</option>{{end}}
 			</select>

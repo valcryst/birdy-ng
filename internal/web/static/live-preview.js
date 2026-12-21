@@ -24,10 +24,12 @@
 		body.before(status);
 	}
 
-	function showPreviewStatus(message) {
+	function showPreviewStatus(message, retained = false) {
 		status.hidden = !message;
 		if (liveBadge) liveBadge.hidden = !!message;
-		const codeLabel = body.querySelector('pre.code-block') ? ' Showing the last generated code.' : '';
+		const initialHint = body.querySelector('[data-preview-initial-hint]');
+		if (initialHint) initialHint.hidden = !!message;
+		const codeLabel = retained && body.querySelector('pre.code-block') ? ' Showing the last generated code.' : '';
 		const text = message ? message + codeLabel : '';
 		if (status.textContent !== text) status.textContent = text;
 	}
@@ -64,10 +66,10 @@
 		const hasFieldErrors = data.fields && Object.keys(data.fields).length;
 		if (keepCode) {
 			if (hasFieldErrors || (data.err && !data.preview)) {
-				showPreviewStatus(hasFieldErrors ? 'Check the marked fields.' : data.err);
+				showPreviewStatus(hasFieldErrors ? 'Check the marked fields.' : data.err, true);
 				return;
 			}
-			showPreviewStatus('');
+			showPreviewStatus(data.note || '');
 		}
 		if (hasFieldErrors) {
 			body.innerHTML = '<div class="card-body text-muted">Not rendered yet. Fix the marked fields.</div>';
@@ -128,9 +130,9 @@
 	function run() {
 		if (inflight) inflight.abort();
 		var ticket = ++asked;
-		if (keepCode && unfinishedRuleInput()) {
+		if (keepCode && !form.hasAttribute('data-preview-partial-rules') && unfinishedRuleInput()) {
 			inflight = null;
-			showPreviewStatus('Finish the rule or action to update the preview.');
+			showPreviewStatus('Finish the rule or action to update the preview.', true);
 			return;
 		}
 		var ctrl = new AbortController();

@@ -99,24 +99,23 @@ func TestPipeEditFieldsCanClearAndSetDirectives(t *testing.T) {
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, filepath.Base(pipeFile), want)
 }
 
-func TestBuildPipeFieldsBlockNormalizesACrlfStoredBody(t *testing.T) {
+func TestPipeBuilderNormalizesACrlfStoredBody(t *testing.T) {
 	const body = "  table master4;\r\n  peer table t_edge;\r\n  export none;"
-	page := pipePage{Config: &pipeConfigRow{Pipe: configmap.Pipe{Name: "P_EDGE", Body: body}}, Tables: []string{"master4", "t_edge"}}
-	form := pipeFormFromBody(strings.ReplaceAll(body, "\r\n", "\n"))
-	got, err := page.buildPipeFieldsBlock(form)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "protocol pipe P_EDGE {\n" + strings.ReplaceAll(body, "\r\n", "\n") + "\n}"; got != want {
-		t.Errorf("unchanged fields built %q, want %q", got, want)
-	}
-	form.Fields.Export = configmap.PipeFilter{}
-	got, err = page.buildPipeFieldsBlock(form)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "protocol pipe P_EDGE {\n  table master4;\n  peer table t_edge;\n}"; got != want {
-		t.Errorf("edited fields built %q, want %q", got, want)
+	for _, tc := range []struct{ mode, body string }{
+		{"none", strings.ReplaceAll(body, "\r\n", "\n")},
+		{"", "  table master4;\n  peer table t_edge;"},
+	} {
+		page := pipePage{
+			Config: &pipeConfigRow{Pipe: configmap.Pipe{Name: "P_EDGE", Body: body}},
+			Form:   pipeFormFromBody(strings.ReplaceAll(body, "\r\n", "\n")),
+			Edit:   &pipeEditBuilder{Export: pipeDirectionView{pipeFilterView: pipeFilterView{Direction: "export", Filter: configmap.PipeFilter{Kind: configmap.PipeFilterNone}}}},
+			Tables: []string{"master4", "t_edge"},
+		}
+		r := &http.Request{PostForm: url.Values{"table": {"master4"}, "peerTable": {"t_edge"}, "exportMode": {tc.mode}}}
+		want := "protocol pipe P_EDGE {\n" + tc.body + "\n}"
+		if got, err := page.postPipeBuilder(r, false); err != nil || got != want {
+			t.Errorf("built %q, want %q (err %v)", got, want, err)
+		}
 	}
 }
 
@@ -140,8 +139,8 @@ func TestPipeFieldsRefuseInputTheFormCannotStage(t *testing.T) {
 		{"new without peer table", pipesPath + "/new", pipeFieldsForm(url.Values{"peerTable": {""}}), "Choose the table and the peer table"},
 		{"same table twice", pipesPath + "/new", pipeFieldsForm(url.Values{"peerTable": {"master4"}, "importMode": {"all"}}), "two different tables"},
 		{"undeclared table", pipesPath + "/new", pipeFieldsForm(url.Values{"peerTable": {"t_missing"}}), "Choose a peer table the config declares."},
-		{"undeclared filter", pipesPath + "/new", pipeFieldsForm(url.Values{"exportMode": {"filter"}, "exportFilter": {"NOPE"}, "importMode": {""}}), "Choose a filter the config declares."},
-		{"keep without statement", pipesPath + "/new", pipeFieldsForm(url.Values{"importMode": {"keep"}}), "no import statement to keep"},
+		{"undeclared filter", pipesPath + "/new", pipeFieldsForm(url.Values{"exportMode": {"filter"}, "exportFilter": {"NOPE"}, "importMode": {""}}), "Export filter: choose a filter declared before this pipe."},
+		{"keep without statement", pipesPath + "/new", pipeFieldsForm(url.Values{"importMode": {"keep"}}), "Import filter: there is no unstructured policy to keep."},
 		{"unknown mode", editPath, pipeFieldsForm(url.Values{"exportMode": {"maybe"}}), "Export filter: choose a policy mode."},
 		{"unchanged", editPath, pipeFieldsForm(nil), "The pipe did not change."},
 	} {

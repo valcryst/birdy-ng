@@ -26,6 +26,7 @@ type pipeEditBuilder struct {
 type pipeDirectionView struct {
 	pipeFilterView
 	Prefix, Expression string
+	UnsetLabel         string
 	Kept               string
 	Rules              chainRulesView
 	spec               chainSpec
@@ -43,16 +44,17 @@ func (s *Server) preparePipeEditor(v *pipePage) {
 	v.Block = strings.ReplaceAll(v.Config.BlockText(), "\r\n", "\n")
 	v.RawBlock = v.Block
 	v.Form = pipeFormFromBody(strings.ReplaceAll(v.Config.Body, "\r\n", "\n"))
-	if !v.New {
-		if v.Form.Problem == "" {
-			v.loadPipeEdit(s.effectivePipeConfig(v))
-		} else {
-			v.Edit = &pipeEditBuilder{File: v.pipeFileLabel(), URL: pipesPath + "/config/" + v.Config.ID}
-		}
+	if v.New {
+		v.Block = ""
+		v.loadPipeBuilder(s.pipeConfigWithDraft(v), 0)
+	} else if v.Form.Problem == "" {
+		v.loadPipeBuilder(s.effectivePipeConfig(v))
+	} else {
+		v.Edit = &pipeEditBuilder{File: v.pipeFileLabel(v.Config.File), URL: pipesPath + "/config/" + v.Config.ID}
 	}
 }
 
-func (s *Server) handlePipeEditPreview(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handlePipePreview(w http.ResponseWriter, r *http.Request) {
 	adaptive, ok := s.localAdaptiveObjectMode(w, r)
 	if !ok {
 		return
@@ -65,10 +67,10 @@ func (s *Server) handlePipeEditPreview(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, previewResp{Err: "Invalid pipe form."})
 		return
 	}
-	writeJSON(w, s.previewPipeEdit(r))
+	writeJSON(w, s.previewPipe(r))
 }
 
-func (s *Server) previewPipeEdit(r *http.Request) previewResp {
+func (s *Server) previewPipe(r *http.Request) previewResp {
 	v := pipePage{Adaptive: true}
 	s.loadPipeConfig(&v)
 	if v.Err != "" {
@@ -84,16 +86,24 @@ func (s *Server) previewPipeEdit(r *http.Request) previewResp {
 	if !valid || shown != v.DraftView {
 		return previewResp{Err: staleDraftViewRefusal}
 	}
-	i := slices.IndexFunc(v.Configured, func(row pipeConfigRow) bool { return row.ID == r.PathValue("id") })
-	if i < 0 {
-		return previewResp{Err: "The pipe no longer exists."}
-	}
-	v.Config = &v.Configured[i]
-	if v.Config.Pending == "pending removal" {
-		return previewResp{Err: "The pending draft already removes this pipe."}
+	var change configmap.PipeDraft
+	id := r.PathValue("id")
+	v.New = id == ""
+	if v.New {
+		v.Config = &pipeConfigRow{}
+		change.Kind = configmap.ChangeCreate
+	} else {
+		i := slices.IndexFunc(v.Configured, func(row pipeConfigRow) bool { return row.ID == id })
+		if i < 0 {
+			return previewResp{Err: "The pipe no longer exists."}
+		}
+		v.Config = &v.Configured[i]
+		if v.Config.Pending == "pending removal" {
+			return previewResp{Err: "The pending draft already removes this pipe."}
+		}
+		change = configmap.PipeDraft{Kind: configmap.ChangeUpdate, File: v.Config.File, FileHash: v.Config.FileHash, Offset: v.Config.Offset}
 	}
 	s.preparePipeEditor(&v)
-	change := configmap.PipeDraft{Kind: configmap.ChangeUpdate, File: v.Config.File, FileHash: v.Config.FileHash, Offset: v.Config.Offset}
 	if !fillPipeBlockChange(r, &v, &change, true) {
 		return previewResp{Err: v.Err}
 	}
@@ -105,17 +115,33 @@ func (s *Server) previewPipeEdit(r *http.Request) previewResp {
 	if stagedConfigRefused(outcome) {
 		return previewResp{Err: adaptiveOutcomeText(outcome)}
 	}
-	return previewResp{Preview: v.Block, File: v.Edit.File, Err: s.checkPipeCandidate(r, staged)}
+	refusal := s.checkPipeCandidate(r, staged)
+	if v.New && refusal != "" {
+		return previewResp{Err: refusal}
+	}
+	result := previewResp{Preview: v.Block, File: v.Edit.File, Err: refusal}
+	if v.pipePreviewPartial {
+		result.Note = "Preview omits unfinished rules. Finish them before staging."
+	}
+	return result
 }
 
-func (s *Server) effectivePipeConfig(v *pipePage) (*birdcfg.ParsedConfig, int) {
+func (s *Server) pipeConfigWithDraft(v *pipePage) *birdcfg.ParsedConfig {
 	saved := v.pipeSource.parsed
-	row := v.Config
 	if draftStagesNothing(v.pipePending) {
-		return saved, row.Offset
+		return saved
 	}
 	candidate, blockers, err := s.adaptiveEdits(saved, v.pipePending)
 	if err != nil || len(blockers) != 0 {
+		return saved
+	}
+	return &birdcfg.ParsedConfig{Files: candidate.parsed.Files, Root: candidate.parsed.Files[0]}
+}
+
+func (s *Server) effectivePipeConfig(v *pipePage) (*birdcfg.ParsedConfig, int) {
+	saved, row := v.pipeSource.parsed, v.Config
+	effective := s.pipeConfigWithDraft(v)
+	if effective == saved {
 		return saved, row.Offset
 	}
 	// Pending edits can shift offsets before the pipe. Match its ordinal among
@@ -126,7 +152,6 @@ func (s *Server) effectivePipeConfig(v *pipePage) (*birdcfg.ParsedConfig, int) {
 			ordinal++
 		}
 	}
-	effective := &birdcfg.ParsedConfig{Files: candidate.parsed.Files, Root: candidate.parsed.Files[0]}
 	for _, pipe := range configmap.Pipes(effective) {
 		if pipe.File != row.File {
 			continue
@@ -139,22 +164,30 @@ func (s *Server) effectivePipeConfig(v *pipePage) (*birdcfg.ParsedConfig, int) {
 	return saved, row.Offset
 }
 
-func (v pipePage) pipeFileLabel() string {
+func (v pipePage) pipeFileLabel(path string) string {
 	files, _ := adaptivePolicyFiles(v.pipeSource)
 	for _, f := range files {
-		if f.Path == v.Config.File {
+		if f.Path == path {
 			return f.Label
 		}
 	}
 	return ""
 }
 
-func (v *pipePage) loadPipeEdit(parsed *birdcfg.ParsedConfig, offset int) {
+func (v *pipePage) loadPipeBuilder(parsed *birdcfg.ParsedConfig, offset int) {
 	row := v.Config
-	pos := birdcfg.Span{File: row.File, Start: birdcfg.Position{Offset: offset}}
+	path, url := row.File, pipesPath+"/config/"+row.ID
 	catalog, order := newBGPTemplateCatalog(parsed.Files), newReadOrder(parsed.Files)
+	var at int
+	var ok bool
+	if v.New {
+		// A PipeDraft create with no file appends to the entry file after its includes.
+		path, url = parsed.Root.Source.Path, pipesPath+"/new"
+		at, ok = order.fileEnd[path]
+	} else {
+		at, ok = order.at(birdcfg.Span{File: path, Start: birdcfg.Position{Offset: offset}})
+	}
 	v.Filters = pipeFilterChoices(configmap.FilterChannelMarkers(parsed))
-	at, ok := order.at(pos)
 	if ok {
 		projection := configmap.ProjectConfig(parsed)
 		names := declaredBeforePosition(projection, order, at)
@@ -163,10 +196,10 @@ func (v *pipePage) loadPipeEdit(parsed *birdcfg.ParsedConfig, offset int) {
 		v.Filters = slices.DeleteFunc(slices.Clone(v.Filters), func(name string) bool { return !names[name] })
 	}
 	b := &pipeEditBuilder{
-		URL:      pipesPath + "/config/" + row.ID,
-		File:     v.pipeFileLabel(),
+		URL:      url,
+		File:     v.pipeFileLabel(path),
 		families: map[string]string{"master4": "ipv4", "master6": "ipv6"},
-		reader:   peerChainReader{catalog: catalog, file: row.File},
+		reader:   peerChainReader{catalog: catalog, file: path},
 	}
 	if ok {
 		b.reader.symbols = catalog.chainSymbolsBefore(order, at)
@@ -249,6 +282,9 @@ func (b pipeEditBuilder) family(fields configmap.PipeFields) string {
 }
 
 func (v pipePage) PipeTableLabel(primary bool) string {
+	if v.New {
+		return "Choose a table"
+	}
 	name := v.Edit.inherited.PeerTable
 	if primary {
 		name = v.Edit.inherited.Table
@@ -260,8 +296,11 @@ func (v pipePage) PipeTableLabel(primary bool) string {
 }
 
 func (v pipePage) pipeDirection(direction string, policy configmap.PipePolicy) pipeDirectionView {
-	d := pipeDirectionView{pipeFilterView: v.FilterView(direction), Prefix: policy.Prefix, Expression: policy.Expression}
-	d.Filter = policy.Filter
+	d := pipeDirectionView{pipeFilterView: v.filterView(direction, policy.Filter), Prefix: policy.Prefix, Expression: policy.Expression}
+	d.UnsetLabel = "Not set (inherit or accept all)"
+	if v.New {
+		d.UnsetLabel = "Not set (accept all)"
+	}
 	d.spec.Default.Decision = chainReject
 	reader := v.Edit.reader
 	family := v.Edit.family(v.Form.Fields)
@@ -282,10 +321,7 @@ func (v pipePage) pipeDirection(direction string, policy configmap.PipePolicy) p
 	if d.Filter.Kind == configmap.PipeFilterKeep {
 		d.Kept = d.Filter.Written
 	}
-	if name := d.Filter.Name; name != "" && !slices.Contains(d.Names, name) {
-		d.Names = append(slices.Clone(d.Names), name)
-	}
-	d.rules(reader, family)
+	d.rules(reader, family, v.New)
 	return d
 }
 
@@ -295,22 +331,39 @@ func pipeCodec(reader peerChainReader, family, direction string) chainRulesCodec
 	return codec
 }
 
-func (d *pipeDirectionView) rules(reader peerChainReader, family string) {
-	d.Rules = reader.chainRules(chainRulesRequest{
+func (d *pipeDirectionView) rules(reader peerChainReader, family string, create bool) {
+	req := chainRulesRequest{
 		Prefix: "pipe_" + d.Direction, Direction: d.Direction, Family: family, ActionContext: "pipe", Spec: d.spec, Locked: d.Disabled,
 		Kinds: append(chainConditionKindChoicesView(), builderChoiceView{Value: string(chainConditionPrefix), Label: chainConditionKindLabel(chainConditionPrefix)}),
-	})
+	}
+	if create {
+		// Both families must be available to the browser before a table is picked.
+		req.PrefixSets = []builderChoiceView{}
+		for _, set := range reader.catalog.PrefixSets {
+			if reader.symbols[set.Name] {
+				req.PrefixSets = append(req.PrefixSets, builderChoiceView{Value: set.Name, Label: set.Name, Family: set.Family, Hidden: set.Family != family})
+			}
+		}
+		req.Functions = []builderChoiceView{}
+		for _, function := range reader.catalog.Functions {
+			marker := function.Marker
+			if !marker.Stated || marker.Direction == d.Direction {
+				req.Functions = append(req.Functions, builderChoiceView{Value: function.Name, Label: function.Name + "()", Family: marker.Family, Hidden: !marker.Fits(family, d.Direction)})
+			}
+		}
+	}
+	d.Rules = reader.chainRules(req)
 }
 
 func (v pipePage) EditTableNames(current string) []builderChoiceView {
 	names := v.TableNames(current)
 	choices := make([]builderChoiceView, 0, len(names))
 	for _, name := range names {
-		label := name
-		if family := v.Edit.families[name]; family != "" {
+		label, family := name, v.Edit.families[name]
+		if family != "" {
 			label += " (" + family + ")"
 		}
-		choices = append(choices, builderChoiceView{Value: name, Label: label})
+		choices = append(choices, builderChoiceView{Value: name, Label: label, Family: family})
 	}
 	return choices
 }
@@ -361,7 +414,7 @@ func pipeOptionField(option configmap.PipeOption) pipeOptionView {
 	return v
 }
 
-func (v *pipePage) postPipeEdit(r *http.Request) (string, error) {
+func (v *pipePage) postPipeBuilder(r *http.Request, partialPreview bool) (string, error) {
 	fields := v.Form.Fields
 	fields.Table = strings.TrimSpace(r.PostForm.Get("table"))
 	fields.PeerTable = strings.TrimSpace(r.PostForm.Get("peerTable"))
@@ -372,7 +425,7 @@ func (v *pipePage) postPipeEdit(r *http.Request) (string, error) {
 	replacements := make(map[string]string)
 	var problem error
 	for _, target := range []*pipeDirectionView{&base.Import, &base.Export} {
-		if text, change, err := v.postPipeDirection(r, target, family); err != nil {
+		if text, change, err := v.postPipeDirection(r, target, family, partialPreview); err != nil {
 			if problem == nil {
 				problem = err
 			}
@@ -400,7 +453,19 @@ func (v *pipePage) postPipeEdit(r *http.Request) (string, error) {
 			replacements[option.Key] = text
 		}
 	}
-	if err := v.checkPipeFormFields(v.Form, stored); err != nil {
+	row := v.Config
+	name := row.Name
+	if v.New {
+		v.Form.Name = strings.TrimSpace(r.PostForm.Get("name"))
+		name = v.Form.Name
+		if !birdc.SymbolName(name) {
+			return "", errors.New("Give the new pipe a name made of letters, digits and underscores.")
+		}
+		if fields.Table == "" || fields.PeerTable == "" {
+			return "", errors.New("Choose the table and the peer table the new pipe connects.")
+		}
+	}
+	if err := v.checkPipeTables(fields, stored); err != nil {
 		return "", err
 	}
 	primary, peer := base.effectiveTables(fields)
@@ -413,15 +478,14 @@ func (v *pipePage) postPipeEdit(r *http.Request) (string, error) {
 	if problem != nil {
 		return "", problem
 	}
-	row := v.Config
 	body, err := configmap.ApplyPipeBuilder(strings.ReplaceAll(row.Body, "\r\n", "\n"), fields, replacements)
 	if err != nil {
 		return "", err
 	}
-	return configmap.Pipe{Name: row.Name, Template: row.Template, Body: body}.BlockText(), nil
+	return configmap.Pipe{Name: name, Template: row.Template, Body: body}.BlockText(), nil
 }
 
-func (v *pipePage) postPipeDirection(r *http.Request, d *pipeDirectionView, family string) (string, bool, error) {
+func (v *pipePage) postPipeDirection(r *http.Request, d *pipeDirectionView, family string, partialPreview bool) (string, bool, error) {
 	old := *d
 	if !r.PostForm.Has(d.Direction + "Mode") {
 		return "", false, nil
@@ -433,7 +497,7 @@ func (v *pipePage) postPipeDirection(r *http.Request, d *pipeDirectionView, fami
 	if d.Filter.Kind == configmap.PipeFilterInline {
 		d.spec = parseChainFields(r.PostForm, "pipe_"+d.Direction)
 	}
-	d.rules(v.Edit.reader, family)
+	d.rules(v.Edit.reader, family, v.New)
 	fail := func(message string) (string, bool, error) { return "", false, errors.New(d.Label + ": " + message) }
 	if d.Filter.Kind == configmap.PipeFilterKeep {
 		if old.Filter.Kind == configmap.PipeFilterKeep {
@@ -471,7 +535,12 @@ func (v *pipePage) postPipeDirection(r *http.Request, d *pipeDirectionView, fami
 		}
 		return head + "where " + d.Expression + ";", true, nil
 	case configmap.PipeFilterInline:
-		lines, ok := codec.render(d.spec)
+		spec := d.spec
+		if partialPreview {
+			spec.Rules = slices.DeleteFunc(slices.Clone(spec.Rules), unfinishedPipeRule)
+			v.pipePreviewPartial = v.pipePreviewPartial || len(spec.Rules) != len(d.spec.Rules)
+		}
+		lines, ok := codec.render(spec)
 		if !ok {
 			return fail(codec.problems[0].Message)
 		}
@@ -481,6 +550,19 @@ func (v *pipePage) postPipeDirection(r *http.Request, d *pipeDirectionView, fami
 		return head + "filter {\n    " + strings.Join(lines, "\n    ") + "\n  };", true, nil
 	}
 	return fail("choose a policy mode.")
+}
+
+// Dropping only a condition or action could change what an unfinished rule does.
+func unfinishedPipeRule(rule chainRule) bool {
+	return slices.ContainsFunc(rule.Conditions, func(c chainCondition) bool {
+		if c.Kind == chainConditionSource {
+			return len(c.Sources) == 0
+		}
+		return c.Text == ""
+	}) || slices.ContainsFunc(rule.Actions, func(a chainAction) bool {
+		return (a.Kind == chainActionPrepend || a.Kind.scalarAttribute() != "") && a.Number == chainMissingNumber ||
+			(a.Kind == chainActionPrepend || a.Kind.communityMethod() != "") && a.Text == ""
+	})
 }
 
 func pipePrefixProblem(value, family string) error {
