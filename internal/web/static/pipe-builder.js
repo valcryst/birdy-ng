@@ -11,7 +11,15 @@
 	function syncFilter(group) {
 		const mode = group.querySelector('[data-pipe-filter-mode]');
 		const name = group.querySelector('[data-pipe-filter-name]');
-		name.hidden = mode.value !== 'filter';
+		if (!group.hasAttribute('data-pipe-policy')) {
+			name.hidden = mode.value !== 'filter';
+			return;
+		}
+		for (const panel of group.querySelectorAll('[data-pipe-policy-mode]')) {
+			panel.hidden = panel.dataset.pipePolicyMode !== mode.value;
+			if (panel instanceof HTMLFieldSetElement) panel.disabled = panel.hidden;
+		}
+		group.querySelector('[data-pipe-prefix]').hidden = !mode.value || mode.value === 'keep';
 	}
 
 	for (const radio of form.querySelectorAll('[data-mode-radio]')) {

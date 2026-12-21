@@ -12,12 +12,13 @@ import (
 type PipeFilterKind string
 
 const (
-	PipeFilterUnset PipeFilterKind = ""
-	PipeFilterAll   PipeFilterKind = "all"
-	PipeFilterNone  PipeFilterKind = "none"
-	PipeFilterNamed PipeFilterKind = "filter"
-	// PipeFilterKeep leaves an inline filter, a where clause or a prefilter exactly as written.
-	PipeFilterKeep PipeFilterKind = "keep"
+	PipeFilterUnset  PipeFilterKind = ""
+	PipeFilterAll    PipeFilterKind = "all"
+	PipeFilterNone   PipeFilterKind = "none"
+	PipeFilterNamed  PipeFilterKind = "filter"
+	PipeFilterInline PipeFilterKind = "chain"
+	PipeFilterWhere  PipeFilterKind = "where"
+	PipeFilterKeep   PipeFilterKind = "keep"
 )
 
 type PipeFilter struct {
@@ -27,7 +28,22 @@ type PipeFilter struct {
 	Written string
 }
 
-// PipeFields are the pipe directives a form can edit. Every other statement in the body is outside them and survives an edit byte for byte.
+// Keep the AST and source together because the policy node's spans refer to the wrapped body.
+type PipePolicy struct {
+	Source, Prefix, Expression string
+	Node                       *birdcfg.Node
+	Filter                     PipeFilter
+}
+
+type PipeOption struct {
+	Key, Value, Action, Written string
+}
+
+var pipeOptionKeys = []string{
+	"import limit", "export limit", "max generation", "rpki reload",
+	"description", "disabled", "debug", "mrtdump", "restart time", "router id", "hostname", "vrf", "thread group",
+}
+
 type PipeFields struct {
 	Table, PeerTable string
 	Import, Export   PipeFilter
@@ -45,15 +61,33 @@ type pipeSlot struct {
 }
 
 type pipeBodyView struct {
-	src   string
-	table pipeSlot
-	peer  pipeSlot
-	in    pipeSlot
-	out   pipeSlot
+	src     string
+	table   pipeSlot
+	peer    pipeSlot
+	in      pipeSlot
+	out     pipeSlot
+	options []pipeSlot
+	other   []string
 }
 
 func (v *pipeBodyView) slots() []*pipeSlot {
 	return []*pipeSlot{&v.table, &v.peer, &v.in, &v.out}
+}
+
+func (v *pipeBodyView) readOptions(nodes []*birdcfg.Node) {
+	v.options = make([]pipeSlot, len(pipeOptionKeys))
+	for i, key := range pipeOptionKeys {
+		v.options[i].name = key
+	}
+	for _, node := range nodes {
+		key := strings.Join(tokenTexts(node.Head), " ")
+		at := slices.Index(pipeOptionKeys, key)
+		if at >= 0 {
+			v.options[at].nodes = append(v.options[at].nodes, node)
+		} else if slot := v.slotOf(statementWords(node)); slot == nil {
+			v.other = append(v.other, v.nodeText(node))
+		}
+	}
 }
 
 func readPipeBodyView(body string) (pipeBodyView, error) {
@@ -79,6 +113,7 @@ func readPipeBodyView(body string) (pipeBodyView, error) {
 			return pipeBodyView{}, errors.New("the pipe states " + slot.name + " more than once")
 		}
 	}
+	view.readOptions(file.Nodes[0].Body)
 	return view, nil
 }
 
@@ -137,7 +172,7 @@ func (v *pipeBodyView) filterValue(slot *pipeSlot) PipeFilter {
 	node := slot.nodes[0]
 	words := statementWords(node)
 	switch {
-	case len(node.Body) != 0:
+	case node.Braced:
 	case len(words) == 2 && words[1] == "all":
 		return PipeFilter{Kind: PipeFilterAll}
 	case len(words) == 2 && words[1] == "none":
@@ -145,7 +180,99 @@ func (v *pipeBodyView) filterValue(slot *pipeSlot) PipeFilter {
 	case len(words) == 3 && words[1] == "filter" && birdc.SymbolName(words[2]):
 		return PipeFilter{Kind: PipeFilterNamed, Name: words[2]}
 	}
-	return PipeFilter{Kind: PipeFilterKeep, Written: strings.TrimSuffix(v.src[node.Span.Start.Offset:node.Span.End.Offset], ";")}
+	return PipeFilter{Kind: PipeFilterKeep, Written: v.nodeText(node)}
+}
+
+func (v *pipeBodyView) nodeText(node *birdcfg.Node) string {
+	return strings.TrimSuffix(v.src[node.Span.Start.Offset:node.Span.End.Offset], ";")
+}
+
+func ParsePipePolicies(body string) ([2]PipePolicy, error) {
+	view, err := readPipeBodyView(body)
+	if err != nil {
+		return [2]PipePolicy{}, err
+	}
+	return [2]PipePolicy{view.policy(&view.in), view.policy(&view.out)}, nil
+}
+
+func (v *pipeBodyView) policy(slot *pipeSlot) PipePolicy {
+	filter := v.filterValue(slot)
+	policy := PipePolicy{Source: v.src, Filter: filter}
+	if len(slot.nodes) == 0 {
+		return policy
+	}
+	node := slot.nodes[0]
+	policy.Node = node
+	if birdcfg.SpanHasComment(v.src, node.Span) {
+		policy.Filter = PipeFilter{Kind: PipeFilterKeep, Written: v.nodeText(node)}
+		return policy
+	}
+	if filter.Kind != PipeFilterKeep {
+		return policy
+	}
+	tokens := statementTokens(node)[1:]
+	if len(tokens) >= 3 && tokens[0].Text == "in" {
+		policy.Prefix = tokens[1].Text
+		tokens = tokens[2:]
+	}
+	words := tokenTexts(tokens)
+	switch {
+	case node.Braced && slices.Equal(words, []string{"filter"}):
+		policy.Filter.Kind = PipeFilterInline
+	case node.Expr != nil && len(words) >= 2 && words[0] == "where":
+		policy.Filter.Kind = PipeFilterWhere
+		span := node.Expr.ExprSpan()
+		policy.Expression = v.src[span.Start.Offset:span.End.Offset]
+	case slices.Equal(words, []string{"all"}), slices.Equal(words, []string{"none"}):
+		policy.Filter.Kind = PipeFilterKind(words[0])
+	case len(words) == 2 && words[0] == "filter" && birdc.SymbolName(words[1]):
+		policy.Filter.Kind, policy.Filter.Name = PipeFilterNamed, words[1]
+	}
+	return policy
+}
+
+func ParsePipeOptions(body string) (options []PipeOption, other []string, err error) {
+	view, err := readPipeBodyView(body)
+	if err != nil {
+		return nil, nil, err
+	}
+	other = view.other
+	for _, slot := range view.options {
+		option := PipeOption{Key: slot.name}
+		switch len(slot.nodes) {
+		case 0:
+		case 1:
+			node := slot.nodes[0]
+			if birdcfg.SpanHasComment(view.src, node.Span) || node.Braced && slot.name != "debug" && slot.name != "mrtdump" {
+				option.Written = view.nodeText(node)
+				break
+			}
+			option.Value = strings.TrimSpace(strings.TrimPrefix(view.nodeText(node), sourceText(view.src, node.Head)))
+			if slot.name == "import limit" || slot.name == "export limit" {
+				tokens := node.Values
+				if end := len(tokens); end >= 3 && tokens[end-2].Text == "action" {
+					option.Value = sourceText(view.src, tokens[:end-2])
+					option.Action = tokens[end-1].Text
+				}
+			}
+			if option.Value == "" {
+				option.Value = "on"
+			}
+		default:
+			var statements []string
+			for _, node := range slot.nodes {
+				statements = append(statements, view.nodeText(node))
+			}
+			option.Written = strings.Join(statements, "; ")
+		}
+		options = append(options, option)
+	}
+	return options, other, nil
+}
+
+// ApplyPipeBuilder uses already validated replacements, matched against the source rather than posted offsets.
+func ApplyPipeBuilder(body string, fields PipeFields, replacements map[string]string) (string, error) {
+	return applyPipeFields(body, fields, replacements)
 }
 
 type pipeEdit struct {
@@ -155,6 +282,10 @@ type pipeEdit struct {
 
 // Splice only the owned directives so applying the form does not rewrite surrounding policy.
 func ApplyPipeFields(body string, fields PipeFields) (string, error) {
+	return applyPipeFields(body, fields, nil)
+}
+
+func applyPipeFields(body string, fields PipeFields, replacements map[string]string) (string, error) {
 	view, err := readPipeBodyView(body)
 	if err != nil {
 		return "", err
@@ -163,18 +294,33 @@ func ApplyPipeFields(body string, fields PipeFields) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if _, ok := replacements["import"]; ok {
+		fields.Import = current.Import
+	}
+	if _, ok := replacements["export"]; ok {
+		fields.Export = current.Export
+	}
 	if err := checkPipeKeep(current, fields); err != nil {
 		return "", err
 	}
-	wants := []struct {
+	type wantedSlot struct {
 		slot      *pipeSlot
 		text      string
 		unchanged bool
-	}{
+	}
+	wants := []wantedSlot{
 		{&view.table, pipeSymbolStatement("table", fields.Table), current.Table == fields.Table},
 		{&view.peer, pipeSymbolStatement("peer table", fields.PeerTable), current.PeerTable == fields.PeerTable},
 		{&view.in, pipeFilterStatement("import", fields.Import), sameBodyFilter(current.Import, fields.Import)},
 		{&view.out, pipeFilterStatement("export", fields.Export), sameBodyFilter(current.Export, fields.Export)},
+	}
+	for _, slot := range append([]pipeSlot{view.in, view.out}, view.options...) {
+		if text, replace := replacements[slot.name]; replace {
+			if len(slot.nodes) > 1 {
+				return "", errors.New("the pipe states " + slot.name + " more than once")
+			}
+			wants = append(wants, wantedSlot{&slot, text, len(slot.nodes) == 0 && text == ""})
+		}
 	}
 	var edits []pipeEdit
 	var appended []string

@@ -86,6 +86,15 @@
 			{{end}}
 		</select>
 	</span>
+	{{if .ExactPrefix}}
+	<span data-condition-kind="prefix"{{if ne .Kind "prefix"}} hidden{{end}}>
+		<select data-rule-field="op" name="{{.Prefix}}_cond_{{.Index}}_op" aria-label="Prefix comparison"{{if or .Disabled (ne .Kind "prefix")}} disabled{{end}}>
+			<option value="="{{if eq .Op "="}} selected{{end}}>=</option>
+			<option value="!="{{if eq .Op "!="}} selected{{end}}>!=</option>
+		</select>
+		<input type="text" data-rule-field="text" name="{{.Prefix}}_cond_{{.Index}}_text" class="mono" aria-label="Exact prefix" placeholder="Prefix or define" autocomplete="off" value="{{if eq .Kind "prefix"}}{{.Text}}{{end}}"{{if or .Disabled (ne .Kind "prefix")}} disabled{{end}}>
+	</span>
+	{{end}}
 	{{template "chain-path-conditions" .}}
 	{{$condition := .}}
 	{{range .LengthKinds}}
@@ -172,7 +181,7 @@
 		<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="Community" placeholder="community name, a:b or (65000, 666)" autocomplete="off" value="{{if $active}}{{$action.Text}}{{end}}"{{if $disabled}} disabled{{end}}>
 		{{end}}
 		{{if eq .Value "prepend"}}
-		<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="AS to prepend" placeholder="the local AS" autocomplete="off" value="{{if $active}}{{$action.Text}}{{end}}"{{if $disabled}} disabled{{end}}>
+		<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="AS to prepend" placeholder="{{.ASPlaceholder}}" autocomplete="off" value="{{if $active}}{{$action.Text}}{{end}}"{{if $disabled}} disabled{{end}}>
 		{{end}}
 		{{if .NumberLabel}}
 		<input type="text" data-rule-field="number" name="{{$name}}_number" class="mono" inputmode="numeric" aria-label="{{.NumberLabel}}" placeholder="{{.NumberLabel}}" autocomplete="off" value="{{if $active}}{{$action.Number}}{{end}}"{{if $disabled}} disabled{{end}}>

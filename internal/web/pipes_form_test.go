@@ -42,7 +42,8 @@ func pipeFieldsForm(overrides url.Values) url.Values {
 	form := url.Values{
 		"action": {"save"}, "mode": {"fields"}, "name": {"P_NEW"},
 		"table": {"master4"}, "peerTable": {"t_edge"},
-		"importMode": {"keep"}, "exportMode": {"none"},
+		"importMode": {"chain"}, "exportMode": {"none"},
+		"pipe_import_default_action": {"accept"},
 	}
 	for key, values := range overrides {
 		form[key] = values
@@ -58,7 +59,11 @@ func TestPipeEditorOffersFieldsAndBirdBlock(t *testing.T) {
 		`name="mode" value="source" data-mode-radio>`,
 		`<option value="master4" selected>`,
 		`<option value="t_edge" selected>`,
-		`<option value="keep" selected>Keep as written</option>`,
+		`<option value="chain" selected>Numbered chain</option>`,
+		`name="pipe_import_default_action"`,
+		`Generated BIRD code`,
+		`edge-pipe.conf`,
+		`name="pipe_max_generation" id="pipe_max_generation" value="20"`,
 		`import filter { accept; }`,
 		`<option value="none" selected>`,
 		`<option value="ACCEPT_OUT">`,
@@ -133,11 +138,11 @@ func TestPipeFieldsRefuseInputTheFormCannotStage(t *testing.T) {
 	}{
 		{"new without name", pipesPath + "/new", pipeFieldsForm(url.Values{"name": {"bad name"}}), "Give the new pipe a name"},
 		{"new without peer table", pipesPath + "/new", pipeFieldsForm(url.Values{"peerTable": {""}}), "Choose the table and the peer table"},
-		{"same table twice", pipesPath + "/new", pipeFieldsForm(url.Values{"peerTable": {"master4"}}), "two different tables"},
+		{"same table twice", pipesPath + "/new", pipeFieldsForm(url.Values{"peerTable": {"master4"}, "importMode": {"all"}}), "two different tables"},
 		{"undeclared table", pipesPath + "/new", pipeFieldsForm(url.Values{"peerTable": {"t_missing"}}), "Choose a peer table the config declares."},
 		{"undeclared filter", pipesPath + "/new", pipeFieldsForm(url.Values{"exportMode": {"filter"}, "exportFilter": {"NOPE"}, "importMode": {""}}), "Choose a filter the config declares."},
-		{"keep without statement", pipesPath + "/new", pipeFieldsForm(nil), "no import statement to keep"},
-		{"unknown mode", editPath, pipeFieldsForm(url.Values{"exportMode": {"maybe"}}), "Choose how the pipe imports"},
+		{"keep without statement", pipesPath + "/new", pipeFieldsForm(url.Values{"importMode": {"keep"}}), "no import statement to keep"},
+		{"unknown mode", editPath, pipeFieldsForm(url.Values{"exportMode": {"maybe"}}), "Export filter: choose a policy mode."},
 		{"unchanged", editPath, pipeFieldsForm(nil), "The pipe did not change."},
 	} {
 		rec := postAdaptiveForm(t, env, tc.path, tc.form)

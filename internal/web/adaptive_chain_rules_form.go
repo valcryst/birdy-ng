@@ -237,7 +237,7 @@ func chainConditionValues(posted map[int]chainCondition) []chainCondition {
 	conditions := make([]chainCondition, 0, len(posted))
 	for _, index := range sortedChainIndexes(posted) {
 		condition := posted[index]
-		if condition.Kind != chainConditionPrefixLength && condition.Kind != chainConditionPathLength {
+		if condition.Kind != chainConditionPrefixLength && condition.Kind != chainConditionPathLength && condition.Kind != chainConditionPrefix {
 			condition.Op = ""
 		}
 		if condition.Kind != chainConditionASPosition {

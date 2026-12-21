@@ -97,6 +97,7 @@ type chainRulesCodec struct {
 	family      string
 	direction   string
 	field       string
+	pipe        bool
 	problems    builderProblems
 	peerSymbols map[string]bool
 }
@@ -218,6 +219,14 @@ func (c *chainRulesCodec) conditionTerm(condition chainCondition) (string, strin
 		return c.functionCondition(condition.Text)
 	case chainConditionPrefixSet:
 		return c.prefixSetCondition(condition.Text)
+	case chainConditionPrefix:
+		if !c.pipe || !slices.Contains([]string{"=", "!="}, condition.Op) {
+			return "", "choose a prefix comparison."
+		}
+		if err := pipePrefixProblem(condition.Text, c.family); err != nil {
+			return "", err.Error()
+		}
+		return "net " + condition.Op + " " + condition.Text, ""
 	case chainConditionPathPattern:
 		return pathPatternCondition(condition.Text)
 	case chainConditionPathSet:
@@ -349,7 +358,11 @@ func (c *chainRulesCodec) chargeActionLines(statements []chainActionStatement, i
 }
 
 func (c *chainRulesCodec) actionStatement(action chainAction) (chainActionStatement, string) {
-	if !slices.Contains(chainActionKindChoices(c.direction), action.Kind) {
+	direction := c.direction
+	if c.pipe {
+		direction = "pipe"
+	}
+	if !slices.Contains(chainActionKindChoices(direction), action.Kind) {
 		return chainActionStatement{}, chainActionDirectionProblem(action.Kind)
 	}
 	statement := chainActionStatement{kind: action.Kind, copies: 1}
@@ -417,6 +430,9 @@ func (c *chainRulesCodec) prependActionLine(action chainAction) (string, int64, 
 
 func (c *chainRulesCodec) prependAS(text string) (string, string) {
 	if text == "" {
+		if c.pipe {
+			return "", "Enter the AS to prepend."
+		}
 		if c.localAS == "" {
 			return "", "Enter the AS to prepend, or set the local AS above."
 		}

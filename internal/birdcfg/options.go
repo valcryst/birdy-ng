@@ -141,8 +141,9 @@ var protocolOptionKeys = map[protocolType][]string{
 		"virtual link",
 	},
 	protocolPipe: {
-		"export", "export filter", "import", "import filter", "max generation",
-		"peer table", "table",
+		"debug", "description", "disabled", "hostname", "mrtdump", "restart time", "router id", "thread group", "vrf",
+		"export", "export filter", "export in", "export limit", "import", "import filter", "import in", "import keep filtered", "import limit",
+		"max generation", "peer table", "preference", "receive limit", "rpki reload", "table",
 	},
 	protocolRAdv: radvOptionKeys,
 	protocolRPKI: {

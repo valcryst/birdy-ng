@@ -46,8 +46,11 @@
 			</section>
 			{{else if .Config}}
 			<div class="page-header"><div>
-				<h1>{{if .New}}New pipe{{else if .ConfirmDelete}}Remove {{.EditLabel}}{{else}}{{.EditLabel}}{{end}}</h1>
+				<h1>{{if .New}}New pipe{{else if .ConfirmDelete}}Remove {{.EditLabel}}{{else}}Edit {{.EditLabel}}{{end}}</h1>
 			</div></div>
+			{{if and .Edit (not .ConfirmDelete)}}
+			{{template "pipe-edit-builder" .}}
+			{{else}}
 			<form method="post" action="{{if .New}}/policies/pipes/new{{else}}/policies/pipes/config/{{.Config.ID}}{{end}}" data-pipe-builder>
 				<input type="hidden" name="draftView" value="{{.DraftView}}">
 				<div class="card"><div class="card-body">
@@ -111,6 +114,7 @@
 					<a class="btn" href="/policies/pipes">Back to Pipes</a>
 				</div>
 			</form>
+			{{end}}
 			{{else if not .New}}
 			<div class="page-header">
 				<div><h1>Pipes</h1><div class="page-sub">Exchange routes between BIRD routing tables.</div></div>
@@ -149,7 +153,12 @@
 	</div>
 </div>
 {{if .Detail}}<script src="/static/tabs.js"></script>{{end}}
-{{if and .Config (not .Detail)}}<script src="/static/pipe-builder.js"></script>{{end}}
+{{if and .Config (not .Detail)}}<script src="/static/pipe-builder.js?v=2"></script>{{end}}
+{{if and .Edit (not .ConfirmDelete)}}
+<script src="/static/chain-condition-search.js?v=2"></script>
+<script src="/static/chain-rules.js?v=7"></script>
+<script src="/static/live-preview.js?v=peer-channels2"></script>
+{{end}}
 </body>
 </html>
 

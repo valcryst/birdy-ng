@@ -27,6 +27,10 @@ type pipePage struct {
 	ImportFilter, ExportFilter         string
 	New, ConfirmDelete                 bool
 	Form                               pipeForm
+	RawBlock                           string
+	Edit                               *pipeEditBuilder
+	pipeSource                         adaptiveConfig
+	pipePending                        configmap.Draft
 	Tables, Filters                    []string
 }
 
@@ -146,6 +150,7 @@ func (s *Server) loadPipeConfig(v *pipePage) {
 	}
 	v.DraftView = held.Status.ViewToken
 	v.CanWrite = !s.readOnly && v.Why == ""
+	v.pipeSource, v.pipePending = source, held.Pending
 	v.Tables = pipeTableChoices(configmap.TableDeclarations(source.parsed))
 	v.Filters = pipeFilterChoices(configmap.FilterChannelMarkers(source.parsed))
 	staged := make(map[string]configmap.PipeDraft, len(held.Pending.Pipes))
@@ -281,8 +286,7 @@ func (s *Server) handlePipeConfig(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if v.Config != nil {
-		v.Block = strings.ReplaceAll(v.Config.BlockText(), "\r\n", "\n")
-		v.Form = pipeFormFromBody(strings.ReplaceAll(v.Config.Body, "\r\n", "\n"))
+		s.preparePipeEditor(&v)
 		v.EditLabel = v.Config.Label()
 		if !v.New && v.Config.Name == "" {
 			for _, row := range pipeRows(livePipes(s.poller.Snapshot().Protocols), v.Configured) {
@@ -375,7 +379,7 @@ func (s *Server) stagePipe(w http.ResponseWriter, r *http.Request, v pipePage, s
 		http.Error(w, "Unknown pipe action.", http.StatusBadRequest)
 		return
 	}
-	if change.Kind != configmap.ChangeDelete && !fillPipeBlockChange(r, &v, &change) {
+	if change.Kind != configmap.ChangeDelete && !fillPipeBlockChange(r, &v, &change, false) {
 		render(w, s.log, "pipes.html", v)
 		return
 	}
@@ -392,13 +396,21 @@ func (s *Server) stagePipe(w http.ResponseWriter, r *http.Request, v pipePage, s
 	render(w, s.log, "pipes.html", v)
 }
 
-func fillPipeBlockChange(r *http.Request, v *pipePage, change *configmap.PipeDraft) bool {
+func fillPipeBlockChange(r *http.Request, v *pipePage, change *configmap.PipeDraft, preview bool) bool {
 	row := v.Config
 	block := strings.ReplaceAll(r.PostForm.Get("block"), "\r\n", "\n")
 	if r.PostForm.Get("mode") == pipeModeFields {
-		form := pipeFormPosted(r, v.Form)
-		v.Form = form
-		generated, err := v.buildPipeFieldsBlock(form)
+		var generated string
+		var err error
+		switch {
+		case v.Edit != nil && v.Form.Problem != "":
+			err = fmt.Errorf("The fields cannot edit this pipe. Use BIRD code.")
+		case v.Edit != nil:
+			generated, err = v.postPipeEdit(r)
+		default:
+			v.Form = pipeFormPosted(r, v.Form)
+			generated, err = v.buildPipeFieldsBlock(v.Form)
+		}
 		if err != nil {
 			v.Err = err.Error()
 			return false
@@ -417,6 +429,9 @@ func fillPipeBlockChange(r *http.Request, v *pipePage, change *configmap.PipeDra
 		return false
 	}
 	v.Block = masked
+	if v.Form.Raw {
+		v.RawBlock = masked
+	}
 	submitted, ok := configmap.ParsePipeBlock(block)
 	switch {
 	case !ok:
@@ -427,7 +442,7 @@ func fillPipeBlockChange(r *http.Request, v *pipePage, change *configmap.PipeDra
 		v.Err = "A pending draft already creates this pipe. Apply or discard it under Changes first."
 	case !v.New && (submitted.Name != row.Name || submitted.Template != row.Template):
 		v.Err = "Keep the pipe name and from clause unchanged."
-	case !v.New && submitted.Body == strings.ReplaceAll(row.Body, "\r\n", "\n"):
+	case !v.New && submitted.Body == strings.ReplaceAll(row.Body, "\r\n", "\n") && !preview:
 		v.Err = "The pipe did not change."
 	}
 	if v.Err != "" {
@@ -441,29 +456,36 @@ func fillPipeBlockChange(r *http.Request, v *pipePage, change *configmap.PipeDra
 }
 
 // savePipeChange stages and stores one pipe change after BIRD accepts the candidate.
-// A zero outcome revision carries the refusal.
 func (s *Server) savePipeChange(r *http.Request, change configmap.PipeDraft, shown, message string) (adaptiveSaveOutcome, error) {
-	fresh := configmap.Draft{Pipes: []configmap.PipeDraft{change}}
-	staged, outcome, err := s.stagedConfigChange(fresh, func(pending configmap.Draft) configmap.Draft {
-		pending.Pipes = mergeNamedDraft(pending.Pipes, change, pipeDraftKey, func(_, next configmap.PipeDraft) configmap.PipeDraft { return next })
-		return pending
-	}, &shown)
-	if err != nil {
-		return adaptiveSaveOutcome{}, err
+	staged, outcome, err := s.stagePipeCandidate(change, shown)
+	if err != nil || stagedConfigRefused(outcome) {
+		return outcome, err
 	}
-	if stagedConfigRefused(outcome) {
-		return outcome, nil
-	}
-	masked, err := birdcfg.MaskConfigSecrets(staged.candidate.parsed.Logical)
-	if err != nil {
-		return adaptiveSaveOutcome{Err: "Could not prepare the candidate for validation."}, nil
-	}
-	if result := birdconf.Check(r.Context(), s.birdBinary, masked); !result.OK || result.Skipped != "" {
-		return adaptiveSaveOutcome{Err: "BIRD could not validate the candidate: " + strings.TrimSpace(result.Output+" "+result.Skipped)}, nil
+	if refusal := s.checkPipeCandidate(r, staged); refusal != "" {
+		return adaptiveSaveOutcome{Err: refusal}, nil
 	}
 	return s.saveStagedConfigChange(r, staged, func(revision int64) string {
 		return fmt.Sprintf("%s Draft revision %d.", message, revision)
 	})
+}
+
+func (s *Server) stagePipeCandidate(change configmap.PipeDraft, shown string) (adaptiveStagedChange, adaptiveSaveOutcome, error) {
+	fresh := configmap.Draft{Pipes: []configmap.PipeDraft{change}}
+	return s.stagedConfigChange(fresh, func(pending configmap.Draft) configmap.Draft {
+		pending.Pipes = mergeNamedDraft(pending.Pipes, change, pipeDraftKey, func(_, next configmap.PipeDraft) configmap.PipeDraft { return next })
+		return pending
+	}, &shown)
+}
+
+func (s *Server) checkPipeCandidate(r *http.Request, staged adaptiveStagedChange) string {
+	masked, err := birdcfg.MaskConfigSecrets(staged.candidate.parsed.Logical)
+	if err != nil {
+		return "Could not prepare the candidate for validation."
+	}
+	if result := birdconf.Check(r.Context(), s.birdBinary, masked); !result.OK || result.Skipped != "" {
+		return "BIRD could not validate the candidate: " + strings.TrimSpace(result.Output+" "+result.Skipped)
+	}
+	return ""
 }
 
 func pipeDraftKey(change configmap.PipeDraft) string {

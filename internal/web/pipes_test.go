@@ -100,9 +100,9 @@ func TestAnonymousPipeLinksLiveStateAndFullBlockEditor(t *testing.T) {
 	edit := env.do(t, http.MethodGet, editPath, nil)
 	field := regexp.MustCompile(`(?s)<textarea[^>]*name="block"[^>]*>(.*?)</textarea>`).FindStringSubmatch(edit.Body.String())
 	if edit.Code != http.StatusOK || field == nil || html.UnescapeString(field[1]) != testPipeBlock ||
-		!strings.Contains(edit.Body.String(), "<h1>pipe1</h1>") || strings.Contains(edit.Body.String(), pipeFile) ||
-		strings.Contains(edit.Body.String(), "Export goes from") {
-		t.Fatalf("editor did not show the full block without source metadata: %s", edit.Body.String())
+		!strings.Contains(edit.Body.String(), "<h1>Edit pipe1</h1>") || !strings.Contains(edit.Body.String(), `class="file-path mono">`+pipeFile+`</span>`) ||
+		strings.Contains(edit.Body.String(), path) {
+		t.Fatalf("editor did not show the full block and relative source file: %s", edit.Body.String())
 	}
 
 	for _, tc := range []struct{ block, message string }{
@@ -176,7 +176,7 @@ func TestPipeListOffersEditAndStagesRemovalOfConfiguredPipes(t *testing.T) {
 		t.Fatalf("configured named pipe row lacks its own removal action: %s", namedRow)
 	}
 	if editPage := env.do(t, http.MethodGet, edit[1], nil); editPage.Code != http.StatusOK ||
-		!strings.Contains(editPage.Body.String(), "<h1>pipe1</h1>") {
+		!strings.Contains(editPage.Body.String(), "<h1>Edit pipe1</h1>") {
 		t.Fatalf("edit action does not open the pipe editor: code=%d body=%s", editPage.Code, editPage.Body.String())
 	}
 

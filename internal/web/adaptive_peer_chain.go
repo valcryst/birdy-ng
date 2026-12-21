@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
@@ -309,6 +310,14 @@ func (c chainRulesCodec) readCondition(text string) (chainCondition, bool) {
 }
 
 func (c chainRulesCodec) parseCondition(text string) (chainCondition, bool) {
+	if c.pipe {
+		parts := strings.Fields(text)
+		if len(parts) == 3 && parts[0] == "net" && (parts[1] == "=" || parts[1] == "!=") {
+			if _, err := netip.ParsePrefix(parts[2]); err == nil && pipePrefixProblem(parts[2], c.family) == nil {
+				return chainCondition{Kind: chainConditionPrefix, Op: parts[1], Text: parts[2]}, true
+			}
+		}
+	}
 
 	if name, ok := strings.CutSuffix(text, "()"); ok && builderSymbolPattern.MatchString(name) {
 		if function, declared := c.catalog.function(name); declared && function.Marker.Fits(c.family, c.direction) {

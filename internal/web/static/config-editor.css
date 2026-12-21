@@ -57,7 +57,7 @@
 .rules .rule-row-head [data-decision="reject"] { color: var(--danger-deep); }
 .rules .rule-act > select { max-width: 100%; }
 .rules :is(.rule-cond, .rule-act) > span { min-width: 0; }
-.rule-cond > :is([data-condition-kind="prefix-length"], [data-condition-kind="path-length"]):not([hidden]) {
+.rule-cond > :is([data-condition-kind="prefix"], [data-condition-kind="prefix-length"], [data-condition-kind="path-length"]):not([hidden]) {
 	display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1);
 }
 .rules :is(select, input[type=text]) {

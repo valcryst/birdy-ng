@@ -1,0 +1,148 @@
+{{define "pipe-edit-builder"}}
+{{$writable := and .CanWrite (ne .Config.Pending "pending removal")}}
+<form method="post" action="{{.Edit.URL}}" data-pipe-builder{{if $writable}} data-preview-url="{{.Edit.URL}}/preview" data-preview-keep-code{{end}}>
+	<input type="hidden" name="draftView" value="{{.DraftView}}">
+	{{if .Config.Pending}}<p><span class="badge badge-warning">{{.Config.Pending}}</span></p>{{end}}
+	{{if .Form.Problem}}<p class="hint">{{.Form.Problem}}</p>{{end}}
+	<div class="mode-grid static-builder-modes" role="radiogroup" aria-label="Editing mode">
+		<label class="mode-choice"><input type="radio" name="mode" value="fields" data-mode-radio{{if not .Form.Raw}} checked{{end}}{{if or (not $writable) .Form.Problem}} disabled{{end}}> Builder</label>
+		<label class="mode-choice"><input type="radio" name="mode" value="source" data-mode-radio{{if .Form.Raw}} checked{{end}}{{if not $writable}} disabled{{end}}> BIRD block</label>
+	</div>
+	<div class="split split-chain-editor">
+		<div>
+			{{if not .Form.Problem}}
+			<div class="pipe-builder-sections" data-pipe-panel="fields"{{if .Form.Raw}} hidden{{end}}>
+				<details class="card collapse-card" open>
+					<summary class="card-header"><span class="card-title">Tables</span></summary>
+					<div class="card-body">
+						{{if .Config.Template}}<p class="hint">Inherits from <span class="mono">{{.Config.Template}}</span>. The builder shows local settings.</p>{{end}}
+						<div class="field-row">
+							<div class="field">
+								<label for="pipe-table">Primary table</label>
+								<select id="pipe-table" name="table"{{if not $writable}} disabled{{end}}>
+									<option value="">{{.PipeTableLabel true}}</option>
+									{{range .EditTableNames .Form.Fields.Table}}<option value="{{.Value}}"{{if eq .Value $.Form.Fields.Table}} selected{{end}}>{{.Label}}</option>{{end}}
+								</select>
+							</div>
+							<div class="field">
+								<label for="pipe-peer-table">Peer table</label>
+								<select id="pipe-peer-table" name="peerTable"{{if not $writable}} disabled{{end}}>
+									<option value="">{{.PipeTableLabel false}}</option>
+									{{range .EditTableNames .Form.Fields.PeerTable}}<option value="{{.Value}}"{{if eq .Value $.Form.Fields.PeerTable}} selected{{end}}>{{.Label}}</option>{{end}}
+								</select>
+								<div class="hint">Choose a different table of the same network type.</div>
+							</div>
+						</div>
+					</div>
+				</details>
+				{{template "pipe-edit-direction" .Edit.Import}}
+				{{template "pipe-edit-direction" .Edit.Export}}
+				<details class="card collapse-card">
+					<summary class="card-header"><span class="card-title">Options</span></summary>
+					<div class="card-body">
+						{{range .Edit.Options}}
+						{{if .Limit}}<div class="field-row">{{end}}
+						<div class="field">
+							{{if .Written}}
+							<span>{{.Label}}</span>
+							<pre class="code-block">{{.Written}}</pre>
+							<div class="hint">Kept as written. Use BIRD block to edit this directive.</div>
+							{{else}}
+							<label for="{{.Input}}">{{.Label}}</label>
+							{{if .Choices}}
+							<select name="{{.Input}}" id="{{.Input}}"{{if not $writable}} disabled{{end}}>
+								{{$value := .Value}}{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $value}} selected{{end}}>{{.Label}}</option>{{end}}
+							</select>
+							{{else}}
+							<input type="text" name="{{.Input}}" id="{{.Input}}" value="{{.Value}}" class="mono" spellcheck="false" autocomplete="off" placeholder="Not set"{{if not $writable}} disabled{{end}}>
+							{{end}}
+							{{if .Hint}}<div class="hint">{{.Hint}}</div>{{end}}
+							{{end}}
+						</div>
+						{{if .Limit}}
+						{{if not .Written}}
+						<div class="field">
+							<label for="{{.Input}}_action">{{.Label}} action</label>
+							<select name="{{.Input}}_action" id="{{.Input}}_action"{{if not $writable}} disabled{{end}}>
+								<option value="">Not set</option>
+								<option value="warn"{{if eq .Action "warn"}} selected{{end}}>Warn</option>
+								<option value="block"{{if eq .Action "block"}} selected{{end}}>Block</option>
+								<option value="restart"{{if eq .Action "restart"}} selected{{end}}>Restart</option>
+								<option value="disable"{{if eq .Action "disable"}} selected{{end}}>Disable</option>
+							</select>
+						</div>
+						{{end}}
+						</div>
+						{{end}}
+						{{end}}
+						{{if .Edit.Other}}
+						<div class="field"><span>Other directives kept as written</span><pre class="code-block">{{range .Edit.Other}}{{.}};
+{{end}}</pre></div>
+						{{end}}
+					</div>
+				</details>
+			</div>
+			{{end}}
+			<div class="card" data-pipe-panel="source"{{if not .Form.Raw}} hidden{{end}}>
+				<div class="card-body field">
+					<label for="pipe-block">Pipe configuration</label>
+					<textarea id="pipe-block" name="block" class="mono" rows="16" spellcheck="false"{{if not $writable}} readonly{{end}}>{{.RawBlock}}</textarea>
+					<div class="hint">Builder and BIRD block edits are separate. Only the selected mode is staged.</div>
+				</div>
+			</div>
+			<div class="form-actions">
+				{{if $writable}}<button type="submit" name="action" value="save" class="btn btn-primary">Stage change</button>{{end}}
+				<a class="btn" href="/policies/pipes">{{if $writable}}Cancel{{else}}Back to Pipes{{end}}</a>
+				{{if $writable}}<a class="btn btn-danger" href="?delete=1">Remove pipe</a>{{end}}
+			</div>
+		</div>
+		<div class="card sticky-preview">
+				<div class="card-header"><span class="card-title">Generated BIRD code</span>{{if $writable}}<span class="live-badge"{{if .Err}} hidden{{end}}>live</span>{{end}}</div>
+				<div data-preview-body><div class="card-body"><span class="file-path mono">{{.Edit.File}}</span></div><pre class="code-block">{{.Block}}</pre></div>
+				<div class="card-body preview-note">Review the draft under <a href="/changes">Changes</a> before applying it.</div>
+			</div>
+	</div>
+</form>
+{{end}}
+
+{{define "pipe-edit-direction"}}
+<details class="card collapse-card" open>
+	<summary class="card-header"><span class="card-title">{{if eq .Direction "import"}}Import{{else}}Export{{end}}</span></summary>
+	<div class="card-body" data-pipe-filter data-pipe-policy>
+		<div class="field-row">
+			<div class="field">
+				<label for="pipe-{{.Direction}}-mode">{{.Label}}</label>
+				<select id="pipe-{{.Direction}}-mode" name="{{.Direction}}Mode" data-pipe-filter-mode{{if .Disabled}} disabled{{end}}>
+					<option value=""{{if eq .Filter.Kind ""}} selected{{end}}>Not set (inherit or accept all)</option>
+					<option value="all"{{if eq .Filter.Kind "all"}} selected{{end}}>All routes</option>
+					<option value="none"{{if eq .Filter.Kind "none"}} selected{{end}}>No routes</option>
+					<option value="filter"{{if eq .Filter.Kind "filter"}} selected{{end}}>Named filter</option>
+					<option value="chain"{{if eq .Filter.Kind "chain"}} selected{{end}}>Numbered chain</option>
+					<option value="where"{{if eq .Filter.Kind "where"}} selected{{end}}>Where expression</option>
+					{{if .Kept}}<option value="keep"{{if eq .Filter.Kind "keep"}} selected{{end}}>Keep as written</option>{{end}}
+				</select>
+				<div class="hint">{{.Hint}}</div>
+			</div>
+			<div class="field" data-pipe-prefix{{if or (eq .Filter.Kind "") (eq .Filter.Kind "keep")}} hidden{{end}}>
+				<label for="pipe-{{.Direction}}-prefix">Prefix prefilter</label>
+				<input id="pipe-{{.Direction}}-prefix" name="{{.Direction}}Prefix" type="text" class="mono" value="{{.Prefix}}" placeholder="No prefilter" autocomplete="off" spellcheck="false"{{if .Disabled}} disabled{{end}}>
+			</div>
+		</div>
+		<div class="field" data-pipe-policy-mode="filter"{{if ne .Filter.Kind "filter"}} hidden{{end}}>
+			<label for="pipe-{{.Direction}}-filter">Filter name</label>
+			<select id="pipe-{{.Direction}}-filter" name="{{.Direction}}Filter" data-pipe-filter-name{{if .Disabled}} disabled{{end}}>
+				<option value="">Choose a filter</option>
+				{{$name := .Filter.Name}}{{range .Names}}<option value="{{.}}"{{if eq . $name}} selected{{end}}>{{.}}</option>{{end}}
+			</select>
+		</div>
+		<fieldset data-pipe-policy-mode="chain"{{if ne .Filter.Kind "chain"}} hidden disabled{{end}}>{{template "chain-rules" .Rules}}</fieldset>
+		<div class="field" data-pipe-policy-mode="where"{{if ne .Filter.Kind "where"}} hidden{{end}}>
+			<label for="pipe-{{.Direction}}-where">Boolean expression</label>
+			<input id="pipe-{{.Direction}}-where" type="text" name="{{.Direction}}Expression" class="mono" value="{{.Expression}}" autocomplete="off" spellcheck="false"{{if .Disabled}} disabled{{end}}>
+		</div>
+		{{if .Kept}}
+		<div data-pipe-policy-mode="keep"{{if ne .Filter.Kind "keep"}} hidden{{end}}><pre class="code-block">{{.Kept}}</pre><p class="hint">This policy cannot be edited as a numbered chain. Use BIRD block to change it without replacing it.</p></div>
+		{{end}}
+	</div>
+</details>
+{{end}}

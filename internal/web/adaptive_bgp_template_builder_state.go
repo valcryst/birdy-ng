@@ -69,6 +69,7 @@ type chainConditionKind string
 const (
 	chainConditionFunction     chainConditionKind = "function"
 	chainConditionPrefixSet    chainConditionKind = "prefix-set"
+	chainConditionPrefix       chainConditionKind = "prefix"
 	chainConditionPathPattern  chainConditionKind = "path-pattern"
 	chainConditionPathSet      chainConditionKind = "path-set"
 	chainConditionASPosition   chainConditionKind = "as-position"
@@ -164,6 +165,8 @@ func chainActionKindChoices(direction string) []chainActionKind {
 		return append(kinds, chainActionLocalPref, chainActionPreference)
 	case "export":
 		return append(kinds, chainActionMED, chainActionPrepend)
+	case "pipe":
+		return append(kinds, chainActionPreference, chainActionLocalPref, chainActionMED, chainActionPrepend)
 	}
 	return kinds
 }

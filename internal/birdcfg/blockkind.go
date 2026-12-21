@@ -38,7 +38,11 @@ type blockContext struct {
 }
 
 func childContext(parent blockContext, head []Token) blockContext {
-	if opensFilterBody(head) {
+	if parent.kind == kindProtocol && parent.proto == protocolPipe && len(head) == 1 &&
+		(head[0].Text == "debug" || head[0].Text == "mrtdump") {
+		return blockContext{kind: kindCommaList}
+	}
+	if opensFilterBody(parent, head) {
 		return blockContext{kind: kindFilter}
 	}
 	switch parent.kind {
@@ -97,10 +101,10 @@ func protocolChildContext(parent blockContext, head []Token) blockContext {
 }
 
 // BIRD's inline "import filter { ... }" and "export filter { ... }" hold commands, not options.
-func opensFilterBody(head []Token) bool {
+func opensFilterBody(parent blockContext, head []Token) bool {
 	return len(head) >= 2 && (head[0].Text == "import" || head[0].Text == "export") &&
-		(head[1].Text == "filter" || (head[0].Text == "export" && head[1].Text == "in" &&
-			len(head) >= 4 && head[3].Text == "filter"))
+		(head[1].Text == "filter" || (head[0].Text == "export" || parent.proto == protocolPipe) &&
+			head[1].Text == "in" && len(head) >= 4 && head[3].Text == "filter")
 }
 
 func protocolTypeOf(head []Token) protocolType {
