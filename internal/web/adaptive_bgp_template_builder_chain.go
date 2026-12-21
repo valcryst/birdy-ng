@@ -200,7 +200,7 @@ func (c *chainRulesCodec) renderRule(number int, rule chainRule) chainRulePlan {
 		c.refuse(at, "a reject rule takes no actions.")
 	}
 	conditions := c.renderConditions(number, rule.Conditions, rule.Match)
-	actions := c.renderActions(at, rule.Actions)
+	actions := c.renderActions(at, chainRulePrefix(filterRulesPrefix, number-1), rule.Actions)
 	message := c.renderLogMessage(at, rule.Message, rule.LogText)
 	return chainRulePlan{conditions: conditions, decision: rule.Decision, message: message, statements: actions}
 }
@@ -327,7 +327,7 @@ func (c *chainRulesCodec) renderDefault(d chainDefault) chainRulePlan {
 		c.refuse("Default", "a reject default takes no actions.")
 	}
 	message := c.renderLogMessage("Default", d.Message, d.LogText)
-	return chainRulePlan{decision: d.Decision, message: message, statements: c.renderActions("Default", d.Actions)}
+	return chainRulePlan{decision: d.Decision, message: message, statements: c.renderActions("Default", filterRulesPrefix+"_default", d.Actions)}
 }
 
 type chainActionStatement struct {
@@ -344,7 +344,7 @@ func (s chainActionStatement) expand() []string {
 	return lines
 }
 
-func (c *chainRulesCodec) renderActions(at string, actions []chainAction) []chainActionStatement {
+func (c *chainRulesCodec) renderActions(at, prefix string, actions []chainAction) []chainActionStatement {
 	statements := make([]chainActionStatement, 0, len(actions))
 	stated := make(map[chainActionKind]bool, len(actions))
 	for index, action := range actions {
@@ -353,7 +353,11 @@ func (c *chainRulesCodec) renderActions(at string, actions []chainAction) []chai
 			message = "this action stands at most once in a rule."
 		}
 		if message != "" {
-			c.refuse(fmt.Sprintf("%s, action %d", at, index+1), message)
+			if _, community := filterCommunityKind(action.Kind); c.namedFilter && community {
+				c.problems.add(chainActionOperandField(prefix, index), message)
+			} else {
+				c.refuse(fmt.Sprintf("%s, action %d", at, index+1), message)
+			}
 			continue
 		}
 		stated[action.Kind] = true

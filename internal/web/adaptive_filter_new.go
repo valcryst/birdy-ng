@@ -163,10 +163,13 @@ func (v *adaptivePolicyEditView) readNewFilter(form url.Values, preview bool) co
 	}
 	if v.Filter != nil {
 		body, err := v.Filter.read(form)
-		if err != nil {
-			v.Err = err.Error()
-		} else {
+		for field, problem := range v.Filter.Fields {
+			v.Errs[field] = problem
+		}
+		if err == nil {
 			v.Body = body
+		} else if len(v.Filter.Fields) == 0 || v.Filter.Error != "" {
+			v.Err = err.Error()
 		}
 	} else {
 		v.Body = normalizePolicyEditorText(form.Get("body"))

@@ -198,8 +198,13 @@ type chainActionView struct {
 	Kind     string
 	Text     string
 	Number   string
+	Error    string
 	Kinds    []chainActionChoiceView
 	Disabled bool
+}
+
+func chainActionOperandField(prefix string, index int) string {
+	return prefix + "_act_" + strconv.Itoa(index) + "_text"
 }
 
 type chainDefaultView struct {

@@ -36,8 +36,9 @@ func filterLogViewOf(expression string, text *string) filterLogView {
 }
 
 type adaptiveFilterEdit struct {
-	Rules chainRulesView
-	Error string
+	Rules  chainRulesView
+	Error  string
+	Fields map[string]string
 
 	body   string
 	codec  chainRulesCodec
@@ -171,10 +172,22 @@ func (e *adaptiveFilterEdit) read(form url.Values) (string, error) {
 	fallback := codec.renderDefault(spec.Default)
 	if len(codec.problems) != 0 || !codec.withinActionLimit(plans, fallback) {
 		var messages []string
+		e.Fields = make(map[string]string)
 		for _, p := range codec.problems {
-			messages = append(messages, p.Message)
+			if p.Field == codec.field {
+				messages = append(messages, p.Message)
+			} else {
+				e.Fields[p.Field] = p.Message
+			}
 		}
 		e.Error = strings.Join(messages, "\n")
+		for _, rule := range e.Rules.Rules {
+			e.showActionErrors(rule.Actions)
+		}
+		e.showActionErrors(e.Rules.Default.Actions)
+		if e.Error == "" {
+			return "", errors.New("Check the marked fields.")
+		}
 		return "", errors.New(e.Error)
 	}
 	var body string
@@ -192,6 +205,13 @@ func (e *adaptiveFilterEdit) read(form url.Values) (string, error) {
 		e.Error = err.Error()
 	}
 	return configmap.TrimFilterBody(body), err
+}
+
+func (e *adaptiveFilterEdit) showActionErrors(actions []chainActionView) {
+	for i := range actions {
+		a := &actions[i]
+		a.Error = e.Fields[chainActionOperandField(a.Prefix, a.Index)]
+	}
 }
 
 func readFilterChain(body string, codec chainRulesCodec) (filterChainLayout, bool) {

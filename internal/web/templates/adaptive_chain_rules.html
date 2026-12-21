@@ -206,7 +206,8 @@
 	{{$disabled := or $action.Disabled (not $active)}}
 	<span data-action-kind="{{.Value}}"{{if not $active}} hidden{{end}}>
 		{{if .Community}}
-		<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="Community" placeholder="{{if .OperandHint}}{{.OperandHint}}{{else}}community name, a:b or (65000, 666){{end}}" autocomplete="off" value="{{if $active}}{{$action.Text}}{{end}}"{{if $disabled}} disabled{{end}}>
+		<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="Community" placeholder="{{if .OperandHint}}{{.OperandHint}}{{else}}community name, a:b or (65000, 666){{end}}" autocomplete="off" value="{{if $active}}{{$action.Text}}{{end}}"{{if $disabled}} disabled{{end}}{{if and $active $action.Error}} aria-invalid="true"{{end}}>
+		{{if and $active $action.Error}}<div class="field-error" role="alert">{{$action.Error}}</div>{{end}}
 		{{end}}
 		{{if eq .Value "prepend"}}
 		<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="AS to prepend" placeholder="{{.ASPlaceholder}}" autocomplete="off" value="{{if $active}}{{$action.Text}}{{end}}"{{if $disabled}} disabled{{end}}>

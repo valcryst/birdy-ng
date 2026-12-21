@@ -92,8 +92,8 @@
 		form.querySelectorAll(".field-error").forEach(function (el) { el.remove(); });
 		form.querySelectorAll("[aria-invalid]").forEach(function (el) { el.removeAttribute("aria-invalid"); });
 		Object.keys(fields || {}).forEach(function (name) {
-			var control = form.elements.namedItem(name);
-			if (!control || !control.closest) return;
+			var control = form.querySelector('[name="' + CSS.escape(name) + '"]:not(:disabled)');
+			if (!control) return;
 			var holder = control.closest(".field") || control.parentElement;
 			if (!holder) return;
 			control.setAttribute("aria-invalid", "true");

@@ -226,7 +226,11 @@ func (v *adaptivePolicyEditView) readPolicyEdit(form url.Values) (string, error)
 				return "", errors.New(problem)
 			}
 		}
-		return v.Filter.read(form)
+		body, err := v.Filter.read(form)
+		for field, problem := range v.Filter.Fields {
+			v.Errs[field] = problem
+		}
+		return body, err
 	}
 	if v.Rule != nil {
 		posted, body, err := v.Rule.applyPostedValues(form)

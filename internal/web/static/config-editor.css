@@ -237,6 +237,7 @@
 	color: var(--text);
 }
 .preview-note, .preview-status { font-size: var(--fs-xs); }
+.filter-builder .rule-act .field-error { overflow-wrap: anywhere; }
 .preview-note { color: var(--text-muted); }
 
 /* The diff scrolls itself: its rows are full-bleed tinted bands, so they must
