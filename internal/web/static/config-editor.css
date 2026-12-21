@@ -52,10 +52,13 @@
 	--filter-action-kind: 14rem;
 	--filter-action-value: 13rem;
 	--filter-rule-width: calc(var(--filter-action-kind) + var(--filter-action-value));
+	--filter-condition-leading: calc(2 * (var(--rule-control) + var(--space-1)));
 }
 .filter-builder .rules .rule-row {
 	--rule-trailing: calc(6 * (var(--rule-control) + var(--space-1)) + var(--rule-decision) + var(--filter-decision-inset, 0px));
-	grid-template-columns: var(--rule-gutter) minmax(0, var(--filter-rule-width)) var(--rule-trailing);
+	--filter-rule-tail: var(--rule-trailing);
+	--filter-condition-cap: var(--filter-rule-width);
+	grid-template-columns: var(--rule-gutter) minmax(0, var(--filter-condition-cap)) var(--filter-rule-tail);
 }
 .filter-builder .rule-row .rule-act, .filter-builder .rule-default .rule-act {
 	grid-template-columns: minmax(0, var(--filter-action-kind)) minmax(0, var(--filter-action-value)) repeat(3, var(--rule-control));
@@ -72,10 +75,19 @@
 .filter-builder .rule-default-label { color: var(--text); font-weight: 600; }
 .filter-builder .rule-default-hint { margin: var(--space-1) 0; }
 .filter-builder .filter-log:not([hidden]) {
-	display: grid; grid-template-columns: auto minmax(0, 24rem) var(--rule-control); align-items: center;
+	display: grid; grid-template-columns: max-content minmax(0, 1fr) var(--rule-control); align-items: center;
 	gap: var(--space-1); font-size: var(--fs-xs); margin-top: var(--space-1);
 }
-.filter-builder .rule-row .filter-log { margin-inline-start: calc(2 * (var(--rule-control) + var(--space-1))); }
+.filter-builder .filter-log input { min-width: 0; }
+.filter-builder .rule-row .filter-log {
+	--filter-condition-width: min(var(--filter-condition-cap), 100% - var(--filter-rule-tail) - var(--space-1));
+	margin-inline-start: var(--filter-condition-leading);
+	inline-size: calc(var(--filter-condition-width) - var(--rule-control) - var(--space-1));
+}
+.filter-builder .rule-default .filter-log {
+	inline-size: calc(var(--filter-rule-width) + var(--rule-control) + 2 * var(--space-1));
+	max-inline-size: calc(100% - var(--filter-condition-leading));
+}
 .filter-builder .rule-act [inert] { opacity: 0.65; }
 .filter-builder .rule-cond > :is([data-condition-kind="prefix-length"], [data-condition-kind="path-length"]):not([hidden]) {
 	grid-template-columns: minmax(0, 3.5rem) minmax(0, 5rem);
@@ -157,7 +169,11 @@
 .rule-help { margin-top: var(--space-1); font-size: var(--fs-xs); color: var(--text-muted); }
 .rule-help summary { cursor: pointer; }
 @container (max-width: 34rem) {
-	.filter-builder .rules .rule-row { grid-template-columns: var(--rule-gutter) minmax(0, 1fr) var(--rule-control); }
+	.filter-builder .rules .rule-row {
+		--filter-rule-tail: var(--rule-control);
+		--filter-condition-cap: 100%;
+		grid-template-columns: var(--rule-gutter) minmax(0, 1fr) var(--filter-rule-tail);
+	}
 	.filter-builder .rule-row > .rule-row-head { grid-column: 2 / -1; flex-wrap: wrap; }
 	.filter-builder .rule-row .rule-cond:first-child { grid-row: 2; }
 	.filter-builder .rule-row > [data-rule-match] { grid-row: 3; }
