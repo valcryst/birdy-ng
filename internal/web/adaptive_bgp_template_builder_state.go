@@ -45,6 +45,7 @@ type chainSpec struct {
 type chainRule struct {
 	Match      chainMatch
 	Decision   chainRuleDecision
+	Message    string
 	Conditions []chainCondition
 	Actions    []chainAction
 }
@@ -78,6 +79,8 @@ const (
 	chainConditionCommunity    chainConditionKind = "community"
 	chainConditionSource       chainConditionKind = "source"
 	chainConditionExpression   chainConditionKind = "expression"
+	chainConditionROA          chainConditionKind = "roa"
+	chainConditionASPA         chainConditionKind = "aspa"
 )
 
 type chainActionKind string
@@ -112,6 +115,7 @@ type chainAction struct {
 
 type chainDefault struct {
 	Decision chainRuleDecision
+	Message  string
 	Actions  []chainAction
 }
 
@@ -167,6 +171,8 @@ func chainActionKindChoices(direction string) []chainActionKind {
 		return append(kinds, chainActionMED, chainActionPrepend)
 	case "pipe":
 		return append(kinds, chainActionPreference, chainActionLocalPref, chainActionMED, chainActionPrepend)
+	case filterRulesPrefix:
+		return []chainActionKind{chainActionPreference, chainActionLocalPref, chainActionMED, chainActionPrepend}
 	}
 	return kinds
 }

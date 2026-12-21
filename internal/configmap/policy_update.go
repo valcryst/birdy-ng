@@ -1,6 +1,10 @@
 package configmap
 
-import "github.com/valcryst/birdy-ng/internal/birdcfg"
+import (
+	"strings"
+
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
+)
 
 func (u *draftBuilder) checkPolicyCloneSources(draft Draft) {
 	removed := make(map[declaration]bool)
@@ -119,7 +123,23 @@ func (u *draftBuilder) updateFilter(draft PolicyDraft, object string) {
 	if !ok {
 		return
 	}
+	if draft.KeepBodyPadding {
+		u.replaceFilterBodyText(ref, body, object)
+		return
+	}
 	u.replaceBlockBody(ref, body, object)
+}
+
+func (u *draftBuilder) replaceFilterBodyText(ref blockRef, body, object string) {
+	open, closeAt, ok := blockBodyOffsets(ref.source(), ref.node)
+	if !ok {
+		u.block(object, "", reasonBlockNoBody, ref.node.Span)
+		return
+	}
+	original := ref.source()[open+1 : closeAt]
+	start := len(original) - len(strings.TrimLeft(original, "\r\n"))
+	end := len(strings.TrimRight(original, " \t\r\n"))
+	u.edits = append(u.edits, birdcfg.Edit{Span: editSpan(ref.file.Source.Path, open+1+start, open+1+end), Text: body})
 }
 
 // replaceBlockBody rewrites what stands between the braces of a block and nothing

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 const (
@@ -91,15 +92,17 @@ func (r *builderRender) chainBody(family, direction string, d bgpTemplateDirecti
 }
 
 type chainRulesCodec struct {
-	catalog     bgpTemplateCatalog
-	file        string
-	localAS     string
-	family      string
-	direction   string
-	field       string
-	pipe        bool
-	problems    builderProblems
-	peerSymbols map[string]bool
+	catalog          bgpTemplateCatalog
+	file             string
+	localAS          string
+	family           string
+	direction        string
+	field            string
+	pipe             bool
+	namedFilter      bool
+	validationTables []configmap.TableDeclaration
+	problems         builderProblems
+	peerSymbols      map[string]bool
 }
 
 func (c chainRulesCodec) chainSymbolReadable(name string) bool {
@@ -118,6 +121,7 @@ func (c *chainRulesCodec) refuse(at, message string) {
 type chainRulePlan struct {
 	conditions string
 	decision   chainRuleDecision
+	message    string
 	statements []chainActionStatement
 }
 
@@ -145,12 +149,12 @@ func expandChainPlans(rules []chainRulePlan, defaultRule chainRulePlan) []string
 	for _, statement := range defaultRule.statements {
 		lines = append(lines, statement.expand()...)
 	}
-	return append(lines, string(defaultRule.decision)+";")
+	return append(lines, defaultRule.verdict())
 }
 
 func expandChainRule(rule chainRulePlan) []string {
 	if len(rule.statements) == 0 {
-		return []string{"if " + rule.conditions + " then " + string(rule.decision) + ";"}
+		return []string{"if " + rule.conditions + " then " + rule.verdict()}
 	}
 	lines := []string{"if " + rule.conditions + " then {"}
 	for _, statement := range rule.statements {
@@ -158,7 +162,26 @@ func expandChainRule(rule chainRulePlan) []string {
 			lines = append(lines, chainRuleIndent+action)
 		}
 	}
-	return append(lines, chainRuleIndent+string(rule.decision)+";", "}")
+	return append(lines, chainRuleIndent+rule.verdict(), "}")
+}
+
+func (p chainRulePlan) verdict() string {
+	text := string(p.decision)
+	if p.message != "" {
+		text += " " + p.message
+	}
+	return text + ";"
+}
+
+func (c *chainRulesCodec) checkVerdictMessage(at, message string) {
+	if message == "" {
+		return
+	}
+	if !c.namedFilter {
+		c.refuse(at, "a verdict message is not available here.")
+	} else if problem := builderExpressionProblem(message); problem != "" {
+		c.refuse(at, problem)
+	}
 }
 
 func (c *chainRulesCodec) renderRule(number int, rule chainRule) chainRulePlan {
@@ -166,12 +189,13 @@ func (c *chainRulesCodec) renderRule(number int, rule chainRule) chainRulePlan {
 	switch {
 	case rule.Decision != chainAccept && rule.Decision != chainReject:
 		c.refuse(at, "choose accept or reject.")
-	case rule.Decision == chainReject && len(rule.Actions) != 0:
+	case rule.Decision == chainReject && len(rule.Actions) != 0 && !c.namedFilter:
 		c.refuse(at, "a reject rule takes no actions.")
 	}
 	conditions := c.renderConditions(number, rule.Conditions, rule.Match)
 	actions := c.renderActions(at, rule.Actions)
-	return chainRulePlan{conditions: conditions, decision: rule.Decision, statements: actions}
+	c.checkVerdictMessage(at, rule.Message)
+	return chainRulePlan{conditions: conditions, decision: rule.Decision, message: rule.Message, statements: actions}
 }
 
 // renderConditions wraps every condition in its own pair of parentheses, the only shape
@@ -220,7 +244,7 @@ func (c *chainRulesCodec) conditionTerm(condition chainCondition) (string, strin
 	case chainConditionPrefixSet:
 		return c.prefixSetCondition(condition.Text)
 	case chainConditionPrefix:
-		if !c.pipe || !slices.Contains([]string{"=", "!="}, condition.Op) {
+		if !(c.pipe || c.namedFilter) || !slices.Contains([]string{"=", "!="}, condition.Op) {
 			return "", "choose a prefix comparison."
 		}
 		if err := pipePrefixProblem(condition.Text, c.family); err != nil {
@@ -239,6 +263,8 @@ func (c *chainRulesCodec) conditionTerm(condition chainCondition) (string, strin
 		return c.communityCondition(condition.Text)
 	case chainConditionSource:
 		return routeSourceCondition(condition.Sources)
+	case chainConditionROA, chainConditionASPA:
+		return c.validationCondition(condition)
 	case chainConditionExpression:
 		return condition.Text, builderExpressionProblem(condition.Text)
 	default:
@@ -248,7 +274,7 @@ func (c *chainRulesCodec) conditionTerm(condition chainCondition) (string, strin
 
 func (c *chainRulesCodec) functionCondition(name string) (string, string) {
 	function, declared := c.catalog.function(name)
-	if !declared || !function.Marker.Fits(c.family, c.direction) {
+	if !declared || !c.namedFilter && !function.Marker.Fits(c.family, c.direction) {
 		return "", name + " is not a function declared once with no parameters and a bool result for this channel direction."
 	}
 	if message := c.readable(function.Name); message != "" {
@@ -259,7 +285,7 @@ func (c *chainRulesCodec) functionCondition(name string) (string, string) {
 
 func (c *chainRulesCodec) prefixSetCondition(name string) (string, string) {
 	set, declared := c.catalog.prefixSet(name)
-	if !declared || set.Family != c.family {
+	if !declared || !c.namedFilter && set.Family != c.family {
 		return "", "choose a prefix set of the " + c.family + " family."
 	}
 	if !c.chainSymbolReadable(set.Name) {
@@ -269,7 +295,7 @@ func (c *chainRulesCodec) prefixSetCondition(name string) (string, string) {
 }
 
 func (c *chainRulesCodec) lengthCondition(condition chainCondition) (string, string) {
-	limit, ok := chainConditionLengthLimit(condition.Kind, c.family)
+	limit, ok := c.conditionLengthLimit(condition.Kind)
 	if !ok {
 		return "", "choose a condition kind this channel direction takes."
 	}
@@ -290,10 +316,11 @@ func (c *chainRulesCodec) renderDefault(d chainDefault) chainRulePlan {
 	switch {
 	case d.Decision != chainAccept && d.Decision != chainReject:
 		c.refuse("Default", "choose accept or reject.")
-	case d.Decision == chainReject && len(d.Actions) != 0:
+	case d.Decision == chainReject && len(d.Actions) != 0 && !c.namedFilter:
 		c.refuse("Default", "a reject default takes no actions.")
 	}
-	return chainRulePlan{decision: d.Decision, statements: c.renderActions("Default", d.Actions)}
+	c.checkVerdictMessage("Default", d.Message)
+	return chainRulePlan{decision: d.Decision, message: d.Message, statements: c.renderActions("Default", d.Actions)}
 }
 
 type chainActionStatement struct {
@@ -315,7 +342,7 @@ func (c *chainRulesCodec) renderActions(at string, actions []chainAction) []chai
 	stated := make(map[chainActionKind]bool, len(actions))
 	for index, action := range actions {
 		statement, message := c.actionStatement(action)
-		if message == "" && stated[action.Kind] && action.Kind.communityMethod() == "" {
+		if message == "" && stated[action.Kind] && action.Kind.communityMethod() == "" && !c.namedFilter {
 			message = "this action stands at most once in a rule."
 		}
 		if message != "" {
@@ -359,7 +386,13 @@ func (c *chainRulesCodec) chargeActionLines(statements []chainActionStatement, i
 
 func (c *chainRulesCodec) actionStatement(action chainAction) (chainActionStatement, string) {
 	direction := c.direction
-	if c.pipe {
+	if c.namedFilter {
+		if community, ok := filterCommunityKind(action.Kind); ok {
+			line, problem := community.statement(action.Text)
+			return chainActionStatement{kind: action.Kind, line: line, copies: 1}, problem
+		}
+		direction = filterRulesPrefix
+	} else if c.pipe {
 		direction = "pipe"
 	}
 	if !slices.Contains(chainActionKindChoices(direction), action.Kind) {
@@ -430,7 +463,7 @@ func (c *chainRulesCodec) prependActionLine(action chainAction) (string, int64, 
 
 func (c *chainRulesCodec) prependAS(text string) (string, string) {
 	if text == "" {
-		if c.pipe {
+		if c.pipe || c.namedFilter {
 			return "", "Enter the AS to prepend."
 		}
 		if c.localAS == "" {

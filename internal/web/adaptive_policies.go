@@ -55,6 +55,7 @@ type adaptivePolicyFormView struct {
 	CanSave   bool
 	Errs      map[string]string
 	Blockers  []string
+	Notice    string
 	Draft     *adaptiveDraftStatus
 	DraftView string
 	// staged is what the pending draft already does to a filter, keyed by name;
@@ -77,8 +78,12 @@ func (s *Server) handleAdaptivePolicyForm(w http.ResponseWriter, r *http.Request
 	}
 	v.Flash = s.flashMsg(w, r)
 	if !v.IsNew && r.URL.Query().Get("mode") != "code" {
-		s.renderAdaptivePolicyEdit(w, v.policyEdit())
-		return
+		edit := s.filterEdit(v)
+		if edit.BuilderMode() != "" {
+			s.renderAdaptivePolicyEdit(w, edit)
+			return
+		}
+		v.Notice = edit.Notice
 	}
 	render(w, s.log, "adaptive_policy_form.html", v)
 }
@@ -111,7 +116,7 @@ func (s *Server) handleAdaptivePolicySave(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if !v.IsNew && r.PostForm.Get("policyBuilder") == "1" {
-		s.stageAdaptivePolicyEdit(w, r, v.policyEdit(), shown)
+		s.stageAdaptivePolicyEdit(w, r, s.filterEdit(v), shown)
 		return
 	}
 	change, unchanged, valid := adaptivePolicyChangeFromForm(r, &v)

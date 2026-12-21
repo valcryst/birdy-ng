@@ -15,19 +15,29 @@
 			</div>
 			<div class="page-header"><div><h1>{{.Title}}</h1>{{if .PendingCreate}}<div class="page-sub"><span class="badge badge-info">pending new {{if .Callable}}function{{else}}filter{{end}}</span> Saving updates the pending draft.</div>{{end}}</div></div>
 			<div class="setup-assistant policy-setup">{{template "adaptive-policy-edit-mode" .ModeSwitch}}</div>
+			{{if not .Callable}}<p class="hint">Builder and BIRD code are separate views. Stage your edits before switching.</p>{{end}}
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
-			{{if and .Err (not .Errs)}}<div class="card card-danger" role="alert"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}
+			{{if and .Err (not .Errs) (not (and .Filter .Filter.Error))}}<div class="card card-danger" role="alert"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}
 			{{if .Why}}<div class="card panel-warning"><div class="card-body">{{.Why}}</div></div>{{end}}
 			{{if .Notice}}<div class="card"><div class="card-body">{{.Notice}}</div></div>{{end}}
 			{{if and .CanSave .BuilderMode}}
 			<form method="post" action="{{.FormAction}}" data-preview-url="{{.PreviewURL}}" data-preview-keep-code data-editor>
 				<input type="hidden" name="policyBuilder" value="1">
 				<input type="hidden" name="editMode" value="{{.BuilderMode}}">
-				{{if not .Structured}}<input type="hidden" name="draftView" value="{{.DraftView}}">{{end}}
+				<input type="hidden" name="draftView" value="{{.DraftView}}">
 			{{end}}
-			<div class="split">
+			<div class="split{{if not .Callable}} split-chain-editor{{end}}">
 				<div>
-					{{if .CanSave}}
+					{{if .Filter}}
+					<details class="card collapse-card filter-builder" open>
+						<summary class="card-header"><span class="card-title">Filter rules</span></summary>
+						<div class="card-body">
+							<p class="hint">The first matching rule decides. The default runs when no rule matches. Changes affect every use of this filter.</p>
+							{{template "chain-rules" .Filter.Rules}}
+							{{if .Filter.Error}}<div class="field-error filter-rule-error" role="alert">{{.Filter.Error}}</div>{{end}}
+						</div>
+					</details>
+					{{else if .CanSave}}
 					{{if .Structured}}
 					{{template "adaptive-policy-builder" .}}
 					{{else if .Rule}}
@@ -46,7 +56,7 @@
 					{{if .Preview}}
 					<div class="card sticky-preview">
 						<div class="card-header"><span class="card-title">BIRD code</span>{{if and .CanSave .BuilderMode}}<span class="live-badge">live</span>{{end}}</div>
-						<div data-preview-body aria-live="polite"><pre class="code-block">{{.Preview}}</pre></div>
+						<div data-preview-body aria-live="polite">{{if .PreviewFile}}<div class="card-body"><span class="file-path mono">{{.PreviewFile}}</span></div>{{end}}<pre class="code-block">{{.Preview}}</pre></div>
 					</div>
 					{{end}}
 					{{template "adaptive-called-functions" .CalledFunctions}}
@@ -56,6 +66,10 @@
 		</div>
 	</div>
 </div>
+{{if .Filter}}
+<script src="/static/chain-condition-search.js?v=2"></script>
+<script src="/static/chain-rules.js?v=edit-filter"></script>
+{{end}}
 <script src="/static/live-preview.js?v=dev-ui3"></script>
 <script src="/static/peer-form-accordion.js"></script>
 </body>

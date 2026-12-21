@@ -1,0 +1,185 @@
+package web
+
+import (
+	"html"
+	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/valcryst/birdy-ng/internal/configmap"
+)
+
+const filterEditPath = "/policies/edge_in/edit"
+
+func handWrittenFilterForm() url.Values {
+	return url.Values{
+		"policyBuilder": {"1"}, "editMode": {"chain"}, "filter_default_action": {"accept"},
+		"filter_rule_0_action": {"reject"}, "filter_rule_0_match": {"any"},
+		"filter_rule_0_cond_0_kind": {"prefix"}, "filter_rule_0_cond_0_op": {"="}, "filter_rule_0_cond_0_text": {"192.0.2.0/24"},
+		"filter_rule_0_cond_1_kind": {"prefix"}, "filter_rule_0_cond_1_op": {"="}, "filter_rule_0_cond_1_text": {"198.51.100.0/24"},
+		"filter_rule_1_action":      {"reject"},
+		"filter_rule_1_cond_0_kind": {"path-length"}, "filter_rule_1_cond_0_op": {">"}, "filter_rule_1_cond_0_text": {"64"},
+		"filter_default_act_0_kind": {"local-pref"}, "filter_default_act_0_number": {"200"},
+	}
+}
+
+func TestAdaptiveFilterEditPatchesOnlyChangedValues(t *testing.T) {
+	env := policyEnv(t)
+	if bin := os.Getenv("BIRDY_TEST_BIRD_BINARY"); bin != "" {
+		env.srv.birdBinary = bin
+	}
+	const block = "filter edge_in {\n\t# keep documentation space out\n\tif net = 192.0.2.0/24 || net = 198.51.100.0/24 then reject; /* trailing note */\n\t# local pref for the rest\n\tif bgp_path.len > 64 then reject; else bgp_local_pref /* measured */ = 200;\n\taccept;\n  \n  }"
+	const conf = "router id 10.99.0.1;\n" + block + "\nprotocol device {}\ncli \"/run/birdy/bird.ctl\";\n"
+	writeAdaptiveFile(t, env.confPath, conf)
+	adoptValidAdaptiveConfig(t, env)
+	page := env.do(t, "GET", filterEditPath, nil).Body.String()
+	for _, want := range []string{`name="editMode" value="chain"`, `bird.conf (entry file)`, `name="filter_default_act_0_number"`, `value="200"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("builder lacks %q", want)
+		}
+	}
+	pre := regexp.MustCompile(`(?s)data-preview-body[^>]*>.*?<pre class="code-block">(.*?)</pre>`).FindStringSubmatch(page)
+	if len(pre) != 2 || html.UnescapeString(pre[1]) != block {
+		t.Fatal("initial preview did not preserve the filter exactly")
+	}
+	form := handWrittenFilterForm()
+	form.Set("draftView", shownDraftView(t, env, filterEditPath))
+	assertSeeOther(t, postAdaptiveForm(t, env, filterEditPath, cloneAdaptivePolicyEditForm(form)), "unchanged filter")
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Fatalf("unchanged filter left a draft (found=%v, err=%v)", ok, err)
+	}
+	form.Set("filter_rule_0_cond_1_text", "203.0.113.0/24")
+	form.Set("filter_default_act_0_number", "300")
+	want := strings.NewReplacer("198.51.100.0/24", "203.0.113.0/24", "= 200", "= 300").Replace(block)
+	if res := policyEditPreview(t, env, filterEditPath, form); res.Err != "" || res.Preview != want {
+		t.Fatalf("preview = %+v, want the two substitutions only", res)
+	}
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Fatalf("preview left a draft (found=%v, err=%v)", ok, err)
+	}
+	assertSeeOther(t, postAdaptiveForm(t, env, filterEditPath, form), "stage changed filter")
+	changes := storedDraft(t, env).Changes
+	if len(changes.Policies) != 1 || changes.Policies[0].Name != "edge_in" {
+		t.Fatalf("unexpected draft: %+v", changes)
+	}
+	assertAdaptiveCandidateExact(t, env, changes, "bird.conf", strings.Replace(conf, block, want, 1))
+	if got := readAdaptiveFile(t, env.confPath); got != conf {
+		t.Fatal("staging changed the config file")
+	}
+}
+
+func TestAdaptiveFilterEditRefusesUnresolvedExpressionsInPreviewAndStage(t *testing.T) {
+	env := policyEnv(t)
+	writeAdaptiveFile(t, env.confPath, adaptivePolicyEditHandWrittenConf)
+	adoptValidAdaptiveConfig(t, env)
+	if bin := os.Getenv("BIRDY_TEST_BIRD_BINARY"); bin != "" {
+		env.srv.birdBinary = bin
+	} else {
+		env.srv.birdBinary = failingBirdBinary(t, "bird: bird.conf:4:5 undefined symbol")
+	}
+	form := handWrittenFilterForm()
+	form.Set("draftView", shownDraftView(t, env, filterEditPath))
+	form.Set("filter_rule_0_cond_0_kind", "expression")
+	form.Set("filter_rule_0_cond_0_text", "missing_predicate()")
+	if res := policyEditPreview(t, env, filterEditPath, form); res.Preview != "" || !strings.Contains(res.Err, "bird -p rejected the filter") {
+		t.Fatalf("preview = %+v, want candidate refusal", res)
+	}
+	if rec := postAdaptiveForm(t, env, filterEditPath, form); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `value="missing_predicate()"`) {
+		t.Fatalf("stage returned %d and did not retain the input", rec.Code)
+	}
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Fatalf("invalid filter left a draft (found=%v, err=%v)", ok, err)
+	}
+}
+
+func TestAdaptiveFilterEditValidationAndCommunityOptions(t *testing.T) {
+	env := policyEnv(t)
+	if bin := os.Getenv("BIRDY_TEST_BIRD_BINARY"); bin != "" {
+		env.srv.birdBinary = bin
+	}
+	const conf = `router id 10.99.0.1;
+roa4 table origin4;
+aspa table edge_aspa;
+function early() -> bool { return true; }
+filter edge_in {
+  if roa_check(origin4) = ROA_INVALID then reject "invalid origin";
+  if aspa_check_downstream(edge_aspa) = ASPA_INVALID then reject;
+  bgp_ext_community.add((rt, 65000, 10));
+  bgp_large_community.filter([(65000, *, *)]);
+  bgp_community.empty;
+  accept;
+}
+function late() -> bool { return true; }
+roa4 table late_roa;
+protocol device {}
+cli "/run/birdy/bird.ctl";
+`
+	writeAdaptiveFile(t, env.confPath, conf)
+	adoptValidAdaptiveConfig(t, env)
+	page := env.do(t, "GET", filterEditPath, nil).Body.String()
+	for _, want := range []string{`value="roa" selected`, `value="origin4" selected`, `value="aspa" selected`, `value="edge_aspa" selected`,
+		`value="add-extended-community" selected`, `value="filter-large-community" selected`, `value="empty-standard-community" selected`, `value="early"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("builder lacks %q", want)
+		}
+	}
+	for _, notWanted := range []string{`value="late"`, `value="late_roa"`} {
+		if strings.Contains(page, notWanted) {
+			t.Errorf("builder offers %q before its declaration", notWanted)
+		}
+	}
+	form := url.Values{
+		"policyBuilder": {"1"}, "editMode": {"chain"}, "draftView": {shownDraftView(t, env, filterEditPath)},
+		"filter_rule_0_action": {"reject"}, "filter_rule_0_message": {`"invalid origin"`},
+		"filter_rule_0_cond_0_kind": {"roa"}, "filter_rule_0_cond_0_text": {"origin4"}, "filter_rule_0_cond_0_op": {"= ROA_UNKNOWN"},
+		"filter_rule_1_action":      {"reject"},
+		"filter_rule_1_cond_0_kind": {"aspa"}, "filter_rule_1_cond_0_text": {"edge_aspa"}, "filter_rule_1_cond_0_op": {"= ASPA_INVALID"}, "filter_rule_1_cond_0_mode": {"upstream"},
+		"filter_default_action":     {"accept"},
+		"filter_default_act_0_kind": {"add-extended-community"}, "filter_default_act_0_text": {"(rt, 65000, 20)"},
+		"filter_default_act_1_kind": {"filter-large-community"}, "filter_default_act_1_text": {"[(65000, *, *)]"},
+		"filter_default_act_2_kind": {"empty-standard-community"},
+	}
+	res := policyEditPreview(t, env, filterEditPath, form)
+	if res.Err != "" {
+		t.Fatal(res.Err)
+	}
+	for _, want := range []string{`roa_check(origin4) = ROA_UNKNOWN then reject "invalid origin";`, `aspa_check_upstream(edge_aspa)`, `bgp_ext_community.add((rt, 65000, 20));`, `bgp_large_community.filter([(65000, *, *)]);`} {
+		if !strings.Contains(res.Preview, want) {
+			t.Errorf("preview lacks %q: %s", want, res.Preview)
+		}
+	}
+	form.Set("filter_rule_0_cond_0_text", "edge_aspa")
+	if res := policyEditPreview(t, env, filterEditPath, form); res.Preview != "" || !strings.Contains(res.Err, "Choose a validation table") {
+		t.Fatalf("ASPA table used for ROA check: %+v", res)
+	}
+}
+
+func TestAdaptiveFilterEditKeepsUnsupportedControlFlowInBIRDCode(t *testing.T) {
+	env := policyEnv(t)
+	const conf = `router id 10.99.0.1;
+filter edge_in {
+  case source {
+    RTS_STATIC: accept;
+    else: reject;
+  }
+}
+protocol device {}
+cli "/run/birdy/bird.ctl";
+`
+	writeAdaptiveFile(t, env.confPath, conf)
+	adoptValidAdaptiveConfig(t, env)
+	page := env.do(t, "GET", filterEditPath, nil).Body.String()
+	if !strings.Contains(page, "cannot be represented as numbered rules") || !strings.Contains(page, "case source") || strings.Contains(page, `name="policyBuilder"`) {
+		t.Fatal("the builder offered to rewrite a case or hid the original code")
+	}
+	form := url.Values{"block": {`filter edge_in { reject; }`}, "draftView": {shownDraftView(t, env, filterEditPath+"?mode=code")}}
+	if rec := env.do(t, "POST", filterEditPath, form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("BIRD code edit returned %d", rec.Code)
+	}
+	if policies := storedDraft(t, env).Changes.Policies; len(policies) != 1 || policies[0].Kind != configmap.ChangeUpdate {
+		t.Fatalf("BIRD code edit did not stage a filter update: %+v", policies)
+	}
+}

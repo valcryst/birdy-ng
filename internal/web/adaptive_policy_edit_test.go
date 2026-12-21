@@ -86,7 +86,7 @@ func cloneAdaptivePolicyEditForm(form url.Values) url.Values {
 	return next
 }
 
-func assertAdaptivePolicyEditStructured(t *testing.T, env *testEnv, tc adaptivePolicyEditCase) {
+func assertAdaptivePolicyEditBuilder(t *testing.T, env *testEnv, tc adaptivePolicyEditCase) {
 	t.Helper()
 	rec := env.do(t, "GET", tc.editPath, nil)
 	if rec.Code != http.StatusOK {
@@ -94,10 +94,11 @@ func assertAdaptivePolicyEditStructured(t *testing.T, env *testEnv, tc adaptiveP
 		return
 	}
 	page := rec.Body.String()
-	for _, want := range []string{`name="editMode" value="structured"`, `name="policyBuilder"`, `name="maxAsPathLen"`} {
-		if tc.name == "export filter" && want == `name="maxAsPathLen"` {
-			want = `name="announceEverything"`
-		}
+	mode, field := "chain", "filter_default_action"
+	if tc.callable {
+		mode, field = "structured", "maxAsPathLen"
+	}
+	for _, want := range []string{`name="editMode" value="` + mode + `"`, `name="policyBuilder"`, `name="` + field + `"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("%s edit page lacks %q", tc.name, want)
 		}
@@ -105,6 +106,38 @@ func assertAdaptivePolicyEditStructured(t *testing.T, env *testEnv, tc adaptiveP
 	if strings.Contains(page, `name="ruleDigest"`) {
 		t.Errorf("%s edit page offers rule fields instead of the builder", tc.name)
 	}
+}
+
+func (tc adaptivePolicyEditCase) editForm(changed bool) url.Values {
+	if tc.callable {
+		form := tc.createIn
+		if changed {
+			form = tc.change
+		}
+		posted := cloneAdaptivePolicyEditForm(form)
+		posted.Set("editMode", "structured")
+		return posted
+	}
+	form := url.Values{"policyBuilder": {"1"}, "editMode": {"chain"}, "filter_default_action": {"accept"}}
+	if tc.name == "import filter" {
+		limit := "64"
+		if changed {
+			limit = "50"
+		}
+		form.Set("filter_rule_0_action", "reject")
+		form.Set("filter_rule_0_message", `"AS path too long"`)
+		form.Set("filter_rule_0_cond_0_kind", "path-length")
+		form.Set("filter_rule_0_cond_0_op", ">")
+		form.Set("filter_rule_0_cond_0_text", limit)
+	} else {
+		community := "(65000, 1)"
+		if changed {
+			community = "(65000, 2)"
+		}
+		form.Set("filter_default_act_0_kind", "add-standard-community")
+		form.Set("filter_default_act_0_text", community)
+	}
+	return form
 }
 
 func applyAndConfirmAdaptiveDraft(t *testing.T, env *testEnv) {
@@ -125,21 +158,20 @@ func discardAdaptiveDraft(t *testing.T, env *testEnv) {
 	}
 }
 
-func TestAdaptivePolicyEditOpensPendingBuilderBlocksStructured(t *testing.T) {
+func TestAdaptivePolicyEditOpensPendingBuilderBlocks(t *testing.T) {
 	env := policyEnv(t)
 	cases := adaptivePolicyEditCases(peerFile(env))
 	stageAdaptivePolicyEditCases(t, env, cases)
 
 	for _, tc := range cases {
-		assertAdaptivePolicyEditStructured(t, env, tc)
+		assertAdaptivePolicyEditBuilder(t, env, tc)
 		if page := env.do(t, "GET", tc.editPath, nil).Body.String(); !strings.Contains(page, "pending new") {
 			t.Errorf("%s edit page does not say the block is a pending create", tc.name)
 		}
 	}
 
 	tc := cases[0]
-	form := cloneAdaptivePolicyEditForm(tc.change)
-	form.Set("editMode", "structured")
+	form := tc.editForm(true)
 	assertSeeOther(t, postAdaptiveForm(t, env, tc.editPath, form), "amend a pending filter")
 	changes := storedDraft(t, env).Changes
 	for _, change := range changes.Policies {
@@ -154,7 +186,7 @@ func TestAdaptivePolicyEditOpensPendingBuilderBlocksStructured(t *testing.T) {
 	t.Fatal("draft no longer creates the edited filter")
 }
 
-func TestAdaptivePolicyEditKeepsBuilderBlocksStructuredAcrossApply(t *testing.T) {
+func TestAdaptivePolicyEditOpensBuilderBlocksAfterApply(t *testing.T) {
 	env := policyEnv(t)
 	cases := adaptivePolicyEditCases(peerFile(env))
 	stageAdaptivePolicyEditCases(t, env, cases)
@@ -165,14 +197,14 @@ func TestAdaptivePolicyEditKeepsBuilderBlocksStructuredAcrossApply(t *testing.T)
 		if !regexp.MustCompile(`(?:filter|function) ` + tc.block + `\b`).MatchString(written) {
 			t.Fatalf("the apply did not write %s:\n%s", tc.block, written)
 		}
-		assertAdaptivePolicyEditStructured(t, env, tc)
+		assertAdaptivePolicyEditBuilder(t, env, tc)
 		if page := env.do(t, "GET", tc.editPath, nil).Body.String(); strings.Contains(page, "pending new") {
 			t.Errorf("%s edit page still calls the applied block a pending create", tc.name)
 		}
 	}
 }
 
-func TestAdaptivePolicyEditUnchangedStructuredFormRewritesNothing(t *testing.T) {
+func TestAdaptivePolicyEditUnchangedBuilderRewritesNothing(t *testing.T) {
 	env := policyEnv(t)
 	cases := adaptivePolicyEditCases(peerFile(env))
 	stageAdaptivePolicyEditCases(t, env, cases)
@@ -184,8 +216,7 @@ func TestAdaptivePolicyEditUnchangedStructuredFormRewritesNothing(t *testing.T) 
 	}
 
 	for _, tc := range cases {
-		form := cloneAdaptivePolicyEditForm(tc.createIn)
-		form.Set("editMode", "structured")
+		form := tc.editForm(false)
 		rec := postAdaptiveForm(t, env, tc.editPath, form)
 		assertSeeOther(t, rec, "save the unchanged "+tc.name)
 		if flash := flashOf(rec); !strings.Contains(flash, "The form changed nothing on "+tc.block+"; nothing was saved.") {
@@ -213,8 +244,7 @@ func TestAdaptivePolicyEditStagesOnlyTheSelectedBody(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			form := cloneAdaptivePolicyEditForm(tc.change)
-			form.Set("editMode", "structured")
+			form := tc.editForm(true)
 			rec := postAdaptiveForm(t, env, tc.editPath, form)
 			assertSeeOther(t, rec, "save the changed "+tc.name)
 			if flash := flashOf(rec); !strings.Contains(flash, "Staged a change to "+tc.block+" (draft revision ") {
@@ -288,8 +318,7 @@ func TestAdaptivePolicyEditPreviewsOnlyTheSelectedBlock(t *testing.T) {
 	stageAdaptivePolicyEditCases(t, env, cases)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			form := cloneAdaptivePolicyEditForm(tc.change)
-			form.Set("editMode", "structured")
+			form := tc.editForm(true)
 			form.Set("draftView", shownDraftView(t, env, tc.editPath))
 			res := policyEditPreview(t, env, tc.editPath, form)
 			if res.Err != "" || !strings.Contains(res.Preview, tc.block) || !strings.Contains(res.Preview, tc.marker) {
@@ -329,7 +358,6 @@ func TestAdaptivePolicyEditHandWrittenBlocksUseRuleFieldsAndKeepComments(t *test
 	for _, tc := range []struct {
 		name, path, before, after, gone, want, kept string
 	}{
-		{"filter", "/policies/edge_in/edit", "bgp_local_pref = 200", "bgp_local_pref = 300", "bgp_local_pref = 200", "bgp_local_pref = 300", "# local pref for the rest"},
 		{"function", "/policies/functions/edge_check/edit", "true", "false", "return true;", "\n\treturn false;", "# own space is never valid"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

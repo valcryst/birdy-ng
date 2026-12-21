@@ -199,8 +199,9 @@ type PolicyDraft struct {
 	// Structured marks a body birdy renders rather than one an operator wrote, so a
 	// create writes it in front of the file's first protocol or template instead of
 	// the file's first statement: it names the sets and helpers declared above it.
-	Structured bool
-	CloneFrom  string `json:",omitempty"`
+	Structured      bool
+	CloneFrom       string `json:",omitempty"`
+	KeepBodyPadding bool   `json:",omitempty"`
 }
 
 type StaticAction uint8

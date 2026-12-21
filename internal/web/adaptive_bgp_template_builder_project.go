@@ -57,12 +57,19 @@ func (c chainRulesCodec) templateTerminal(src string, nodes []*birdcfg.Node) (ch
 		return chainDefault{}, false
 	}
 	last := nodes[len(nodes)-1]
-	if last.Kind != birdcfg.NodeStatement || last.Expr != nil || len(last.Head) != 1 {
+	if last.Kind != birdcfg.NodeStatement || len(last.Head) != 1 || last.Expr != nil && !c.namedFilter {
 		return chainDefault{}, false
 	}
 	decision, ok := chainDecisionLine(last.Head[0].Text + ";")
 	if !ok {
 		return chainDefault{}, false
+	}
+	var message string
+	if last.Expr != nil {
+		message = templateExpressionText(src, last.Expr)
+		if builderExpressionProblem(message) != "" {
+			return chainDefault{}, false
+		}
 	}
 	var lines []string
 	for _, node := range nodes[:len(nodes)-1] {
@@ -71,7 +78,7 @@ func (c chainRulesCodec) templateTerminal(src string, nodes []*birdcfg.Node) (ch
 		}
 		lines = append(lines, templateExpressionText(src, node.Expr)+";")
 	}
-	actions, ok := readActionLines(lines)
+	actions, ok := c.readTemplateActions(lines)
 	if !ok {
 		return chainDefault{}, false
 	}
@@ -99,7 +106,7 @@ func (c chainRulesCodec) templateTerminal(src string, nodes []*birdcfg.Node) (ch
 			return chainDefault{}, false
 		}
 	}
-	return chainDefault{Decision: decision, Actions: actions}, true
+	return chainDefault{Decision: decision, Message: message, Actions: actions}, true
 }
 
 func (c chainRulesCodec) templateRule(src string, expr birdcfg.Expr, terminal chainDefault) (chainRule, bool) {
@@ -107,7 +114,7 @@ func (c chainRulesCodec) templateRule(src string, expr birdcfg.Expr, terminal ch
 		return chainRule{}, false
 	}
 	expr = ungroupTemplateExpression(expr)
-	rule := chainRule{Match: chainMatchAll, Decision: terminal.Decision, Actions: terminal.Actions}
+	rule := chainRule{Match: chainMatchAll, Decision: terminal.Decision, Message: terminal.Message, Actions: terminal.Actions}
 	if binary, ok := expr.(*birdcfg.ExprBinary); ok {
 		if match, ok := chainConnectorToken(binary.Op); ok {
 			rule.Match = match

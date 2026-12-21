@@ -4,29 +4,34 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 type chainRulesRequest struct {
-	Prefix        string
-	Family        string
-	Direction     string
-	ActionContext string
-	Spec          chainSpec
-	Functions     []builderChoiceView
-	PrefixSets    []builderChoiceView
-	ASSets        []builderChoiceView
-	ASNDefines    []builderChoiceView
-	PeerAS        string
-	Communities   []builderChoiceView
-	Hidden        bool
-	Locked        bool
-	Kinds         []builderChoiceView
+	Prefix           string
+	Family           string
+	Direction        string
+	ActionContext    string
+	Spec             chainSpec
+	Functions        []builderChoiceView
+	PrefixSets       []builderChoiceView
+	ASSets           []builderChoiceView
+	ASNDefines       []builderChoiceView
+	PeerAS           string
+	Communities      []builderChoiceView
+	Hidden           bool
+	Locked           bool
+	Kinds            []builderChoiceView
+	ValidationTables []configmap.TableDeclaration
 }
 
 type chainRulesView struct {
-	Prefix    string
-	Family    string
-	Direction string
+	Prefix           string
+	Family           string
+	Direction        string
+	NamedFilter      bool
+	ValidationTables []configmap.TableDeclaration
 
 	Rules   []chainRuleView
 	Default chainDefaultView
@@ -63,6 +68,7 @@ func newChainRulesView(req chainRulesRequest) chainRulesView {
 	}
 	view := chainRulesView{
 		Prefix: req.Prefix, Family: req.Family, Direction: req.Direction,
+		NamedFilter: actions == filterRulesPrefix, ValidationTables: req.ValidationTables,
 		Functions:      req.Functions,
 		Communities:    req.Communities,
 		Hidden:         req.Hidden,
@@ -72,24 +78,27 @@ func newChainRulesView(req chainRulesRequest) chainRulesView {
 		PrefixSets:     req.PrefixSets,
 		ASSets:         req.ASSets, ASNDefines: req.ASNDefines, PeerAS: req.PeerAS,
 	}
-	choices := chainRuleChoices{functions: req.Functions, prefixSets: req.PrefixSets, asSets: req.ASSets, actionKinds: view.ActionKinds, conditionKinds: req.Kinds}
+	choices := chainRuleChoices{functions: req.Functions, prefixSets: req.PrefixSets, asSets: req.ASSets, actionKinds: view.ActionKinds, conditionKinds: req.Kinds, namedFilter: view.NamedFilter, validationTables: req.ValidationTables}
 	for at, rule := range req.Spec.Rules {
 		view.Rules = append(view.Rules, chainRuleViewOf(req.Prefix, at, rule, choices, req.Locked))
 	}
 	view.Default = chainDefaultViewOf(req.Prefix, req.Spec.Default, view.ActionKinds, req.Locked)
+	view.Default.NamedFilter = view.NamedFilter
 	return view
 }
 
 type chainRuleView struct {
-	Prefix     string
-	Number     int
-	Decision   string
-	Match      string
-	Conditions []chainConditionView
-	Actions    []chainActionView
-	Decisions  []builderChoiceView
-	Matches    []builderChoiceView
-	Disabled   bool
+	Prefix      string
+	Number      int
+	Decision    string
+	Match       string
+	Message     string
+	Conditions  []chainConditionView
+	Actions     []chainActionView
+	Decisions   []builderChoiceView
+	Matches     []builderChoiceView
+	NamedFilter bool
+	Disabled    bool
 }
 
 // MatchVisible hides the connector of a rule whose single condition makes it decide
@@ -99,22 +108,23 @@ func (r chainRuleView) MatchVisible() bool {
 }
 
 type chainConditionView struct {
-	Prefix     string
-	Index      int
-	Kind       string
-	Not        bool
-	Op         string
-	Position   string
-	Mode       string
-	Text       string
-	Sources    []string
-	Kinds      []builderChoiceView
-	Operators  []builderChoiceView
-	Functions  []builderChoiceView
-	PrefixSets []builderChoiceView
-	ASSets     []builderChoiceView
-	CanRemove  bool
-	Disabled   bool
+	Prefix           string
+	Index            int
+	Kind             string
+	Not              bool
+	Op               string
+	Position         string
+	Mode             string
+	Text             string
+	Sources          []string
+	Kinds            []builderChoiceView
+	Operators        []builderChoiceView
+	Functions        []builderChoiceView
+	PrefixSets       []builderChoiceView
+	ASSets           []builderChoiceView
+	ValidationTables []configmap.TableDeclaration
+	CanRemove        bool
+	Disabled         bool
 }
 
 // CommunityListID stays tied to the channel when its rule rows are renumbered.
@@ -158,6 +168,30 @@ func (v chainConditionView) LengthKinds() []string {
 	return []string{string(chainConditionPrefixLength), string(chainConditionPathLength)}
 }
 
+func (v chainConditionView) ValidationKinds() []string {
+	var kinds []string
+	for _, kind := range []chainConditionKind{chainConditionROA, chainConditionASPA} {
+		if slices.ContainsFunc(v.Kinds, func(c builderChoiceView) bool { return c.Value == string(kind) }) {
+			kinds = append(kinds, string(kind))
+		}
+	}
+	return kinds
+}
+
+func (v chainConditionView) TablesFor(kind string) []builderChoiceView {
+	var choices []builderChoiceView
+	for _, t := range v.ValidationTables {
+		if validationTableFits(chainConditionKind(kind), t.Family) {
+			choices = append(choices, builderChoiceView{Value: t.Name, Label: t.Name + " (" + t.Family + ")"})
+		}
+	}
+	return chainPostedChoice(choices, chainCondition{Kind: chainConditionKind(v.Kind), Text: v.Text}, chainConditionKind(kind), v.Text)
+}
+
+func (v chainConditionView) ResultsFor(kind string) []string {
+	return validationResults(chainConditionKind(kind))
+}
+
 type chainActionView struct {
 	Prefix   string
 	Index    int
@@ -169,11 +203,13 @@ type chainActionView struct {
 }
 
 type chainDefaultView struct {
-	Prefix    string
-	Decision  string
-	Actions   []chainActionView
-	Decisions []builderChoiceView
-	Disabled  bool
+	Prefix      string
+	Decision    string
+	Message     string
+	Actions     []chainActionView
+	Decisions   []builderChoiceView
+	NamedFilter bool
+	Disabled    bool
 }
 
 // chainRulePrefix is the field prefix of rule at, which the wire format numbers from 0.
@@ -185,13 +221,13 @@ func chainRuleViewOf(prefix string, at int, rule chainRule, choices chainRuleCho
 	row := chainRulePrefix(prefix, at)
 	view := chainRuleView{
 		Prefix: row, Number: at + 1,
-		Decision: string(rule.Decision), Match: string(rule.Match),
-		Decisions: chainDecisionChoices(), Matches: chainMatchChoices(), Disabled: disabled,
+		Decision: string(rule.Decision), Match: string(rule.Match), Message: rule.Message,
+		Decisions: chainDecisionChoices(), Matches: chainMatchChoices(), Disabled: disabled, NamedFilter: choices.namedFilter,
 	}
 	for index, condition := range rule.Conditions {
 		view.Conditions = append(view.Conditions, chainConditionViewOf(chainConditionViewRequest{
 			RulePrefix: row, Index: index, Condition: condition,
-			Functions: choices.functions, PrefixSets: choices.prefixSets, ASSets: choices.asSets, Kinds: choices.conditionKinds,
+			Functions: choices.functions, PrefixSets: choices.prefixSets, ASSets: choices.asSets, Kinds: choices.conditionKinds, ValidationTables: choices.validationTables,
 			CanRemove: index > 0, Disabled: disabled,
 		}))
 	}
@@ -202,23 +238,26 @@ func chainRuleViewOf(prefix string, at int, rule chainRule, choices chainRuleCho
 }
 
 type chainRuleChoices struct {
-	functions      []builderChoiceView
-	prefixSets     []builderChoiceView
-	asSets         []builderChoiceView
-	actionKinds    []chainActionChoiceView
-	conditionKinds []builderChoiceView
+	functions        []builderChoiceView
+	prefixSets       []builderChoiceView
+	asSets           []builderChoiceView
+	actionKinds      []chainActionChoiceView
+	conditionKinds   []builderChoiceView
+	namedFilter      bool
+	validationTables []configmap.TableDeclaration
 }
 
 type chainConditionViewRequest struct {
-	RulePrefix string
-	Index      int
-	Condition  chainCondition
-	Functions  []builderChoiceView
-	PrefixSets []builderChoiceView
-	ASSets     []builderChoiceView
-	Kinds      []builderChoiceView
-	CanRemove  bool
-	Disabled   bool
+	RulePrefix       string
+	Index            int
+	Condition        chainCondition
+	Functions        []builderChoiceView
+	PrefixSets       []builderChoiceView
+	ASSets           []builderChoiceView
+	Kinds            []builderChoiceView
+	ValidationTables []configmap.TableDeclaration
+	CanRemove        bool
+	Disabled         bool
 }
 
 func chainConditionViewOf(request chainConditionViewRequest) chainConditionView {
@@ -227,12 +266,13 @@ func chainConditionViewOf(request chainConditionViewRequest) chainConditionView 
 		Prefix: request.RulePrefix, Index: request.Index,
 		Kind: string(condition.Kind), Not: condition.Not, Op: condition.Op, Text: condition.Text, Sources: condition.Sources,
 		Position: condition.Position, Mode: condition.Mode,
-		Kinds:      request.Kinds,
-		Operators:  choiceViews(chainConditionOpChoices()),
-		Functions:  chainPostedChoice(request.Functions, condition, chainConditionFunction, condition.Text+"()"),
-		PrefixSets: chainPostedChoice(request.PrefixSets, condition, chainConditionPrefixSet, condition.Text),
-		ASSets:     chainPostedASSet(request.ASSets, condition),
-		CanRemove:  request.CanRemove, Disabled: request.Disabled,
+		Kinds:            request.Kinds,
+		Operators:        choiceViews(chainConditionOpChoices()),
+		Functions:        chainPostedChoice(request.Functions, condition, chainConditionFunction, condition.Text+"()"),
+		PrefixSets:       chainPostedChoice(request.PrefixSets, condition, chainConditionPrefixSet, condition.Text),
+		ASSets:           chainPostedASSet(request.ASSets, condition),
+		ValidationTables: request.ValidationTables,
+		CanRemove:        request.CanRemove, Disabled: request.Disabled,
 	}
 }
 
@@ -275,7 +315,7 @@ func chainDefaultViewOf(prefix string, d chainDefault, actionKinds []chainAction
 		d.Decision = chainReject
 	}
 	view := chainDefaultView{
-		Prefix: prefix + "_default", Decision: string(d.Decision),
+		Prefix: prefix + "_default", Decision: string(d.Decision), Message: d.Message,
 		Decisions: chainDecisionChoices(), Disabled: disabled,
 	}
 	for index, action := range d.Actions {
@@ -290,7 +330,7 @@ func (v chainRulesView) BlankRule() chainRuleView {
 	return chainRuleView{
 		Prefix: chainRulePrefix(v.Prefix, 0), Number: 1,
 		Decision: string(chainReject), Match: string(chainMatchAll),
-		Decisions: chainDecisionChoices(), Matches: chainMatchChoices(), Disabled: v.Locked,
+		Decisions: chainDecisionChoices(), Matches: chainMatchChoices(), Disabled: v.Locked, NamedFilter: v.NamedFilter,
 	}
 }
 
@@ -299,14 +339,14 @@ func (v chainRulesView) BlankCondition() chainConditionView {
 		Prefix: chainRulePrefix(v.Prefix, 0), Index: 0,
 		Kind: string(chainConditionExpression), Kinds: v.ConditionKinds,
 		Operators: choiceViews(chainConditionOpChoices()),
-		Functions: v.Functions, PrefixSets: v.PrefixSets, ASSets: v.ASSets, Disabled: v.Locked,
+		Functions: v.Functions, PrefixSets: v.PrefixSets, ASSets: v.ASSets, Disabled: v.Locked, ValidationTables: v.ValidationTables,
 	}
 }
 
 func (v chainRulesView) BlankAction() chainActionView {
 	return chainActionView{
 		Prefix: chainRulePrefix(v.Prefix, 0), Index: 0,
-		Kind: string(chainActionAddCommunity), Kinds: v.ActionKinds, Disabled: v.Locked,
+		Kind: v.ActionKinds[0].Value, Kinds: v.ActionKinds, Disabled: v.Locked,
 	}
 }
 
@@ -339,16 +379,22 @@ type chainActionChoiceView struct {
 	Community     bool
 	NumberLabel   string
 	ASPlaceholder string
+	OperandHint   string
 }
 
 func chainActionKindChoicesView(direction string) []chainActionChoiceView {
 	kinds := chainActionKindChoices(direction)
 	choices := make([]chainActionChoiceView, 0, len(kinds))
+	if direction == filterRulesPrefix {
+		for _, a := range filterCommunityActions {
+			choices = append(choices, a.choice())
+		}
+	}
 	for _, kind := range kinds {
 		choice := chainActionChoice(kind)
 		if kind == chainActionPrepend {
 			choice.ASPlaceholder = "the local AS"
-			if direction == "pipe" {
+			if direction == "pipe" || direction == filterRulesPrefix {
 				choice.ASPlaceholder = "AS number or define"
 			}
 		}
@@ -379,6 +425,10 @@ func chainConditionKindLabel(kind chainConditionKind) string {
 		return "Community match"
 	case chainConditionSource:
 		return "Route source"
+	case chainConditionROA:
+		return "RPKI origin validation"
+	case chainConditionASPA:
+		return "ASPA path validation"
 	case chainConditionExpression:
 		return "BIRD expression"
 	}

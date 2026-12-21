@@ -311,7 +311,12 @@ func (c chainRulesCodec) readCondition(text string) (chainCondition, bool) {
 }
 
 func (c chainRulesCodec) parseCondition(text string) (chainCondition, bool) {
-	if c.pipe {
+	if c.namedFilter {
+		if condition, ok := c.readFilterCondition(text); ok {
+			return condition, true
+		}
+	}
+	if c.pipe || c.namedFilter {
 		parts := strings.Fields(text)
 		if len(parts) == 3 && parts[0] == "net" && (parts[1] == "=" || parts[1] == "!=") {
 			if _, err := netip.ParsePrefix(parts[2]); err == nil && pipePrefixProblem(parts[2], c.family) == nil {
@@ -321,12 +326,12 @@ func (c chainRulesCodec) parseCondition(text string) (chainCondition, bool) {
 	}
 
 	if name, ok := strings.CutSuffix(text, "()"); ok && builderSymbolPattern.MatchString(name) {
-		if function, declared := c.catalog.function(name); declared && function.Marker.Fits(c.family, c.direction) {
+		if function, declared := c.catalog.function(name); declared && (c.namedFilter || function.Marker.Fits(c.family, c.direction)) {
 			return chainCondition{Kind: chainConditionFunction, Text: name}, true
 		}
 	}
 	if match := chainPrefixSetPattern.FindStringSubmatch(text); match != nil {
-		if set, declared := c.catalog.prefixSet(match[1]); declared && set.Family == c.family && c.chainSymbolReadable(set.Name) {
+		if set, declared := c.catalog.prefixSet(match[1]); declared && (c.namedFilter || set.Family == c.family) && c.chainSymbolReadable(set.Name) {
 			return chainCondition{Kind: chainConditionPrefixSet, Text: set.Name}, true
 		}
 	}
@@ -355,7 +360,7 @@ func (c chainRulesCodec) readLengthCondition(kind chainConditionKind, pattern *r
 	if match == nil {
 		return chainCondition{}, false
 	}
-	limit, ok := chainConditionLengthLimit(kind, c.family)
+	limit, ok := c.conditionLengthLimit(kind)
 	if !ok || builderNumberProblem(match[2], 0, limit, true) != "" {
 		return chainCondition{}, false
 	}

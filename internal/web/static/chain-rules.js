@@ -73,7 +73,7 @@
   function syncActions(owner, prefix) {
     const list = owner.querySelector('[data-action-list]');
     const decision = owner.querySelector('[data-rule-field="action"]');
-    const reject = decision.value === 'reject';
+    const reject = decision.value === 'reject' && !owner.closest('[data-actions-on-reject]');
     decision.dataset.decision = decision.value;
     const actions = owner.querySelector('[data-rule-actions]');
     actions.hidden = reject;
@@ -81,6 +81,8 @@
     const addAction = owner.querySelector('[data-rule-command="add-action"]');
     addAction.hidden = reject;
     addAction.disabled = reject;
+    const message = actions.querySelector('[data-rule-field="message"]');
+    if (message) message.name = `${prefix}_message`;
     syncRows(list, `${prefix}_act`, 'action-kind');
     [...list.children].forEach((row) => {
       row.querySelector('[data-rule-command="up-action"]').disabled = !row.previousElementSibling;
@@ -194,6 +196,8 @@
     const fallback = root.querySelector('[data-default-rule]');
     const decision = fallback.querySelector('[data-rule-field="action"]');
     decision.value = 'reject';
+    const message = fallback.querySelector('[data-rule-field="message"]');
+    if (message) message.value = '';
     fallback.querySelector('[data-action-list]').replaceChildren();
     renumber(root);
   }

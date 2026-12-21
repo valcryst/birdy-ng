@@ -49,11 +49,11 @@ func splitChainFieldKey(key, prefix string) (chainFieldKey, bool) {
 	}
 	parts := strings.Split(rest, "_")
 	switch {
-	case slices.Equal(parts, []string{"default", "action"}):
-		return chainFieldKey{rule: -1, condition: -1, action: -1, name: "action"}, true
+	case len(parts) == 2 && parts[0] == "default" && (parts[1] == "action" || parts[1] == "message"):
+		return chainFieldKey{rule: -1, condition: -1, action: -1, name: parts[1]}, true
 	case len(parts) == 4 && slices.Equal(parts[:2], []string{"default", "act"}):
 		return chainActionFieldKey(-1, parts[2], parts[3])
-	case len(parts) == 3 && parts[0] == "rule" && (parts[2] == "action" || parts[2] == "match"):
+	case len(parts) == 3 && parts[0] == "rule" && (parts[2] == "action" || parts[2] == "match" || parts[2] == "message"):
 		index, ok := chainFieldIndex(parts[1])
 		if !ok {
 			return chainFieldKey{}, false
@@ -122,6 +122,10 @@ func (b *chainFieldBuilder) read(key chainFieldKey, value string) {
 		b.readAction(key, value)
 	case key.name == "match":
 		b.rule(key.rule).Match = chainMatch(value)
+	case key.name == "message" && key.rule < 0:
+		b.defaultRule.Message = value
+	case key.name == "message":
+		b.rule(key.rule).Message = value
 	case key.rule < 0:
 		b.defaultRule.Decision = chainRuleDecision(value)
 	default:
@@ -222,6 +226,7 @@ func (b *chainFieldBuilder) actionValue(key chainFieldKey) chainPostedAction {
 func (b *chainFieldBuilder) spec() chainSpec {
 	spec := chainSpec{Default: chainDefault{
 		Decision: b.defaultRule.Decision,
+		Message:  b.defaultRule.Message,
 		Actions:  chainActionValues(b.defaultActions),
 	}}
 	for _, index := range sortedChainIndexes(b.rules) {
@@ -237,11 +242,15 @@ func chainConditionValues(posted map[int]chainCondition) []chainCondition {
 	conditions := make([]chainCondition, 0, len(posted))
 	for _, index := range sortedChainIndexes(posted) {
 		condition := posted[index]
-		if condition.Kind != chainConditionPrefixLength && condition.Kind != chainConditionPathLength && condition.Kind != chainConditionPrefix {
+		if condition.Kind != chainConditionPrefixLength && condition.Kind != chainConditionPathLength && condition.Kind != chainConditionPrefix &&
+			condition.Kind != chainConditionROA && condition.Kind != chainConditionASPA {
 			condition.Op = ""
 		}
 		if condition.Kind != chainConditionASPosition {
-			condition.Position, condition.Mode = "", ""
+			condition.Position = ""
+			if condition.Kind != chainConditionASPA {
+				condition.Mode = ""
+			}
 		}
 		if condition.Kind == chainConditionSource {
 			condition.Text = ""
