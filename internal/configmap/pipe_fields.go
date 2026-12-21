@@ -17,7 +17,6 @@ const (
 	PipeFilterNone   PipeFilterKind = "none"
 	PipeFilterNamed  PipeFilterKind = "filter"
 	PipeFilterInline PipeFilterKind = "chain"
-	PipeFilterWhere  PipeFilterKind = "where"
 	PipeFilterKeep   PipeFilterKind = "keep"
 )
 
@@ -30,9 +29,9 @@ type PipeFilter struct {
 
 // Keep the AST and source together because the policy node's spans refer to the wrapped body.
 type PipePolicy struct {
-	Source, Prefix, Expression string
-	Node                       *birdcfg.Node
-	Filter                     PipeFilter
+	Source string
+	Node   *birdcfg.Node
+	Filter PipeFilter
 }
 
 type PipeOption struct {
@@ -41,7 +40,7 @@ type PipeOption struct {
 
 var pipeOptionKeys = []string{
 	"import limit", "export limit", "max generation", "rpki reload",
-	"description", "disabled", "debug", "mrtdump", "restart time", "router id", "hostname", "vrf", "thread group",
+	"description", "disabled", "debug", "restart time",
 }
 
 type PipeFields struct {
@@ -211,22 +210,9 @@ func (v *pipeBodyView) policy(slot *pipeSlot) PipePolicy {
 		return policy
 	}
 	tokens := statementTokens(node)[1:]
-	if len(tokens) >= 3 && tokens[0].Text == "in" {
-		policy.Prefix = tokens[1].Text
-		tokens = tokens[2:]
-	}
-	words := tokenTexts(tokens)
-	switch {
-	case node.Braced && slices.Equal(words, []string{"filter"}):
+	if node.Braced && len(tokens) == 1 && tokens[0].Text == "filter" ||
+		!node.Braced && node.Expr != nil && len(tokens) >= 1 && tokens[0].Text == "where" {
 		policy.Filter.Kind = PipeFilterInline
-	case node.Expr != nil && len(words) >= 2 && words[0] == "where":
-		policy.Filter.Kind = PipeFilterWhere
-		span := node.Expr.ExprSpan()
-		policy.Expression = v.src[span.Start.Offset:span.End.Offset]
-	case slices.Equal(words, []string{"all"}), slices.Equal(words, []string{"none"}):
-		policy.Filter.Kind = PipeFilterKind(words[0])
-	case len(words) == 2 && words[0] == "filter" && birdc.SymbolName(words[1]):
-		policy.Filter.Kind, policy.Filter.Name = PipeFilterNamed, words[1]
 	}
 	return policy
 }
@@ -243,7 +229,7 @@ func ParsePipeOptions(body string) (options []PipeOption, other []string, err er
 		case 0:
 		case 1:
 			node := slot.nodes[0]
-			if birdcfg.SpanHasComment(view.src, node.Span) || node.Braced && slot.name != "debug" && slot.name != "mrtdump" {
+			if birdcfg.SpanHasComment(view.src, node.Span) || node.Braced && slot.name != "debug" {
 				option.Written = view.nodeText(node)
 				break
 			}

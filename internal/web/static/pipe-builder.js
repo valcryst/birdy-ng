@@ -14,7 +14,6 @@
 			panel.hidden = panel.dataset.pipePolicyMode !== mode.value;
 			if (panel instanceof HTMLFieldSetElement) panel.disabled = panel.hidden;
 		}
-		group.querySelector('[data-pipe-prefix]').hidden = !mode.value || mode.value === 'keep';
 	}
 
 	for (const radio of form.querySelectorAll('[data-mode-radio]')) {

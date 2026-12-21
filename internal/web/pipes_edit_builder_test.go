@@ -13,7 +13,7 @@ import (
 const pipeBuilderFixture = `protocol pipe P_EDGE {
   table master4;
   peer table t_edge;
-  export in 192.0.2.0/24 filter {
+  export filter {
     if is_edge() then { preference = 120; accept; }
     else reject;
   };
@@ -24,6 +24,8 @@ const pipeBuilderFixture = `protocol pipe P_EDGE {
   import limit (20 + 1) action warn;
   export limit off;
   max generation 30;
+  description "Regional routes";
+  hostname "edge";
   rpki reload off;
   debug { states, routes };
   preference 100;
@@ -45,7 +47,7 @@ func pipeBuilderEnv(t *testing.T, block string) (*testEnv, string, string) {
 
 func pipeBuilderForm() url.Values {
 	return pipeFieldsForm(url.Values{
-		"name": {"P_EDGE"}, "exportMode": {"chain"}, "exportPrefix": {"192.0.2.0/24"},
+		"name": {"P_EDGE"}, "exportMode": {"chain"},
 		"pipe_export_default_action": {"reject"}, "pipe_export_rule_0_action": {"accept"},
 		"pipe_export_rule_0_cond_0_kind": {"function"}, "pipe_export_rule_0_cond_0_text": {"is_edge"},
 		"pipe_export_rule_0_act_0_kind": {"preference"}, "pipe_export_rule_0_act_0_number": {"120"},
@@ -63,15 +65,14 @@ func TestPipeEditProjectsBothPoliciesAndPipeOptions(t *testing.T) {
 	for _, want := range []string{
 		`name="name" class="mono" value="P_EDGE"`, `name="pipe_export_rule_0_cond_0_kind"`, `name="pipe_import_rule_0_cond_1_kind"`,
 		`<option value="prefix" selected>Exact prefix</option>`, `<option value="is_edge" selected>is_edge()</option>`, `<option value="preference" selected>Preference</option>`,
-		`name="exportPrefix" type="text" class="mono" value="192.0.2.0/24"`,
 		`id="pipe_import_limit" value="(20 &#43; 1)"`, `<option value="warn" selected>Warn</option>`,
-		`id="pipe_debug" value="{ states, routes }"`, `preference 100;`,
+		`id="pipe_debug" value="{ states, routes }"`, `id="pipe_description" value="Regional routes"`, `preference 100;`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("edit page lacks %q", want)
 		}
 	}
-	if strings.Contains(page, `name="pipe_preference"`) || strings.Contains(page, `Keep as written</option>`) {
+	if strings.Contains(page, `name="pipe_preference"`) || strings.Contains(page, `name="pipe_hostname"`) || strings.Contains(page, `Keep as written</option>`) {
 		t.Error("the editor exposed the inert pipe preference or failed to project a policy")
 	}
 	form := pipeBuilderForm()
@@ -87,6 +88,7 @@ func TestPipeEditPreviewAndStageUseTheSameCandidate(t *testing.T) {
 	form.Set("name", "P_RENAMED")
 	form.Set("pipe_export_rule_0_act_0_number", "110")
 	form.Set("pipe_debug", "{ routes, filters }")
+	form.Set("pipe_description", "Mein Peering mit OpenAI")
 	form.Set("pipe_import_limit_action", "block")
 	form.Set("pipe_max_generation", "31")
 	page := env.do(t, http.MethodGet, path, nil).Body.String()
@@ -101,9 +103,9 @@ func TestPipeEditPreviewAndStageUseTheSameCandidate(t *testing.T) {
 	}
 	assertSeeOther(t, env.do(t, http.MethodPost, path, form), "stage pipe builder edit")
 	want := strings.NewReplacer(
-		"protocol pipe P_EDGE", "protocol pipe P_RENAMED",
-		"    if is_edge() then { preference = 120; accept; }\n    else reject;", "    if (is_edge()) then {\n      preference = 110;\n      accept;\n    }\n    reject;",
+		"protocol pipe P_EDGE", "protocol pipe P_RENAMED", "    if is_edge() then { preference = 120; accept; }\n    else reject;", "    if (is_edge()) then {\n      preference = 110;\n      accept;\n    }\n    reject;",
 		"action warn", "action block", "generation 30", "generation 31", "{ states, routes }", "{ routes, filters }",
+		`description "Regional routes"`, `description "Mein Peering mit OpenAI"`,
 	).Replace(pipeBuilderFixture)
 	if preview.Preview+"\n" != want {
 		t.Errorf("preview =\n%s\nwant:\n%s", preview.Preview, want)
@@ -125,7 +127,7 @@ func TestPipeEditResolvesInheritedTablesAndKeepsCommentedPolicy(t *testing.T) {
   peer table t_edge;
 }
 protocol pipe P_EDGE from BASE {
-  import in 192.0.2.0/24 where net.len >= 24;
+  import where net.len >= 24;
   export filter { # preserve this note
     accept;
   };
@@ -133,22 +135,31 @@ protocol pipe P_EDGE from BASE {
 `
 	env, path, file := pipeBuilderEnv(t, block)
 	page := env.do(t, http.MethodGet, path, nil).Body.String()
-	for _, want := range []string{"Inherited: master4", "Inherited: t_edge", `value="where" selected`, `value="keep" selected`, `value="192.0.2.0/24"`} {
+	for _, want := range []string{"Inherited: master4", "Inherited: t_edge", `value="chain" selected`, `value="keep" selected`, `value="prefix-length" selected`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("edit page lacks %q", want)
 		}
 	}
-	form := url.Values{"mode": {"fields"}, "action": {"save"}, "importMode": {"where"}, "importPrefix": {"192.0.2.0/24"}, "importExpression": {"net.len >= 25"}, "exportMode": {"keep"}}
+	form := url.Values{
+		"mode": {"fields"}, "action": {"save"}, "importMode": {"chain"}, "exportMode": {"keep"},
+		"pipe_import_rule_0_action": {"accept"}, "pipe_import_default_action": {"reject"},
+		"pipe_import_rule_0_cond_0_kind": {"prefix-length"}, "pipe_import_rule_0_cond_0_op": {">="},
+		"pipe_import_rule_0_cond_0_text": {"24"},
+	}
+	if rec := postAdaptiveForm(t, env, path, form); !strings.Contains(rec.Body.String(), "The pipe did not change.") {
+		t.Fatal("an unchanged where condition would rewrite the pipe")
+	}
+	form.Set("pipe_import_rule_0_cond_0_text", "25")
 	form.Set("peerTable", "master6")
 	if rec := postAdaptiveForm(t, env, path, form); !strings.Contains(rec.Body.String(), "must have the same network type") {
 		t.Fatal("mixed inherited and local table types were not refused")
 	}
 	form.Del("peerTable")
-	form.Set("exportMode", "where")
+	form.Set("exportMode", "invalid")
 	if rec := postAdaptiveForm(t, env, path, form); !strings.Contains(rec.Body.String(), `value="keep">Keep as written`) {
 		t.Fatal("failed replacement hid the original policy")
 	}
 	form.Set("exportMode", "keep")
 	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "stage inherited pipe edit")
-	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, filepath.Base(file), strings.Replace(block, "net.len >= 24", "net.len >= 25", 1))
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, filepath.Base(file), strings.Replace(block, "import where net.len >= 24;", "import filter {\n    if (net.len >= 25) then accept;\n    reject;\n  };", 1))
 }

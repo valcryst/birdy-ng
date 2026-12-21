@@ -14,30 +14,32 @@ import (
 )
 
 type pipeEditBuilder struct {
-	File, URL      string
-	Options        []pipeOptionView
-	Other          []string
-	Import, Export pipeDirectionView
-	families       map[string]string
-	inherited      configmap.PipeFields
-	reader         peerChainReader
+	File, URL                    string
+	Options                      []*pipeOptionView
+	Description, Disabled, Debug *pipeOptionView
+	Advanced                     []*pipeOptionView
+	Other                        []string
+	Import, Export               pipeDirectionView
+	families                     map[string]string
+	inherited                    configmap.PipeFields
+	reader                       peerChainReader
 }
 
 type pipeDirectionView struct {
 	pipeFilterView
-	Prefix, Expression string
-	UnsetLabel         string
-	Kept               string
-	Rules              chainRulesView
-	spec               chainSpec
-	originalRules      []string
+	UnsetLabel    string
+	Kept          string
+	Limit         *pipeOptionView
+	Rules         chainRulesView
+	spec          chainSpec
+	originalRules []string
 }
 
 type pipeOptionView struct {
 	configmap.PipeOption
 	Label, Hint, Input string
 	Choices            []builderChoiceView
-	Limit              bool
+	Limit, ReadOnly    bool
 }
 
 func (s *Server) preparePipeEditor(v *pipePage) {
@@ -222,13 +224,29 @@ func (v *pipePage) loadPipeBuilder(parsed *birdcfg.ParsedConfig, offset int) {
 	if err != nil {
 		return
 	}
-	for _, option := range options {
-		b.Options = append(b.Options, pipeOptionField(option))
-	}
 	b.Other = other
 	policies, _ := configmap.ParsePipePolicies(body)
 	b.Import = v.pipeDirection("import", policies[0])
 	b.Export = v.pipeDirection("export", policies[1])
+	for _, option := range options {
+		field := pipeOptionField(option)
+		field.ReadOnly = b.Import.Disabled
+		b.Options = append(b.Options, &field)
+		switch option.Key {
+		case "description":
+			b.Description = &field
+		case "disabled":
+			b.Disabled = &field
+		case "debug":
+			b.Debug = &field
+		case "import limit":
+			b.Import.Limit = &field
+		case "export limit":
+			b.Export.Limit = &field
+		default:
+			b.Advanced = append(b.Advanced, &field)
+		}
+	}
 }
 
 func inheritedPipeTables(order *readOrder, target int, parent string) configmap.PipeFields {
@@ -299,7 +317,7 @@ func (v pipePage) PipeTableLabel(primary bool) string {
 }
 
 func (v pipePage) pipeDirection(direction string, policy configmap.PipePolicy) pipeDirectionView {
-	d := pipeDirectionView{pipeFilterView: v.filterView(direction, policy.Filter), Prefix: policy.Prefix, Expression: policy.Expression}
+	d := pipeDirectionView{pipeFilterView: v.filterView(direction, policy.Filter)}
 	d.UnsetLabel = "Not set (inherit or accept all)"
 	if v.New {
 		d.UnsetLabel = "Not set (accept all)"
@@ -398,21 +416,18 @@ func pipeOptionField(option configmap.PipeOption) pipeOptionView {
 			v.Choices = append(v.Choices, builderChoiceView{Value: v.Value, Label: v.Value})
 		}
 	case "description":
-		v.Label, v.Hint = "Description", `BIRD text, for example "Regional routes".`
+		v.Label = "Description"
+		if v.Value != "" {
+			if len(v.Value) >= 2 && v.Value[0] == '"' && v.Value[len(v.Value)-1] == '"' && !strings.Contains(v.Value[1:len(v.Value)-1], `"`) {
+				v.Value = v.Value[1 : len(v.Value)-1]
+			} else {
+				v.Written = "description " + v.Value
+			}
+		}
 	case "debug":
 		v.Label, v.Hint = "Debug", "all, off, or a flag list in braces."
-	case "mrtdump":
-		v.Label, v.Hint = "MRT dump", "all, off, or a flag list in braces."
 	case "restart time":
-		v.Label, v.Hint = "Restart time", "BIRD time expression, for example 5 s."
-	case "router id":
-		v.Label = "Router ID"
-	case "hostname":
-		v.Label = "Hostname"
-	case "vrf":
-		v.Label = "VRF"
-	case "thread group":
-		v.Label = "Thread group"
+		v.Label, v.Hint = "Restart time", "Minimum interval between automatic restarts, for example 5 s."
 	}
 	return v
 }
@@ -436,12 +451,14 @@ func (v *pipePage) postPipeBuilder(r *http.Request, partialPreview bool) (string
 			replacements[target.Direction] = text
 		}
 	}
-	for i := range base.Options {
-		option := &base.Options[i]
+	for _, option := range base.Options {
 		if option.Written != "" || !r.PostForm.Has(option.Input) {
 			continue
 		}
-		value := strings.TrimSpace(r.PostForm.Get(option.Input))
+		value := r.PostForm.Get(option.Input)
+		if option.Key != "description" {
+			value = strings.TrimSpace(value)
+		}
 		action := strings.TrimSpace(r.PostForm.Get(option.Input + "_action"))
 		if value == option.Value && action == option.Action {
 			continue
@@ -496,8 +513,6 @@ func (v *pipePage) postPipeDirection(r *http.Request, d *pipeDirectionView, fami
 		return "", false, nil
 	}
 	d.Filter = pipeFilterPosted(r, d.Direction, old.Filter)
-	d.Prefix = strings.TrimSpace(r.PostForm.Get(d.Direction + "Prefix"))
-	d.Expression = strings.TrimSpace(r.PostForm.Get(d.Direction + "Expression"))
 	codec := pipeCodec(v.Edit.reader, family, d.Direction)
 	if d.Filter.Kind == configmap.PipeFilterInline {
 		d.spec = parseChainFields(r.PostForm, "pipe_"+d.Direction)
@@ -513,16 +528,8 @@ func (v *pipePage) postPipeDirection(r *http.Request, d *pipeDirectionView, fami
 	if d.Filter.Kind == configmap.PipeFilterUnset {
 		return "", old.Filter.Kind != configmap.PipeFilterUnset, nil
 	}
-	if d.Prefix != "" && d.Prefix != old.Prefix {
-		if err := pipePrefixProblem(d.Prefix, family); err != nil {
-			return fail(err.Error())
-		}
-	}
 	head := d.Direction + " "
-	if d.Prefix != "" {
-		head += "in " + d.Prefix + " "
-	}
-	same := d.Filter.Kind == old.Filter.Kind && d.Prefix == old.Prefix
+	same := d.Filter.Kind == old.Filter.Kind
 	switch d.Filter.Kind {
 	case configmap.PipeFilterAll, configmap.PipeFilterNone:
 		return head + string(d.Filter.Kind) + ";", !same, nil
@@ -531,14 +538,6 @@ func (v *pipePage) postPipeDirection(r *http.Request, d *pipeDirectionView, fami
 			return fail("choose a filter declared before this pipe.")
 		}
 		return head + "filter " + d.Filter.Name + ";", !same || d.Filter.Name != old.Filter.Name, nil
-	case configmap.PipeFilterWhere:
-		if same && d.Expression == old.Expression {
-			return "", false, nil
-		}
-		if err := builderExpressionProblem(d.Expression); err != "" {
-			return fail(err)
-		}
-		return head + "where " + d.Expression + ";", true, nil
 	case configmap.PipeFilterInline:
 		spec := d.spec
 		if partialPreview {
@@ -573,11 +572,11 @@ func unfinishedPipeRule(rule chainRule) bool {
 func pipePrefixProblem(value, family string) error {
 	if prefix, err := netip.ParsePrefix(value); err == nil {
 		if family == "ipv4" && !prefix.Addr().Is4() || family == "ipv6" && !prefix.Addr().Is6() {
-			return errors.New("the prefilter prefix must match the table network type.")
+			return errors.New("the prefix must match the table network type.")
 		}
 		return nil
 	}
-	tokens, diagnostics := birdcfg.LexConfigText("pipe prefilter", value)
+	tokens, diagnostics := birdcfg.LexConfigText("prefix comparison", value)
 	if len(diagnostics) != 0 || len(tokens) != 2 || tokens[0].Text != value || !birdc.SymbolName(value) {
 		return errors.New("enter one BIRD network prefix or symbol.")
 	}
@@ -594,7 +593,14 @@ func (o pipeOptionView) statement() (string, error) {
 	if o.Value == "" || o.Action != "" && (!o.Limit || o.Value == "off" || !slices.Contains([]string{"warn", "block", "restart", "disable"}, o.Action)) {
 		return bad()
 	}
-	text := o.Key + " " + o.Value
+	value := o.Value
+	if o.Key == "description" {
+		if strings.ContainsAny(value, "\"\r\n\x00") {
+			return "", errors.New("Description: enter text without double quotes or line breaks.")
+		}
+		value = `"` + value + `"`
+	}
+	text := o.Key + " " + value
 	if o.Action != "" {
 		text += " action " + o.Action
 	}
@@ -605,7 +611,7 @@ func (o pipeOptionView) statement() (string, error) {
 	}
 	for _, parsed := range options {
 		if parsed.Key == o.Key {
-			if parsed.Value != o.Value || parsed.Action != o.Action || parsed.Written != "" {
+			if parsed.Value != value || parsed.Action != o.Action || parsed.Written != "" {
 				return bad()
 			}
 		} else if parsed.Value != "" || parsed.Written != "" {

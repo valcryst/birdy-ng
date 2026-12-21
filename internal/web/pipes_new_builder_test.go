@@ -63,13 +63,16 @@ func TestNewPipeBuilderPreviewAndStage(t *testing.T) {
 	if strings.Contains(page, "Remove pipe") || strings.Contains(page, `<pre class="code-block">protocol pipe`) {
 		t.Error("new pipe page showed an edit action or previewed an incomplete block")
 	}
+	if strings.Contains(page, "Prefix prefilter") || strings.Contains(page, "Where expression") {
+		t.Fatal("new pipe page exposes raw policy fields")
+	}
 	form := pipeFieldsForm(url.Values{
-		"exportMode": {"where"}, "exportPrefix": {"192.0.2.0/24"}, "exportExpression": {"is_edge()"},
+		"exportMode": {"filter"}, "exportFilter": {"ENTRY_TAIL"},
 		"pipe_import_rule_0_action": {"accept"}, "pipe_import_rule_0_cond_0_kind": {"prefix-set"},
 		"pipe_import_rule_0_cond_0_text": {"EDGE4"}, "pipe_import_rule_0_act_0_kind": {"preference"},
 		"pipe_import_rule_0_act_0_number": {"120"}, "pipe_import_default_action": {"reject"},
 		"pipe_import_limit": {"PIPE_LIMIT"}, "pipe_import_limit_action": {"warn"}, "pipe_export_limit": {"10"},
-		"pipe_max_generation": {"20"}, "pipe_rpki_reload": {"off"},
+		"pipe_max_generation": {"20"}, "pipe_rpki_reload": {"off"}, "pipe_description": {"Regional routes"},
 		"block": {"protocol pipe NOT_THE_BUILDER {}"},
 	})
 	form.Set("draftView", shownDraftView(t, env, newPipePath))
@@ -84,11 +87,12 @@ func TestNewPipeBuilderPreviewAndStage(t *testing.T) {
     }
     reject;
   };
-  export in 192.0.2.0/24 where is_edge();
+  export filter ENTRY_TAIL;
   import limit PIPE_LIMIT action warn;
   export limit 10;
   max generation 20;
   rpki reload off;
+  description "Regional routes";
 }`
 	if result.Err != "" || result.File != "bird.conf (entry file)" || result.Preview != want {
 		t.Fatalf("unexpected preview for %q: %s\n%s", result.File, result.Err, result.Preview)

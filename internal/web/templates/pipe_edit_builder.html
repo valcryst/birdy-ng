@@ -15,10 +15,17 @@
 				<details class="card collapse-card" open>
 					<summary class="card-header"><span class="card-title">Name and tables</span></summary>
 					<div class="card-body">
-						<div class="field">
-							<label for="pipe-name">Name</label>
-							<input type="text" id="pipe-name" name="name" class="mono" value="{{.Form.Name}}" autocomplete="off" spellcheck="false"{{if not $writable}} disabled{{end}}>
-							{{if not .New}}<div class="hint">Leave blank to let BIRD assign a name.</div>{{end}}
+						<div class="field-row">
+							<div class="field">
+								<label for="pipe-name">Name</label>
+								<input type="text" id="pipe-name" name="name" class="mono" value="{{.Form.Name}}" autocomplete="off" spellcheck="false"{{if not $writable}} disabled{{end}}>
+								{{if not .New}}<div class="hint">Leave blank to let BIRD assign a name.</div>{{end}}
+							</div>
+							{{template "pipe-option" .Edit.Description}}
+						</div>
+						<div class="field-row">
+							{{template "pipe-option" .Edit.Disabled}}
+							{{template "pipe-option" .Edit.Debug}}
 						</div>
 						{{if .Config.Template}}<p class="hint">Inherits from <span class="mono">{{.Config.Template}}</span>. The builder shows local settings.</p>{{end}}
 						<div class="field-row">
@@ -45,41 +52,9 @@
 				<details class="card collapse-card">
 					<summary class="card-header"><span class="card-title">Options</span></summary>
 					<div class="card-body">
-						{{range .Edit.Options}}
-						{{if .Limit}}<div class="field-row">{{end}}
-						<div class="field">
-							{{if .Written}}
-							<span>{{.Label}}</span>
-							<pre class="code-block">{{.Written}}</pre>
-							<div class="hint">Kept as written. Use BIRD block to edit this directive.</div>
-							{{else}}
-							<label for="{{.Input}}">{{.Label}}</label>
-							{{if .Choices}}
-							<select name="{{.Input}}" id="{{.Input}}"{{if not $writable}} disabled{{end}}>
-								{{$value := .Value}}{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $value}} selected{{end}}>{{.Label}}</option>{{end}}
-							</select>
-							{{else}}
-							<input type="text" name="{{.Input}}" id="{{.Input}}" value="{{.Value}}" class="mono" spellcheck="false" autocomplete="off" placeholder="Not set"{{if not $writable}} disabled{{end}}>
-							{{end}}
-							{{if .Hint}}<div class="hint">{{.Hint}}</div>{{end}}
-							{{end}}
+						<div class="field-row">
+							{{range .Edit.Advanced}}{{template "pipe-option" .}}{{end}}
 						</div>
-						{{if .Limit}}
-						{{if not .Written}}
-						<div class="field">
-							<label for="{{.Input}}_action">{{.Label}} action</label>
-							<select name="{{.Input}}_action" id="{{.Input}}_action"{{if not $writable}} disabled{{end}}>
-								<option value="">Not set</option>
-								<option value="warn"{{if eq .Action "warn"}} selected{{end}}>Warn</option>
-								<option value="block"{{if eq .Action "block"}} selected{{end}}>Block</option>
-								<option value="restart"{{if eq .Action "restart"}} selected{{end}}>Restart</option>
-								<option value="disable"{{if eq .Action "disable"}} selected{{end}}>Disable</option>
-							</select>
-						</div>
-						{{end}}
-						</div>
-						{{end}}
-						{{end}}
 						{{if .Edit.Other}}
 						<div class="field"><span>Other directives kept as written</span><pre class="code-block">{{range .Edit.Other}}{{.}};
 {{end}}</pre></div>
@@ -114,24 +89,17 @@
 <details class="card collapse-card" open>
 	<summary class="card-header"><span class="card-title">{{if eq .Direction "import"}}Import{{else}}Export{{end}}</span></summary>
 	<div class="card-body" data-pipe-filter>
-		<div class="field-row">
-			<div class="field">
-				<label for="pipe-{{.Direction}}-mode">{{.Label}}</label>
-				<select id="pipe-{{.Direction}}-mode" name="{{.Direction}}Mode" data-pipe-filter-mode{{if .Disabled}} disabled{{end}}>
-					<option value=""{{if eq .Filter.Kind ""}} selected{{end}}>{{.UnsetLabel}}</option>
-					<option value="all"{{if eq .Filter.Kind "all"}} selected{{end}}>All routes</option>
-					<option value="none"{{if eq .Filter.Kind "none"}} selected{{end}}>No routes</option>
-					<option value="filter"{{if eq .Filter.Kind "filter"}} selected{{end}}>Named filter</option>
-					<option value="chain"{{if eq .Filter.Kind "chain"}} selected{{end}}>Numbered chain</option>
-					<option value="where"{{if eq .Filter.Kind "where"}} selected{{end}}>Where expression</option>
-					{{if .Kept}}<option value="keep"{{if eq .Filter.Kind "keep"}} selected{{end}}>Keep as written</option>{{end}}
-				</select>
-				<div class="hint">{{.Hint}}</div>
-			</div>
-			<div class="field" data-pipe-prefix{{if or (eq .Filter.Kind "") (eq .Filter.Kind "keep")}} hidden{{end}}>
-				<label for="pipe-{{.Direction}}-prefix">Prefix prefilter</label>
-				<input id="pipe-{{.Direction}}-prefix" name="{{.Direction}}Prefix" type="text" class="mono" value="{{.Prefix}}" placeholder="No prefilter" autocomplete="off" spellcheck="false"{{if .Disabled}} disabled{{end}}>
-			</div>
+		<div class="field">
+			<label for="pipe-{{.Direction}}-mode">{{.Label}}</label>
+			<select id="pipe-{{.Direction}}-mode" name="{{.Direction}}Mode" data-pipe-filter-mode{{if .Disabled}} disabled{{end}}>
+				<option value=""{{if eq .Filter.Kind ""}} selected{{end}}>{{.UnsetLabel}}</option>
+				<option value="all"{{if eq .Filter.Kind "all"}} selected{{end}}>All routes</option>
+				<option value="none"{{if eq .Filter.Kind "none"}} selected{{end}}>No routes</option>
+				<option value="filter"{{if eq .Filter.Kind "filter"}} selected{{end}}>Named filter</option>
+				<option value="chain"{{if eq .Filter.Kind "chain"}} selected{{end}}>Numbered chain</option>
+				{{if .Kept}}<option value="keep"{{if eq .Filter.Kind "keep"}} selected{{end}}>Keep as written</option>{{end}}
+			</select>
+			<div class="hint">{{.Hint}}</div>
 		</div>
 		<div class="field" data-pipe-policy-mode="filter"{{if ne .Filter.Kind "filter"}} hidden{{end}}>
 			<label for="pipe-{{.Direction}}-filter">Filter name</label>
@@ -141,13 +109,48 @@
 			</select>
 		</div>
 		<fieldset data-pipe-policy-mode="chain"{{if ne .Filter.Kind "chain"}} hidden disabled{{end}}>{{template "chain-rules" .Rules}}</fieldset>
-		<div class="field" data-pipe-policy-mode="where"{{if ne .Filter.Kind "where"}} hidden{{end}}>
-			<label for="pipe-{{.Direction}}-where">Boolean expression</label>
-			<input id="pipe-{{.Direction}}-where" type="text" name="{{.Direction}}Expression" class="mono" value="{{.Expression}}" autocomplete="off" spellcheck="false"{{if .Disabled}} disabled{{end}}>
-		</div>
 		{{if .Kept}}
 		<div data-pipe-policy-mode="keep"{{if ne .Filter.Kind "keep"}} hidden{{end}}><pre class="code-block">{{.Kept}}</pre><p class="hint">This policy cannot be edited as a numbered chain. Use BIRD block to change it without replacing it.</p></div>
 		{{end}}
+		{{with .Limit}}
+		<div class="field-row">
+			{{template "pipe-option" .}}
+			{{if not .Written}}
+			<div class="field">
+				<label for="{{.Input}}_action">{{.Label}} action</label>
+				<select name="{{.Input}}_action" id="{{.Input}}_action"{{if .ReadOnly}} disabled{{end}}>
+					<option value="">Default (disable if limit is set)</option>
+					<option value="warn"{{if eq .Action "warn"}} selected{{end}}>Warn</option>
+					<option value="block"{{if eq .Action "block"}} selected{{end}}>Block</option>
+					<option value="restart"{{if eq .Action "restart"}} selected{{end}}>Restart</option>
+					<option value="disable"{{if eq .Action "disable"}} selected{{end}}>Disable</option>
+				</select>
+			</div>
+			{{end}}
+		</div>
+		{{end}}
 	</div>
 </details>
+{{end}}
+
+{{define "pipe-option"}}
+{{with .}}
+<div class="field">
+	{{if .Written}}
+	<span>{{.Label}}</span>
+	<pre class="code-block">{{.Written}}</pre>
+	<div class="hint">Kept as written. Use BIRD block to edit this directive.</div>
+	{{else}}
+	<label for="{{.Input}}">{{.Label}}</label>
+	{{if .Choices}}
+	<select name="{{.Input}}" id="{{.Input}}"{{if .ReadOnly}} disabled{{end}}>
+		{{$value := .Value}}{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $value}} selected{{end}}>{{.Label}}</option>{{end}}
+	</select>
+	{{else}}
+	<input type="text" name="{{.Input}}" id="{{.Input}}" value="{{.Value}}"{{if ne .Key "description"}} class="mono" spellcheck="false"{{end}} autocomplete="off" placeholder="Not set"{{if .ReadOnly}} disabled{{end}}>
+	{{end}}
+	{{if .Hint}}<div class="hint">{{.Hint}}</div>{{end}}
+	{{end}}
+</div>
+{{end}}
 {{end}}
