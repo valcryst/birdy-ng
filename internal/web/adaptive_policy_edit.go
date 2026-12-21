@@ -27,13 +27,30 @@ type adaptivePolicyEditView struct {
 	PendingCreate bool
 	Rule          *adaptivePolicyRuleEdit
 	Filter        *adaptiveFilterEdit
+	FilterScope   string
 	Notice        string
 	editPath      string
 	block         adaptiveBuilderBlock
 	change        func(string, string) (configmap.Draft, adaptiveDraftMerge, func(int64) string)
 }
 
-func (v adaptivePolicyEditView) Title() string { return "Edit " + v.BlockName }
+func (v adaptivePolicyEditView) Title() string {
+	if v.IsNew {
+		return "New filter"
+	}
+	return "Edit " + v.BlockName
+}
+
+func (v adaptivePolicyEditView) ShowForm() bool {
+	return v.CanSave && (v.IsNew || v.BuilderMode() != "")
+}
+
+func (v adaptivePolicyEditView) NameField() string {
+	if v.IsNew {
+		return v.Name
+	}
+	return v.FilterName
+}
 
 func (v adaptivePolicyEditView) CalledFunctions() []adaptivePolicyFunction {
 	return calledFunctions(v.block.Body, v.functionSources)
@@ -51,7 +68,7 @@ func (v adaptivePolicyEditView) filterRenamed() bool {
 }
 
 func (v adaptivePolicyEditView) ModeSwitch() adaptivePolicyEditMode {
-	return adaptivePolicyEditMode{Path: v.editPath, Builder: true}
+	return adaptivePolicyEditMode{Path: v.editPath, Builder: !v.IsNew || v.Filter != nil}
 }
 
 type adaptivePolicyEditMode struct {
@@ -60,6 +77,9 @@ type adaptivePolicyEditMode struct {
 }
 
 func (v adaptivePolicyEditView) BuilderMode() string {
+	if v.IsNew && v.Filter == nil {
+		return "code"
+	}
 	if v.Filter != nil {
 		return "chain"
 	}

@@ -11,22 +11,15 @@ import (
 const adaptivePolicyBuilderTemplate = "adaptive_policy_new.html"
 
 const (
-	adaptiveFilterBuilderPath          = "/policies/new"
-	adaptiveFilterBuilderPreviewPath   = "/policies/preview"
 	adaptiveFunctionBuilderPath        = "/policies/functions/new/builder"
 	adaptiveFunctionBuilderPreviewPath = adaptiveFunctionBuilderPath + "/preview"
 )
 
-// Keep the declaration type tied to the route, not to form input.
-func (s *Server) adaptivePolicyBuilder(callable bool) adaptivePolicyBuilderView {
+func (s *Server) adaptiveFunctionBuilder() adaptivePolicyBuilderView {
 	v := adaptivePolicyBuilderView{adaptivePolicyFormView: adaptivePolicyFormView{
-		Active: "policies/filters", ReadOnly: s.readOnly, IsNew: true, Errs: make(map[string]string),
-	}, Callable: callable, FormAction: adaptiveFilterBuilderPath, PreviewURL: adaptiveFilterBuilderPreviewPath,
-		ListPath: adaptivePoliciesPath}
-	if callable {
-		v.Active, v.FormAction, v.PreviewURL = "policies/functions", adaptiveFunctionBuilderPath, adaptiveFunctionBuilderPreviewPath
-		v.ListPath = adaptiveFunctionsPath
-	}
+		Active: "policies/functions", ReadOnly: s.readOnly, IsNew: true, Errs: make(map[string]string),
+	}, Callable: true, FormAction: adaptiveFunctionBuilderPath, PreviewURL: adaptiveFunctionBuilderPreviewPath,
+		ListPath: adaptiveFunctionsPath}
 	v.Direction = store.DirImport
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
@@ -49,10 +42,6 @@ func (s *Server) adaptivePolicyBuilder(callable bool) adaptivePolicyBuilderView 
 	return v
 }
 
-func (s *Server) handleAdaptivePolicyBuilder(w http.ResponseWriter, r *http.Request) {
-	s.renderAdaptivePolicyBuilder(w, r, false)
-}
-
 func (s *Server) handleAdaptiveFunctionBuilder(w http.ResponseWriter, r *http.Request) {
 	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
 		return
@@ -60,14 +49,7 @@ func (s *Server) handleAdaptiveFunctionBuilder(w http.ResponseWriter, r *http.Re
 		http.NotFound(w, r)
 		return
 	}
-	s.renderAdaptivePolicyBuilder(w, r, true)
-}
-
-func (s *Server) renderAdaptivePolicyBuilder(w http.ResponseWriter, r *http.Request, callable bool) {
-	v := s.adaptivePolicyBuilder(callable)
-	if !callable && r.URL.Query().Get("direction") == store.DirExport {
-		v.Direction = store.DirExport
-	}
+	v := s.adaptiveFunctionBuilder()
 	v.loadStructuredPolicyPresets(r.URL.Query().Get("preset"), true)
 	v.Flash = s.flashMsg(w, r)
 	render(w, s.log, adaptivePolicyBuilderTemplate, v)
@@ -80,15 +62,7 @@ func (s *Server) handleAdaptiveFunctionBuilderPreview(w http.ResponseWriter, r *
 		writeJSON(w, previewResp{Err: "Function preview is only available for the local Adaptive config."})
 		return
 	}
-	s.previewAdaptivePolicyBuilder(w, r, true)
-}
-
-func (s *Server) handleAdaptivePolicyBuilderPreview(w http.ResponseWriter, r *http.Request) {
-	s.previewAdaptivePolicyBuilder(w, r, false)
-}
-
-func (s *Server) previewAdaptivePolicyBuilder(w http.ResponseWriter, r *http.Request, callable bool) {
-	v := s.adaptivePolicyBuilder(callable)
+	v := s.adaptiveFunctionBuilder()
 	if !v.CanSave {
 		writeJSON(w, previewResp{Err: v.refusal()})
 		return
@@ -117,20 +91,8 @@ func (v adaptivePolicyBuilderView) refusal() string {
 	return "Policy editing is read-only."
 }
 
-func (s *Server) handleAdaptivePolicyBuilderSave(w http.ResponseWriter, r *http.Request) {
-	s.saveAdaptivePolicyBuilderForm(w, r, false)
-}
-
 func (s *Server) handleAdaptiveFunctionBuilderSave(w http.ResponseWriter, r *http.Request) {
-	s.saveAdaptivePolicyBuilderForm(w, r, true)
-}
-
-func (s *Server) saveAdaptivePolicyBuilderForm(w http.ResponseWriter, r *http.Request, callable bool) {
-	returnPath := adaptivePoliciesPath
-	if callable {
-		returnPath = adaptiveFunctionsPath
-	}
-	if s.refuseRemotePinOnLocalSelection(w, r, returnPath) {
+	if s.refuseRemotePinOnLocalSelection(w, r, adaptiveFunctionsPath) {
 		return
 	}
 	if selectedInstanceID(r) != 0 {
@@ -142,7 +104,7 @@ func (s *Server) saveAdaptivePolicyBuilderForm(w http.ResponseWriter, r *http.Re
 		return
 	}
 	defer finish()
-	v := s.adaptivePolicyBuilder(callable)
+	v := s.adaptiveFunctionBuilder()
 	if !v.CanSave {
 		render(w, s.log, adaptivePolicyBuilderTemplate, v)
 		return

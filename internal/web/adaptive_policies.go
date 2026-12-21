@@ -112,6 +112,10 @@ func (s *Server) handleAdaptivePolicySave(w http.ResponseWriter, r *http.Request
 		s.serverError(w, "read the adaptive filter", err)
 		return
 	}
+	if v.IsNew && v.CloneFrom == "" {
+		s.stageAdaptiveFilterNew(w, r, v, shown)
+		return
+	}
 	if v.Err != "" || !v.CanSave {
 		render(w, s.log, "adaptive_policy_form.html", v)
 		return
@@ -358,9 +362,6 @@ func adaptivePolicyChangeFromForm(r *http.Request, v *adaptivePolicyFormView) (c
 	if v.IsNew {
 		v.Body = configmap.TrimFilterBody(r.FormValue("body"))
 		v.Name = strings.TrimSpace(r.FormValue("name"))
-		if v.CloneFrom == "" {
-			v.File = strings.TrimSpace(r.FormValue("file"))
-		}
 		if problem := newFilterNameProblem(v); problem != "" {
 			v.Errs["name"] = problem
 		}

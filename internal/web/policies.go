@@ -150,10 +150,10 @@ func (s *Server) handlePolicyNew(w http.ResponseWriter, r *http.Request) {
 	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
 		return
 	} else if adaptive {
-		if r.URL.Query().Get("custom") == "1" || r.URL.Query().Get("clone") != "" {
+		if r.URL.Query().Get("clone") != "" {
 			s.handleAdaptivePolicyForm(w, r, "")
 		} else {
-			s.handleAdaptivePolicyBuilder(w, r)
+			s.handleAdaptiveFilterNew(w, r)
 		}
 		return
 	}
@@ -265,8 +265,9 @@ func idList(values []string) []int64 {
 }
 
 func (s *Server) handlePolicySave(w http.ResponseWriter, r *http.Request) {
+	// The old Adaptive create form did not post draftView; do not dispatch it to the native model.
 	if r.PathValue("name") == "" && r.PostFormValue("policyBuilder") == "1" {
-		s.handleAdaptivePolicyBuilderSave(w, r)
+		http.Error(w, "This filter form has changed. Reload the page before staging a filter.", http.StatusConflict)
 		return
 	}
 	// The create form and the edit form both post here. Adaptive mode stages a

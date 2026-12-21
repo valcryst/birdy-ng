@@ -144,9 +144,9 @@ func TestAdaptivePolicyBuilderRefusesARuleOfASwitchedOffFamily(t *testing.T) {
 	}
 }
 
-func TestAdaptivePolicyBuilderChecksBothFamiliesByDefault(t *testing.T) {
+func TestAdaptiveFunctionBuilderChecksBothFamiliesByDefault(t *testing.T) {
 	env := policyEnv(t)
-	page := env.do(t, "GET", "/policies/new", nil).Body.String()
+	page := env.do(t, "GET", functionBuilderPath, nil).Body.String()
 	for _, field := range []string{"familyV4", "familyV6"} {
 		control := adaptiveBuilderControlTag(page, field)
 		if !strings.Contains(control, "checked") {
@@ -157,11 +157,10 @@ func TestAdaptivePolicyBuilderChecksBothFamiliesByDefault(t *testing.T) {
 
 // The controls of an unchecked family are disabled, so the browser neither sends them
 // nor lets them be edited.
-func TestAdaptivePolicyBuilderDisablesTheSwitchedOffFamily(t *testing.T) {
+func TestAdaptiveFunctionBuilderDisablesTheSwitchedOffFamily(t *testing.T) {
 	env := policyEnv(t)
-	rec := postAdaptiveForm(t, env, "/policies/new?direction=import", url.Values{
+	rec := postAdaptiveForm(t, env, functionBuilderPath, url.Values{
 		"policyBuilder":  {"1"},
-		"direction":      {"import"},
 		"name":           {"LAB"},
 		"familyV4":       {"on"},
 		"matchCommunity": {"NO_SUCH_COMMUNITY"},
@@ -196,13 +195,12 @@ func TestAdaptivePolicyBuilderDisablesTheSwitchedOffFamily(t *testing.T) {
 
 // A refusal for a checked family that renders nothing must be visible in the page,
 // not only in the preview pane.
-func TestAdaptivePolicyBuilderShowsTheCheckedFamilyRefusal(t *testing.T) {
+func TestAdaptiveFunctionBuilderShowsTheCheckedFamilyRefusal(t *testing.T) {
 	env := policyEnv(t)
-	rec := postAdaptiveForm(t, env, "/policies/new?direction=import", url.Values{
+	rec := postAdaptiveForm(t, env, functionBuilderPath, url.Values{
 		"policyBuilder": {"1"},
-		"direction":     {"import"},
 		"name":          {"LAB"},
-		"file":          {adaptiveBuilderSelectedFile(t, env)},
+		"file":          {adaptiveFunctionBuilderSelectedFile(t, env)},
 		"familyV4":      {"on"},
 		"familyV6":      {"on"},
 		"minLenV4":      {"8"},
@@ -211,7 +209,7 @@ func TestAdaptivePolicyBuilderShowsTheCheckedFamilyRefusal(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("save answered %d, want the form back: %s", rec.Code, rec.Body.String())
 	}
-	if page := rec.Body.String(); !strings.Contains(page, "IPv6 is checked, but no rule of this policy applies to it.") {
+	if page := rec.Body.String(); !strings.Contains(page, "IPv6 is checked, but no rule of this function applies to it.") {
 		t.Error("the returned page does not explain why the policy was refused")
 	}
 }
@@ -222,9 +220,9 @@ func adaptiveBuilderControlTag(page, field string) string {
 	return regexp.MustCompile(`<(?:input|select)[^>]*name="` + field + `"[^>]*>`).FindString(page)
 }
 
-func adaptiveBuilderSelectedFile(t *testing.T, env *testEnv) string {
+func adaptiveFunctionBuilderSelectedFile(t *testing.T, env *testEnv) string {
 	t.Helper()
-	page := env.do(t, "GET", "/policies/new", nil).Body.String()
+	page := env.do(t, "GET", functionBuilderPath, nil).Body.String()
 	match := regexp.MustCompile(`<option value="([^"]+)"[^>]*selected`).FindStringSubmatch(page)
 	if match == nil {
 		t.Fatal("the builder page preselects no file")

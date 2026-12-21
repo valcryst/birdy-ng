@@ -15,37 +15,59 @@
 			</div>
 			<div class="page-header"><div><h1>{{.Title}}</h1>{{if .PendingCreate}}<div class="page-sub"><span class="badge badge-info">pending new {{if .Callable}}function{{else}}filter{{end}}</span> Saving updates the pending draft.</div>{{end}}</div></div>
 			<div class="setup-assistant policy-setup">{{template "adaptive-policy-edit-mode" .ModeSwitch}}</div>
-			{{if not .Callable}}<p class="hint">Builder and BIRD code are separate views. Stage your edits before switching.</p>{{end}}
+			{{if .IsNew}}<p class="hint">Switching editors starts a fresh form.</p>{{else if not .Callable}}<p class="hint">Builder and BIRD code are separate views. Stage your edits before switching.</p>{{end}}
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
-			{{if and .Err (not .Errs) (not (and .Filter .Filter.Error))}}<div class="card card-danger" role="alert"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}
+			{{if and .Err (or .IsNew (not .Errs)) (not (and .Filter .Filter.Error (eq .Err .Filter.Error)))}}<div class="card card-danger" role="alert"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}
 			{{if .Why}}<div class="card panel-warning"><div class="card-body">{{.Why}}</div></div>{{end}}
 			{{if .Notice}}<div class="card"><div class="card-body">{{.Notice}}</div></div>{{end}}
-			{{if and .CanSave .BuilderMode}}
-			<form method="post" action="{{.FormAction}}" data-preview-url="{{.PreviewURL}}" data-preview-keep-code data-editor>
-				<input type="hidden" name="policyBuilder" value="1">
+			{{if .ShowForm}}
+			<form method="post" action="{{.FormAction}}" data-preview-url="{{.PreviewURL}}" data-preview-keep-code data-editor{{if .FilterScope}} data-filter-scope="{{.FilterScope}}"{{end}}>
+				{{if not .IsNew}}<input type="hidden" name="policyBuilder" value="1">{{end}}
 				<input type="hidden" name="editMode" value="{{.BuilderMode}}">
 				<input type="hidden" name="draftView" value="{{.DraftView}}">
 			{{end}}
 			<div class="split{{if not .Callable}} split-chain-editor{{end}}">
 				<div>
-					{{if .Filter}}
+					{{if or .Filter (and .IsNew .CanSave)}}
 					<div class="card">
 						<div class="card-body">
 							<div class="field filter-name-field">
 								<label for="filter-name">Name</label>
-								<input id="filter-name" type="text" name="name" class="mono" value="{{.FilterName}}" autocomplete="off" required{{if index .Errs "name"}} aria-invalid="true"{{end}}{{if not .CanSave}} disabled{{end}}>
+								<input id="filter-name" type="text" name="name" class="mono" value="{{.NameField}}" autocomplete="off" required{{if index .Errs "name"}} aria-invalid="true"{{end}}{{if not .CanSave}} disabled{{end}}>
 								{{with index .Errs "name"}}<div class="field-error" role="alert">{{.}}</div>{{end}}
 							</div>
+							{{if .IsNew}}
+							<div class="field filter-name-field">
+								<label for="filter-file">File</label>
+								<select id="filter-file" name="file" required aria-describedby="filter-file-hint"{{if index .Errs "file"}} aria-invalid="true"{{end}}>
+									{{if not .PreviewFile}}<option value="" selected>Choose a file</option>{{end}}
+									{{range .Files}}<option value="{{.Path}}"{{if eq $.File .Path}} selected{{end}}>{{.Label}}</option>{{end}}
+								</select>
+								<div id="filter-file-hint" class="hint">BIRD must read this filter before it is used.</div>
+								{{with index .Errs "file"}}<div class="field-error" role="alert">{{.}}</div>{{end}}
+							</div>
+							{{end}}
 						</div>
 					</div>
+					{{end}}
+					{{if .Filter}}
 					<details class="card collapse-card filter-builder" open>
 						<summary class="card-header"><span class="card-title">Filter rules</span></summary>
 						<div class="card-body">
-							<p class="hint">The first matching rule decides. The default runs when no rule matches. Changes affect every use of this filter.</p>
 							{{template "chain-rules" .Filter.Rules}}
 							{{if .Filter.Error}}<div class="field-error filter-rule-error" role="alert">{{.Filter.Error}}</div>{{end}}
 						</div>
 					</details>
+					{{else if and .IsNew .CanSave}}
+					<div class="card">
+						<div class="card-body">
+							<div class="field">
+								<label for="filter-body">Filter body</label>
+								<textarea id="filter-body" name="body" class="mono" rows="18" spellcheck="false" required{{if index .Errs "body"}} aria-invalid="true"{{end}}>{{.Body}}</textarea>
+								{{with index .Errs "body"}}<div class="field-error" role="alert">{{.}}</div>{{end}}
+							</div>
+						</div>
+					</div>
 					{{else if .CanSave}}
 					{{if .Structured}}
 					{{template "adaptive-policy-builder" .}}
@@ -57,27 +79,27 @@
 					{{end}}
 					{{end}}
 					<div class="form-actions">
-						{{if and .CanSave .BuilderMode}}<button type="submit" class="btn btn-primary">Stage change</button>{{end}}
-						<a class="btn" href="{{.ListPath}}">{{if and .CanSave .BuilderMode}}Cancel{{else}}Back{{end}}</a>
+						{{if .ShowForm}}<button type="submit" class="btn btn-primary">{{if .IsNew}}Stage filter{{else}}Stage change{{end}}</button>{{end}}
+						<a class="btn" href="{{.ListPath}}">{{if .ShowForm}}Cancel{{else}}Back{{end}}</a>
 					</div>
 				</div>
 				<div>
-					{{if .Preview}}
+					{{if or .Preview (and .IsNew .ShowForm)}}
 					<div class="card sticky-preview">
-						<div class="card-header"><span class="card-title">BIRD code</span>{{if and .CanSave .BuilderMode}}<span class="live-badge">live</span>{{end}}</div>
-						<div data-preview-body aria-live="polite">{{if .PreviewFile}}<div class="card-body"><span class="file-path mono">{{.PreviewFile}}</span></div>{{end}}<pre class="code-block">{{.Preview}}</pre></div>
+						<div class="card-header"><span class="card-title">BIRD code</span>{{if .ShowForm}}<span class="live-badge">live</span>{{end}}</div>
+						<div data-preview-body aria-live="polite">{{if .PreviewFile}}<div class="card-body"><span class="file-path mono">{{.PreviewFile}}</span></div>{{end}}{{if .Preview}}<pre class="code-block">{{.Preview}}</pre>{{end}}</div>
 					</div>
 					{{end}}
 					{{if .Callable}}{{template "adaptive-called-functions" .CalledFunctions}}{{end}}
 				</div>
 			</div>
-			{{if and .CanSave .BuilderMode}}</form>{{end}}
+			{{if .ShowForm}}</form>{{end}}
 		</div>
 	</div>
 </div>
 {{if .Filter}}
-<script src="/static/chain-condition-search.js?v=2"></script>
-<script src="/static/chain-rules.js?v=8"></script>
+<script src="/static/chain-condition-search.js?v=3"></script>
+<script src="/static/chain-rules.js?v=9"></script>
 {{end}}
 <script src="/static/live-preview.js?v=dev-ui3"></script>
 <script src="/static/peer-form-accordion.js"></script>

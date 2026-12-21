@@ -44,6 +44,7 @@ type adaptiveFilterEdit struct {
 	reader peerChainReader
 	base   filterChainLayout
 	locked bool
+	create bool
 }
 
 type filterChainLayout struct {
@@ -176,7 +177,14 @@ func (e *adaptiveFilterEdit) read(form url.Values) (string, error) {
 		e.Error = strings.Join(messages, "\n")
 		return "", errors.New(e.Error)
 	}
-	body, err := e.base.patch(e.body, plans, fallback)
+	var body string
+	var err error
+	if e.create {
+		lines := expandChainPlans(plans, fallback)
+		body = chainRuleIndent + strings.Join(lines, "\n"+chainRuleIndent)
+	} else {
+		body, err = e.base.patch(e.body, plans, fallback)
+	}
 	if err == nil && len(body) > maxRawConfig {
 		err = errors.New("The generated filter exceeds the config editor’s size limit.")
 	}

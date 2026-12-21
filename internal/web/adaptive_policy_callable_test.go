@@ -91,17 +91,17 @@ func TestAdaptiveFilterBuilderIgnoresAForgedCallableFlag(t *testing.T) {
 		t.Error("the filter builder does not mark Filters in the sidebar")
 	}
 
-	rec := postAdaptiveForm(t, env, "/policies/new?direction=import", url.Values{
-		"policyBuilder": {"1"}, "direction": {"import"}, "name": {"LAB"}, "file": {peerFile(env)},
-		"familyV4": {"on"}, "maxAsPathLen": {"64"}, "callable": {"on"},
+	rec := postAdaptiveForm(t, env, "/policies/new", url.Values{
+		"editMode": {"chain"}, "name": {"LAB"}, "file": {peerFile(env)},
+		"filter_default_action": {"reject"}, "callable": {"on"}, "familyV4": {"on"}, "familyV6": {"on"},
 	})
 	assertSeeOther(t, rec, "stage a filter")
 	if got := rec.Header().Get("Location"); got != "/policies" {
 		t.Errorf("redirect = %q, want the Filters tab", got)
 	}
 	changes := storedDraft(t, env).Changes
-	if len(changes.Policies) != 1 || changes.Policies[0].Name != "LAB_v4" || len(changes.Functions) != 0 {
-		t.Fatalf("staged changes = %+v, want the one filter LAB_v4 and no function", changes)
+	if len(changes.Policies) != 1 || changes.Policies[0].Name != "LAB" || len(changes.Functions) != 0 {
+		t.Fatalf("staged changes = %+v, want the one filter LAB and no function", changes)
 	}
 }
 
@@ -230,14 +230,4 @@ func TestAdaptiveFunctionBuilderPreviewShowsFunctions(t *testing.T) {
 		t.Errorf("preview = %+v, want the function and no filter", payload)
 	}
 
-	rec = env.do(t, "POST", "/policies/preview", url.Values{
-		"policyBuilder": {"1"}, "direction": {"import"}, "name": {"LAB"}, "file": {peerFile(env)}, "familyV4": {"on"}, "maxAsPathLen": {"64"}, "callable": {"on"},
-	})
-	payload = previewResp{}
-	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
-		t.Fatalf("filter preview is not JSON: %v", err)
-	}
-	if !strings.Contains(payload.Preview, "filter LAB_v4") || strings.Contains(payload.Preview, "function ") {
-		t.Errorf("filter preview = %q, want a filter despite callable=on", payload.Preview)
-	}
 }

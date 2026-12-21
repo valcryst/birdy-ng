@@ -47,6 +47,7 @@
 	grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr) repeat(3, var(--rule-control));
 }
 .filter-name-field { max-width: 24rem; margin-bottom: 0; }
+.filter-name-field + .filter-name-field { margin-top: var(--space-3); }
 .filter-builder .rules {
 	--filter-action-kind: 14rem;
 	--filter-action-value: 13rem;

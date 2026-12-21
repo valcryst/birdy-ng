@@ -70,11 +70,7 @@ func (s *Server) handlePolicyPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.PostForm.Get("policyBuilder") == "1" {
-		if adaptive, ok := s.localAdaptiveObjectMode(w, r); ok && adaptive {
-			s.handleAdaptivePolicyBuilderPreview(w, r)
-		} else if ok {
-			writeJSON(w, previewResp{Err: "Policy preview is only available for the local Adaptive config."})
-		}
+		writeJSON(w, previewResp{Err: "This filter form has changed. Reload the page to preview a filter."})
 		return
 	}
 	sets, _ := s.store.ListPrefixSets()

@@ -43,14 +43,6 @@ type adaptivePolicyEditCase struct {
 }
 
 func adaptivePolicyEditCases(file string) []adaptivePolicyEditCase {
-	importForm := url.Values{
-		"policyBuilder": {"1"}, "direction": {"import"}, "name": {"EDIT_IN"}, "file": {file},
-		"familyV4": {"on"}, "maxAsPathLen": {"64"},
-	}
-	exportForm := url.Values{
-		"policyBuilder": {"1"}, "direction": {"export"}, "name": {"EDIT_OUT"}, "file": {file},
-		"familyV4": {"on"}, "announceEverything": {"on"}, "addCommunity": {"(65000, 1)"},
-	}
 	functionForm := url.Values{
 		"policyBuilder": {"1"}, "direction": {"import"}, "name": {"EDIT_FN"}, "file": {file},
 		"familyV4": {"on"}, "maxAsPathLen": {"64"},
@@ -61,10 +53,10 @@ func adaptivePolicyEditCases(file string) []adaptivePolicyEditCase {
 		return next
 	}
 	return []adaptivePolicyEditCase{
-		{name: "import filter", block: "EDIT_IN_v4", editPath: "/policies/EDIT_IN_v4/edit", create: "/policies/new?direction=import",
-			createIn: importForm, change: changed(importForm, "maxAsPathLen", "50"), marker: "bgp_path.len > 50"},
-		{name: "export filter", block: "EDIT_OUT_v4", editPath: "/policies/EDIT_OUT_v4/edit", create: "/policies/new?direction=export",
-			createIn: exportForm, change: changed(exportForm, "addCommunity", "(65000, 2)"), marker: "bgp_community.add((65000, 2))"},
+		{name: "import filter", block: "EDIT_IN", editPath: "/policies/EDIT_IN/edit", create: adaptiveFilterNewPath,
+			createIn: url.Values{"name": {"EDIT_IN"}, "file": {file}}, marker: "bgp_path.len > 50"},
+		{name: "export filter", block: "EDIT_OUT", editPath: "/policies/EDIT_OUT/edit", create: adaptiveFilterNewPath,
+			createIn: url.Values{"name": {"EDIT_OUT"}, "file": {file}}, marker: "bgp_community.add((65000, 2))"},
 		{name: "function", block: "EDIT_FN_v4", editPath: "/policies/functions/EDIT_FN_v4/edit", create: functionBuilderPath,
 			createIn: functionForm, change: changed(functionForm, "maxAsPathLen", "50"), marker: "bgp_path.len > 50", callable: true},
 	}
@@ -73,7 +65,13 @@ func adaptivePolicyEditCases(file string) []adaptivePolicyEditCase {
 func stageAdaptivePolicyEditCases(t *testing.T, env *testEnv, cases []adaptivePolicyEditCase) {
 	t.Helper()
 	for _, tc := range cases {
-		rec := postAdaptiveForm(t, env, tc.create, cloneAdaptivePolicyEditForm(tc.createIn))
+		form := tc.editForm(false)
+		if !tc.callable {
+			form.Del("policyBuilder")
+			form.Set("name", tc.createIn.Get("name"))
+			form.Set("file", tc.createIn.Get("file"))
+		}
+		rec := postAdaptiveForm(t, env, tc.create, form)
 		assertSeeOther(t, rec, "stage "+tc.name)
 	}
 }
@@ -176,7 +174,7 @@ func TestAdaptivePolicyEditOpensPendingBuilderBlocks(t *testing.T) {
 	changes := storedDraft(t, env).Changes
 	for _, change := range changes.Policies {
 		if change.Name == tc.block {
-			if change.Kind != configmap.ChangeCreate || change.File != peerFile(env) || !change.Structured ||
+			if change.Kind != configmap.ChangeCreate || change.File != peerFile(env) || change.Structured ||
 				change.Body == nil || !strings.Contains(*change.Body, tc.marker) {
 				t.Fatalf("amended filter = %+v, want the original create with the new body", change)
 			}

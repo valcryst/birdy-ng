@@ -231,7 +231,7 @@ func TestAdaptiveNewPolicyOmitsConfigFunctions(t *testing.T) {
 	env := policyEnv(t)
 
 	page := env.do(t, "GET", "/policies/new", nil).Body.String()
-	if !strings.Contains(page, "Stage policy") || strings.Contains(page, "lab_helper") {
+	if !strings.Contains(page, "Stage filter") || strings.Contains(page, "Called functions") {
 		t.Fatal("new policy must show the create form without listing unrelated functions")
 	}
 }
@@ -285,7 +285,7 @@ func TestAdaptivePolicyCreateAndEditStageTheBodyWithoutWritingFiles(t *testing.T
 	create := url.Values{"name": {"orphan_import"}, "file": {peerFile(env)}, "body": {body}}
 	rec := postAdaptiveForm(t, env, "/policies/new", create)
 	assertSeeOther(t, rec, "create a filter")
-	if flash := flashOf(rec); !strings.Contains(flash, "Staged a new policy orphan_import (draft revision 1).") {
+	if flash := flashOf(rec); !strings.Contains(flash, "Staged a new filter orphan_import (draft revision 1).") {
 		t.Errorf("flash = %q, want the staged create", flash)
 	}
 	draft := storedDraft(t, env)

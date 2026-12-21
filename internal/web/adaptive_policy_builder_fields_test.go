@@ -422,39 +422,12 @@ func TestAdaptivePolicyBuilderRefusesInvalidBindings(t *testing.T) {
 	}
 }
 
-func TestAdaptivePolicyBuilderPageRenders(t *testing.T) {
-	env := policyEnv(t)
-	for _, direction := range []string{store.DirImport, store.DirExport} {
-		path := "/policies/new?direction=" + direction
-		rec := env.do(t, "GET", path, nil)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET %s = %d: %s", path, rec.Code, rec.Body.String())
-		}
-		if !strings.Contains(rec.Body.String(), `href="`+path+`" aria-current="page"`) {
-			t.Errorf("%s does not mark its policy type as current", path)
-		}
-		for _, want := range []string{
-			`name="clearCommunities"`, `name="clearLargeCommunities"`, `name="definitionName"`,
-			`class="btn btn-primary">Use preset</button>`, `href="/policies/new?custom=1"`,
-		} {
-			if !strings.Contains(rec.Body.String(), want) {
-				t.Errorf("%s does not render %s", path, want)
-			}
-		}
-	}
-	custom := env.do(t, "GET", "/policies/new?custom=1", nil)
-	if custom.Code != http.StatusOK || !strings.Contains(custom.Body.String(), `href="/policies/new?custom=1" aria-current="page"`) {
-		t.Errorf("custom filter does not render its policy type as current (status %d)", custom.Code)
-	}
-}
-
 // The live preview names the control a refusal belongs to, so the pane can stay a
 // pane instead of becoming the place field messages end up in.
-func TestAdaptivePolicyBuilderPreviewNamesTheRefusedField(t *testing.T) {
+func TestAdaptiveFunctionBuilderPreviewNamesTheRefusedField(t *testing.T) {
 	env := policyEnv(t)
-	rec := env.do(t, "POST", "/policies/preview", url.Values{
+	rec := env.do(t, "POST", functionBuilderPath+"/preview", url.Values{
 		"policyBuilder":  {"1"},
-		"direction":      {"import"},
 		"name":           {"IMPORT_TAG"},
 		"matchCommunity": {"NO_SUCH_COMMUNITY"},
 	})
@@ -478,17 +451,16 @@ func TestAdaptivePolicyBuilderPreviewNamesTheRefusedField(t *testing.T) {
 
 // A name alone is a form being filled in, not a mistake: the preview stays quiet and
 // only the save names the missing rule.
-func TestAdaptivePolicyBuilderBlamesTheMissingRuleOnSaveOnly(t *testing.T) {
+func TestAdaptiveFunctionBuilderBlamesTheMissingRuleOnSaveOnly(t *testing.T) {
 	env := policyEnv(t)
 	form := url.Values{
 		"policyBuilder": {"1"},
-		"direction":     {"import"},
 		"name":          {"LAB"},
-		"file":          {adaptiveBuilderSelectedFile(t, env)},
+		"file":          {adaptiveFunctionBuilderSelectedFile(t, env)},
 		"familyV4":      {"on"},
 		"familyV6":      {"on"},
 	}
-	preview := env.do(t, "POST", "/policies/preview", form)
+	preview := env.do(t, "POST", functionBuilderPath+"/preview", form)
 	if preview.Code != http.StatusOK {
 		t.Fatalf("preview answered %d: %s", preview.Code, preview.Body.String())
 	}
@@ -504,7 +476,7 @@ func TestAdaptivePolicyBuilderBlamesTheMissingRuleOnSaveOnly(t *testing.T) {
 			payload.Err, payload.Fields)
 	}
 
-	rec := postAdaptiveForm(t, env, "/policies/new?direction=import", form)
+	rec := postAdaptiveForm(t, env, functionBuilderPath, form)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("save answered %d, want the form back: %s", rec.Code, rec.Body.String())
 	}
@@ -515,11 +487,10 @@ func TestAdaptivePolicyBuilderBlamesTheMissingRuleOnSaveOnly(t *testing.T) {
 
 // One refusal, one place: the field it belongs to. The red banner is for problems
 // that have no control, such as a held draft.
-func TestAdaptivePolicyBuilderShowsARefusalOnce(t *testing.T) {
+func TestAdaptiveFunctionBuilderShowsARefusalOnce(t *testing.T) {
 	env := policyEnv(t)
-	rec := postAdaptiveForm(t, env, "/policies/new?direction=import", url.Values{
+	rec := postAdaptiveForm(t, env, functionBuilderPath, url.Values{
 		"policyBuilder":  {"1"},
-		"direction":      {"import"},
 		"name":           {"IMPORT_TAG"},
 		"matchCommunity": {"NO_SUCH_COMMUNITY"},
 	})

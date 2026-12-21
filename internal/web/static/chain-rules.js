@@ -130,6 +130,35 @@
       });
   }
 
+  function watchFilterScope(root) {
+    const form = root.closest('form[data-filter-scope]');
+    if (!form) return;
+    const { files, symbols } = JSON.parse(form.dataset.filterScope);
+    const file = form.elements.namedItem('file');
+    const sync = () => {
+      const knownFile = Object.hasOwn(files, file.value);
+      function outsideScope(name) {
+        return knownFile && !(Object.hasOwn(symbols, name) && symbols[name] < files[file.value]);
+      }
+      root.querySelectorAll('select[data-rule-field="text"] option[value]:not([value=""]), datalist option')
+        .forEach((option) => {
+          const outside = outsideScope(option.value);
+          // Keep the draft intact when moving it to a file where a selected symbol is unavailable.
+          option.hidden = outside && !option.selected;
+          option.disabled = option.hidden;
+          option.toggleAttribute('data-out-of-scope', outside);
+        });
+      root.querySelectorAll('.rule-help .chip').forEach((chip) => {
+        chip.hidden = outsideScope(chip.textContent);
+      });
+    };
+    file.addEventListener('change', sync);
+    root.addEventListener('rules:renumber', sync);
+    root.addEventListener('change', (event) => {
+      if (event.target.dataset.ruleField === 'text') sync();
+    });
+  }
+
   function renumber(root) {
     const prefix = root.dataset.rulesPrefix;
     const rows = root.querySelector('[data-rule-list]').children;
@@ -252,6 +281,7 @@
     root.closest('form[data-peer-create]')?.elements.namedItem('template')
       ?.addEventListener('change', () => syncPeerChainSymbols(root));
     root.addEventListener('rules:clear', () => clearRules(root));
+    watchFilterScope(root);
     renumber(root);
   });
 })();

@@ -45,7 +45,7 @@
   }
 
   function visibleConditionOption(option) {
-    if (!option.value || option.hidden || option.disabled) return false;
+    if (!option.value || option.hidden || option.disabled || option.hasAttribute('data-out-of-scope')) return false;
     if (!option.dataset.visibleIn) return true;
     const form = option.closest('form');
     const target = form.matches('[data-peer-create]') ? form.elements.namedItem('template') :

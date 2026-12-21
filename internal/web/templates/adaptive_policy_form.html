@@ -17,11 +17,9 @@
 			<div class="page-header">
 				<div>
 					<h1>{{if and .IsNew .CloneFrom}}Clone {{.CloneFrom}}{{else if .IsNew}}New policy{{else}}Edit {{.Name}}{{end}}</h1>
-					{{if and .IsNew .CloneFrom}}<div class="page-sub">Give the copy a new name. It will be placed next to the original.</div>{{else if .IsNew}}<div class="page-sub">The block goes in front of the first statement of the file you choose.</div>{{end}}
+					{{if and .IsNew .CloneFrom}}<div class="page-sub">Give the copy a new name. It will be placed next to the original.</div>{{end}}
 				</div>
 			</div>
-
-			{{if and .IsNew (not .CloneFrom)}}<div class="setup-assistant policy-setup">{{template "policy-type-picker" "custom"}}</div>{{end}}
 
 			{{if not .IsNew}}<div class="setup-assistant policy-setup">{{template "adaptive-policy-edit-mode" .ModeSwitch}}</div>{{end}}
 
@@ -65,16 +63,7 @@
 								<div class="hint">Becomes a BIRD <code class="mono">filter</code>. It has to be a name the config does not declare yet.</div>
 								{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
-							{{if not .CloneFrom}}
-							<div class="field">
-								<label for="file">File</label>
-								<select id="file" name="file"{{if not .CanSave}} disabled{{end}}>
-									{{range .Files}}<option value="{{.Path}}" {{if eq $.File .Path}}selected{{end}}>{{.Label}}</option>{{end}}
-								</select>
-								<div class="hint">A filter can call only functions read before it, and only channels read after it can name it. A placement BIRD rejects is refused when you save.</div>
-								{{with index .Errs "file"}}<div class="field-error">{{.}}</div>{{end}}
-							</div>
-							{{end}}
+							{{with index .Errs "file"}}<div class="field-error">{{.}}</div>{{end}}
 							{{end}}
 							<div class="field">
 								{{if .IsNew}}
