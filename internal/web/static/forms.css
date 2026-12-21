@@ -124,8 +124,7 @@ textarea {
 /* Form on the left, live BIRD-code preview on the right. */
 .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--plate-gap); }
 .static-builder-modes { margin-bottom: var(--space-3); }
-.static-builder-columns .collapse-card + .collapse-card,
-.pipe-builder-sections .collapse-card + .collapse-card { margin-top: var(--space-3); }
+.static-builder-columns .collapse-card + .collapse-card { margin-top: var(--space-3); }
 fieldset[data-pipe-policy-mode] { border: 0; padding: 0; margin: 0; min-width: 0; }
 .static-builder-columns details + [data-static-panel] { margin-top: var(--space-3); }
 .static-builder-columns [aria-labelledby="static-family-label"] { margin-top: 0; }

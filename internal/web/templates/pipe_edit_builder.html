@@ -12,7 +12,7 @@
 		<div>
 			{{if not .Form.Problem}}
 			<div class="pipe-builder-sections" data-pipe-panel="fields"{{if .Form.Raw}} hidden{{end}}>
-				<details class="card collapse-card" open>
+				<details class="card collapse-card" name="pipe-setup" open>
 					<summary class="card-header"><span class="card-title">Name and tables</span></summary>
 					<div class="card-body">
 						<div class="field-row">
@@ -22,10 +22,6 @@
 								{{if not .New}}<div class="hint">Leave blank to let BIRD assign a name.</div>{{end}}
 							</div>
 							{{template "pipe-option" .Edit.Description}}
-						</div>
-						<div class="field-row">
-							{{template "pipe-option" .Edit.Disabled}}
-							{{template "pipe-option" .Edit.Debug}}
 						</div>
 						{{if .Config.Template}}<p class="hint">Inherits from <span class="mono">{{.Config.Template}}</span>. The builder shows local settings.</p>{{end}}
 						<div class="field-row">
@@ -45,11 +41,15 @@
 								<div class="hint">Choose a different table of the same network type.</div>
 							</div>
 						</div>
+						<div class="field-row">
+							{{template "pipe-option" .Edit.Disabled}}
+							{{template "pipe-option" .Edit.Debug}}
+						</div>
 					</div>
 				</details>
 				{{template "pipe-edit-direction" .Edit.Import}}
 				{{template "pipe-edit-direction" .Edit.Export}}
-				<details class="card collapse-card">
+				<details class="card collapse-card" name="pipe-setup">
 					<summary class="card-header"><span class="card-title">Options</span></summary>
 					<div class="card-body">
 						<div class="field-row">
@@ -86,32 +86,9 @@
 {{end}}
 
 {{define "pipe-edit-direction"}}
-<details class="card collapse-card" open>
+<details class="card collapse-card" name="pipe-setup">
 	<summary class="card-header"><span class="card-title">{{if eq .Direction "import"}}Import{{else}}Export{{end}}</span></summary>
 	<div class="card-body" data-pipe-filter>
-		<div class="field">
-			<label for="pipe-{{.Direction}}-mode">{{.Label}}</label>
-			<select id="pipe-{{.Direction}}-mode" name="{{.Direction}}Mode" data-pipe-filter-mode{{if .Disabled}} disabled{{end}}>
-				<option value=""{{if eq .Filter.Kind ""}} selected{{end}}>{{.UnsetLabel}}</option>
-				<option value="all"{{if eq .Filter.Kind "all"}} selected{{end}}>All routes</option>
-				<option value="none"{{if eq .Filter.Kind "none"}} selected{{end}}>No routes</option>
-				<option value="filter"{{if eq .Filter.Kind "filter"}} selected{{end}}>Named filter</option>
-				<option value="chain"{{if eq .Filter.Kind "chain"}} selected{{end}}>Numbered chain</option>
-				{{if .Kept}}<option value="keep"{{if eq .Filter.Kind "keep"}} selected{{end}}>Keep as written</option>{{end}}
-			</select>
-			<div class="hint">{{.Hint}}</div>
-		</div>
-		<div class="field" data-pipe-policy-mode="filter"{{if ne .Filter.Kind "filter"}} hidden{{end}}>
-			<label for="pipe-{{.Direction}}-filter">Filter name</label>
-			<select id="pipe-{{.Direction}}-filter" name="{{.Direction}}Filter"{{if .Disabled}} disabled{{end}}>
-				<option value="">Choose a filter</option>
-				{{$name := .Filter.Name}}{{range .Names}}<option value="{{.}}"{{if eq . $name}} selected{{end}}>{{.}}</option>{{end}}
-			</select>
-		</div>
-		<fieldset data-pipe-policy-mode="chain"{{if ne .Filter.Kind "chain"}} hidden disabled{{end}}>{{template "chain-rules" .Rules}}</fieldset>
-		{{if .Kept}}
-		<div data-pipe-policy-mode="keep"{{if ne .Filter.Kind "keep"}} hidden{{end}}><pre class="code-block">{{.Kept}}</pre><p class="hint">This policy cannot be edited as a numbered chain. Use BIRD block to change it without replacing it.</p></div>
-		{{end}}
 		{{with .Limit}}
 		<div class="field-row">
 			{{template "pipe-option" .}}
@@ -128,6 +105,31 @@
 			</div>
 			{{end}}
 		</div>
+		{{end}}
+		<div class="field-row">
+			<div class="field">
+				<label for="pipe-{{.Direction}}-mode">{{.Label}}</label>
+				<select id="pipe-{{.Direction}}-mode" name="{{.Direction}}Mode" data-pipe-filter-mode{{if .Disabled}} disabled{{end}}>
+					<option value=""{{if eq .Filter.Kind ""}} selected{{end}}>{{.UnsetLabel}}</option>
+					<option value="all"{{if eq .Filter.Kind "all"}} selected{{end}}>All routes</option>
+					<option value="none"{{if eq .Filter.Kind "none"}} selected{{end}}>No routes</option>
+					<option value="filter"{{if eq .Filter.Kind "filter"}} selected{{end}}>Named filter</option>
+					<option value="chain"{{if eq .Filter.Kind "chain"}} selected{{end}}>Numbered chain</option>
+					{{if .Kept}}<option value="keep"{{if eq .Filter.Kind "keep"}} selected{{end}}>Keep as written</option>{{end}}
+				</select>
+				<div class="hint">{{.Hint}}</div>
+			</div>
+		</div>
+		<div class="field" data-pipe-policy-mode="filter"{{if ne .Filter.Kind "filter"}} hidden{{end}}>
+			<label for="pipe-{{.Direction}}-filter">Filter name</label>
+			<select id="pipe-{{.Direction}}-filter" name="{{.Direction}}Filter"{{if .Disabled}} disabled{{end}}>
+				<option value="">Choose a filter</option>
+				{{$name := .Filter.Name}}{{range .Names}}<option value="{{.}}"{{if eq . $name}} selected{{end}}>{{.}}</option>{{end}}
+			</select>
+		</div>
+		<fieldset data-pipe-policy-mode="chain"{{if ne .Filter.Kind "chain"}} hidden disabled{{end}}>{{template "chain-rules" .Rules}}</fieldset>
+		{{if .Kept}}
+		<div data-pipe-policy-mode="keep"{{if ne .Filter.Kind "keep"}} hidden{{end}}><pre class="code-block">{{.Kept}}</pre><p class="hint">This policy cannot be edited as a numbered chain. Use BIRD block to change it without replacing it.</p></div>
 		{{end}}
 	</div>
 </details>
