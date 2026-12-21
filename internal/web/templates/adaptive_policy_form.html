@@ -107,7 +107,7 @@
 							<pre class="code-block" data-filter-preview data-name="{{.Name}}">{{.Block}}</pre>
 						</div>
 					</div>
-					{{template "adaptive-called-functions" .CalledFunctions}}
+					{{if .IsNew}}{{template "adaptive-called-functions" .CalledFunctions}}{{end}}
 				</div>
 			</div>
 			</form>

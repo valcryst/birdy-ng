@@ -92,7 +92,7 @@ type chainRuleView struct {
 	Number      int
 	Decision    string
 	Match       string
-	Message     string
+	Log         filterLogView
 	Conditions  []chainConditionView
 	Actions     []chainActionView
 	Decisions   []builderChoiceView
@@ -205,7 +205,7 @@ type chainActionView struct {
 type chainDefaultView struct {
 	Prefix      string
 	Decision    string
-	Message     string
+	Log         filterLogView
 	Actions     []chainActionView
 	Decisions   []builderChoiceView
 	NamedFilter bool
@@ -221,7 +221,7 @@ func chainRuleViewOf(prefix string, at int, rule chainRule, choices chainRuleCho
 	row := chainRulePrefix(prefix, at)
 	view := chainRuleView{
 		Prefix: row, Number: at + 1,
-		Decision: string(rule.Decision), Match: string(rule.Match), Message: rule.Message,
+		Decision: string(rule.Decision), Match: string(rule.Match), Log: filterLogViewOf(rule.Message, rule.LogText),
 		Decisions: chainDecisionChoices(), Matches: chainMatchChoices(), Disabled: disabled, NamedFilter: choices.namedFilter,
 	}
 	for index, condition := range rule.Conditions {
@@ -315,7 +315,7 @@ func chainDefaultViewOf(prefix string, d chainDefault, actionKinds []chainAction
 		d.Decision = chainReject
 	}
 	view := chainDefaultView{
-		Prefix: prefix + "_default", Decision: string(d.Decision), Message: d.Message,
+		Prefix: prefix + "_default", Decision: string(d.Decision), Log: filterLogViewOf(d.Message, d.LogText),
 		Decisions: chainDecisionChoices(), Disabled: disabled,
 	}
 	for index, action := range d.Actions {
@@ -329,7 +329,7 @@ func chainDefaultViewOf(prefix string, d chainDefault, actionKinds []chainAction
 func (v chainRulesView) BlankRule() chainRuleView {
 	return chainRuleView{
 		Prefix: chainRulePrefix(v.Prefix, 0), Number: 1,
-		Decision: string(chainReject), Match: string(chainMatchAll),
+		Decision: string(chainReject), Match: string(chainMatchAll), Log: filterLogViewOf("", nil),
 		Decisions: chainDecisionChoices(), Matches: chainMatchChoices(), Disabled: v.Locked, NamedFilter: v.NamedFilter,
 	}
 }

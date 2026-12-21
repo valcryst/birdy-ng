@@ -30,13 +30,14 @@ type adaptivePolicyEditView struct {
 	Notice        string
 	editPath      string
 	block         adaptiveBuilderBlock
-	functions     []adaptivePolicyFunction
 	change        func(string) (configmap.Draft, adaptiveDraftMerge, func(int64) string)
 }
 
 func (v adaptivePolicyEditView) Title() string { return "Edit " + v.BlockName }
 
-func (v adaptivePolicyEditView) CalledFunctions() []adaptivePolicyFunction { return v.functions }
+func (v adaptivePolicyEditView) CalledFunctions() []adaptivePolicyFunction {
+	return calledFunctions(v.block.Body, v.functionSources)
+}
 
 func (v adaptivePolicyEditView) ModeSwitch() adaptivePolicyEditMode {
 	return adaptivePolicyEditMode{Path: v.editPath, Builder: true}
@@ -136,7 +137,7 @@ func (source adaptivePolicyEditSource) newEdit(form adaptivePolicyFormView, bloc
 	base.Preview = code
 	v := adaptivePolicyEditView{
 		adaptivePolicyBuilderView: base, BlockName: block.Name, ExistingCode: code,
-		editPath: path, block: block, functions: calledFunctions(block.Body, form.functionSources),
+		editPath: path, block: block,
 	}
 	if v.Err != "" || code == "" {
 		return v

@@ -120,7 +120,7 @@ cli "/run/birdy/bird.ctl";
 	writeAdaptiveFile(t, env.confPath, conf)
 	adoptValidAdaptiveConfig(t, env)
 	page := env.do(t, "GET", filterEditPath, nil).Body.String()
-	for _, want := range []string{`value="roa" selected`, `value="origin4" selected`, `value="aspa" selected`, `value="edge_aspa" selected`,
+	for _, want := range []string{`name="filter_rule_0_log" aria-label="Log message" placeholder="Optional log text" value="invalid origin"`, `value="roa" selected`, `value="origin4" selected`, `value="aspa" selected`, `value="edge_aspa" selected`,
 		`value="add-extended-community" selected`, `value="filter-large-community" selected`, `value="empty-standard-community" selected`, `value="early"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("builder lacks %q", want)
@@ -133,7 +133,7 @@ cli "/run/birdy/bird.ctl";
 	}
 	form := url.Values{
 		"policyBuilder": {"1"}, "editMode": {"chain"}, "draftView": {shownDraftView(t, env, filterEditPath)},
-		"filter_rule_0_action": {"reject"}, "filter_rule_0_message": {`"invalid origin"`},
+		"filter_rule_0_action": {"reject"}, "filter_rule_0_log": {"invalid origin"},
 		"filter_rule_0_cond_0_kind": {"roa"}, "filter_rule_0_cond_0_text": {"origin4"}, "filter_rule_0_cond_0_op": {"= ROA_UNKNOWN"},
 		"filter_rule_1_action":      {"reject"},
 		"filter_rule_1_cond_0_kind": {"aspa"}, "filter_rule_1_cond_0_text": {"edge_aspa"}, "filter_rule_1_cond_0_op": {"= ASPA_INVALID"}, "filter_rule_1_cond_0_mode": {"upstream"},
@@ -155,6 +155,56 @@ cli "/run/birdy/bird.ctl";
 	if res := policyEditPreview(t, env, filterEditPath, form); res.Preview != "" || !strings.Contains(res.Err, "Choose a validation table") {
 		t.Fatalf("ASPA table used for ROA check: %+v", res)
 	}
+}
+
+func TestAdaptiveFilterEditLogMessages(t *testing.T) {
+	env := policyEnv(t)
+	if bin := os.Getenv("BIRDY_TEST_BIRD_BINARY"); bin != "" {
+		env.srv.birdBinary = bin
+	}
+	const conf = `router id 10.99.0.1;
+define rejection_note = "blocked prefix";
+filter edge_in {
+  if net = 192.0.2.0/24 then reject rejection_note;
+  accept "old default";
+}
+protocol device {}
+cli "/run/birdy/bird.ctl";
+`
+	writeAdaptiveFile(t, env.confPath, conf)
+	adoptValidAdaptiveConfig(t, env)
+	page := env.do(t, "GET", filterEditPath, nil).Body.String()
+	_, blankRule, _ := strings.Cut(page, `<template data-rule-template="rule">`)
+	blankRule, _, _ = strings.Cut(blankRule, "</template>")
+	if !strings.Contains(blankRule, `name="filter_rule_0_log"`) {
+		t.Error("new rules must also have a plain text log field")
+	}
+	for _, want := range []string{
+		`name="filter_rule_0_message" aria-label="Log message (BIRD expression)" placeholder="BIRD expression" value="rejection_note"`,
+		`name="filter_default_log" aria-label="Log message" placeholder="Optional log text" value="old default"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("builder lacks %q", want)
+		}
+	}
+	form := url.Values{
+		"policyBuilder": {"1"}, "editMode": {"chain"}, "draftView": {shownDraftView(t, env, filterEditPath)},
+		"filter_rule_0_action": {"reject"}, "filter_rule_0_message": {"rejection_note"},
+		"filter_rule_0_cond_0_kind": {"prefix"}, "filter_rule_0_cond_0_op": {"="}, "filter_rule_0_cond_0_text": {"192.0.2.0/24"},
+		"filter_default_action": {"accept"},
+	}
+	form.Set("filter_default_log", `new "default"`)
+	if res := policyEditPreview(t, env, filterEditPath, form); !strings.Contains(res.Err, "cannot contain double quotes") || res.Preview != "" {
+		t.Fatalf("preview = %+v, want a log message error", res)
+	}
+	form.Set("filter_default_log", "")
+	if res := policyEditPreview(t, env, filterEditPath, form); res.Err != "" || !strings.Contains(res.Preview, "reject rejection_note;\n  accept;") {
+		t.Fatalf("preview = %+v, want only the default log removed", res)
+	}
+	form.Set("filter_default_log", ` accepted via A\B; #1 `)
+	assertSeeOther(t, postAdaptiveForm(t, env, filterEditPath, form), "stage filter log message")
+	want := strings.Replace(conf, "old default", ` accepted via A\B; #1 `, 1)
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bird.conf", want)
 }
 
 func TestAdaptiveFilterEditKeepsUnsupportedControlFlowInBIRDCode(t *testing.T) {

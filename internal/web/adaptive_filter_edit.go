@@ -13,6 +13,28 @@ import (
 
 const filterRulesPrefix = "filter"
 
+type filterLogView struct {
+	Field      string
+	Value      string
+	Expression bool
+}
+
+func filterLogViewOf(expression string, text *string) filterLogView {
+	if text != nil {
+		return filterLogView{Field: "log", Value: *text}
+	}
+	if expression == "" {
+		return filterLogView{Field: "log"}
+	}
+	// Keep an explicit empty literal or a computed value distinct from no log.
+	if inner, ok := strings.CutPrefix(expression, "\""); ok {
+		if value, ok := strings.CutSuffix(inner, "\""); ok && value != "" && !strings.Contains(value, "\"") {
+			return filterLogView{Field: "log", Value: value}
+		}
+	}
+	return filterLogView{Field: "message", Value: expression, Expression: true}
+}
+
 type adaptiveFilterEdit struct {
 	Rules chainRulesView
 	Error string

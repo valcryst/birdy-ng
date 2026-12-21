@@ -1,10 +1,11 @@
 {{define "chain-arrow-up"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-5 5 5-5 5 5"/></svg>{{end}}
 {{define "chain-arrow-down"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-5-5 5 5 5-5"/></svg>{{end}}
 {{define "chain-add-action"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v8a3 3 0 0 0 3 3h7m3-5v10m-5-5h10"/></svg>{{end}}
+{{define "chain-add-log"}}<button type="button" class="icon-action" data-rule-command="add-log" title="Add log message" aria-label="Add log message"{{if .Log.Value}} hidden{{end}}{{if .Disabled}} disabled{{end}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v12H9l-4 4zM9 8h6m-6 4h4"/></svg></button>{{end}}
 {{define "chain-remove"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>{{end}}
 
 {{define "chain-rules"}}
-<fieldset class="rules" id="{{.Prefix}}_chain_box" name="{{.Prefix}}_chain_box" data-rules-prefix="{{.Prefix}}" data-direction="{{.Direction}}"{{if .NamedFilter}} data-actions-on-reject{{end}} data-peer-as="{{.PeerAS}}"{{if .Locked}} data-chain-locked disabled{{end}}>
+<fieldset class="rules" id="{{.Prefix}}_chain_box" name="{{.Prefix}}_chain_box" data-rules-prefix="{{.Prefix}}" data-direction="{{.Direction}}"{{if .NamedFilter}} data-named-filter{{end}} data-peer-as="{{.PeerAS}}"{{if .Locked}} data-chain-locked disabled{{end}}>
 	<legend>{{if .NamedFilter}}<span class="sr-only">Filter rules</span>{{else if eq .Direction "export"}}Export rules{{else}}Import rules{{end}}</legend>
 	<div data-rule-list>
 		{{range .Rules}}{{template "chain-rule" .}}{{end}}
@@ -39,7 +40,8 @@
 			{{$rule := .}}
 			{{range .Decisions}}<option value="{{.Value}}"{{if eq .Value $rule.Decision}} selected{{end}}>{{.Label}}</option>{{end}}
 		</select>
-		<button type="button" class="icon-action" data-rule-command="add-action" title="Add action" aria-label="Add action"{{if or .Disabled (and (not .NamedFilter) (eq .Decision "reject"))}} hidden disabled{{end}}>{{template "chain-add-action"}}</button>
+		<button type="button" class="icon-action" data-rule-command="add-action" title="Add action" aria-label="Add action"{{if or .Disabled (eq .Decision "reject")}} hidden disabled{{end}}>{{template "chain-add-action"}}</button>
+		{{if .NamedFilter}}{{template "chain-add-log" .}}{{end}}
 		<button type="button" class="icon-action" data-rule-command="up" title="Move up" aria-label="Move rule up"{{if .Disabled}} disabled{{end}}>{{template "chain-arrow-up"}}</button>
 		<button type="button" class="icon-action" data-rule-command="down" title="Move down" aria-label="Move rule down"{{if .Disabled}} disabled{{end}}>{{template "chain-arrow-down"}}</button>
 		<button type="button" class="icon-action a-danger" data-rule-command="remove-rule" title="Remove rule" aria-label="Remove rule"{{if .Disabled}} disabled{{end}}>{{template "chain-remove"}}</button>
@@ -54,7 +56,7 @@
 		<div data-action-list>
 			{{range .Actions}}{{template "chain-action" .}}{{end}}
 		</div>
-		{{if .NamedFilter}}{{template "filter-verdict-message" .}}{{end}}
+		{{if .NamedFilter}}{{template "filter-log-message" .}}{{end}}
 	</fieldset>
 </div>
 {{end}}
@@ -224,25 +226,28 @@
 {{define "chain-rule-default"}}
 <div class="rule-default" data-default-rule>
 	<div class="rule-row-head">
-		<span class="rule-default-label">Default</span>
+		{{if .NamedFilter}}<span class="rule-default-label">Default action</span>{{else}}<span class="rule-default-label">Default</span>{{end}}
 		<select data-rule-field="action" name="{{.Prefix}}_action" aria-label="Default decision"{{if .Disabled}} disabled{{end}}>
 			{{$default := .}}
 			{{range .Decisions}}<option value="{{.Value}}"{{if eq .Value $default.Decision}} selected{{end}}>{{.Label}}</option>{{end}}
 		</select>
-		<button type="button" class="icon-action" data-rule-command="add-action" title="Add default action" aria-label="Add default action"{{if or .Disabled (and (not .NamedFilter) (eq .Decision "reject"))}} hidden disabled{{end}}>{{template "chain-add-action"}}</button>
+		<button type="button" class="icon-action" data-rule-command="add-action" title="Add default action" aria-label="Add default action"{{if or .Disabled (eq .Decision "reject")}} hidden disabled{{end}}>{{template "chain-add-action"}}</button>
+		{{if .NamedFilter}}{{template "chain-add-log" .}}{{end}}
 	</div>
+	{{if .NamedFilter}}<p class="hint rule-default-hint">Runs when none of the rules above matches.</p>{{end}}
 	<fieldset data-rule-actions{{if and (not .NamedFilter) (eq .Decision "reject")}} hidden disabled{{end}}>
 		<div data-action-list>
 			{{range .Actions}}{{template "chain-action" .}}{{end}}
 		</div>
-		{{if .NamedFilter}}{{template "filter-verdict-message" .}}{{end}}
+		{{if .NamedFilter}}{{template "filter-log-message" .}}{{end}}
 	</fieldset>
 </div>
 {{end}}
 
-{{define "filter-verdict-message"}}
-<details class="rule-help filter-verdict"{{if .Message}} open{{end}}>
-	<summary>Verdict message</summary>
-	<input type="text" data-rule-field="message" name="{{.Prefix}}_message" class="mono" aria-label="Verdict message" placeholder='Optional BIRD expression, e.g. "AS path too long"' value="{{.Message}}"{{if .Disabled}} disabled{{end}}>
-</details>
+{{define "filter-log-message"}}
+<div class="filter-log"{{if not .Log.Value}} hidden{{end}}>
+	<label for="{{.Prefix}}_{{.Log.Field}}">Log message</label>
+	<input id="{{.Prefix}}_{{.Log.Field}}" type="text" data-rule-field="{{.Log.Field}}" name="{{.Prefix}}_{{.Log.Field}}" aria-label="{{if .Log.Expression}}Log message (BIRD expression){{else}}Log message{{end}}" placeholder="{{if .Log.Expression}}BIRD expression{{else}}Optional log text{{end}}" value="{{.Log.Value}}"{{if .Log.Expression}} class="mono"{{end}}{{if or .Disabled (not .Log.Value)}} disabled{{end}}>
+	<button type="button" class="icon-action a-danger" data-rule-command="remove-log" title="Remove log message" aria-label="Remove log message"{{if .Disabled}} disabled{{end}}>{{template "chain-remove"}}</button>
+</div>
 {{end}}

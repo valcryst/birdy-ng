@@ -73,20 +73,30 @@
   function syncActions(owner, prefix) {
     const list = owner.querySelector('[data-action-list]');
     const decision = owner.querySelector('[data-rule-field="action"]');
-    const reject = decision.value === 'reject' && !owner.closest('[data-actions-on-reject]');
+    const reject = decision.value === 'reject';
+    const named = owner.closest('[data-named-filter]');
     decision.dataset.decision = decision.value;
     const actions = owner.querySelector('[data-rule-actions]');
-    actions.hidden = reject;
-    actions.disabled = reject;
+    actions.hidden = reject && !named;
+    actions.disabled = actions.hidden;
     const addAction = owner.querySelector('[data-rule-command="add-action"]');
     addAction.hidden = reject;
     addAction.disabled = reject;
-    const message = actions.querySelector('[data-rule-field="message"]');
-    if (message) message.name = `${prefix}_message`;
+    const log = actions.querySelector('.filter-log');
+    if (log) {
+      const field = log.querySelector('input');
+      field.id = field.name = `${prefix}_${field.dataset.ruleField}`;
+      log.querySelector('label').htmlFor = field.id;
+      field.disabled = log.hidden;
+      owner.querySelector('[data-rule-command="add-log"]').hidden = !log.hidden;
+    }
     syncRows(list, `${prefix}_act`, 'action-kind');
     [...list.children].forEach((row) => {
-      row.querySelector('[data-rule-command="up-action"]').disabled = !row.previousElementSibling;
-      row.querySelector('[data-rule-command="down-action"]').disabled = !row.nextElementSibling;
+      if (named) row.querySelectorAll('select, [data-action-kind]').forEach((field) => {
+        field.inert = reject;
+      });
+      row.querySelector('[data-rule-command="up-action"]').disabled = reject || !row.previousElementSibling;
+      row.querySelector('[data-rule-command="down-action"]').disabled = reject || !row.nextElementSibling;
     });
   }
 
@@ -179,11 +189,28 @@
         added = appendRuleRow(root, row.querySelector('[data-action-list]'), 'action');
         break;
       case 'remove-action': button.closest('.rule-act').remove(); break;
+      case 'add-log':
+      case 'remove-log': {
+        const log = row.querySelector('.filter-log');
+        log.hidden = command === 'remove-log';
+        const field = log.querySelector('input');
+        if (log.hidden) {
+          field.value = '';
+          field.dataset.ruleField = 'log';
+          field.setAttribute('aria-label', 'Log message');
+          field.placeholder = 'Optional log text';
+          field.classList.remove('mono');
+          added = row.querySelector('[data-rule-command="add-log"]');
+        } else {
+          added = field;
+        }
+        break;
+      }
       default: return;
     }
     renumber(root);
     if (added) {
-      const field = added.querySelector('[data-condition-search]:not([hidden]) input') ||
+      const field = added.matches('input, button') ? added : added.querySelector('[data-condition-search]:not([hidden]) input') ||
         added.querySelector('span:not([hidden]) > input:not(:disabled)') ||
         added.querySelector('[data-rule-field="kind"]');
       field.focus();
@@ -196,8 +223,11 @@
     const fallback = root.querySelector('[data-default-rule]');
     const decision = fallback.querySelector('[data-rule-field="action"]');
     decision.value = 'reject';
-    const message = fallback.querySelector('[data-rule-field="message"]');
-    if (message) message.value = '';
+    const message = fallback.querySelector('.filter-log input');
+    if (message) {
+      message.value = '';
+      message.closest('.filter-log').hidden = true;
+    }
     fallback.querySelector('[data-action-list]').replaceChildren();
     renumber(root);
   }

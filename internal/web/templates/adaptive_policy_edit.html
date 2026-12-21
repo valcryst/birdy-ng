@@ -59,7 +59,7 @@
 						<div data-preview-body aria-live="polite">{{if .PreviewFile}}<div class="card-body"><span class="file-path mono">{{.PreviewFile}}</span></div>{{end}}<pre class="code-block">{{.Preview}}</pre></div>
 					</div>
 					{{end}}
-					{{template "adaptive-called-functions" .CalledFunctions}}
+					{{if .Callable}}{{template "adaptive-called-functions" .CalledFunctions}}{{end}}
 				</div>
 			</div>
 			{{if and .CanSave .BuilderMode}}</form>{{end}}
@@ -68,7 +68,7 @@
 </div>
 {{if .Filter}}
 <script src="/static/chain-condition-search.js?v=2"></script>
-<script src="/static/chain-rules.js?v=edit-filter"></script>
+<script src="/static/chain-rules.js?v=8"></script>
 {{end}}
 <script src="/static/live-preview.js?v=dev-ui3"></script>
 <script src="/static/peer-form-accordion.js"></script>

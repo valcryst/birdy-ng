@@ -46,6 +46,7 @@ type chainRule struct {
 	Match      chainMatch
 	Decision   chainRuleDecision
 	Message    string
+	LogText    *string
 	Conditions []chainCondition
 	Actions    []chainAction
 }
@@ -116,6 +117,7 @@ type chainAction struct {
 type chainDefault struct {
 	Decision chainRuleDecision
 	Message  string
+	LogText  *string
 	Actions  []chainAction
 }
 

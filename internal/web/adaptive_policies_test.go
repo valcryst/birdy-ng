@@ -236,7 +236,7 @@ func TestAdaptiveNewPolicyOmitsConfigFunctions(t *testing.T) {
 	}
 }
 
-func TestAdaptivePolicyEditShowsSourceOfDirectlyCalledFunctions(t *testing.T) {
+func TestAdaptivePolicyEditOmitsCalledFunctionsPanel(t *testing.T) {
 	env := policyEnv(t)
 	writeAdaptiveFile(t, env.confPath, `router id 10.99.0.1;
 function match_route() -> bool { return true; }
@@ -250,12 +250,14 @@ include "bgp.d/*.conf";
 `)
 	adoptValidAdaptiveConfig(t, env)
 
-	page := env.do(t, "GET", "/policies/orphan_export/edit", nil).Body.String()
-	if !strings.Contains(page, "<summary") || !strings.Contains(page, "function match_route() -&gt; bool { return true; }") {
-		t.Error("the called function must have an expandable definition")
-	}
-	if strings.Contains(page, "function lab_helper()") || strings.Contains(page, "data-insert") {
-		t.Error("a commented call must not show a definition or an insert button")
+	for _, suffix := range []string{"", "?mode=code"} {
+		page := env.do(t, "GET", "/policies/orphan_export/edit"+suffix, nil).Body.String()
+		if !strings.Contains(page, "match_route()") {
+			t.Errorf("edit mode %q lost the filter's function call", suffix)
+		}
+		if strings.Contains(page, "Called functions") || strings.Contains(page, "function match_route()") {
+			t.Errorf("edit mode %q still shows the called function's definition", suffix)
+		}
 	}
 }
 

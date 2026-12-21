@@ -25,7 +25,11 @@ func parseChainFields(form url.Values, prefix string) chainSpec {
 			posted.readCondition(split, values)
 			continue
 		}
-		posted.read(split, strings.TrimSpace(form.Get(key)))
+		value := form.Get(key)
+		if split.name != "log" {
+			value = strings.TrimSpace(value)
+		}
+		posted.read(split, value)
 	}
 	return posted.spec()
 }
@@ -49,11 +53,11 @@ func splitChainFieldKey(key, prefix string) (chainFieldKey, bool) {
 	}
 	parts := strings.Split(rest, "_")
 	switch {
-	case len(parts) == 2 && parts[0] == "default" && (parts[1] == "action" || parts[1] == "message"):
+	case len(parts) == 2 && parts[0] == "default" && (parts[1] == "action" || parts[1] == "message" || parts[1] == "log"):
 		return chainFieldKey{rule: -1, condition: -1, action: -1, name: parts[1]}, true
 	case len(parts) == 4 && slices.Equal(parts[:2], []string{"default", "act"}):
 		return chainActionFieldKey(-1, parts[2], parts[3])
-	case len(parts) == 3 && parts[0] == "rule" && (parts[2] == "action" || parts[2] == "match" || parts[2] == "message"):
+	case len(parts) == 3 && parts[0] == "rule" && (parts[2] == "action" || parts[2] == "match" || parts[2] == "message" || parts[2] == "log"):
 		index, ok := chainFieldIndex(parts[1])
 		if !ok {
 			return chainFieldKey{}, false
@@ -122,6 +126,10 @@ func (b *chainFieldBuilder) read(key chainFieldKey, value string) {
 		b.readAction(key, value)
 	case key.name == "match":
 		b.rule(key.rule).Match = chainMatch(value)
+	case key.name == "log" && key.rule < 0:
+		b.defaultRule.LogText = &value
+	case key.name == "log":
+		b.rule(key.rule).LogText = &value
 	case key.name == "message" && key.rule < 0:
 		b.defaultRule.Message = value
 	case key.name == "message":
@@ -227,6 +235,7 @@ func (b *chainFieldBuilder) spec() chainSpec {
 	spec := chainSpec{Default: chainDefault{
 		Decision: b.defaultRule.Decision,
 		Message:  b.defaultRule.Message,
+		LogText:  b.defaultRule.LogText,
 		Actions:  chainActionValues(b.defaultActions),
 	}}
 	for _, index := range sortedChainIndexes(b.rules) {

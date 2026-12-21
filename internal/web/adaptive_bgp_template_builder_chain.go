@@ -173,15 +173,22 @@ func (p chainRulePlan) verdict() string {
 	return text + ";"
 }
 
-func (c *chainRulesCodec) checkVerdictMessage(at, message string) {
-	if message == "" {
-		return
+func (c *chainRulesCodec) renderLogMessage(at, expression string, text *string) string {
+	if text != nil && *text != "" {
+		if strings.ContainsAny(*text, "\"\r\n\x00") {
+			c.refuse(at, "a log message cannot contain double quotes, line breaks or NUL.")
+			return ""
+		}
+		expression = "\"" + *text + "\""
 	}
-	if !c.namedFilter {
-		c.refuse(at, "a verdict message is not available here.")
-	} else if problem := builderExpressionProblem(message); problem != "" {
-		c.refuse(at, problem)
+	if expression != "" {
+		if !c.namedFilter {
+			c.refuse(at, "a log message is not available here.")
+		} else if problem := builderExpressionProblem(expression); problem != "" {
+			c.refuse(at, problem)
+		}
 	}
+	return expression
 }
 
 func (c *chainRulesCodec) renderRule(number int, rule chainRule) chainRulePlan {
@@ -194,8 +201,8 @@ func (c *chainRulesCodec) renderRule(number int, rule chainRule) chainRulePlan {
 	}
 	conditions := c.renderConditions(number, rule.Conditions, rule.Match)
 	actions := c.renderActions(at, rule.Actions)
-	c.checkVerdictMessage(at, rule.Message)
-	return chainRulePlan{conditions: conditions, decision: rule.Decision, message: rule.Message, statements: actions}
+	message := c.renderLogMessage(at, rule.Message, rule.LogText)
+	return chainRulePlan{conditions: conditions, decision: rule.Decision, message: message, statements: actions}
 }
 
 // renderConditions wraps every condition in its own pair of parentheses, the only shape
@@ -319,8 +326,8 @@ func (c *chainRulesCodec) renderDefault(d chainDefault) chainRulePlan {
 	case d.Decision == chainReject && len(d.Actions) != 0 && !c.namedFilter:
 		c.refuse("Default", "a reject default takes no actions.")
 	}
-	c.checkVerdictMessage("Default", d.Message)
-	return chainRulePlan{decision: d.Decision, message: d.Message, statements: c.renderActions("Default", d.Actions)}
+	message := c.renderLogMessage("Default", d.Message, d.LogText)
+	return chainRulePlan{decision: d.Decision, message: message, statements: c.renderActions("Default", d.Actions)}
 }
 
 type chainActionStatement struct {
