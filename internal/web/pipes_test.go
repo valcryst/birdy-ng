@@ -107,7 +107,7 @@ func TestAnonymousPipeLinksLiveStateAndFullBlockEditor(t *testing.T) {
 
 	for _, tc := range []struct{ block, message string }{
 		{testPipeBlock, "The pipe did not change."},
-		{strings.Replace(testPipeBlock, "protocol pipe {", "protocol pipe renamed {", 1), "Keep the pipe name and from clause unchanged."},
+		{strings.Replace(testPipeBlock, "protocol pipe {", "protocol pipe from BASE {", 1), "Keep the from clause unchanged."},
 		{testPipeBlock + "\nprotocol device {}", "Enter exactly one complete protocol pipe block."},
 	} {
 		rec := postAdaptiveForm(t, env, editPath, url.Values{"action": {"save"}, "block": {tc.block}})
@@ -115,11 +115,11 @@ func TestAnonymousPipeLinksLiveStateAndFullBlockEditor(t *testing.T) {
 			t.Errorf("submitted %q: status %d, want refusal %q", tc.block, rec.Code, tc.message)
 		}
 	}
-	block := strings.Replace(testPipeBlock, "export none;", "export all;", 1)
+	block := strings.Replace(testPipeBlock, "protocol pipe {", "protocol pipe renamed {", 1)
 	rec := postAdaptiveForm(t, env, editPath, url.Values{"action": {"save"}, "block": {strings.ReplaceAll(block, "\n", "\r\n")}})
 	assertSeeOther(t, rec, "stage pipe edit")
 	draft := storedDraft(t, env).Changes
-	if len(draft.Pipes) != 1 || draft.Pipes[0].Kind != configmap.ChangeUpdate || draft.Pipes[0].File != path || draft.Pipes[0].Name != "" {
+	if len(draft.Pipes) != 1 || draft.Pipes[0].Kind != configmap.ChangeUpdate || draft.Pipes[0].File != path || draft.Pipes[0].SetName == nil || *draft.Pipes[0].SetName != "renamed" {
 		t.Fatalf("unexpected pipe draft: %+v", draft.Pipes)
 	}
 	assertAdaptiveCandidateExact(t, env, draft, pipeFile, block+" # keep this comment\n")

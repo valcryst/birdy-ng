@@ -86,6 +86,7 @@ type PipeDraft struct {
 	FileHash string
 	Offset   int
 	Name     string
+	SetName  *string `json:",omitempty"` // nil keeps the name; an empty string makes the pipe anonymous.
 	Body     string
 }
 

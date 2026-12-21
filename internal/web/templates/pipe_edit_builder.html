@@ -13,14 +13,13 @@
 			{{if not .Form.Problem}}
 			<div class="pipe-builder-sections" data-pipe-panel="fields"{{if .Form.Raw}} hidden{{end}}>
 				<details class="card collapse-card" open>
-					<summary class="card-header"><span class="card-title">{{if .New}}Name and tables{{else}}Tables{{end}}</span></summary>
+					<summary class="card-header"><span class="card-title">Name and tables</span></summary>
 					<div class="card-body">
-						{{if .New}}
 						<div class="field">
 							<label for="pipe-name">Name</label>
 							<input type="text" id="pipe-name" name="name" class="mono" value="{{.Form.Name}}" autocomplete="off" spellcheck="false"{{if not $writable}} disabled{{end}}>
+							{{if not .New}}<div class="hint">Leave blank to let BIRD assign a name.</div>{{end}}
 						</div>
-						{{end}}
 						{{if .Config.Template}}<p class="hint">Inherits from <span class="mono">{{.Config.Template}}</span>. The builder shows local settings.</p>{{end}}
 						<div class="field-row">
 							<div class="field">

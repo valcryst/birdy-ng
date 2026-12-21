@@ -36,7 +36,6 @@ func (p Pipe) BlockText() string {
 	return peerBodyBlockText(head, p.Body)
 }
 
-// ParsePipeBlock accepts one declaration so the editor can keep using body-only drafts.
 func ParsePipeBlock(text string) (Pipe, bool) {
 	file, diagnostics := birdcfg.ParseFile("pipe editor", strings.TrimSpace(text))
 	if len(diagnostics) != 0 || len(file.Nodes) != 1 {
@@ -138,8 +137,8 @@ func (u *draftBuilder) changePipe(draft PipeDraft) {
 		u.block(object, "", reasonPipeIdentity, birdcfg.Span{})
 		return
 	}
-	if draft.Name != "" {
-		u.block(object, "name", reasonPipeNameCreateOnly, birdcfg.Span{})
+	if draft.Name != "" || draft.SetName != nil && draft.Kind == ChangeDelete {
+		u.block(object, "name", reasonPipeNameKind, birdcfg.Span{})
 		return
 	}
 	if !u.claim("pipe:"+object, object, "") {
@@ -149,7 +148,7 @@ func (u *draftBuilder) changePipe(draft PipeDraft) {
 		u.deletePipe(draft, object)
 		return
 	}
-	u.updatePipeBody(draft, object)
+	u.updatePipe(draft, object)
 }
 
 func (u *draftBuilder) deletePipe(draft PipeDraft, object string) {
@@ -170,6 +169,10 @@ func (u *draftBuilder) deletePipe(draft PipeDraft, object string) {
 
 func (u *draftBuilder) createPipe(draft PipeDraft) {
 	object := "pipe " + draft.Name
+	if draft.SetName != nil {
+		u.block(object, "name", reasonPipeNameKind, birdcfg.Span{})
+		return
+	}
 	if draft.Offset != 0 {
 		u.block(object, "", reasonPipeCreateOffset, birdcfg.Span{})
 		return
@@ -198,7 +201,7 @@ func (u *draftBuilder) createPipe(draft PipeDraft) {
 	u.appendBlock(file, peerBodyBlockText(head, body))
 }
 
-func (u *draftBuilder) updatePipeBody(draft PipeDraft, object string) {
+func (u *draftBuilder) updatePipe(draft PipeDraft, object string) {
 	refs := u.pipeBlocks(draft)
 	switch len(refs) {
 	case 0:
@@ -223,14 +226,40 @@ func (u *draftBuilder) updatePipeBody(draft PipeDraft, object string) {
 		return
 	}
 	name, template, _ := pipeIdentity(ref.node)
-	if problem := pipeBodyProblem(name, template, src[ref.node.Span.Start.Offset:open+1], body); problem != "" {
+	start := ref.node.Span.Start.Offset
+	head := src[start : open+1]
+	if draft.SetName != nil && *draft.SetName != name {
+		target := *draft.SetName
+		if target != "" && (!u.claim("pipe-name:"+target, object, "name") || !u.newNameWritable(object, target)) {
+			return
+		}
+		if name != "" && u.index.usedByAnother(name) {
+			u.block(object, "name", reasonNameInUse, ref.node.Span)
+			return
+		}
+		edit := pipeNameEdit(ref.node, name, target)
+		head = head[:edit.Span.Start.Offset-start] + edit.Text + head[edit.Span.End.Offset-start:]
+		u.edits = append(u.edits, edit)
+		name = target
+	}
+	if problem := pipeBodyProblem(name, template, head, body); problem != "" {
 		u.block(object, "body", problem, ref.node.Span)
 		return
 	}
-	if unchanged, _ := blockBodyText(src, ref.node); unchanged == body {
-		return
+	unchanged := strings.Trim(original, "\r\n")
+	if unchanged != body && (draft.SetName == nil || strings.ReplaceAll(unchanged, "\r\n", "\n") != body) {
+		u.replaceBlockBody(ref, body, object)
 	}
-	u.replaceBlockBody(ref, body, object)
+}
+
+func pipeNameEdit(node *birdcfg.Node, name, target string) birdcfg.Edit {
+	tokens := statementTokens(node)
+	if name != "" {
+		return birdcfg.Edit{Span: tokens[2].Span, Text: target}
+	}
+	span := tokens[1].Span
+	span.Start = span.End
+	return birdcfg.Edit{Span: span, Text: " " + target}
 }
 
 func (u *draftBuilder) pipeBlocks(draft PipeDraft) []blockRef {
@@ -274,9 +303,9 @@ const (
 	reasonPipeMissing   = "the config no longer matches the pipe block at this file and offset"
 	reasonPipeDuplicate = "the config reads a protocol pipe block at this file and offset more than once"
 
-	reasonPipeKind           = "a pipe draft is a create, an update or a delete"
-	reasonPipeNameCreateOnly = "only a create states a name; an update or a delete finds the block by file and offset"
-	reasonPipeDeleteBody     = "a delete carries no body"
-	reasonPipeCreateOffset   = "a create appends to the file and has no offset"
-	reasonPipeCreateFile     = "a create needs the path of a file the config parsed"
+	reasonPipeKind         = "a pipe draft is a create, an update or a delete"
+	reasonPipeNameKind     = "only a create uses Name and only an update uses SetName"
+	reasonPipeDeleteBody   = "a delete carries no body"
+	reasonPipeCreateOffset = "a create appends to the file and has no offset"
+	reasonPipeCreateFile   = "a create needs the path of a file the config parsed"
 )

@@ -78,7 +78,7 @@ func TestPipeEditorOffersFieldsAndBirdBlock(t *testing.T) {
 
 func TestPipeEditStagesFieldChangesAndKeepsEveryOtherStatement(t *testing.T) {
 	env, editPath, pipeFile := pipeFormEnv(t, pipeFormBody)
-	form := pipeFieldsForm(url.Values{"exportMode": {"filter"}, "exportFilter": {"ACCEPT_OUT"}})
+	form := pipeFieldsForm(url.Values{"name": {"P_EDGE"}, "exportMode": {"filter"}, "exportFilter": {"ACCEPT_OUT"}})
 	assertSeeOther(t, postAdaptiveForm(t, env, editPath, form), "stage pipe field edit")
 	draft := storedDraft(t, env).Changes
 	if len(draft.Pipes) != 1 || draft.Pipes[0].Kind != configmap.ChangeUpdate || draft.Pipes[0].Name != "" {
@@ -93,7 +93,7 @@ func TestPipeEditStagesFieldChangesAndKeepsEveryOtherStatement(t *testing.T) {
 
 func TestPipeEditFieldsCanClearAndSetDirectives(t *testing.T) {
 	env, editPath, pipeFile := pipeFormEnv(t, pipeFormBody)
-	form := pipeFieldsForm(url.Values{"importMode": {"all"}, "exportMode": {""}})
+	form := pipeFieldsForm(url.Values{"name": {"P_EDGE"}, "importMode": {"all"}, "exportMode": {""}})
 	assertSeeOther(t, postAdaptiveForm(t, env, editPath, form), "stage pipe field edit")
 	want := strings.NewReplacer("  import filter { accept; };\n", "  import all;\n", "  export none; # keep this note\n", "   # keep this note\n").Replace(pipeFormBody)
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, filepath.Base(pipeFile), want)
@@ -142,7 +142,7 @@ func TestPipeFieldsRefuseInputTheFormCannotStage(t *testing.T) {
 		{"undeclared filter", pipesPath + "/new", pipeFieldsForm(url.Values{"exportMode": {"filter"}, "exportFilter": {"NOPE"}, "importMode": {""}}), "Export filter: choose a filter declared before this pipe."},
 		{"keep without statement", pipesPath + "/new", pipeFieldsForm(url.Values{"importMode": {"keep"}}), "Import filter: there is no unstructured policy to keep."},
 		{"unknown mode", editPath, pipeFieldsForm(url.Values{"exportMode": {"maybe"}}), "Export filter: choose a policy mode."},
-		{"unchanged", editPath, pipeFieldsForm(nil), "The pipe did not change."},
+		{"unchanged", editPath, pipeFieldsForm(url.Values{"name": {"P_EDGE"}}), "The pipe did not change."},
 	} {
 		rec := postAdaptiveForm(t, env, tc.path, tc.form)
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), tc.message) {

@@ -132,7 +132,7 @@ func TestApplyDraftRefusesPipeBodyChanges(t *testing.T) {
 		{
 			name:   "name on an update",
 			drafts: []configmap.PipeDraft{{File: anonymous.File, FileHash: anonymous.FileHash, Offset: anonymous.Offset, Name: "P_NEW", Body: "  import all;"}},
-			reason: "only a create states a name; an update or a delete finds the block by file and offset",
+			reason: "only a create uses Name and only an update uses SetName",
 		},
 		{
 			name:   "body on a delete",

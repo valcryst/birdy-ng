@@ -38,6 +38,14 @@ type pipePage struct {
 type pipeConfigRow struct {
 	configmap.Pipe
 	ID, Pending string
+	pendingName *string
+}
+
+func (p pipeConfigRow) editName() string {
+	if p.pendingName != nil {
+		return *p.pendingName
+	}
+	return p.Name
 }
 
 func (p pipeConfigRow) Label() string {
@@ -169,6 +177,7 @@ func (s *Server) loadPipeConfig(v *pipePage) {
 			} else {
 				row.Pending = "pending edit"
 				row.Body = change.Body
+				row.pendingName = change.SetName
 			}
 		}
 		row.Body = birdconf.MaskPasswords(row.Body)
@@ -447,9 +456,9 @@ func fillPipeBlockChange(r *http.Request, v *pipePage, change *configmap.PipeDra
 		v.Err = "Give the new pipe a name and omit the from clause."
 	case v.New && slices.Contains(v.PendingCreates, submitted.Name):
 		v.Err = "A pending draft already creates this pipe. Apply or discard it under Changes first."
-	case !v.New && (submitted.Name != row.Name || submitted.Template != row.Template):
-		v.Err = "Keep the pipe name and from clause unchanged."
-	case !v.New && submitted.Body == strings.ReplaceAll(row.Body, "\r\n", "\n") && !preview:
+	case !v.New && submitted.Template != row.Template:
+		v.Err = "Keep the from clause unchanged."
+	case !v.New && !preview && submitted.Name == row.editName() && submitted.Body == strings.ReplaceAll(row.Body, "\r\n", "\n"):
 		v.Err = "The pipe did not change."
 	}
 	if v.Err != "" {
@@ -461,6 +470,8 @@ func fillPipeBlockChange(r *http.Request, v *pipePage, change *configmap.PipeDra
 		if display, ok := configmap.ParsePipeBlock(masked); ok {
 			v.Block = display.BlockText()
 		}
+	} else if submitted.Name != row.Name {
+		change.SetName = &submitted.Name
 	}
 	return true
 }

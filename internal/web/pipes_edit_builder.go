@@ -41,9 +41,12 @@ type pipeOptionView struct {
 }
 
 func (s *Server) preparePipeEditor(v *pipePage) {
-	v.Block = strings.ReplaceAll(v.Config.BlockText(), "\r\n", "\n")
+	current := v.Config.Pipe
+	current.Name = v.Config.editName()
+	v.Block = strings.ReplaceAll(current.BlockText(), "\r\n", "\n")
 	v.RawBlock = v.Block
-	v.Form = pipeFormFromBody(strings.ReplaceAll(v.Config.Body, "\r\n", "\n"))
+	v.Form = pipeFormFromBody(strings.ReplaceAll(current.Body, "\r\n", "\n"))
+	v.Form.Name = current.Name
 	if v.New {
 		v.Block = ""
 		v.loadPipeBuilder(s.pipeConfigWithDraft(v), 0)
@@ -454,16 +457,18 @@ func (v *pipePage) postPipeBuilder(r *http.Request, partialPreview bool) (string
 		}
 	}
 	row := v.Config
-	name := row.Name
-	if v.New {
-		v.Form.Name = strings.TrimSpace(r.PostForm.Get("name"))
-		name = v.Form.Name
-		if !birdc.SymbolName(name) {
-			return "", errors.New("Give the new pipe a name made of letters, digits and underscores.")
-		}
-		if fields.Table == "" || fields.PeerTable == "" {
-			return "", errors.New("Choose the table and the peer table the new pipe connects.")
-		}
+	name := row.editName()
+	if v.New || r.PostForm.Has("name") {
+		name = strings.TrimSpace(r.PostForm.Get("name"))
+	}
+	v.Form.Name = name
+	switch {
+	case v.New && !birdc.SymbolName(name):
+		return "", errors.New("Give the new pipe a name made of letters, digits and underscores.")
+	case !v.New && name != "" && name != row.editName() && !birdc.SymbolName(name):
+		return "", errors.New("Use letters, digits and underscores for the pipe name, or leave it blank.")
+	case v.New && (fields.Table == "" || fields.PeerTable == ""):
+		return "", errors.New("Choose the table and the peer table the new pipe connects.")
 	}
 	if err := v.checkPipeTables(fields, stored); err != nil {
 		return "", err

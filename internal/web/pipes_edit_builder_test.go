@@ -45,7 +45,7 @@ func pipeBuilderEnv(t *testing.T, block string) (*testEnv, string, string) {
 
 func pipeBuilderForm() url.Values {
 	return pipeFieldsForm(url.Values{
-		"exportMode": {"chain"}, "exportPrefix": {"192.0.2.0/24"},
+		"name": {"P_EDGE"}, "exportMode": {"chain"}, "exportPrefix": {"192.0.2.0/24"},
 		"pipe_export_default_action": {"reject"}, "pipe_export_rule_0_action": {"accept"},
 		"pipe_export_rule_0_cond_0_kind": {"function"}, "pipe_export_rule_0_cond_0_text": {"is_edge"},
 		"pipe_export_rule_0_act_0_kind": {"preference"}, "pipe_export_rule_0_act_0_number": {"120"},
@@ -61,7 +61,7 @@ func TestPipeEditProjectsBothPoliciesAndPipeOptions(t *testing.T) {
 	env, path, _ := pipeBuilderEnv(t, pipeBuilderFixture)
 	page := env.do(t, http.MethodGet, path, nil).Body.String()
 	for _, want := range []string{
-		`name="pipe_export_rule_0_cond_0_kind"`, `name="pipe_import_rule_0_cond_1_kind"`,
+		`name="name" class="mono" value="P_EDGE"`, `name="pipe_export_rule_0_cond_0_kind"`, `name="pipe_import_rule_0_cond_1_kind"`,
 		`<option value="prefix" selected>Exact prefix</option>`, `<option value="is_edge" selected>is_edge()</option>`, `<option value="preference" selected>Preference</option>`,
 		`name="exportPrefix" type="text" class="mono" value="192.0.2.0/24"`,
 		`id="pipe_import_limit" value="(20 &#43; 1)"`, `<option value="warn" selected>Warn</option>`,
@@ -84,6 +84,7 @@ func TestPipeEditProjectsBothPoliciesAndPipeOptions(t *testing.T) {
 func TestPipeEditPreviewAndStageUseTheSameCandidate(t *testing.T) {
 	env, path, file := pipeBuilderEnv(t, pipeBuilderFixture)
 	form := pipeBuilderForm()
+	form.Set("name", "P_RENAMED")
 	form.Set("pipe_export_rule_0_act_0_number", "110")
 	form.Set("pipe_debug", "{ routes, filters }")
 	form.Set("pipe_import_limit_action", "block")
@@ -100,6 +101,7 @@ func TestPipeEditPreviewAndStageUseTheSameCandidate(t *testing.T) {
 	}
 	assertSeeOther(t, env.do(t, http.MethodPost, path, form), "stage pipe builder edit")
 	want := strings.NewReplacer(
+		"protocol pipe P_EDGE", "protocol pipe P_RENAMED",
 		"    if is_edge() then { preference = 120; accept; }\n    else reject;", "    if (is_edge()) then {\n      preference = 110;\n      accept;\n    }\n    reject;",
 		"action warn", "action block", "generation 30", "generation 31", "{ states, routes }", "{ routes, filters }",
 	).Replace(pipeBuilderFixture)
