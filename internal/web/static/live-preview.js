@@ -27,6 +27,8 @@
 	function showPreviewStatus(message, retained = false) {
 		status.hidden = !message;
 		if (liveBadge) liveBadge.hidden = !!message;
+		status.classList.toggle('error-text', retained);
+		status.classList.toggle('text-muted', !retained);
 		const initialHint = body.querySelector('[data-preview-initial-hint]');
 		if (initialHint) initialHint.hidden = !!message;
 		const codeLabel = retained && body.querySelector('pre.code-block') ? ' Showing the last generated code.' : '';
@@ -39,16 +41,44 @@
 		const key = field.dataset.ruleField;
 		if (key === 'number') return !field.value.trim();
 		if (key !== 'text' || field.type === 'checkbox') return false;
-		return !field.matches('.rule-act [data-action-kind="prepend"] input') && !field.value.trim();
+		if (field.matches('.rule-act [data-action-kind="prepend"] input') && !field.closest('[data-named-filter]')) return false;
+		return !field.value.trim();
 	}
 
-	function unfinishedRuleInput() {
-		if (form.querySelector('[data-mode-radio][value="source"]:checked')) return false;
-		const values = form.querySelectorAll('.rules [data-rule-field]:not(:disabled)');
-		const sources = form.querySelectorAll('.rules .rule-source-options:has(input:not(:disabled))');
-		return [...values].some(missingRuleValue) || [...sources].some((group) => {
-			return !group.closest('[hidden]') && !group.querySelector('input:checked');
-		});
+	function missingNamedFilterValue(field) {
+		const row = field.closest('.rule-row');
+		const number = row?.querySelector('[data-rule-number]').textContent;
+		const place = row ? 'Rule ' + number : 'Default action';
+		const action = field.closest('.rule-act');
+		if (action) {
+			const index = [...action.parentElement.children].indexOf(action) + 1;
+			return place + ', action ' + index + ': ' + field.getAttribute('aria-label') + ' is missing.';
+		}
+		const condition = field.closest('.rule-cond');
+		const index = [...condition.parentElement.children].indexOf(condition) + 1;
+		const location = place + ', condition ' + index + ': ';
+		const kind = field.closest('[data-condition-kind]')?.dataset.conditionKind;
+		if (kind === 'roa' || kind === 'aspa') {
+			const type = kind.toUpperCase();
+			return location + ([...field.options].some(option => option.value && !option.disabled && !option.hidden)
+				? 'Choose a ' + type + ' table.'
+				: 'No ' + type + ' table is available here.');
+		}
+		if (kind === 'source') return location + 'Choose at least one route source.';
+		return location + field.getAttribute('aria-label') + ' is missing.';
+	}
+
+	function unfinishedRuleHint() {
+		if (form.querySelector('[data-mode-radio][value="source"]:checked')) return '';
+		const sourceGroup = '.rule-source-options:has(input:not(:disabled))';
+		const candidates = form.querySelectorAll('.rules [data-rule-field]:not(:disabled), .rules ' + sourceGroup);
+		const missing = [...candidates].find(field => field.matches(sourceGroup)
+			? !field.closest('[hidden]') && !field.querySelector('input:checked')
+			: missingRuleValue(field));
+		if (!missing) return '';
+		return missing.closest('[data-named-filter]')
+			? missingNamedFilterValue(missing)
+			: 'Finish the rule or action to update the preview.';
 	}
 
 	function esc(s) {
@@ -130,9 +160,10 @@
 	function run() {
 		if (inflight) inflight.abort();
 		var ticket = ++asked;
-		if (keepCode && !form.hasAttribute('data-preview-partial-rules') && unfinishedRuleInput()) {
+		const hint = keepCode && !form.hasAttribute('data-preview-partial-rules') ? unfinishedRuleHint() : '';
+		if (hint) {
 			inflight = null;
-			showPreviewStatus('Finish the rule or action to update the preview.', true);
+			showPreviewStatus(hint, true);
 			return;
 		}
 		var ctrl = new AbortController();

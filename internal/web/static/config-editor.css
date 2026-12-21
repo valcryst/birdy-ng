@@ -253,6 +253,7 @@
 	color: var(--text);
 }
 .preview-note, .preview-status { font-size: var(--fs-xs); }
+.preview-status { white-space: pre-line; overflow-wrap: anywhere; }
 .filter-builder .rule-act .field-error { overflow-wrap: anywhere; }
 .preview-note { color: var(--text-muted); }
 
