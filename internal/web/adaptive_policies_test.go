@@ -364,9 +364,9 @@ func TestAdaptivePolicyCreateAndEditStageTheBodyWithoutWritingFiles(t *testing.T
 	}
 }
 
-func TestAdaptivePolicyEditRefusesDeclarationOrBraceChanges(t *testing.T) {
+func TestAdaptivePolicyEditRefusesInvalidDeclarationOrBraceChanges(t *testing.T) {
 	env := policyEnv(t)
-	for _, block := range []string{"filter renamed {\n  reject;\n}", "filter orphan_export {\n  reject;"} {
+	for _, block := range []string{"function orphan_export {\n  reject;\n}", "filter orphan_export {\n  reject;"} {
 		rec := postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{"block": {block}})
 		page := rec.Body.String()
 		if rec.Code != http.StatusOK || !strings.Contains(page, "Keep the declaration and outer braces") ||

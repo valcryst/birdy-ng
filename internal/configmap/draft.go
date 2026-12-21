@@ -203,6 +203,7 @@ type PolicyDraft struct {
 	Structured      bool
 	CloneFrom       string `json:",omitempty"`
 	KeepBodyPadding bool   `json:",omitempty"`
+	SetName         string `json:",omitempty"`
 }
 
 type StaticAction uint8

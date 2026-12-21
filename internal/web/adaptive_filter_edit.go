@@ -77,7 +77,7 @@ func (s *Server) loadFilterEditor(v *adaptivePolicyEditView, source adaptivePoli
 		parsed = &birdcfg.ParsedConfig{Files: candidate.parsed.Files, Root: candidate.parsed.Files[0]}
 	}
 	projection := configmap.ProjectConfig(parsed)
-	at := slices.IndexFunc(projection.Policies, func(p configmap.Policy) bool { return p.Name == v.BlockName })
+	at := slices.IndexFunc(projection.Policies, func(p configmap.Policy) bool { return p.Name == v.FilterName })
 	if at < 0 {
 		return
 	}

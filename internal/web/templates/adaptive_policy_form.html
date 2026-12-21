@@ -84,7 +84,7 @@
 								{{else}}
 								<label for="block">Filter block</label>
 								<textarea id="block" name="block" rows="18" class="mono" spellcheck="false" aria-describedby="block-hint" required{{if not .CanSave}} disabled{{end}}>{{.Block}}</textarea>
-								<div id="block-hint" class="hint">Keep the declaration and outer braces; edit the statements inside.</div>
+								<div id="block-hint" class="hint">Keep the declaration and outer braces. Edit the filter name in the declaration.</div>
 								{{end}}
 								{{with index .Errs "body"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>

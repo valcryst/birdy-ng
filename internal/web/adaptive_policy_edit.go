@@ -30,13 +30,24 @@ type adaptivePolicyEditView struct {
 	Notice        string
 	editPath      string
 	block         adaptiveBuilderBlock
-	change        func(string) (configmap.Draft, adaptiveDraftMerge, func(int64) string)
+	change        func(string, string) (configmap.Draft, adaptiveDraftMerge, func(int64) string)
 }
 
 func (v adaptivePolicyEditView) Title() string { return "Edit " + v.BlockName }
 
 func (v adaptivePolicyEditView) CalledFunctions() []adaptivePolicyFunction {
 	return calledFunctions(v.block.Body, v.functionSources)
+}
+
+func (v adaptivePolicyEditView) filterRenamed() bool {
+	if v.Filter == nil {
+		return false
+	}
+	shown := v.staged[v.BlockName].SetName
+	if shown == "" {
+		shown = v.BlockName
+	}
+	return v.FilterName != shown
 }
 
 func (v adaptivePolicyEditView) ModeSwitch() adaptivePolicyEditMode {
@@ -83,8 +94,8 @@ func (s *Server) filterEdit(v adaptivePolicyFormView) adaptivePolicyEditView {
 		s.loadFilterEditor(&e, v.editSource)
 	}
 	e.PendingCreate = v.staged[v.Name].Kind == configmap.ChangeCreate
-	e.change = func(body string) (configmap.Draft, adaptiveDraftMerge, func(int64) string) {
-		change := updateAdaptivePolicyBody(&v, body)
+	e.change = func(body, name string) (configmap.Draft, adaptiveDraftMerge, func(int64) string) {
+		change := updateAdaptivePolicyBody(&v, body, name)
 		change.KeepBodyPadding = change.Kind == configmap.ChangeUpdate && v.staged[v.Name].Kind != configmap.ChangeUpdate || v.staged[v.Name].KeepBodyPadding
 		return configmap.Draft{Policies: []configmap.PolicyDraft{change}},
 			func(pending configmap.Draft) configmap.Draft { return mergePolicyDraft(pending, change) },
@@ -102,7 +113,7 @@ func (v adaptiveFunctionFormView) policyEdit() adaptivePolicyEditView {
 	block := adaptiveBuilderBlock{Name: v.Name, Body: v.Body, Signature: v.Signature, Callable: true}
 	e := v.editSource.newEdit(form, block, v.Block)
 	e.PendingCreate = v.PendingCreate
-	e.change = func(body string) (configmap.Draft, adaptiveDraftMerge, func(int64) string) {
+	e.change = func(body, _ string) (configmap.Draft, adaptiveDraftMerge, func(int64) string) {
 		change := updateAdaptiveFunctionBody(&v, body)
 		return configmap.Draft{Functions: []configmap.FunctionDraft{change}},
 			func(pending configmap.Draft) configmap.Draft { return mergeFunctionDraft(pending, change) },
@@ -111,12 +122,16 @@ func (v adaptiveFunctionFormView) policyEdit() adaptivePolicyEditView {
 	return e
 }
 
-func updateAdaptivePolicyBody(v *adaptivePolicyFormView, body string) configmap.PolicyDraft {
+func updateAdaptivePolicyBody(v *adaptivePolicyFormView, body, name string) configmap.PolicyDraft {
+	change := configmap.PolicyDraft{Name: v.Name, Kind: configmap.ChangeUpdate}
 	if pending := v.staged[v.Name]; pending.Kind == configmap.ChangeCreate {
-		pending.Body = &body
-		return pending
+		change = pending
 	}
-	return configmap.PolicyDraft{Name: v.Name, Kind: configmap.ChangeUpdate, Body: &body}
+	change.Body, change.SetName = &body, ""
+	if name != "" && name != v.Name {
+		change.SetName = name
+	}
+	return change
 }
 
 func updateAdaptiveFunctionBody(v *adaptiveFunctionFormView, body string) configmap.FunctionDraft {
@@ -182,6 +197,15 @@ func (v *adaptivePolicyEditView) readPolicyEdit(form url.Values) (string, error)
 		return "", errors.New("The builder no longer matches this block. Reload the page before editing.")
 	}
 	if v.Filter != nil {
+		if form.Has("name") {
+			v.FilterName = strings.TrimSpace(form.Get("name"))
+		}
+		if v.filterRenamed() {
+			if problem := filterRenameProblem(v.FilterName); problem != "" {
+				v.Errs["name"] = problem
+				return "", errors.New(problem)
+			}
+		}
 		return v.Filter.read(form)
 	}
 	if v.Rule != nil {
@@ -244,14 +268,14 @@ func (s *Server) stageAdaptivePolicyEdit(w http.ResponseWriter, r *http.Request,
 		s.renderAdaptivePolicyEdit(w, v)
 		return
 	}
-	if body == v.block.Body {
+	if body == v.block.Body && !v.filterRenamed() {
 		s.flashRedirect(w, r, v.ListPath, "The form changed nothing on "+v.BlockName+"; nothing was saved.", false)
 		return
 	}
 	if v.Callable {
 		v.Preview = v.editedBlock(body)
 	}
-	change, merge, audit := v.change(body)
+	change, merge, audit := v.change(body, v.FilterName)
 	staged, outcome, err := s.stagedConfigChange(change, merge, &shown)
 	if err != nil {
 		s.serverError(w, "stage the config draft", err)
@@ -323,9 +347,9 @@ func (s *Server) adaptivePolicyEditPreview(callable bool) http.HandlerFunc {
 		}
 		if v.Filter != nil {
 			preview := v.ExistingCode
-			if body != v.block.Body {
+			if body != v.block.Body || v.filterRenamed() {
 				shown := v.DraftView
-				change, merge, _ := v.change(body)
+				change, merge, _ := v.change(body, v.FilterName)
 				staged, outcome, err := s.stagedConfigChange(change, merge, &shown)
 				if err != nil {
 					s.log.Error("build filter preview", "error", err)
@@ -340,7 +364,7 @@ func (s *Server) adaptivePolicyEditPreview(callable bool) http.HandlerFunc {
 					writeJSON(w, previewResp{Err: refusal})
 					return
 				}
-				preview = filterCandidateBlock(staged.candidate.parsed.Files, v.BlockName)
+				preview = filterCandidateBlock(staged.candidate.parsed.Files, v.FilterName)
 			}
 			writeJSON(w, previewResp{Preview: preview, File: v.PreviewFile})
 			return

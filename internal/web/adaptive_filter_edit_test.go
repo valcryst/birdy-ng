@@ -207,6 +207,50 @@ cli "/run/birdy/bird.ctl";
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bird.conf", want)
 }
 
+func TestAdaptiveFilterRenameKeepsChannelBindings(t *testing.T) {
+	env := policyEnv(t)
+	if bin := os.Getenv("BIRDY_TEST_BIRD_BINARY"); bin != "" {
+		env.srv.birdBinary = bin
+	}
+	const conf = `router id 10.99.0.1;
+# edge_in is documented here
+filter edge_in { reject "edge_in"; }
+filter already_used { accept; }
+protocol bgp edge {
+  local as 64500;
+  neighbor 192.0.2.1 as 64501;
+  ipv4 { import filter edge_in; export filter edge_in; };
+}
+cli "/run/birdy/bird.ctl";
+`
+	writeAdaptiveFile(t, env.confPath, conf)
+	adoptValidAdaptiveConfig(t, env)
+	form := url.Values{
+		"policyBuilder": {"1"}, "editMode": {"chain"}, "draftView": {shownDraftView(t, env, filterEditPath)},
+		"name": {"already_used"}, "filter_default_action": {"reject"}, "filter_default_log": {"edge_in"},
+	}
+	if res := policyEditPreview(t, env, filterEditPath, form); res.Err == "" || res.Preview != "" {
+		t.Fatalf("preview = %+v, want a name conflict", res)
+	}
+	form.Set("name", "renamed")
+	if res := policyEditPreview(t, env, filterEditPath, form); res.Err != "" || res.Preview != `filter renamed { reject "edge_in"; }` {
+		t.Fatalf("rename preview = %+v", res)
+	}
+	assertSeeOther(t, postAdaptiveForm(t, env, filterEditPath, form), "stage filter rename")
+	want := strings.NewReplacer("filter edge_in {", "filter renamed {", "filter edge_in;", "filter renamed;").Replace(conf)
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bird.conf", want)
+	if got := env.do(t, "GET", filterEditPath, nil).Body.String(); !strings.Contains(got, `name="name" class="mono" value="renamed"`) {
+		t.Fatal("builder did not reopen the pending rename")
+	}
+	raw := url.Values{"block": {`filter renamed_again { reject "edge_in"; }`}}
+	assertSeeOther(t, postAdaptiveForm(t, env, filterEditPath, raw), "stage raw filter rename")
+	want = strings.NewReplacer("filter renamed {", "filter renamed_again {", "filter renamed;", "filter renamed_again;").Replace(want)
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bird.conf", want)
+	if got := readAdaptiveFile(t, env.confPath); got != conf {
+		t.Fatal("staging changed the config file")
+	}
+}
+
 func TestAdaptiveFilterEditKeepsUnsupportedControlFlowInBIRDCode(t *testing.T) {
 	env := policyEnv(t)
 	const conf = `router id 10.99.0.1;

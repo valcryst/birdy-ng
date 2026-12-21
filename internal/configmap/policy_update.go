@@ -61,6 +61,9 @@ func (u *draftBuilder) applyPolicies(policies []PolicyDraft) {
 // BGP sessions that may name it. A placement BIRD rejects is refused by the save's
 // bird -p check, not guessed at here.
 func (u *draftBuilder) createFilter(draft PolicyDraft, object string) {
+	if draft.SetName != "" {
+		draft.Name = draft.SetName
+	}
 	if !u.newNameWritable(object, draft.Name) {
 		return
 	}
@@ -122,6 +125,17 @@ func (u *draftBuilder) updateFilter(draft PolicyDraft, object string) {
 	body, ok := u.filterBodyFor(draft, object)
 	if !ok {
 		return
+	}
+	if draft.SetName != "" && draft.SetName != draft.Name {
+		if !u.renameFilter(ref, object, draft.Name, draft.SetName) {
+			return
+		}
+		if open, closeAt, ok := blockBodyOffsets(ref.source(), ref.node); ok {
+			original := TrimFilterBody(ref.source()[open+1 : closeAt])
+			if strings.ReplaceAll(original, "\r\n", "\n") == strings.ReplaceAll(body, "\r\n", "\n") {
+				return
+			}
+		}
 	}
 	if draft.KeepBodyPadding {
 		u.replaceFilterBodyText(ref, body, object)

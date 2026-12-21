@@ -29,6 +29,15 @@
 			<div class="split{{if not .Callable}} split-chain-editor{{end}}">
 				<div>
 					{{if .Filter}}
+					<div class="card">
+						<div class="card-body">
+							<div class="field filter-name-field">
+								<label for="filter-name">Name</label>
+								<input id="filter-name" type="text" name="name" class="mono" value="{{.FilterName}}" autocomplete="off" required{{if index .Errs "name"}} aria-invalid="true"{{end}}{{if not .CanSave}} disabled{{end}}>
+								{{with index .Errs "name"}}<div class="field-error" role="alert">{{.}}</div>{{end}}
+							</div>
+						</div>
+					</div>
 					<details class="card collapse-card filter-builder" open>
 						<summary class="card-header"><span class="card-title">Filter rules</span></summary>
 						<div class="card-body">
