@@ -53,8 +53,15 @@
     // More than one action requires braces, and a new Else must bind to its own If.
     return list.Open + '{' + emitList(list, depth + 1, true) + '\n' + indent(depth) + '}';
   }
+  function emitCommand(f) {
+    if (f.Kind === 'add-standard' || f.Kind === 'delete-standard') {
+      const pair = f.Values[0].match(/^\s*([0-9]+)\s*[:,]\s*([0-9]+)\s*$/);
+      if (pair) return emitFields(f, [`(${pair[1]}, ${pair[2]})`]);
+    }
+    return emitFields(f);
+  }
   function emitRow(row, depth) {
-    const head = row.Kind === 'if' ? emitCondition(row) : row.Fields ? emitFields(row.Fields) : '';
+    const head = row.Kind === 'if' ? emitCondition(row) : row.Fields ? emitCommand(row.Fields) : '';
     if (!row.Body) return head;
     return head + emitBranch(row.Body, depth, row.newElse) +
       (row.Else ? row.ElsePrefix + emitBranch(row.Else, depth) : '');
@@ -224,6 +231,7 @@
         return input;
       }
       case 'custom': return valueInput(f, 0, 'Custom action', 'BIRD command including ;');
+      case 'add-standard': case 'delete-standard': return valueInput(f, 0, 'Community', '64500:250 or BIRD expression');
       default: return valueInput(f, 0, 'Community', 'Community or symbol');
     }
   }
