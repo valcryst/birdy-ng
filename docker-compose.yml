@@ -4,7 +4,7 @@
 # into the container. This example runs it as a viewer (--read-only), which needs
 # nothing but the socket. To let it APPLY config, see the notes at the bottom.
 #
-# One-time setup — create the database and admin account:
+# One-time setup for the viewer: create the database and admin account.
 #
 #   docker compose run --rm birdy init --asn 64496 --router-id 192.0.2.1 --label rtr1
 #
@@ -13,12 +13,19 @@
 #
 #   docker compose up -d
 #
+# For adaptive write mode against an existing BIRD config, uncomment the
+# /etc/bird mount below and initialize with the config baseline:
+#
+#   docker compose run --rm birdy init --asn 64496 --router-id 192.0.2.1 --label rtr1 \
+#     --config-mode adaptive --bird-conf /etc/bird/bird.conf
+#
 # This compose file publishes the port to the host's loopback only, so reach the
 # UI over an SSH tunnel:
 #   ssh -L 8080:127.0.0.1:8080 router
-# then open http://127.0.0.1:8080. To reach it directly instead, publish on
-# "8080:8080" and set the IP allow-list under Settings -> Access control as soon
-# as you log in: birdy has no TLS.
+# then open http://127.0.0.1:8080. The default command serves plain HTTP; mount
+# the certificate and key and add --tls-cert and --tls-key to enable HTTPS. To
+# publish on all interfaces instead, use "8080:8080" and narrow the IP
+# allow-list under Settings -> Access control as soon as you log in.
 
 services:
   birdy:
@@ -27,7 +34,12 @@ services:
     # image: ghcr.io/valcryst/birdy-ng:latest
     restart: unless-stopped
     command: ["server", "--read-only", "--listen", "0.0.0.0:8080"]
-    # Publish ONLY to the host's loopback — birdy has no TLS. Tunnel in over SSH.
+    # Adaptive write mode: comment out the viewer command above and uncomment
+    # this one.
+    # command: ["server", "--listen", "0.0.0.0:8080", "--bird-conf", "/etc/bird/bird.conf"]
+    # Publish to loopback by default; the command serves plain HTTP unless TLS
+    # is configured. Tunnel in over SSH or publish on "8080:8080" with an
+    # allow-list and HTTPS.
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
@@ -40,6 +52,9 @@ services:
       # The socket is root:bird 0660 on most hosts, so the container also needs
       # the host's bird group (see group_add below).
       - /run/bird:/run/bird:ro
+      # Adaptive write mode: uncomment this and the write-mode command, and
+      # make sure uid 101 can write the directories birdy replaces files in.
+      # - /etc/bird:/etc/bird
     # The host's `bird` group id, so birdy may open the control socket:
     #   getent group bird | cut -d: -f3
     # group_add: ["<gid>"]
@@ -54,14 +69,14 @@ services:
     security_opt:
       - no-new-privileges:true
 
-    # ── To enable apply (drop the viewer mode) ───────────────────────────────
-    # 1. Drop --read-only from `command`.
-    # 2. Mount BIRD's config so birdy can write it, and make sure --bird-conf
-    #    matches the path BIRD was started with (bird -c):
-    #      - /etc/bird:/etc/bird
-    #    then add `--bird-conf /etc/bird/bird.conf` to the command.
-    # 3. The container already ships the `bird` binary for "bird -p" syntax
-    #    checks; pin it to the host's version if you need an exact match.
+    # Adaptive write mode:
+    # 1. Uncomment the /etc/bird mount and the write-mode command above.
+    # 2. Initialize with --config-mode adaptive, using the command in the header.
+    #    Native init, the default, replaces the whole config on first apply.
+    # 3. Keep the mounted paths identical to bird -c and its includes. Any
+    #    include outside /etc/bird needs its own mount at the same path.
+    # The image ships bird 3.3.4 for "bird -p"; pin another 3.3.x package if
+    # the host version differs.
 
 volumes:
   birdy-data:

@@ -10,13 +10,14 @@ platform: linux
 version: ${VERSION}
 maintainer: "valcryst <matthias.fehl@googlemail.com>"
 description: |
-  Web UI for BIRD 2.x that runs on your router.
+  Web UI for BIRD 3.3.x that runs on your router.
   birdy manages eBGP/iBGP sessions, import/export policy, RPKI, RTBH and BFD from
-  a database, renders the whole bird.conf and applies it with an armed
+  a database, renders or edits bird.conf and applies it with an armed
   auto-revert, plus live visibility into what every session is doing. It works
   out of the box: no feature flags, no unit to edit. It listens on every
-  interface and has no TLS, so set the IP allow-list (Settings, Access control)
-  as soon as you log in, or bind it to loopback and reach it over an SSH tunnel.
+  interface and serves plain HTTP unless --tls-cert and --tls-key are set, so
+  set the IP allow-list (Settings, Access control) as soon as you log in, or
+  bind it to loopback and reach it over an SSH tunnel.
 vendor: birdy
 homepage: https://github.com/valcryst/birdy-ng
 license: LicenseRef-PolyForm-Shield-1.0.0

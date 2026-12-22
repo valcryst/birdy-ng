@@ -27,6 +27,8 @@ FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad
 # bird3: the "bird -p" parser birdy uses to syntax-check a candidate config.
 #       This is NOT the running daemon — that stays on the host and is reached
 #       over the mounted control socket.
+# bgpq4, iputils-ping, traceroute: birdy enables IRR expansion and diagnostics
+#       only when the binary is on PATH.
 #
 # The birdy account keeps uid 101 / gid 102, the ids every image up to 0.7.0
 # used, so an existing birdy-data volume stays owned by it across the upgrade.
@@ -38,7 +40,11 @@ RUN apt-get update \
  && echo "deb [signed-by=/usr/share/keyrings/cznic-labs-pkg.gpg] https://pkg.labs.nic.cz/bird3 bookworm main" \
       > /etc/apt/sources.list.d/cznic-labs-bird3.list \
  && apt-get update \
- && apt-get install -y --no-install-recommends "bird3=3.3.4-cznic.1~bookworm" \
+ && apt-get install -y --no-install-recommends \
+      "bird3=3.3.4-cznic.1~bookworm" \
+      bgpq4 \
+      iputils-ping \
+      traceroute \
  && apt-get purge -y wget \
  && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/* \
