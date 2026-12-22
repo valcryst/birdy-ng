@@ -26,7 +26,7 @@
 				<input type="hidden" name="editMode" value="{{.BuilderMode}}">
 				<input type="hidden" name="draftView" value="{{.DraftView}}">
 			{{end}}
-			<div class="split split-chain-editor">
+			<div class="split split-chain-editor{{if .Rule}} function-flow-columns{{end}}">
 				<div>
 					{{if or .Filter (and .IsNew .CanSave)}}
 					<div class="card">
@@ -72,10 +72,17 @@
 					{{if .Structured}}
 					{{template "adaptive-policy-builder" .}}
 					{{else if .Rule}}
-					<details class="card collapse-card" open>
-						<summary class="card-header"><span class="card-title">Function rules</span></summary>
-						<div class="card-body">{{template "adaptive-function-rules" .Rule}}</div>
-					</details>
+					<section class="card function-flow-card" aria-labelledby="function-rules-title">
+						<div class="card-header">
+							<h2 id="function-rules-title" class="card-title">Function rules</h2>
+							<div class="card-header-actions" data-function-layout hidden>
+								<button type="button" class="btn btn-sm" data-fn-layout="fit" aria-pressed="true" aria-controls="function-preview">Fit</button>
+								<button type="button" class="btn btn-sm" data-fn-layout="expand" aria-pressed="false" aria-controls="function-preview">Expand</button>
+							</div>
+						</div>
+						<div data-function-preview-status></div>
+						<div class="card-body">{{template "adaptive-function-rules" .}}</div>
+					</section>
 					{{end}}
 					{{end}}
 					<div class="form-actions">
@@ -83,7 +90,7 @@
 						<a class="btn" href="{{.ListPath}}">{{if .ShowForm}}Cancel{{else}}Back{{end}}</a>
 					</div>
 				</div>
-				<div>
+				<div{{if .Rule}} id="function-preview"{{end}}>
 					{{if or .Preview (and .IsNew .ShowForm)}}
 					<div class="card sticky-preview">
 						<div class="card-header"><span class="card-title">BIRD code</span>{{if .ShowForm}}<span class="live-badge">live</span>{{end}}</div>
@@ -100,7 +107,7 @@
 <script src="/static/chain-condition-search.js?v=3"></script>
 <script src="/static/chain-rules.js?v=9"></script>
 {{end}}
-{{if and .Rule .ShowForm}}<script src="/static/function-rules.js?v=3"></script>{{end}}
+{{if and .Rule .ShowForm}}<script src="/static/function-rules.js?v=9"></script>{{end}}
 <script src="/static/live-preview.js?v=dev-ui7"></script>
 <script src="/static/peer-form-accordion.js"></script>
 </body>

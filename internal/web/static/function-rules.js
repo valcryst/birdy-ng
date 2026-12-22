@@ -171,7 +171,7 @@
       spellcheck: 'false', autocomplete: 'off', required: '',
       rows: multiline ? Math.min(value.split('\n').length, 5) : undefined, 'data-focus': `${key(f)}-${i}` });
     control.value = value;
-    control.addEventListener('input', () => { f.Values[i] = control.value; sync(); });
+    control.addEventListener('input', () => { f.Values[i] = control.value; });
     return control;
   }
   function valueChoice(f, i, name, choices, placeholder) {
@@ -179,7 +179,6 @@
     const other = current && !choices.some(([val]) => val === current);
     const menu = choice(placeholder, other ? [...choices, [current, current]] : choices, current, val => {
       f.Values[i] = val;
-      sync();
     }, { required: '', 'aria-label': name, 'data-focus': `${key(f)}-${i}` });
     return menu;
   }
@@ -228,7 +227,7 @@
       default: return valueInput(f, 0, 'Community', 'Community or symbol');
     }
   }
-  function controls(list, row, noun, group, { add, boundary = false } = {}) {
+  function controls(list, row, noun, group, { boundary = false, update = redraw } = {}) {
     const rows = list.Rows;
     const i = rows.indexOf(row);
     const rowKey = key(row);
@@ -236,29 +235,52 @@
     const canMove = peer => peer && !['else', 'declare', 'custom'].includes(peer.Kind);
     function move(step, focus) {
       [rows[i], rows[i + step]] = [rows[i + step], rows[i]];
-      redraw(`${rowKey}-${focus}`, rowKey);
+      update(`${rowKey}-${focus}`, rowKey);
     }
-    return div('fn-controls', ...(add ? [add] : []),
+    return div('fn-controls',
       button(`Move ${noun} up`, 'up', () => move(-1, 'up'), { disabled: lockMove || !canMove(rows[i - 1]), focus: `${rowKey}-up` }),
       button(`Move ${noun} down`, 'down', () => move(1, 'down'), { disabled: lockMove || !canMove(rows[i + 1]), focus: `${rowKey}-down` }),
       button(`Remove ${noun}`, 'remove', () => {
         rows.splice(i, 1);
-        redraw(undefined, rows[i] ? key(rows[i]) : rows[i - 1] ? key(rows[i - 1]) : group);
+        update(undefined, rows[i] ? key(rows[i]) : rows[i - 1] ? key(rows[i - 1]) : group);
       }, { focus: `${rowKey}-remove` }));
   }
-  function addAction(list, depth, group, topLevel = false) {
-    const options = topLevel ? statements.filter(kind => kind !== 'if') : statements;
-    return choice(topLevel ? 'Add other…' : 'Add action…', options.map(kind => [kind, labels[kind]]), '', kind => {
+  const isExit = row => ['return', 'accept', 'reject', 'error'].includes(row.Kind);
+  function addAction(list, depth, group) {
+    return choice('Add action…', statements.map(kind => [kind, labels[kind]]), '', kind => {
       if (!kind) return;
       const row = makeRow(kind, depth);
-      insertRow(list, row);
+      const exit = list.Rows.findIndex(isExit);
+      insertRow(list, row, exit < 0 || isExit(row) ? list.Rows.length : exit);
       redraw(undefined, key(row));
     }, { class: 'fn-add-action', 'data-group-focus': group });
   }
-  function actionList(list, depth, group) {
-    return div('fn-actions', ...(list.Rows || []).map(row => renderRow(list, row, depth, false, group)), addAction(list, depth, group));
+  function commentField(owner, property) {
+    const trivia = owner[property] || '';
+    if (!hasComment(trivia)) return [];
+    const comment = trivia.trim();
+    const start = trivia.indexOf(comment);
+    const input = element('textarea', { class: 'mono', rows: Math.min(comment.split('\n').length, 5), 'aria-label': 'Comment', spellcheck: 'false' });
+    input.value = comment;
+    input.addEventListener('input', () => {
+      const valid = !input.value.trim() || hasComment(input.value);
+      input.setCustomValidity(valid ? '' : 'Use a BIRD comment starting with # or enclosed in /* */.');
+      if (!valid) return;
+      const suffix = trivia.slice(start + comment.length);
+      const lineBreak = /#[^\r\n]*$/.test(input.value) && !/^[ \t]*[\r\n]/.test(suffix) ? '\n' : '';
+      owner[property] = trivia.slice(0, start) + input.value + lineBreak + suffix;
+    });
+    return [element('label', { class: 'fn-comment-field' }, 'Comment', input)];
   }
-  function conditions(row, depth) {
+  function actionList(list, depth, group) {
+    const exit = list.Rows.findIndex(isExit);
+    return div('fn-actions', ...list.Rows.flatMap((row, i) => [
+      ...(exit >= 0 && i === exit + 1 ? [element('p', { class: 'hint fn-unreachable-note' },
+        `Actions below ${labels[list.Rows[exit].Kind]} never run. Move them above it to run them.`)] : []),
+      ...commentField(row, 'Before'), renderRow(list, row, depth, group)]),
+      ...commentField(list, 'Tail'), addAction(list, depth, group));
+  }
+  function conditions(row, depth, withElse = true) {
     const list = div('fn-conditions');
     row.Terms.forEach((f, index) => {
       const k = key(f);
@@ -285,13 +307,8 @@
       row.Terms.push(added);
       redraw(`${key(added)}-0`);
     }, { compact: false, focus: `${key(row)}-add-condition` }));
-    if (!row.Else) footer.append(button('Add else', 'add', () => {
-      row.ElsePrefix = ' else';
-      row.Else = listAt(depth);
-      const pad = rowIndent(row) ?? indent(depth);
-      row.Else.Tail = '\n' + pad;
-      row.Else.childIndent = row.Body.Braced ? listIndent(row.Body) ?? pad + '  ' : pad + '  ';
-      row.newElse = true;
+    if (withElse && !row.Else) footer.append(button('Add else', 'add', () => {
+      addIfElse(row, depth);
       redraw(`${key(row)}-else-action`);
     }, { compact: false, focus: `${key(row)}-add-else` }));
     list.append(footer);
@@ -324,65 +341,77 @@
       operand(f, 1, 'Prefix', routePrefix), operand(f, 2, 'Origin ASN', pathOrigins)));
     return selector;
   }
+  function addCase(row, depth, kind) {
+    const rows = row.Body.Rows;
+    const used = new Set(rows.filter(r => r.Kind === 'match')
+      .flatMap(r => r.Fields.Values[0].split(',').map(val => val.trim())));
+    const match = row.Fields.Kind === 'roa' && roaResults.find(val => !used.has(val));
+    const arm = makeRow(kind, depth + 1, { match });
+    const fallback = kind === 'match' ? rows.findIndex(r => r.Kind === 'else') : -1;
+    insertRow(row.Body, arm, fallback === -1 ? rows.length : fallback);
+    return arm;
+  }
+  function matchInput(row, arm) {
+    const f = arm.Fields;
+    const current = f.Values[0];
+    if (row.Fields.Kind === 'roa' && !f.expression && (!current || roaResults.includes(current))) {
+      return choice('Choose result', [...roaResults.map(val => [val, val]), ['expr', 'Expression…']], current, val => {
+        f.expression = val === 'expr';
+        f.Values[0] = f.expression ? '' : val;
+        if (f.expression) redraw(`${key(f)}-0`);
+      }, { 'aria-label': 'Match', required: '', 'data-focus': `${key(f)}-match` });
+    }
+    return valueInput(f, 0, 'Match', 'Value, range or list');
+  }
   function renderCase(row, depth) {
-    const list = row.Body;
     const k = key(row);
-    const rows = list.Rows || (list.Rows = []);
-    const cases = rows.filter(r => r.Kind === 'match');
-    const roa = row.Fields.Kind === 'roa';
-    const footer = div('fn-footer', button('Add case', 'add', () => {
-      const used = new Set(cases.flatMap(r => r.Fields.Values[0].split(',').map(val => val.trim())));
-      const match = roa && roaResults.find(val => !used.has(val));
-      const added = makeRow('match', depth + 1, { match });
-      const fallback = rows.findIndex(r => r.Kind === 'else');
-      insertRow(list, added, fallback === -1 ? rows.length : fallback);
-      redraw(undefined, key(added));
-    }, { compact: false, focus: `${k}-add-case` }));
-    if (!rows.some(r => r.Kind === 'else')) footer.append(button('Add else', 'add', () => {
-      const added = makeRow('else', depth + 1);
-      insertRow(list, added);
-      redraw(undefined, key(added));
-    }, { compact: false, focus: `${k}-add-else` }));
+    const list = row.Body;
+    const rows = list.Rows;
+    const footer = div('fn-footer', ...['match', 'else'].filter(kind => kind === 'match' || !rows.some(r => r.Kind === kind))
+      .map(kind => button(kind === 'match' ? 'Add case' : 'Add else', 'add', () => {
+        const arm = addCase(row, depth, kind);
+        redraw(undefined, key(arm));
+      }, { compact: false })));
+    let number = 0;
     return div('fn-case-list', ...rows.map(arm => {
-      const f = arm.Fields;
-      const left = div('fn-match', label(arm.Kind === 'else' ? 'Else' : 'Match'));
-      if (arm.Kind !== 'else') {
-        const current = f.Values[0];
-        if (roa && !f.expression && (!current || roaResults.includes(current))) {
-          left.append(choice('Choose result', [...roaResults.map(val => [val, val]), ['expr', 'Expression…']], current, val => {
-            f.expression = val === 'expr';
-            f.Values[0] = val === 'expr' ? '' : val;
-            if (f.expression) redraw(`${key(f)}-0`); else sync();
-          }, { 'aria-label': 'Match', required: '', 'data-focus': `${key(f)}-match` }));
-        } else left.append(valueInput(f, 0, 'Match', 'Value, range or list'));
-      }
+      const match = arm.Kind === 'match';
+      const left = div('fn-match', label(labels[arm.Kind]));
+      if (match) left.append(matchInput(row, arm));
       return element('div', { class: 'fn-row', 'data-row': key(arm), 'data-kind': arm.Kind },
-        element('span', { class: 'rule-number' }, arm.Kind === 'else' ? '' : String(cases.indexOf(arm) + 1)), left,
-        actionList(arm.Body, depth + 2, key(arm)),
-        controls(list, arm, arm.Kind === 'else' ? 'else' : 'case', k, { boundary: arm.Kind === 'else' }));
+        element('span', { class: 'rule-number' }, match ? String(++number) : ''), left, actionList(arm.Body, depth + 2, key(arm)),
+        controls(list, arm, match ? 'case' : 'else', k, { boundary: !match }));
     }), footer);
   }
-  function renderRow(list, row, depth, top, group) {
-    const k = key(row);
+  function loopFields(row) {
     const f = row.Fields;
-    const rule = element('div', { class: top || row.Body ? 'fn-row' : 'fn-action', 'data-row': k, 'data-kind': row.Kind });
-    if (top || row.Body) rule.append(element('span', { class: 'rule-number' }, top ? String(list.Rows.indexOf(row) + 1) : ''));
-    const noun = top ? 'rule' : 'action';
+    const typed = f.Values.length === 3;
+    return div('fn-loop', ...(typed ? [valueInput(f, 0, 'Iterator type', 'Type', types)] : []),
+      valueInput(f, typed ? 1 : 0, 'Iterator', 'Variable'), label('In'), valueInput(f, typed ? 2 : 1, 'Collection', 'Collection'));
+  }
+  function addIfElse(row, depth) {
+    row.ElsePrefix = ' else';
+    row.Else = listAt(depth);
+    const pad = rowIndent(row) ?? indent(depth);
+    row.Else.Tail = '\n' + pad;
+    row.Else.childIndent = row.Body.Braced ? listIndent(row.Body) ?? pad + '  ' : pad + '  ';
+    row.newElse = true;
+  }
+  function renderRow(list, row, depth, group, manageable = true) {
+    const k = key(row);
+    const rule = element('div', { class: row.Body ? 'fn-row' : 'fn-action', 'data-row': k, 'data-kind': row.Kind });
+    if (row.Body) rule.append(element('span', { class: 'rule-number' }));
+    const tools = () => manageable ? controls(list, row, 'action', group) : '';
     if (!row.Body) {
       const action = div(row.Kind === 'return' ? 'fn-command fn-return' : 'fn-command', label(labels[row.Kind]), commandFields(row));
-      if (top) rule.append(label('Always'));
-      rule.append(action, controls(list, row, noun, group));
+      rule.append(action, tools());
     } else if (row.Kind === 'case') {
-      rule.append(div('fn-selector', label('Case'), caseSelector(row)), controls(list, row, noun, group), renderCase(row, depth));
+      rule.append(div('fn-selector', label('Case'), caseSelector(row)), tools(), renderCase(row, depth));
     } else {
       let left;
       if (row.Kind === 'if') left = conditions(row, depth);
-      else if (row.Kind === 'for') {
-        const typed = f.Values.length === 3;
-        left = div('fn-loop', label('For each'), ...(typed ? [valueInput(f, 0, 'Iterator type', 'Type', types)] : []),
-          valueInput(f, typed ? 1 : 0, 'Iterator', 'Variable'), label('In'), valueInput(f, typed ? 2 : 1, 'Collection', 'Collection'));
-      } else left = label('Block');
-      rule.append(left, actionList(row.Body, depth + 1, k), controls(list, row, noun, group));
+      else if (row.Kind === 'for') left = loopFields(row);
+      else left = label('Block');
+      rule.append(left, actionList(row.Body, depth + 1, k), tools());
       if (row.Else) {
         const actions = actionList(row.Else, depth + 1, k);
         actions.lastElementChild.dataset.focus = `${k}-else-action`;
@@ -392,25 +421,439 @@
     }
     return rule;
   }
-  function sync() {
-    output.value = emitList(model.Body, 1);
-    const missing = content.querySelector(':invalid');
-    form.dataset.previewMissing = missing ? `Complete ${missing.getAttribute('aria-label').toLowerCase()} to update the preview.` : '';
+  const dialog = root.querySelector('dialog');
+  const dialogFields = dialog.querySelector('[data-fn-fields]');
+  const apply = dialog.querySelector('[data-fn-apply]');
+  let selected = model.Body.Rows?.[0];
+  let editor;
+
+  function openEditor(trigger, title, prepare) {
+    // Unbraced lists compare row identities to tell whether their original layout still applies.
+    const draft = structuredClone(model.Body);
+    const index = model.Body.Rows.indexOf(selected);
+    editor = { draft, row: draft.Rows[index], index };
+    editor.render = prepare(editor);
+    dialog.querySelector('h2').textContent = title;
+    trigger.classList.add('is-editing');
+    drawEditor();
+    dialog.showModal();
+    focusField();
+    dialog.addEventListener('close', () => trigger.classList.remove('is-editing'), { once: true });
   }
-  function redraw(focus, rowKey, notify = true) {
-    const list = model.Body;
-    const footer = div('fn-footer', button('Add rule', 'add', () => {
-      const added = makeRow('if', 1);
-      insertRow(list, added);
-      redraw(undefined, key(added));
-    }, { compact: false, focus: 'add-rule' }), addAction(list, 1, 'root', true));
-    content.replaceChildren(...list.Rows.map(row => renderRow(list, row, 1, true, 'root')), footer);
-    const target = focus && content.querySelector(`[data-focus="${focus}"]:not(:disabled)`);
-    const row = rowKey && content.querySelector(`[data-row="${rowKey}"]`);
-    const group = rowKey && content.querySelector(`[data-group-focus="${rowKey}"]`);
-    if (focus || rowKey) (target || row?.querySelector('input, select, textarea, button:not(:disabled)') || group || footer.firstChild).focus();
-    sync();
+  function focusField(focus, rowKey) {
+    const target = focus && dialogFields.querySelector('[data-focus="' + focus + '"]:not(:disabled)');
+    const row = rowKey && dialogFields.querySelector('[data-row="' + rowKey + '"]');
+    const group = rowKey && dialogFields.querySelector('[data-group-focus="' + rowKey + '"]');
+    (target || row?.querySelector('input, select, textarea, button:not(:disabled)') || group ||
+      dialogFields.querySelector('input, select, textarea, button:not(:disabled)') || apply).focus();
+  }
+  function drawEditor() {
+    dialogFields.replaceChildren(editor.render());
+    apply.disabled = Boolean(editor.inserting && !editor.row);
+  }
+  function redraw(focus, rowKey) {
+    drawEditor();
+    focusField(focus, rowKey);
+  }
+  dialog.addEventListener('input', event => event.stopPropagation());
+  dialog.addEventListener('change', event => event.stopPropagation());
+  dialog.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && event.target.matches('input:not([list])')) event.preventDefault();
+  });
+  dialog.addEventListener('close', () => { editor = undefined; });
+  dialog.querySelectorAll('[data-fn-close], [data-fn-cancel]').forEach(btn => btn.addEventListener('click', () => dialog.close()));
+  apply.addEventListener('click', () => {
+    const missing = dialogFields.querySelector(':invalid');
+    if (missing) {
+      missing.reportValidity();
+      return;
+    }
+    const { draft, row, index } = editor;
+    dialog.close();
+    model.Body = draft;
+    selected = draft.Rows.includes(row) ? row : draft.Rows[Math.min(index, draft.Rows.length - 1)];
+    drawFlow(true);
+    commitBody();
+  });
+  function commitBody(notify = true) {
+    output.value = emitList(model.Body, 1);
     if (notify) output.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function blockCaption(row) {
+    const f = row.Fields;
+    switch (row.Kind) {
+      case 'if': return row.Terms.every(term => term.Kind === 'prefix') ? 'Route prefix' :
+        row.Terms.some(term => /^bgp_path\s*~/.test(term.Values[0].trim())) ? 'AS path' : 'Condition';
+      case 'case': return f.Kind === 'roa' ? 'RPKI origin: ' + (f.Values[0] || 'ROA table') : f.Values[0];
+      case 'for': return f.Values.at(-1);
+      case 'assign': return f.Values[0];
+      case 'declare': return f.Values[1];
+      case 'custom': return commentOnly(row) ? 'Comment' : f.Values[0];
+      default: return f?.Values?.[0];
+    }
+  }
+  const hasComment = (text = '') => Boolean(text.trim()) && /^(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|#[^\r\n]*)+$/.test(text);
+  const commentOnly = row => row.Kind === 'custom' && hasComment(row.Fields.Values[0]);
+  const glyph = kind => kind === 'if' ? 'if' : ['return', 'accept', 'reject', 'error'].includes(kind) ? 'return' : 'layers';
+  const displayName = row => row.Kind === 'custom' && commentOnly(row) ? 'Comment' : labels[row.Kind];
+  const clip = value => value?.length > 78 ? value.slice(0, 77) + '…' : value;
+  function node(title, subtitle, shape, handler, attrs = {}, more = 0) {
+    const tag = handler ? 'button' : 'span';
+    const item = element(tag, { type: handler ? 'button' : undefined, class: 'fn-node', ...attrs }, icon(shape),
+      div('fn-node-text', div('fn-node-heading', element('span', { class: 'fn-node-title', title }, title),
+        ...(more ? [element('span', { class: 'fn-more' }, more)] : [])),
+        ...(subtitle ? [element('span', { class: 'fn-node-value', title: subtitle }, clip(subtitle))] : [])));
+    if (handler) item.addEventListener('click', () => handler(item));
+    return item;
+  }
+  function ruleTitle(row) {
+    if (row.Kind === 'return' && /^(true|false)$/.test(row.Fields.Values[0])) return 'Return ' + row.Fields.Values[0];
+    return displayName(row);
+  }
+  function addRule(at, trigger) {
+    openEditor(trigger, 'Add rule', tx => {
+      tx.inserting = true;
+      tx.index = at;
+      tx.row = null;
+      return () => {
+        const picker = select('Rule type', [['', 'Choose rule type'], ...['if', ...statements.filter(kind => kind !== 'if')]
+          .map(kind => [kind, labels[kind]])], tx.row?.Kind || '', kind => {
+          if (tx.row) tx.draft.Rows.splice(at, 1);
+          tx.row = kind ? makeRow(kind, 1) : null;
+          if (tx.row) insertRow(tx.draft, tx.row, at);
+          redraw('rule-type');
+        }, { 'data-focus': 'rule-type' });
+        return div('fn-insert-fields', picker, ...(tx.row ? [renderRow(tx.draft, tx.row, 1, 'rule-type', false)] : []));
+      };
+    });
+  }
+  function chain() {
+    const ordered = element('ol', { class: 'fn-sequence', 'aria-label': 'Function sequence' });
+    ordered.append(element('li', {}, node(root.dataset.functionName + '()', '', 'function', null, { class: 'fn-node fn-entry' })));
+    model.Body.Rows.forEach((row, i) => {
+      const title = ruleTitle(row);
+      const arrow = div('fn-chain-link', button('Insert rule before ' + title, 'add', event => addRule(i, event.currentTarget)));
+      const caption = blockCaption(row);
+      const fullLabel = title === displayName(row) && caption ? `${title}: ${caption}` : title;
+      const item = node(displayName(row), caption, glyph(row.Kind), trigger => {
+        if (row !== selected) {
+          selected = row;
+          drawFlow(true);
+          trigger = content.querySelector('[data-fn-rule][aria-pressed="true"]');
+        }
+        if (row.Kind === 'case') editCaseSelector(trigger);
+      }, { title: fullLabel, 'aria-label': fullLabel, 'aria-pressed': String(row === selected), 'aria-controls': 'fn-flow-detail',
+        'aria-haspopup': row.Kind === 'case' ? 'dialog' : undefined, 'data-fn-rule': row.Kind });
+      ordered.append(element('li', {}, arrow, item));
+    });
+    const add = button('Add rule', 'add', event => addRule(model.Body.Rows.length, event.currentTarget));
+    add.dataset.fnAddRule = '';
+    ordered.append(element('li', { class: 'fn-sequence-end' }, add));
+    return band('Function', div('fn-sequence-track', ordered));
+  }
+  function band(title, ...children) {
+    return div('fn-band', element('h3', { class: 'fn-band-label' }, title), ...children);
+  }
+  function editIf(trigger, branch, add = false, focusActions = false) {
+    const name = branch === 'Else' ? 'Else' : 'Body';
+    openEditor(trigger, branch === 'Then' ? 'Edit actions' : 'Edit else', ({ row }) => {
+      if (add) addIfElse(row, 1);
+      return () => {
+        if (!row[name]) return element('p', { class: 'hint' }, 'The Else branch will be removed.');
+        const actions = actionList(row[name], 2, key(row));
+        if (name === 'Else') actions.append(button('Remove else', 'remove', () => {
+          row.Else = null;
+          row.newElse = false;
+          redraw();
+        }, { compact: false }));
+        return actions;
+      };
+    });
+    if (focusActions) dialogFields.querySelector('.fn-add-action')?.focus();
+  }
+  function editArm(trigger, arm, kind, focus) {
+    const index = selected.Body.Rows.indexOf(arm);
+    openEditor(trigger, arm ? (arm.Kind === 'else' ? 'Edit else' : 'Edit case') : (kind === 'else' ? 'Add else' : 'Add case'), ({ row }) => {
+      arm = arm ? row.Body.Rows[index] : addCase(row, 1, kind);
+      return () => {
+        if (!row.Body.Rows.includes(arm)) return element('p', { class: 'hint' }, 'This branch will be removed.');
+        const match = arm.Kind === 'match';
+        const header = div('fn-branch-editor-head', match ? element('label', {}, 'Match', matchInput(row, arm)) : label('Else'),
+          controls(row.Body, arm, match ? 'case' : 'else', key(row), { boundary: !match }));
+        return div('fn-branch-editor', header, element('h3', {}, 'Actions'), actionList(arm.Body, 3, key(arm)));
+      };
+    });
+    if (focus === 'actions') {
+      dialogFields.querySelector('.fn-add-action')?.focus();
+    } else if (focus === 'return') {
+      const commands = dialogFields.querySelectorAll('[data-kind="return"], [data-kind="accept"], [data-kind="reject"], [data-kind="error"]');
+      commands[commands.length - 1]?.querySelector('select, input, textarea, button:not(:disabled)')?.focus();
+    }
+  }
+  function editCommand(trigger, index) {
+    openEditor(trigger, 'Edit ' + labels[selected.Kind].toLowerCase(), ({ row }) => {
+      const action = index === undefined ? row : row.Body.Rows[index];
+      return () => commandFields(action) || element('p', { class: 'hint' }, 'This statement takes no value.');
+    });
+  }
+  function nextRule() {
+    return model.Body.Rows[model.Body.Rows.indexOf(selected) + 1];
+  }
+  function continueTo(rows) {
+    const next = nextRule();
+    const uncertain = rows.some(r => r.Body || (r.Kind === 'custom' && !commentOnly(r)));
+    return node((uncertain ? 'If no exit: ' : 'Continue: ') + (next ? ruleTitle(next) : 'End of body'), '', 'arrow', null,
+      { class: 'fn-node fn-continuation' });
+  }
+  function pathSummary(rows) {
+    const index = rows.findIndex(isExit);
+    return index < 0 ? { actions: rows, after: [] } : { end: rows[index], actions: rows.slice(0, index), after: rows.slice(index + 1) };
+  }
+  function branchPath(caption, list, { tone, match, actions, outcome }) {
+    const rows = list?.Rows || [];
+    const { end, actions: commands, after } = pathSummary(rows);
+    const unreachable = after.length > 0 && !commands.some(row => !commentOnly(row));
+    const first = (unreachable ? after : commands).find(row => !commentOnly(row));
+    const comments = rows.filter(row => hasComment(row.Before)).length + Number(hasComment(list?.Tail));
+    const count = commands.length + after.length + comments;
+    const badge = unreachable ? 'Unreachable' : count > 1 ? `${count - 1} more` : '';
+    const add = actions && button('Add action to ' + caption, 'add', event => actions(event.currentTarget, true));
+    const short = { 'add-extended': 'Add EC', 'delete-extended': 'Delete EC', 'add-large': 'Add LC', 'delete-large': 'Delete LC' };
+    const value = first && blockCaption(first);
+    const summary = count ? node(first ? short[first.Kind] || displayName(first) : 'Comment', value?.length <= 23 ? value : '',
+      first ? glyph(first.Kind) : 'layers', actions, { class: 'fn-node fn-action-node' + (unreachable ? ' fn-unreachable' : '') }, badge) :
+      add || element('span', { class: 'fn-pass-through' });
+    const result = end ? node(end.Kind === 'return' ? end.Fields.Values[0] : displayName(end), '', 'return', outcome,
+      { class: 'fn-node fn-outcome', 'aria-label': 'Edit ' + caption + ' ' + ruleTitle(end) }) : continueTo(rows);
+    const start = node(caption, '', 'match', match, { class: 'fn-node fn-branch-node' });
+    return { tone, start, summary, result, afterExit: after.filter(row => !commentOnly(row)).length, add: summary === add ? null : add };
+  }
+  function paths(heading, branches) {
+    const grid = div('fn-path-grid');
+    grid.style.setProperty('--fn-branches', branches.length);
+    ['Match', 'Actions', 'Return'].forEach((name, i) => {
+      const background = div('fn-band fn-grid-band', element('h3', { class: 'fn-band-label' }, i === 0 ? heading : name));
+      background.style.gridRow = String(i + 1);
+      grid.append(background);
+    });
+    branches.forEach(({ tone, start, summary, result, add }, i) => {
+      [start, summary, result].forEach((item, row) => {
+        const cell = div('fn-path-cell fn-path-' + (row + 1), item);
+        cell.dataset.tone = tone;
+        cell.style.gridArea = (row + 1) + ' / ' + (i + 2);
+        if (row === 1 && add) cell.append(div('fn-path-add', add));
+        grid.append(cell);
+      });
+    });
+    const viewport = element('div', { class: 'fn-path-scroll', 'aria-label': heading + ', actions and returns' }, grid);
+    viewport.tabIndex = 0;
+    const unreachable = branches.reduce((sum, branch) => sum + branch.afterExit, 0);
+    if (!unreachable) return viewport;
+    return div('fn-paths', viewport, element('p', { class: 'hint fn-unreachable-note' }, unreachable === 1 ?
+      '1 action is unreachable. Open its branch and move it above the exit to run it.' :
+      `${unreachable} actions are unreachable. Open their branches and move them above the exit to run them.`));
+  }
+  function ifFlow(row) {
+    const values = row.Terms.map(f => emitFields(f));
+    const asPath = values.length === 1 && values[0].match(/^bgp_path\s*~\s*(\[=[\s\S]*=\])$/);
+    const predicate = node(asPath ? 'AS path matches' : values.length > 1 && row.Join === '&&' ? 'All conditions' :
+      values.length > 1 ? 'Any condition' : 'Condition', asPath ? asPath[1] : values.join(row.Join === '&&' ? ' && ' : ' || '), 'match',
+      trigger => openEditor(trigger, 'Edit conditions', ({ row }) => () => conditions(row, 1, false)), { class: 'fn-node fn-predicate' });
+    const then = branchPath('Then', row.Body, { tone: 'then', actions: (trigger, add) => editIf(trigger, 'Then', false, add),
+      outcome: trigger => editCommand(trigger, row.Body.Rows.indexOf(pathSummary(row.Body.Rows).end)) });
+    const otherwise = branchPath('Else', row.Else, { tone: 'else',
+      match: trigger => editIf(trigger, 'Else', !row.Else), actions: row.Else ? (trigger, add) => editIf(trigger, 'Else', false, add) : undefined,
+      outcome: trigger => openEditor(trigger, 'Edit else', ({ row }) => () => actionList(row.Else, 2, key(row))) });
+    return div('fn-branches', band('Conditions', predicate), paths('Branch', [then, otherwise]));
+  }
+  function editCaseSelector(trigger) {
+    openEditor(trigger, 'Edit case selector', ({ row }) => () => caseSelector(row));
+  }
+  function caseFlow(row) {
+    const roa = row.Fields.Kind === 'roa';
+    const selector = node(roa ? 'RPKI origin' : 'Selector', roa ? row.Fields.Values[0] : blockCaption(row), 'layers',
+      editCaseSelector, { class: 'fn-node fn-predicate' });
+    const branches = row.Body.Rows.map(arm => {
+      const caption = arm.Kind === 'else' ? 'Else' : arm.Fields.Values[0];
+      const tone = ({ ROA_VALID: 'then', ROA_UNKNOWN: 'unknown', ROA_INVALID: 'invalid' })[caption] || 'else';
+      return branchPath(caption, arm.Body, { tone, match: trigger => editArm(trigger, arm),
+        actions: (trigger, add) => editArm(trigger, arm, undefined, add ? 'actions' : undefined),
+        outcome: trigger => editArm(trigger, arm, undefined, 'return') });
+    });
+    const footer = div('fn-case-tools', button('Add case', 'add', event => editArm(event.currentTarget, null, 'match'), { compact: false }));
+    const next = nextRule();
+    if (!row.Body.Rows.some(arm => arm.Kind === 'else')) footer.append(
+      button('Add else', 'add', event => editArm(event.currentTarget, null, 'else'), { compact: false }),
+      div('hint', next ? 'Unmatched values continue to ' + ruleTitle(next) + '.' : 'Unmatched values reach the end of the body.'));
+    return div('fn-branches', band('Selector', selector), ...(branches.length ? [paths('Match', branches)] : []), footer);
+  }
+  function statementFlow(row) {
+    if (!row.Body) return band(glyph(row.Kind) === 'return' ? 'Return' : 'Action',
+      node(ruleTitle(row), ruleTitle(row) === displayName(row) ? blockCaption(row) : '', glyph(row.Kind), trigger => editCommand(trigger)));
+    const parts = [];
+    if (row.Kind === 'for') parts.push(band('Loop', node('For each', blockCaption(row), 'if',
+      trigger => openEditor(trigger, 'Edit loop', ({ row }) => () => loopFields(row)))));
+    parts.push(band('Actions', node(row.Body.Rows.length ? 'Actions' : 'Add action',
+      row.Body.Rows.map(displayName).join(', '), 'layers',
+      trigger => openEditor(trigger, 'Edit actions', ({ row }) => () => actionList(row.Body, 2, key(row))))));
+    return div('fn-branches', ...parts);
+  }
+  function svgElement(tag, attrs = {}) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+    return node;
+  }
+  const wires = svgElement('svg', { class: 'fn-wires', 'aria-hidden': 'true' });
+  let wireFrame = 0;
+  function scheduleWires() {
+    cancelAnimationFrame(wireFrame);
+    wireFrame = requestAnimationFrame(drawWires);
+  }
+  function centerX(node) {
+    const { left, right } = node.getBoundingClientRect();
+    return (left + right) / 2;
+  }
+  const fittedWidths = new WeakMap();
+  function fitSequence(sequence) {
+    const width = sequence.clientWidth;
+    if (fittedWidths.get(sequence) === width) return;
+    fittedWidths.set(sequence, width);
+    sequence.classList.remove('fn-sequence-wrap');
+    sequence.querySelector('[aria-pressed="true"]')?.previousElementSibling.style.removeProperty('--fn-case-lead');
+    const captions = [...sequence.querySelectorAll('.fn-node-value')];
+    captions.forEach(caption => { caption.hidden = false; });
+    for (const caption of captions.reverse()) {
+      if (sequence.scrollWidth <= width) break;
+      caption.hidden = true;
+    }
+    if (sequence.scrollWidth > width) sequence.classList.add('fn-sequence-wrap');
+  }
+  function alignCase(active, selector, sequence) {
+    const connector = active.previousElementSibling;
+    const band = selector.closest('.fn-band');
+    const currentLead = parseFloat(connector.style.getPropertyValue('--fn-case-lead')) || 0;
+    const offset = parseFloat(selector.style.getPropertyValue('--fn-selector-offset')) || 0;
+    const center = centerX(selector) - offset;
+    const available = sequence.getBoundingClientRect().right - sequence.lastElementChild.getBoundingClientRect().right + currentLead - 4;
+    const needed = center - centerX(active) + currentLead;
+    const lead = sequence.classList.contains('fn-sequence-wrap') ? 0 : Math.max(0, Math.min(available, needed));
+    if (Math.abs(currentLead - lead) > 0.25) connector.style.setProperty('--fn-case-lead', `${lead}px`);
+    const half = selector.getBoundingClientRect().width / 2;
+    const left = band.querySelector('.fn-band-label').getBoundingClientRect().right + half;
+    const right = band.querySelector('.fn-rule-tools').getBoundingClientRect().left - half;
+    const aligned = Math.max(left, Math.min(right, centerX(active)));
+    if (left <= right) selector.style.setProperty('--fn-selector-offset', `${aligned - center}px`);
+  }
+  function drawWires() {
+    const sequence = content.querySelector('.fn-sequence');
+    fitSequence(sequence);
+    const active = sequence.querySelector('[data-fn-rule][aria-pressed="true"]');
+    const first = content.querySelector('#fn-flow-detail .fn-band > .fn-node');
+    if (active?.dataset.fnRule === 'case' && first) alignCase(active, first, sequence);
+    const origin = content.getBoundingClientRect();
+    const point = (node, edge) => {
+      if (!node) return null;
+      const rect = node.getBoundingClientRect();
+      const x = (rect.left + rect.right) / 2;
+      const clip = node.closest('.fn-path-scroll')?.getBoundingClientRect();
+      if (clip && (x < clip.left || x > clip.right)) return null;
+      return { x: x - origin.left, y: rect[edge] - origin.top };
+    };
+    const stroke = (d, dashed = false) => wires.append(svgElement('path', { d, class: dashed ? 'fn-wire-muted' : 'fn-wire' }));
+    function arrow(from, to, { bend, dashed = false } = {}) {
+      if (!from || !to) return;
+      bend ??= (from.y + to.y) / 2;
+      const shift = to.x - from.x;
+      const radius = Math.max(0, Math.min(5, Math.abs(shift) / 2, bend - from.y, to.y - bend));
+      const dx = Math.sign(shift) * radius;
+      const route = shift ? `V${bend - radius} Q${from.x} ${bend} ${from.x + dx} ${bend} H${to.x - dx} Q${to.x} ${bend} ${to.x} ${bend + radius}` : '';
+      stroke(`M${from.x} ${from.y} ${route} V${to.y}`, dashed);
+      wires.append(svgElement('path', { d: `M${to.x - 4} ${to.y - 5} L${to.x} ${to.y} l4 -5`,
+        class: dashed ? 'fn-wire-head fn-wire-muted' : 'fn-wire-head' }));
+    }
+    wires.replaceChildren();
+    if (active && first) {
+      const fromBand = point(active.closest('.fn-band'), 'bottom');
+      const toBand = point(first.closest('.fn-band'), 'top');
+      const from = point(active, 'bottom');
+      const to = point(first, 'top');
+      const bend = (fromBand.y + toBand.y) / 2;
+      if (sequence.classList.contains('fn-sequence-wrap') && active.getBoundingClientRect().bottom < sequence.lastElementChild.getBoundingClientRect().top) {
+        const side = sequence.getBoundingClientRect().left - origin.left - 4;
+        stroke(`M${from.x} ${from.y} v4 H${side} V${bend} H${to.x}`);
+        arrow({ x: to.x, y: bend }, to);
+      } else arrow(from, to, { bend });
+    }
+    const starts = [...content.querySelectorAll('.fn-path-1 > .fn-node')];
+    const destinations = starts.map(node => point(node, 'top')).filter(Boolean);
+    const branchFrom = point(first, 'bottom');
+    if (branchFrom && destinations.length) {
+      const startBand = first.closest('.fn-band').getBoundingClientRect();
+      const matchBand = content.querySelector('.fn-grid-band').getBoundingClientRect();
+      const railY = (startBand.bottom + matchBand.top) / 2 - origin.top;
+      const xs = [branchFrom.x, ...destinations.map(p => p.x)];
+      stroke('M' + branchFrom.x + ' ' + branchFrom.y + ' V' + railY);
+      stroke('M' + Math.min(...xs) + ' ' + railY + ' H' + Math.max(...xs));
+      destinations.forEach(to => arrow({ x: to.x, y: railY }, to));
+    }
+    const cells = n => [...content.querySelectorAll('.fn-path-' + n)];
+    const actions = cells(2);
+    const results = cells(3);
+    starts.forEach((start, i) => {
+      const action = actions[i].querySelector(':scope > .fn-node, :scope > .icon-action');
+      const add = actions[i].querySelector('.fn-path-add .icon-action');
+      const result = results[i].querySelector('.fn-node');
+      const begin = point(start, 'bottom');
+      if (action?.classList.contains('fn-unreachable')) {
+        const to = point(result, 'top');
+        if (begin && to) {
+          const box = action.getBoundingClientRect();
+          const side = box.left - origin.left - 4;
+          const above = box.top - origin.top - 8;
+          const below = box.bottom - origin.top + 8;
+          stroke(`M${begin.x} ${begin.y} V${above} H${side} V${below} H${to.x}`);
+          arrow({ x: to.x, y: below }, to);
+        }
+      } else {
+        if (action) arrow(begin, point(action, 'top'));
+        if (add) arrow(point(action, 'bottom'), point(add, 'top'));
+        arrow(point(add || action, 'bottom') || begin, point(result, 'top'),
+          { dashed: result.classList.contains('fn-continuation') });
+      }
+      const end = point(result, 'bottom');
+      if (end && result.classList.contains('fn-outcome')) {
+        stroke('M' + end.x + ' ' + end.y + ' v8');
+        wires.append(svgElement('circle', { cx: end.x, cy: end.y + 8, r: 2.5 }));
+      }
+    });
+  }
+  new ResizeObserver(scheduleWires).observe(content);
+  content.addEventListener('scroll', scheduleWires, true);
+  document.fonts.ready.then(() => {
+    fittedWidths.delete(content.querySelector('.fn-sequence'));
+    scheduleWires();
+  });
+
+  function drawFlow(focus = false) {
+    content.replaceChildren(chain(), wires);
+    if (selected) {
+      const toolbar = controls(model.Body, selected, 'rule', 'root', { update: () => {
+        if (!model.Body.Rows.includes(selected)) {
+          const index = [...content.querySelectorAll('[data-fn-rule]')].findIndex(btn => btn.getAttribute('aria-pressed') === 'true');
+          selected = model.Body.Rows[Math.min(index, model.Body.Rows.length - 1)];
+        }
+        drawFlow(true);
+        commitBody();
+      } });
+      const details = selected.Kind === 'if' ? ifFlow(selected) : selected.Kind === 'case' ? caseFlow(selected) : statementFlow(selected);
+      toolbar.classList.add('fn-rule-tools');
+      (details.matches('.fn-band') ? details : details.querySelector('.fn-band')).append(toolbar);
+      content.append(element('section', { class: 'fn-flow-detail', id: 'fn-flow-detail', 'aria-label': labels[selected.Kind] }, details));
+    } else {
+      content.append(element('p', { class: 'hint fn-empty' }, 'Add a rule to build the function.'));
+    }
+    if (focus) content.querySelector('[aria-pressed="true"], [data-fn-add-rule]')?.focus();
+    scheduleWires();
   }
   function remember(list) {
     list.Rows ||= [];
@@ -424,15 +867,39 @@
       if (row.Else) remember(row.Else);
     }
   }
+  const layout = form.querySelector('.function-flow-columns');
+  const layoutControls = layout.querySelector('[data-function-layout]');
+  const preview = layout.querySelector('#function-preview');
+  const previewBody = preview.querySelector('[data-preview-body]');
+  const expandedStatus = layout.querySelector('[data-function-preview-status]');
+  layoutControls.querySelectorAll('[data-fn-layout]').forEach(button => {
+    button.addEventListener('click', () => {
+      const expand = button.dataset.fnLayout === 'expand';
+      if (preview.hidden === expand) return;
+      const status = layout.querySelector('.preview-status');
+      if (status) {
+        if (expand) expandedStatus.append(status);
+        else previewBody.before(status);
+      }
+      preview.hidden = expand;
+      layout.classList.toggle('is-expanded', expand);
+      layoutControls.querySelectorAll('[data-fn-layout]').forEach(control => {
+        control.setAttribute('aria-pressed', String(control === button));
+      });
+    });
+  });
+  layoutControls.hidden = false;
+
   remember(model.Body);
-  redraw(undefined, undefined, false);
+  drawFlow();
+  commitBody(false);
   output.disabled = false;
   stage.disabled = false;
   form.addEventListener('preview:validity', event => {
     form.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = !event.detail; });
   });
   form.addEventListener('submit', event => {
-    if (!stage.disabled) return;
+    if (!stage.disabled && !dialog.open) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   }, true);

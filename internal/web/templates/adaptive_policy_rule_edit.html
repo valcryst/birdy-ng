@@ -1,12 +1,29 @@
 {{define "adaptive-function-rules"}}
-<div class="rules function-rules" data-function-rules="{{.JSON}}">
-	<input type="hidden" name="functionDigest" value="{{.Digest}}">
+<div class="rules function-rules" data-function-rules="{{.Rule.JSON}}" data-function-name="{{.BlockName}}">
+	<input type="hidden" name="functionDigest" value="{{.Rule.Digest}}">
 	<input type="hidden" name="functionBody" disabled>
 	<template data-icon="up">{{template "chain-arrow-up"}}</template>
 	<template data-icon="down">{{template "chain-arrow-down"}}</template>
 	<template data-icon="remove">{{template "chain-remove"}}</template>
 	<template data-icon="add">{{template "icon-plus"}}</template>
+	<template data-icon="function"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c0 2 4 2 5-2l3-12c1-3 5-3 5-1M7 10h10"/></svg></template>
+	<template data-icon="if"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-4h5v-5h6V4m0 7 5-5m-4 0h4v4"/></svg></template>
+	<template data-icon="layers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg></template>
+	<template data-icon="match"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h8l8 8-8 8-8-8zm4 4h.01"/></svg></template>
+	<template data-icon="return"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18v-3a4 4 0 0 1 4-4h11m-5-5 5 5-5 5"/></svg></template>
+	<template data-icon="arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-5-5 5 5-5 5"/></svg></template>
 	<div data-function-content></div>
+	<dialog class="fn-dialog" aria-labelledby="fn-dialog-title">
+		<div class="fn-dialog-head">
+			<h2 id="fn-dialog-title"></h2>
+			<button type="button" class="icon-action" data-fn-close aria-label="Close editor">{{template "chain-remove"}}</button>
+		</div>
+		<div class="fn-dialog-fields" data-fn-fields></div>
+		<div class="fn-dialog-footer">
+			<button type="button" class="btn" data-fn-cancel>Cancel</button>
+			<button type="button" class="btn btn-primary" data-fn-apply>Apply</button>
+		</div>
+	</dialog>
 	<noscript><p class="hint">The builder requires JavaScript. Use BIRD code to edit this function.</p></noscript>
 </div>
 {{end}}
