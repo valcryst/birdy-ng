@@ -20,18 +20,6 @@ your peers or changing `bird.conf`.
 
 **birdy-ng is in beta.** Test it in a lab before using it on a production router.
 
-## Looking Glass
-
-BIRD learned `43.170.27.0/24` twice, once from an eBGP peer and once over
-iBGP from R2. Both routes follow the same AS path: `64501 293 6453 139341`.
-
-The Looking Glass shows which route BIRD chose. You can also look up an origin
-AS and narrow the results to paths through a particular transit AS.
-
-| Two routes to the same prefix | 48 paths to AS2856 via AS5400 |
-| --- | --- |
-| [![Prefix lookup with the selected path highlighted](docs/screenshots/looking-glass-dark2.png)](docs/screenshots/looking-glass-dark2.png) | [![AS-path graph for 48 paths to AS2856 through AS5400](docs/screenshots/looking-glass-dark1.png)](docs/screenshots/looking-glass-dark1.png) |
-
 ## Peers and routing policy
 
 The route browser shows what BIRD learned from each peer. If a peer is missing
@@ -65,6 +53,18 @@ entries in `bird.conf` and its includes, including filters and functions.
 birdy-ng checks the syntax and shows you the diff before you apply a change.
 If you don’t confirm it in time, BIRD rolls back on its own, even if you’ve
 lost access to the router.
+
+## Looking Glass
+
+BIRD learned `43.170.27.0/24` twice, once from an eBGP peer and once over
+iBGP from R2. Both routes follow the same AS path: `64501 293 6453 139341`.
+
+The Looking Glass shows which route BIRD chose. You can also look up an origin
+AS and narrow the results to paths through a particular transit AS.
+
+| Two routes to the same prefix | 48 paths to AS2856 via AS5400 |
+| --- | --- |
+| [![Prefix lookup with the selected path highlighted](docs/screenshots/looking-glass-dark2.png)](docs/screenshots/looking-glass-dark2.png) | [![AS-path graph for 48 paths to AS2856 through AS5400](docs/screenshots/looking-glass-dark1.png)](docs/screenshots/looking-glass-dark1.png) |
 
 ## Documentation
 
