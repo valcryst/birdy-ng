@@ -158,13 +158,14 @@ func TestAdaptivePeerCreateRefusesAFilterTheTemplateLocks(t *testing.T) {
 		included     string
 		lockedImport bool
 		lockedExport bool
+		malformed    bool
 	}{
 		{name: "commented inline filter", config: newPeerFilterTemplate("    import filter /* keep */ { accept; };\n    export none;\n"), lockedImport: true},
 		{name: "plain inline filter", config: newPeerFilterTemplate("    import filter { accept; };\n    export none;\n")},
 		{name: "plain where filter", config: newPeerFilterTemplate("    import where net.len > 8;\n    export none;\n")},
 		{name: "duplicate statement", config: newPeerFilterTemplate("    import all;\n    import none;\n    export none;\n"), lockedImport: true},
 		{name: "include in the template", config: "protocol device {}\nfilter b_out { accept; }\ntemplate bgp verizon {\n  local as 65547;\n  include \"extra.inc\";\n}\n", included: "ipv4 { import all; export none; };\n", lockedImport: true, lockedExport: true},
-		{name: "unresolved chain", config: "protocol device {}\nfilter b_out { accept; }\ntemplate bgp parent_t { local as 65547; }\ntemplate bgp verizon from parent_t {\n  ipv4 { export none; };\n}\n", lockedImport: true, lockedExport: true},
+		{name: "unresolved chain", config: "protocol device {}\nfilter b_out { accept; }\ntemplate bgp verizon from missing_parent {\n  ipv4 { export none; };\n}\n", lockedImport: true, lockedExport: true, malformed: true},
 	}
 	for _, tc := range cases {
 		for direction, locked := range map[string]bool{"import": tc.lockedImport, "export": tc.lockedExport} {
@@ -172,7 +173,11 @@ func TestAdaptivePeerCreateRefusesAFilterTheTemplateLocks(t *testing.T) {
 				env := localPeerEnv(t)
 				writeAdaptiveFile(t, peerFile(env), tc.config)
 				writeAdaptiveFile(t, filepath.Join(filepath.Dir(peerFile(env)), "extra.inc"), tc.included)
-				adoptValidAdaptiveConfig(t, env)
+				if tc.malformed {
+					adoptAdaptiveConfig(t, env)
+				} else {
+					adoptValidAdaptiveConfig(t, env)
+				}
 
 				rec := postNewPeerFilters(t, env, url.Values{"ipv4_" + direction: {"filter b_out"}})
 

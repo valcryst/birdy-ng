@@ -260,16 +260,17 @@ func (u *draftBuilder) newPeerPolicyWritable(draft PeerDraft, channel ChannelDra
 }
 
 // ebgpPolicyStated refuses a channel BIRD would reject: on an eBGP session every
-// channel needs an import and an export policy, from the draft or the template, and
-// there is no default to fall back on. It speaks only when the template is read in
-// full and the session is provably eBGP; an include, a chain or a local AS that is
-// not a plain number leave the answer to the check BIRD runs on the candidate.
+// channel needs an import and an export policy, from the draft or the template
+// chain, and there is no default to fall back on. It speaks only when the template
+// chain is read in full and the session is provably eBGP; an include or a local AS
+// that is not a plain number leave the answer to the check BIRD runs on the
+// candidate.
 func (u *draftBuilder) ebgpPolicyStated(draft PeerDraft, template *birdcfg.Node, channel ChannelDraft) bool {
 	session, ok := u.projectedSession(template)
 	if !ok || session.InheritanceProblem != "" || session.policyHidden != nil || draft.RemoteAS == nil {
 		return true
 	}
-	if !providesEBGP(*draft.RemoteAS, template) {
+	if !providesEBGP(*draft.RemoteAS, u.templateChainNodes(template)...) {
 		return true
 	}
 	object := "peer " + draft.Name
@@ -290,9 +291,9 @@ func (u *draftBuilder) ebgpPolicyStated(draft PeerDraft, template *birdcfg.Node,
 
 // providesEBGP reports whether the local AS the blocks state is a plain number that
 // differs from the remote one. The first block that states a local AS decides, so
-// the peer goes before its template. A confederation member is interior to BIRD
-// whatever the numbers say, so it counts as unknown, like any block whose local AS
-// is not one plain number.
+// the peer goes before its template and a template before its parent. A confederation
+// member is interior to BIRD whatever the numbers say, so it counts as unknown, like
+// any block whose local AS is not one plain number.
 func providesEBGP(remoteAS int64, blocks ...*birdcfg.Node) bool {
 	local, found := int64(0), false
 	for _, block := range blocks {
@@ -308,6 +309,33 @@ func providesEBGP(remoteAS int64, blocks ...*birdcfg.Node) bool {
 		}
 	}
 	return found && local != remoteAS
+}
+
+// Nearest first: a child's local AS takes precedence over its parent's.
+func (u *draftBuilder) templateChainNodes(template *birdcfg.Node) []*birdcfg.Node {
+	var chain []*birdcfg.Node
+	seen := make(map[string]bool)
+	for template != nil {
+		name, parent, ok := bgpIdentity(template)
+		if !ok {
+			chain = append(chain, template)
+			break
+		}
+		if seen[name] {
+			break
+		}
+		seen[name] = true
+		chain = append(chain, template)
+		if parent == "" {
+			break
+		}
+		refs := u.index.blocks(declaration{kind: declareTemplate, proto: "bgp", name: parent})
+		if len(refs) != 1 {
+			break
+		}
+		template = refs[0].node
+	}
+	return chain
 }
 
 // plainLocalAS returns the AS of the block's "local ... as N" statement. known is

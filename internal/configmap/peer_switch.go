@@ -134,7 +134,9 @@ func inheritedSwitchStatements(entries []PeerSwitchStatement, template string) [
 	out := make([]PeerSwitchStatement, 0, len(entries))
 	for _, entry := range entries {
 		entry.Origin = OriginInherited
-		entry.InheritedFrom = template
+		if entry.InheritedFrom == "" {
+			entry.InheritedFrom = template
+		}
 		out = append(out, entry)
 	}
 	return out

@@ -99,11 +99,11 @@ type BGPSession struct {
 	SwitchStatements []PeerSwitchStatement
 
 	// InheritanceProblem is empty when the values above are the ones BIRD uses:
-	// the session names no template, or exactly one that itself inherits nothing.
-	// Otherwise it says why they may be incomplete (template missing, defined
-	// twice, itself declared "from" another template, or a head birdy does not
+	// the session names no template, or its template chain resolves to one
+	// unique template per step. Otherwise it says why they may be incomplete
+	// (a template missing, defined twice, cyclic, or a head birdy does not
 	// read), and a caller that must not write on a guess keeps the session
-	// read-only. It is a verdict only; birdy still merges the one named template.
+	// read-only. It is a verdict only; birdy still merges a chain it could resolve.
 	InheritanceProblem string
 
 	// head keeps the statement's tokens for a template diagnostic, whose text

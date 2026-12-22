@@ -158,13 +158,14 @@ func TestAdaptivePeersOverviewClaimsNoSessionWithoutAPoll(t *testing.T) {
 
 func TestAdaptivePeersOverviewShowsOnlyReadableFileValues(t *testing.T) {
 	const symbolicAS = "the remote AS is not a single number or symbol"
-	const unresolvedTemplate = "the template this protocol declares from itself declares from another template, which birdy does not resolve"
+	const unresolvedTemplate = "a template this session inherits from cannot be resolved"
 	for _, tc := range []struct {
-		name     string
-		config   string
-		peers    []string
-		want     []string
-		unwanted []string
+		name      string
+		config    string
+		peers     []string
+		want      []string
+		unwanted  []string
+		malformed bool
 	}{
 		{
 			name: "a symbolic AS stays readable",
@@ -208,7 +209,7 @@ protocol bgp edge_sym {
 		},
 		{
 			name: "unresolved template inheritance claims nothing",
-			config: `template bgp transit_base {
+			config: `template bgp transit_base from missing_parent {
   local as 64500;
   neighbor 192.0.2.4 as 64499;
   ipv4 { import none; export none; };
@@ -222,7 +223,8 @@ protocol bgp edge_chain from transit {
   local as 64500;
 }
 `,
-			peers: []string{"edge_chain"},
+			peers:     []string{"edge_chain"},
+			malformed: true,
 			want: []string{
 				`<span class="chip" title="` + unresolvedTemplate + `">?</span>`,
 				`<span class="text-muted" title="` + unresolvedTemplate + `">&mdash;</span>`,
@@ -232,7 +234,11 @@ protocol bgp edge_chain from transit {
 		t.Run(tc.name, func(t *testing.T) {
 			env := localPeerEnv(t)
 			writeAdaptiveFile(t, peerFile(env), tc.config)
-			adoptValidAdaptiveConfig(t, env)
+			if tc.malformed {
+				adoptAdaptiveConfig(t, env)
+			} else {
+				adoptValidAdaptiveConfig(t, env)
+			}
 
 			page := env.do(t, "GET", "/peers", nil).Body.String()
 			for _, peer := range tc.peers {

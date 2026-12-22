@@ -21,6 +21,23 @@ func TestReadRouterIdentityResolvesOnlyAProvenValue(t *testing.T) {
 			want: configmap.RouterIdentity{RouterID: "10.99.0.2", LocalASN: 65547},
 		},
 		{
+			name: "local AS through a template chain",
+			files: map[string]string{
+				"bird.conf": "define OWNAS = 65547;\nrouter id 10.99.0.2;\ntemplate bgp base {\n  local as OWNAS;\n}\ntemplate bgp mid from base {\n  local role peer;\n}\ntemplate bgp leaf from mid {\n  multihop 2;\n}\nprotocol bgp AS8881_SR7A_V4 from leaf {\n  neighbor 10.77.4.2 as 8881;\n}\n",
+			},
+			want: configmap.RouterIdentity{RouterID: "10.99.0.2", LocalASN: 65547},
+		},
+		{
+			name: "template chain with a missing parent stays unresolved",
+			files: map[string]string{
+				"bird.conf": "router id 10.99.0.2;\ntemplate bgp leaf from missing {\n  multihop 2;\n}\nprotocol bgp AS8881_SR7A_V4 from leaf {\n  neighbor 10.77.4.2 as 8881;\n}\n",
+			},
+			want: configmap.RouterIdentity{
+				RouterID:       "10.99.0.2",
+				LocalASNReason: "a BGP session's local AS is not a plain number or a define with one",
+			},
+		},
+		{
 			name: "the define's name carries no meaning",
 			files: map[string]string{
 				"bird.conf": "define OWNAS = 65547;\nrouter id 10.99.0.2;\nprotocol bgp AS8881_SR7A_V4 {\n  local as 64500;\n  neighbor 10.77.4.2 as 8881;\n}\n",

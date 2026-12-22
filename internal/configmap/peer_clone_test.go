@@ -69,6 +69,43 @@ func TestClonePeerDraft_CopiesTheSourceBlockForANewNameAndNeighbor(t *testing.T)
 	assertCandidateParsesInBird(t, candidate["bird.conf"])
 }
 
+func TestClonePeerDraft_CopiesThroughAResolvedTemplateChain(t *testing.T) {
+	const config = `template bgp base {
+  local as 65547;
+  ipv4 { import all; export all; };
+}
+
+template bgp mid from base {
+  graceful restart;
+}
+
+template bgp leaf from mid {
+  ipv6 { import none; export none; };
+}
+
+protocol bgp AS8881_SR3_V4 from leaf {
+  neighbor 10.77.1.2 as 8881;
+  password "old-secret";
+}
+`
+	parsed, root := parseConfigFiles(t, birdConf(config))
+
+	change := configmap.ClonePeerDraft(configmap.PeerCloneRequest{
+		Source: "AS8881_SR3_V4", Name: "AS8881_SR3_V5", Neighbor: "10.77.1.3",
+	})
+	candidate := applyDraft(t, parsed, root, configmap.Draft{Peers: []configmap.PeerDraft{change}})
+
+	wantFile := config + `
+protocol bgp AS8881_SR3_V5 from leaf {
+  neighbor 10.77.1.3 as 8881;
+}
+`
+	if got := candidate["bird.conf"]; got != wantFile {
+		t.Errorf("candidate bird.conf:\n%s\nwant:\n%s", got, wantFile)
+	}
+	assertCandidateParsesInBird(t, candidate["bird.conf"])
+}
+
 func TestClonePeerDraft_RefusesBlocksTheCopyCannotCarry(t *testing.T) {
 	peer := func(body string) string {
 		return `template bgp versatel {
@@ -109,6 +146,86 @@ protocol bgp AS8881_SR3_V4 from versatel {
 }
 `,
 			want: "the block or its template authenticates with MD5, which BIRD pairs with the password the copy leaves out",
+		},
+		{
+			name: "template chain with MD5 in a parent",
+			config: `template bgp base {
+  authentication md5;
+}
+
+template bgp mid from base {
+  local as 65547;
+  ipv4 { import all; export all; };
+}
+
+template bgp versatel from mid {
+}
+
+protocol bgp AS8881_SR3_V4 from versatel {
+  neighbor 10.77.1.2 as 8881;
+  password "old-secret";
+}
+`,
+			want: "the block or its template authenticates with MD5, which BIRD pairs with the password the copy leaves out",
+		},
+		{
+			name: "template chain with TCP-AO keys",
+			config: `template bgp base {
+  keys {
+    key {
+      id 1;
+      secret "shared";
+      algorithm hmac sha256;
+    };
+  };
+}
+
+template bgp mid from base {
+  local as 65547;
+  ipv4 { import all; export all; };
+}
+
+template bgp versatel from mid {
+}
+
+protocol bgp AS8881_SR3_V4 from versatel {
+  neighbor 10.77.1.2 as 8881;
+  password "old-secret";
+}
+`,
+			want: "the block carries TCP-AO key material, whose secret a copy would share",
+		},
+		{
+			name: "template chain with an include",
+			files: map[string]string{
+				"bird.conf": `template bgp versatel {
+  include "auth.conf";
+  local as 65547;
+  ipv4 { import all; export all; };
+}
+
+protocol bgp AS8881_SR3_V4 from versatel {
+  neighbor 10.77.1.2 as 8881;
+  password "old-secret";
+}
+`,
+				"auth.conf": "# authentication stays included\n",
+			},
+			want: "birdy cannot read the authentication of the block or its template in full, so a copy cannot tell whether leaving the password out breaks MD5",
+		},
+		{
+			name: "template chain with a missing parent",
+			config: `template bgp versatel from missing {
+  local as 65547;
+  ipv4 { import all; export all; };
+}
+
+protocol bgp AS8881_SR3_V4 from versatel {
+  neighbor 10.77.1.2 as 8881;
+  password "old-secret";
+}
+`,
+			want: "birdy cannot read the authentication of the block or its template in full, so a copy cannot tell whether leaving the password out breaks MD5",
 		},
 		{
 			name:   "block without its own neighbor",
@@ -154,24 +271,6 @@ protocol bgp AS8881_SR3_V4 from versatel {
 				"auth.conf": "authentication md5;\n",
 			},
 			want: "the block contains an include, whose statements BIRD splices in where it stands; a copy neither rewrites them nor cuts their secrets out",
-		},
-		{
-			name: "template derived from another template",
-			config: `template bgp base {
-  authentication md5;
-}
-
-template bgp versatel from base {
-  local as 65547;
-  ipv4 { import all; export all; };
-}
-
-protocol bgp AS8881_SR3_V4 from versatel {
-  neighbor 10.77.1.2 as 8881;
-  password "old-secret";
-}
-`,
-			want: "birdy cannot read the authentication of the block or its template in full, so a copy cannot tell whether leaving the password out breaks MD5",
 		},
 	}
 	for _, test := range tests {

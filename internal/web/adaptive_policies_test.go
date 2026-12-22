@@ -227,6 +227,45 @@ func TestAdaptivePoliciesListShowsEffectiveImportAndExportUsers(t *testing.T) {
 	}
 }
 
+func TestAdaptivePoliciesListClassifiesNestedTemplateInheritedFilters(t *testing.T) {
+	env := policyEnv(t)
+	writeAdaptiveFile(t, peerFile(env), `filter chain_in { accept; }
+filter chain_out { accept; }
+
+template bgp chain_base {
+  local as 65547;
+  ipv4 {
+    import filter chain_in;
+    export filter chain_out;
+  };
+}
+
+template bgp chain_leaf from chain_base {
+  multihop 2;
+}
+
+protocol bgp AS702_CHAINED from chain_leaf {
+  source address 10.77.3.1;
+  neighbor 10.77.3.3 as 702;
+}
+`)
+	adoptValidAdaptiveConfig(t, env)
+
+	page := env.do(t, "GET", "/policies", nil).Body.String()
+	for _, tc := range []struct{ filter, heading string }{
+		{"chain_in", "Import filters"},
+		{"chain_out", "Export filters"},
+	} {
+		if got := sectionTitleOf(t, page, tc.filter); got != tc.heading {
+			t.Errorf("filter %s sits under %q, want %q", tc.filter, got, tc.heading)
+		}
+		row := tableRowNaming(t, page, "/policies/"+tc.filter+"/edit")
+		if !strings.Contains(row, "AS702_CHAINED") {
+			t.Errorf("filter %s should list peer AS702_CHAINED under Used by: %s", tc.filter, row)
+		}
+	}
+}
+
 func TestAdaptiveNewPolicyOmitsConfigFunctions(t *testing.T) {
 	env := policyEnv(t)
 

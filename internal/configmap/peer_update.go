@@ -243,14 +243,20 @@ func (u *draftBuilder) authFormRefusal(block *birdcfg.Node, template string) str
 	if reason := authStatementsRefusal(block); reason != "" {
 		return reason
 	}
-	if template == "" {
-		return ""
+	seen := make(map[string]bool)
+	for template != "" && !seen[template] {
+		seen[template] = true
+		refs := u.index.blocks(declaration{kind: declareTemplate, proto: "bgp", name: template})
+		if len(refs) != 1 {
+			return ""
+		}
+		if reason := authStatementsRefusal(refs[0].node); reason != "" {
+			return reason
+		}
+		_, parent, _ := bgpIdentity(refs[0].node)
+		template = parent
 	}
-	refs := u.index.blocks(declaration{kind: declareTemplate, proto: "bgp", name: template})
-	if len(refs) != 1 {
-		return ""
-	}
-	return authStatementsRefusal(refs[0].node)
+	return ""
 }
 
 // BIRD pairs a plain password with MD5, not a TCP-AO key block.
@@ -480,8 +486,12 @@ func (p *peerUpdate) templateSwitch(kind PeerSwitch) (sets, found bool) {
 	if len(refs) != 1 {
 		return false, false
 	}
-	for _, child := range refs[0].node.Body {
-		if form, ok := classifyPeerSwitch(refs[0].source(), child); ok && form.Switch == kind {
+	session, ok := p.builder.projectedSession(refs[0].node)
+	if !ok || session.InheritanceProblem != "" {
+		return false, false
+	}
+	for _, statement := range session.SwitchStatements {
+		if statement.Switch == kind {
 			return true, true
 		}
 	}

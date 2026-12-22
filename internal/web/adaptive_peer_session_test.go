@@ -31,7 +31,7 @@ func adaptiveSessionWith(t *testing.T, conf string, summary birdc.ProtocolSummar
 }
 
 // adaptivePeerConfInheritanceChain keeps the peer's template one level away from
-// the file, which birdy flags as unsolved inheritance while BIRD still parses it.
+// the file, so the session page must read BIRD's runtime state rather than the derivation.
 const adaptivePeerConfInheritanceChain = `filter verizon_in { accept; }
 
 template bgp base {
@@ -194,7 +194,7 @@ func TestAdaptivePeerSessionActionsDoNotReadTheFiles(t *testing.T) {
 			conf: strings.Replace(adaptivePeerConf, "  source address 10.77.3.1;",
 				"  source address 10.77.3.1;\n  disabled;", 1),
 		},
-		{name: "a template birdy cannot resolve", conf: adaptivePeerConfInheritanceChain},
+		{name: "a peer behind a template chain", conf: adaptivePeerConfInheritanceChain},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := adaptiveSessionEnv(t, tc.conf)

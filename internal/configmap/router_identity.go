@@ -35,10 +35,10 @@ const (
 )
 
 // ReadRouterIdentity returns the identity the config states. The local AS is
-// read from the `local as` statements the BGP sessions use, resolved through a
-// define only when its value is a plain number; a symbol's name carries no
-// meaning. No value is returned when the statements disagree or any session's
-// local AS stays unresolved.
+// read from the `local as` statement a BGP session uses, inherited through its
+// template chain, and resolved through a define only when its value is a plain
+// number; a symbol's name carries no meaning. No value is returned when the
+// statements disagree or any session's local AS stays unresolved.
 func ReadRouterIdentity(parsed *birdcfg.ParsedConfig) RouterIdentity {
 	if parsed == nil || len(parsed.Files) == 0 {
 		return RouterIdentity{
@@ -93,7 +93,7 @@ func validIdentityRouterID(value string) bool {
 
 func readIdentityLocalASN(parsed *birdcfg.ParsedConfig) (int64, string) {
 	defines := collectIdentityDefines(parsed)
-	templates := collectIdentityTemplates(parsed)
+	sessionsBySpan := identitySessionsBySpan(parsed)
 	values := make(map[int64]struct{}, 1)
 	sessions := 0
 	unresolved := false
@@ -106,7 +106,12 @@ func readIdentityLocalASN(parsed *birdcfg.ParsedConfig) (int64, string) {
 				continue
 			}
 			sessions++
-			as, ok := effectiveIdentityLocalAS(node, templates, defines)
+			session, ok := sessionsBySpan[node.Span]
+			if !ok {
+				unresolved = true
+				continue
+			}
+			as, ok := effectiveIdentityLocalAS(node, session, defines)
 			if !ok {
 				unresolved = true
 				continue
@@ -134,6 +139,15 @@ func isIdentityBGPProtocol(node *birdcfg.Node) bool {
 	}
 	words := statementWords(node)
 	return len(words) >= 2 && words[1] == "bgp"
+}
+
+func identitySessionsBySpan(parsed *birdcfg.ParsedConfig) map[birdcfg.Span]BGPSession {
+	projection := ProjectConfig(parsed)
+	sessions := make(map[birdcfg.Span]BGPSession, len(projection.Peers))
+	for _, peer := range projection.Peers {
+		sessions[peer.Span] = peer
+	}
+	return sessions
 }
 
 // identityDefine is a define's value when it is one AS number. usable is false
@@ -176,32 +190,12 @@ func identityDefineNumber(tokens []birdcfg.Token) (int64, bool) {
 	return parseIdentityLocalASN(tokens[0].Text)
 }
 
-func collectIdentityTemplates(parsed *birdcfg.ParsedConfig) map[string][]*birdcfg.Node {
-	templates := make(map[string][]*birdcfg.Node)
-	for _, file := range parsed.Files {
-		if file == nil || file.Source == nil {
-			continue
-		}
-		for _, node := range file.Nodes {
-			if node.Kind != birdcfg.NodeTemplate {
-				continue
-			}
-			name, _, ok := bgpIdentity(node)
-			if !ok {
-				continue
-			}
-			templates[name] = append(templates[name], node)
-		}
-	}
-	return templates
-}
-
 // effectiveIdentityLocalAS is the AS one protocol bgp uses: its own statement,
-// else the one template it declares from. The template lookup follows the same
-// simple inheritance the projection supports; a chain, a missing or duplicated
-// template, an include or a confederation leaves the value unproven.
-func effectiveIdentityLocalAS(block *birdcfg.Node, templates map[string][]*birdcfg.Node, defines map[string]identityDefine) (int64, bool) {
-	if block == nil || !block.Braced || headInheritanceProblem(statementWords(block), false) != "" {
+// else the one its resolved template chain supplies. The projection resolves the
+// chain; a broken chain, an ambiguous local AS in the chain, or an include or a
+// confederation in the chain leaves the value unproven.
+func effectiveIdentityLocalAS(block *birdcfg.Node, session BGPSession, defines map[string]identityDefine) (int64, bool) {
+	if block == nil || !block.Braced || sessionHeadProblem(statementWords(block)) != "" {
 		return 0, false
 	}
 	as, stated, known := blockIdentityLocalAS(block, defines)
@@ -211,16 +205,36 @@ func effectiveIdentityLocalAS(block *birdcfg.Node, templates map[string][]*birdc
 	if stated {
 		return as, true
 	}
-	_, template, ok := bgpIdentity(block)
-	if !ok || template == "" {
+	if session.Template == "" || session.InheritanceProblem != "" {
 		return 0, false
 	}
-	refs := templates[template]
-	if len(refs) != 1 || headInheritanceProblem(statementWords(refs[0]), true) != "" {
+	if session.LocalASAmbiguous() || identityChainHidden(session) {
 		return 0, false
 	}
-	as, stated, known = blockIdentityLocalAS(refs[0], defines)
-	return as, stated && known
+	if session.LocalAS.Origin != OriginInherited {
+		return 0, false
+	}
+	return identityLocalASValue(session.LocalAS.Value, defines)
+}
+
+func identityChainHidden(session BGPSession) bool {
+	for _, entry := range session.Unsupported {
+		if entry.Origin != OriginInherited {
+			continue
+		}
+		if entry.Keyword == "include" || entry.Keyword == "confederation" {
+			return true
+		}
+	}
+	return false
+}
+
+func identityLocalASValue(value string, defines map[string]identityDefine) (int64, bool) {
+	if number, ok := parseIdentityLocalASN(value); ok {
+		return number, true
+	}
+	define, ok := defines[value]
+	return define.number, ok && define.usable
 }
 
 func blockIdentityLocalAS(block *birdcfg.Node, defines map[string]identityDefine) (int64, bool, bool) {

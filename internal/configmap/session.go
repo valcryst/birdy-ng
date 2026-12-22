@@ -49,7 +49,7 @@ func (p *Projection) projectBGPSession(src string, node *birdcfg.Node, isTemplat
 		projectSessionOption(src, child, &session)
 	}
 	session.hidePolicies()
-	problem := headInheritanceProblem(statementWords(node), isTemplate)
+	problem := sessionHeadProblem(statementWords(node))
 	if isTemplate {
 		session.InheritanceProblem = problem
 		p.PeerTemplates = append(p.PeerTemplates, session)
@@ -61,16 +61,10 @@ func (p *Projection) projectBGPSession(src string, node *birdcfg.Node, isTemplat
 	p.Peers = append(p.Peers, session)
 }
 
-// headInheritanceProblem accepts "protocol bgp NAME", "protocol bgp NAME from
-// TEMPLATE" and a template head without a parent; anything else may hide values
-// birdy does not see.
-func headInheritanceProblem(words []string, isTemplate bool) string {
-	switch {
-	case len(words) == 3:
-		return ""
-	case isTemplate:
-		return reasonTemplateParent
-	case len(words) == 5 && words[3] == "from":
+// sessionHeadProblem accepts the declaration heads whose inheritance the
+// projection reads; anything else may hide values birdy does not see.
+func sessionHeadProblem(words []string) string {
+	if len(words) == 3 || (len(words) == 5 && words[3] == "from") {
 		return ""
 	}
 	return reasonTemplateHead
@@ -438,7 +432,9 @@ func mergePeerWithTemplate(peer, template BGPSession) BGPSession {
 	if merged.policyHidden == nil && template.policyHidden != nil {
 		inherited := *template.policyHidden
 		inherited.Origin = OriginInherited
-		inherited.InheritedFrom = name
+		if inherited.InheritedFrom == "" {
+			inherited.InheritedFrom = name
+		}
 		merged.policyHidden = &inherited
 	}
 	merged.hidePolicies()
@@ -456,7 +452,10 @@ func inheritValue(local, inherited ModelValue, template string) ModelValue {
 		return local
 	}
 	out := inherited
-	out.InheritedFrom = template
+	// A resolved parent already names the template whose statement it is.
+	if out.InheritedFrom == "" {
+		out.InheritedFrom = template
+	}
 	if out.Origin != OriginUnsupported {
 		out.Origin = OriginInherited
 	}
@@ -526,7 +525,9 @@ func inheritFilter(local, inherited ChannelFilter, template string) ChannelFilte
 		return local
 	}
 	out := inherited
-	out.InheritedFrom = template
+	if out.InheritedFrom == "" {
+		out.InheritedFrom = template
+	}
 	if out.Origin != OriginUnsupported {
 		out.Origin = OriginInherited
 	}

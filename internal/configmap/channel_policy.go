@@ -201,7 +201,9 @@ func inheritPolicy(local, inherited PolicyBlock, template string) PolicyBlock {
 	out := inherited
 	if out.Issue != PolicyIssueNone {
 		out.Construct.Origin = OriginInherited
-		out.Construct.InheritedFrom = template
+		if out.Construct.InheritedFrom == "" {
+			out.Construct.InheritedFrom = template
+		}
 	}
 	return out
 }

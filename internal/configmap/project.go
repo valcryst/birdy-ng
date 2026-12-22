@@ -123,30 +123,83 @@ func (p *Projection) projectPolicy(src string, node *birdcfg.Node) {
 	})
 }
 
+type templateResolver struct {
+	projection *Projection
+	byName     map[string][]int
+	locals     []BGPSession
+	state      []uint8
+}
+
 func (p *Projection) resolvePeerTemplates() {
 	byName := make(map[string][]int, len(p.PeerTemplates))
 	for at := range p.PeerTemplates {
 		name := p.PeerTemplates[at].Name
 		byName[name] = append(byName[name], at)
 	}
+	r := templateResolver{projection: p, byName: byName, locals: append([]BGPSession(nil), p.PeerTemplates...), state: make([]uint8, len(p.PeerTemplates))}
+	for at := range p.PeerTemplates {
+		r.resolve(at)
+	}
 	for at := range p.Peers {
-		peer := &p.Peers[at]
-		if peer.Template == "" {
-			continue
+		p.resolvePeerTemplate(&p.Peers[at], &r)
+	}
+}
+
+func (r *templateResolver) resolve(at int) (BGPSession, string) {
+	if r.state[at] == 1 {
+		return r.locals[at], reasonTemplateCycle
+	}
+	if r.state[at] == 2 {
+		return r.projection.PeerTemplates[at], r.projection.PeerTemplates[at].InheritanceProblem
+	}
+	r.state[at] = 1
+	session := r.locals[at]
+	problem := session.InheritanceProblem
+	if problem == "" && session.Template != "" {
+		session, problem = r.resolveParent(session)
+	}
+	session.InheritanceProblem = problem
+	r.projection.PeerTemplates[at] = session
+	r.state[at] = 2
+	return session, problem
+}
+
+func (r *templateResolver) resolveParent(session BGPSession) (BGPSession, string) {
+	matches := r.byName[session.Template]
+	switch len(matches) {
+	case 0:
+		return session, reasonTemplateMissing
+	case 1:
+	default:
+		return session, reasonTemplateDuplicate
+	}
+	parent, problem := r.resolve(matches[0])
+	if problem != "" {
+		// A partial chain cannot establish an effective configuration.
+		if problem == reasonTemplateCycle {
+			return session, reasonTemplateCycle
 		}
-		matches := byName[peer.Template]
-		switch len(matches) {
-		case 0:
-			reportTemplateProblem(peer, reasonTemplateMissing)
-		case 1:
-			template := p.PeerTemplates[matches[0]]
-			*peer = mergePeerWithTemplate(*peer, template)
-			if template.InheritanceProblem != "" {
-				reportTemplateProblem(peer, reasonTemplateChain)
-			}
-		default:
-			reportTemplateProblem(peer, reasonTemplateDuplicate)
+		return session, reasonTemplateChain
+	}
+	return mergePeerWithTemplate(session, parent), ""
+}
+
+func (p *Projection) resolvePeerTemplate(peer *BGPSession, r *templateResolver) {
+	if peer.Template == "" {
+		return
+	}
+	matches := r.byName[peer.Template]
+	switch len(matches) {
+	case 0:
+		reportTemplateProblem(peer, reasonTemplateMissing)
+	case 1:
+		template, problem := r.resolve(matches[0])
+		*peer = mergePeerWithTemplate(*peer, template)
+		if problem != "" {
+			reportTemplateProblem(peer, reasonTemplateChain)
 		}
+	default:
+		reportTemplateProblem(peer, reasonTemplateDuplicate)
 	}
 }
 

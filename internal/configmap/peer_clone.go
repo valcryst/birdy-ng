@@ -86,7 +86,7 @@ func (u *draftBuilder) cloneSourceOf(name string) (cloneSource, bool) {
 		u.block(object, "", problem, span)
 		return cloneSource{}, false
 	}
-	if problem := headInheritanceProblem(statementWords(ref.node), false); problem != "" {
+	if problem := sessionHeadProblem(statementWords(ref.node)); problem != "" {
 		u.block(object, "template", problem, ref.node.Span)
 		return cloneSource{}, false
 	}
@@ -159,17 +159,6 @@ func blockIncludeSpan(node *birdcfg.Node) (birdcfg.Span, bool) {
 		}
 		if span, found := blockIncludeSpan(child); found {
 			return span, true
-		}
-	}
-	return birdcfg.Span{}, false
-}
-
-// Only a block's own statements can state an authentication method or a password, an
-// include nested inside a channel cannot.
-func protocolIncludeSpan(node *birdcfg.Node) (birdcfg.Span, bool) {
-	for _, child := range node.Body {
-		if child.Kind == birdcfg.NodeInclude {
-			return child.Span, true
 		}
 	}
 	return birdcfg.Span{}, false
@@ -258,33 +247,43 @@ func (u *draftBuilder) clonePasswordDroppable(passwords int, source cloneSource,
 		u.block(object, "password", reasonCloneMD5Password, span)
 		return false
 	}
-	template, ok := u.cloneAuthTemplate(source.template)
-	if !ok {
+	session, ok := u.projectedSession(source.block.node)
+	if !ok || session.InheritanceProblem != "" {
 		u.block(object, "password", reasonCloneAuthUnknown, source.block.node.Span)
 		return false
 	}
-	if span, found := authStatementSpan(template, "md5"); found {
-		u.block(object, "password", reasonCloneMD5Password, span)
+	if reason, span := cloneChainAuthRefusal(session); reason != "" {
+		u.block(object, "password", reason, span)
 		return false
 	}
 	return true
 }
 
-// cloneAuthTemplate returns the one template the copy inherits authentication from.
-// Anything birdy cannot read in full may hide MD5: a template that is missing, one
-// that is declared twice, one derived from another template, or one with an include.
-func (u *draftBuilder) cloneAuthTemplate(name string) (*birdcfg.Node, bool) {
-	refs := u.index.blocks(declaration{kind: declareTemplate, proto: "bgp", name: name})
-	if len(refs) != 1 {
-		return nil, false
+// Authentication must be proven safe across the chain: includes may hide credentials.
+func cloneChainAuthRefusal(session BGPSession) (string, birdcfg.Span) {
+	for _, entry := range session.Unsupported {
+		switch entry.Keyword {
+		case "include":
+			return reasonCloneAuthUnknown, entry.Span
+		case "keys", "secret":
+			return reasonCloneKeys, entry.Span
+		case "authentication":
+			if authenticationMethodIs(entry.Text, "md5") {
+				return reasonCloneMD5Password, entry.Span
+			}
+			return reasonCloneAuthUnknown, entry.Span
+		}
 	}
-	if headInheritanceProblem(statementWords(refs[0].node), true) != "" {
-		return nil, false
+	return "", birdcfg.Span{}
+}
+
+func authenticationMethodIs(text, method string) bool {
+	tokens, diagnostics := birdcfg.LexConfigText("", strings.TrimSuffix(strings.TrimSpace(text), ";"))
+	if len(diagnostics) != 0 || len(tokens) == 0 || tokens[len(tokens)-1].Kind != birdcfg.TokenEOF {
+		return false
 	}
-	if _, found := protocolIncludeSpan(refs[0].node); found {
-		return nil, false
-	}
-	return refs[0].node, true
+	words := tokenTexts(tokens[:len(tokens)-1])
+	return len(words) == 2 && words[0] == "authentication" && words[1] == method
 }
 
 func authStatementSpan(node *birdcfg.Node, method string) (birdcfg.Span, bool) {

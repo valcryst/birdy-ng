@@ -11,7 +11,7 @@ func (p *peerUpdate) setTemplate(name *string) bool {
 		return true
 	}
 	tokens := statementTokens(p.ref.node)
-	if p.ref.node.Kind != birdcfg.NodeProtocol || headInheritanceProblem(tokenTexts(tokens), false) != "" {
+	if p.ref.node.Kind != birdcfg.NodeProtocol || sessionHeadProblem(tokenTexts(tokens)) != "" {
 		p.builder.block(p.object, "template", reasonTemplateHead, p.ref.node.Span)
 		return false
 	}

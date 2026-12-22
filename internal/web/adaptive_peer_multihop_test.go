@@ -255,15 +255,16 @@ func TestAdaptivePeerCreateStagesNoMultihopOverrideForTheTemplateValue(t *testin
 
 func TestAdaptivePeerCreateRefusesAMultihopTheTemplateLocks(t *testing.T) {
 	cases := []struct {
-		name     string
-		config   string
-		typed    string
-		included string
-		want     string
+		name      string
+		config    string
+		typed     string
+		included  string
+		want      string
+		malformed bool
 	}{
 		{name: "direct template", config: newPeerTemplateConf("  direct;\n"), typed: "3", want: "The session is direct"},
 		{name: "bare multihop template", config: newPeerTemplateConf("  multihop;\n"), typed: "3", want: "The multihop statement is one birdy cannot rewrite"},
-		{name: "unresolved template chain", config: "protocol device {}\ntemplate bgp parent_t { local as 65547; }\ntemplate bgp verizon from parent_t { multihop 2; }\n", typed: "3", want: "The template&#39;s inheritance is not resolved"},
+		{name: "unresolved template chain", config: "protocol device {}\ntemplate bgp verizon from missing_parent { multihop 2; }\n", typed: "3", want: "The template&#39;s inheritance is not resolved", malformed: true},
 		{name: "hex spelling of the template value", config: newPeerTemplateConf("  multihop 0x2;\n"), typed: "0x2", want: "between 1 and 255"},
 		{name: "include in the template", config: newPeerTemplateConf("  include \"extra.inc\";\n"), typed: "3", included: "direct;\n", want: "The template includes another file"},
 		{name: "compact include in the template", config: newPeerTemplateConf("  include\"extra.inc\";\n"), typed: "3", want: "The template includes another file"},
@@ -278,7 +279,11 @@ func TestAdaptivePeerCreateRefusesAMultihopTheTemplateLocks(t *testing.T) {
 			env := localPeerEnv(t)
 			writeAdaptiveFile(t, peerFile(env), tc.config)
 			writeAdaptiveFile(t, filepath.Join(filepath.Dir(peerFile(env)), "extra.inc"), tc.included)
-			adoptValidAdaptiveConfig(t, env)
+			if tc.malformed {
+				adoptAdaptiveConfig(t, env)
+			} else {
+				adoptValidAdaptiveConfig(t, env)
+			}
 
 			rec := postNewPeerMultihop(t, env, tc.typed)
 

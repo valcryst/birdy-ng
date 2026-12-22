@@ -62,9 +62,9 @@ const (
 	reasonEmptyStatic       = "the static protocol declares no route; birdy's model has only routes"
 	reasonTemplateMissing   = "the template this protocol declares from is not defined in the config"
 	reasonTemplateDuplicate = "the template this protocol declares from is defined more than once"
-	reasonTemplateChain     = "the template this protocol declares from itself declares from another template, which birdy does not resolve"
-	reasonTemplateParent    = "this template declares from another template, which birdy does not resolve"
-	reasonTemplateHead      = "birdy reads template inheritance only from a head of the form protocol bgp NAME from TEMPLATE"
+	reasonTemplateChain     = "a template this session inherits from cannot be resolved"
+	reasonTemplateCycle     = "the template inheritance forms a cycle"
+	reasonTemplateHead      = "birdy reads template inheritance only from a head of the form protocol bgp NAME from TEMPLATE or template bgp NAME from TEMPLATE"
 	reasonPolicyForm        = "birdy cannot rewrite this form of the policy"
 	reasonPolicyInclude     = "an include in this block may state or change the policy, which birdy does not read"
 	reasonSetDefine         = "birdy models a define only when its value is a prefix set, an AS set or a single community"
@@ -110,7 +110,9 @@ func inheritedConstructs(entries []UnsupportedConstruct, template string) []Unsu
 	out := make([]UnsupportedConstruct, 0, len(entries))
 	for _, entry := range entries {
 		entry.Origin = OriginInherited
-		entry.InheritedFrom = template
+		if entry.InheritedFrom == "" {
+			entry.InheritedFrom = template
+		}
 		out = append(out, entry)
 	}
 	return out

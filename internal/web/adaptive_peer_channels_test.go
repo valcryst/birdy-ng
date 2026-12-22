@@ -133,17 +133,8 @@ const adaptivePeerConfWhereImport = `protocol bgp AS702_SR3_V4 {
 }
 `
 
-const adaptivePeerConfTemplateChain = `filter v6_in { accept; }
-
-template bgp transit_base {
+const adaptivePeerConfBrokenTemplateChain = `template bgp transit from missing_parent {
   local as 65547;
-  ipv6 {
-    import filter v6_in;
-    export none;
-  };
-}
-
-template bgp transit from transit_base {
   multihop 2;
 }
 
@@ -153,6 +144,32 @@ protocol bgp AS702_SR3_V6 from transit {
     import all;
     export none;
   };
+}
+`
+
+const adaptivePeerConfNestedTemplateChain = `define OWNAS = 64500;
+
+filter chain_in_v4 { accept; }
+filter chain_out_v4 { accept; }
+
+template bgp chain_base {
+  local as OWNAS;
+}
+
+template bgp chain_peer from chain_base {
+  local role peer;
+}
+
+template bgp chain_peer_v4 from chain_peer {
+  ipv4 {
+    import table on;
+    import filter chain_in_v4;
+    export filter chain_out_v4;
+  };
+}
+
+protocol bgp EDGE_V4 from chain_peer_v4 {
+  neighbor 10.77.8.4 as 701;
 }
 `
 
@@ -387,7 +404,7 @@ func TestAdaptivePeerChannelFilterRefusesAFilterDeclaredAfterThePeer(t *testing.
 
 type lockedChannelCase struct {
 	name, config, peer, neighbor, family, hint string
-	checkStaged                                bool
+	checkStaged, malformed                     bool
 }
 
 var lockedChannelCases = []lockedChannelCase{
@@ -395,8 +412,8 @@ var lockedChannelCases = []lockedChannelCase{
 	{name: "duplicate local", config: adaptivePeerConfDuplicateImport, family: "ipv4", hint: "the option is set more than once"},
 	{name: "duplicate inherited", config: adaptivePeerConfInheritedDuplicate, family: "ipv4", hint: "the option is set more than once"},
 	{name: "where with comment", config: adaptivePeerConfWhereImport, family: "ipv4", hint: "the statement carries a comment birdy would drop"},
-	{name: "unresolved template inheritance", config: adaptivePeerConfTemplateChain, peer: "AS702_SR3_V6",
-		neighbor: "2001:db8:77::3", family: "ipv6", hint: "template inheritance is not resolved", checkStaged: true},
+	{name: "unresolved template inheritance", config: adaptivePeerConfBrokenTemplateChain, peer: "AS702_SR3_V6",
+		neighbor: "2001:db8:77::3", family: "ipv6", hint: "template inheritance is not resolved", checkStaged: true, malformed: true},
 }
 
 func TestAdaptivePeerChannelFilterStaysLockedWhenTheFilesAreAmbiguous(t *testing.T) {
@@ -415,7 +432,11 @@ func assertChannelFilterLocked(t *testing.T, tc lockedChannelCase, staged bool) 
 	t.Helper()
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), tc.config)
-	adoptValidAdaptiveConfig(t, env)
+	if tc.malformed {
+		adoptAdaptiveConfig(t, env)
+	} else {
+		adoptValidAdaptiveConfig(t, env)
+	}
 	stagedChannels := []configmap.ChannelDraft{{Family: tc.family, Import: &configmap.ChannelFilterRef{Mode: configmap.FilterNone}}}
 	if staged {
 		saveTestDraft(t, env, localDrafts(t, env), configmap.Draft{Peers: []configmap.PeerDraft{{
@@ -445,6 +466,50 @@ func assertChannelFilterLocked(t *testing.T, tc lockedChannelCase, staged bool) 
 		t.Errorf("draft = revision %d %+v, want the staged draft untouched", draft.Revision, draft.Changes.Peers)
 	}
 	assertPeerFileUnchanged(t, env, tc.config)
+}
+
+func TestAdaptivePeerEditResolvesTemplateChainFields(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfNestedTemplateChain)
+	adoptValidAdaptiveConfig(t, env)
+
+	page := env.do(t, "GET", "/peers/EDGE_V4/edit", nil).Body.String()
+	for _, want := range []string{
+		`<input type="text" id="localAS" class="mono" value="OWNAS" disabled>`,
+		`Comes from template chain_base.`,
+		`Comes from template chain_peer.`,
+		`<input type="checkbox" name="passive" value="1">`,
+		`<summary class="inherited-policy">Inherited by template chain_peer_v4</summary>`,
+		`<select id="ipv4_import" name="ipv4_import" class="mono" data-peer-channel="ipv4">`,
+		`<input type="checkbox" id="channel_ipv4" value="on" checked disabled>`,
+		`<input type="checkbox" id="channel_ipv6" name="channel_ipv6" value="on">`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the edit form should contain %q", want)
+		}
+	}
+	if strings.Contains(page, "template inheritance is not resolved") {
+		t.Error("a complete template chain must not lock the form")
+	}
+
+	rec := postAdaptiveForm(t, env, "/peers/EDGE_V4/edit", url.Values{
+		"neighbor":    {"10.77.8.4"},
+		"passive":     {"1"},
+		"ipv4_import": {"none"},
+	})
+	assertSeeOther(t, rec, "save through a template chain")
+	draft := storedDraft(t, env)
+	change := onlyPeerChange(t, draft)
+	if change.Passive == nil || !*change.Passive {
+		t.Errorf("passive = %v, want staged on", change.Passive)
+	}
+	if len(change.Channels) != 1 || change.Channels[0].Family != "ipv4" ||
+		change.Channels[0].Import == nil || change.Channels[0].Import.Mode != configmap.FilterNone {
+		t.Errorf("channels = %+v, want the ipv4 import none override", change.Channels)
+	}
+	assertPeerFileUnchanged(t, env, adaptivePeerConfNestedTemplateChain)
+	assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf",
+		"protocol bgp EDGE_V4 from chain_peer_v4 {\n  neighbor 10.77.8.4 as 701;\n  passive;\n  ipv4 {\n    import none;\n  };\n}")
 }
 
 func TestAdaptivePeerChannelFilterEditsTheIPv6ChannelAndLeavesIPv4Alone(t *testing.T) {

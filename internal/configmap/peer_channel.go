@@ -464,11 +464,11 @@ func (c *channelEdit) removeStatement(node *birdcfg.Node, field string) bool {
 }
 
 // ebgpPolicyRemains refuses to delete a policy statement when the session is
-// provably eBGP and no template statement takes its place: BIRD 3 rejects an eBGP
-// channel without an explicit policy and has no default to fall back on. Like
-// ebgpPolicyStated it speaks only for a session it reads in full; a symbolic AS, an
-// include or an unresolved template leave the verdict to the check BIRD runs on the
-// candidate.
+// provably eBGP and no statement of the template chain takes its place: BIRD 3
+// rejects an eBGP channel without an explicit policy and has no default to fall
+// back on. Like ebgpPolicyStated it speaks only for a session it reads in full; a
+// symbolic AS, an include or an unresolved template leave the verdict to the check
+// BIRD runs on the candidate.
 func (c *channelEdit) ebgpPolicyRemains(direction string) bool {
 	p := c.peer
 	session, ok := p.builder.projectedSession(p.ref.node)
@@ -492,7 +492,8 @@ func (c *channelEdit) ebgpPolicyRemains(direction string) bool {
 		}
 		template, inherited = refs[0].node, templateSession.channelPolicy(c.family, direction)
 	}
-	if !providesEBGP(remoteAS, p.ref.node, template) {
+	blocks := append([]*birdcfg.Node{p.ref.node}, p.builder.templateChainNodes(template)...)
+	if !providesEBGP(remoteAS, blocks...) {
 		return true
 	}
 	if inherited.Issue == PolicyIssueNone && !inherited.stated {

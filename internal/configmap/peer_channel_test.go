@@ -1,6 +1,8 @@
 package configmap_test
 
 import (
+	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -12,7 +14,7 @@ const (
 	duplicateReason   = "the option is set more than once in this block"
 	commentReason     = "the statement carries a comment birdy would drop"
 	includeReason     = "an include in this block may state or change the policy, which birdy does not read"
-	templateChainText = "the template this protocol declares from itself declares from another template, which birdy does not resolve"
+	templateChainText = "a template this session inherits from cannot be resolved"
 
 	markerChannelReason    = "the filter states another channel direction in its body, and a generated policy filter belongs only to the channel it states"
 	markerUnreadableReason = "the filter's body states a channel marker birdy cannot read, so no channel may reference it"
@@ -146,6 +148,14 @@ func TestApplyDraftPeerChannel_WritesOnlyTheUnicastChannel(t *testing.T) {
 			name: "limit beside an inherited export in", files: birdConf(effectivePolicyConfig), draft: importLimit("OWN_ALL"),
 			want: birdConf(with(effectivePolicyConfig, "10.0.0.2 as 65001;\n  ipv4 { export all; };", "10.0.0.2 as 65001;\n  ipv4 {\n    export all;\n    import limit 5;\n  };")),
 		},
+		{
+			name: "limit beside a resolved template chain", files: birdConf(effectivePolicyConfig), draft: importLimit("CHAINED"),
+			want: birdConf(with(effectivePolicyConfig, "neighbor 10.0.0.5 as 65001;\n", "neighbor 10.0.0.5 as 65001;\n  ipv4 {\n    import limit 5;\n  };\n")),
+		},
+		{
+			name: "filter override through a resolved template chain", files: birdConf(effectivePolicyConfig), draft: importNone("CHAINED"),
+			want: birdConf(with(effectivePolicyConfig, "neighbor 10.0.0.5 as 65001;\n", "neighbor 10.0.0.5 as 65001;\n  ipv4 {\n    import none;\n  };\n")),
+		},
 	})
 	runRefusalCases(t, []refusalCase{
 		{
@@ -153,7 +163,13 @@ func TestApplyDraftPeerChannel_WritesOnlyTheUnicastChannel(t *testing.T) {
 			reason: "the filter is declared after this protocol, and BIRD resolves a filter name only above the statement that uses it",
 		},
 		{
-			name: "limit beside an unresolved template chain", files: birdConf(effectivePolicyConfig), draft: importLimit("CHAINED"),
+			name: "filter beside a broken template chain",
+			files: birdConf(`template bgp orphan from missing {
+}
+protocol bgp BROKEN from orphan {
+  neighbor 10.0.0.5 as 65001;
+}
+`), draft: importNone("BROKEN"),
 			reason: templateChainText,
 		},
 	})
@@ -209,7 +225,7 @@ func TestApplyDraftPeerChannel_RefusesWhatItCannotReadAsOnePolicy(t *testing.T) 
 		{"empty block, brace inside the comment", birdConf(emptyBraceInComment), exportNone("P"), commentReason},
 		{"inherited export in survives a local export all", birdConf(effectivePolicyConfig), exportNone("OWN_ALL"), policyFormReason},
 		{"inherited commented where would be overridden by a new statement", birdConf(effectivePolicyConfig), exportNone("INHERITS_WHERE"), commentReason},
-		{"unresolved template chain", birdConf(effectivePolicyConfig), importNone("CHAINED"), templateChainText},
+		{"broken template chain", birdConf("template bgp orphan from missing { }\nprotocol bgp BROKEN from orphan { neighbor 10.0.0.5 as 65001; }\n"), importNone("BROKEN"), templateChainText},
 	})
 }
 
@@ -438,6 +454,105 @@ func TestApplyDraftPeerChannel_RefusesARemovalBIRDWouldRejectOrCannotMean(t *tes
 			reason: "the draft removes and sets the same channel option",
 		},
 	})
+}
+
+func TestApplyDraftRefusesEBGPPolicyGapsThroughTemplateChain(t *testing.T) {
+	const (
+		missingReason = "BIRD 3 rejects an eBGP channel without an explicit policy, and the template states none: enter all, none or filter NAME"
+		removalReason = "removing this statement leaves an eBGP channel without an explicit policy, which BIRD 3 rejects, and the template states none"
+	)
+	neighbor, remoteAS := "10.0.0.1", int64(65001)
+	tests := []struct {
+		name    string
+		config  string
+		draft   configmap.Draft
+		blocked []configmap.DraftBlocker
+	}{
+		{
+			name: "create a bare channel on a chained eBGP template",
+			config: `template bgp base {
+  local as 65000;
+  ipv4 { import all; };
+}
+
+template bgp leaf from base {
+}
+
+protocol device {}
+`,
+			draft: configmap.Draft{Peers: []configmap.PeerDraft{{
+				Name: "NEW", Kind: configmap.ChangeCreate, Template: "leaf",
+				Neighbor: &neighbor, RemoteAS: &remoteAS,
+				Channels: []configmap.ChannelDraft{{Family: "ipv4"}},
+			}}},
+			blocked: []configmap.DraftBlocker{{Object: "peer NEW", Field: "ipv4 export", Reason: missingReason}},
+		},
+		{
+			name: "remove the last explicit policy on a chained eBGP peer",
+			config: `template bgp base {
+  local as 65000;
+}
+
+template bgp leaf from base {
+}
+
+protocol bgp P from leaf {
+  neighbor 10.0.0.2 as 65001;
+  ipv4 {
+    import none;
+    export all;
+  };
+}
+`,
+			draft:   channelDraftFor("P", configmap.ChannelDraft{Family: "ipv4", RemoveExport: true}),
+			blocked: []configmap.DraftBlocker{{Object: "peer P", Field: "ipv4 export", Reason: removalReason}},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			parsed, _ := parseConfigFiles(t, birdConf(test.config))
+
+			edits, err := configmap.ApplyDraft(parsed, test.draft)
+
+			refusal := &configmap.UpdateError{}
+			if !errors.As(err, &refusal) {
+				t.Fatalf("ApplyDraft = %v, %v; want a refusal", edits, err)
+			}
+			if edits != nil {
+				t.Errorf("ApplyDraft returned edits; want none: %v", edits)
+			}
+			if !reflect.DeepEqual(refusal.Blocked, test.blocked) {
+				t.Errorf("blocked = %v, want %v", refusal.Blocked, test.blocked)
+			}
+		})
+	}
+}
+
+func TestApplyDraftRemovesLocalEBGPPolicyWhenTemplateChainSuppliesOne(t *testing.T) {
+	const config = `template bgp base {
+  local as 65000;
+  ipv4 { export none; };
+}
+
+template bgp leaf from base {
+}
+
+protocol bgp P from leaf {
+  neighbor 10.0.0.2 as 65001;
+  ipv4 {
+    import none;
+    export all;
+  };
+}
+`
+	parsed, root := parseConfigFiles(t, birdConf(config))
+
+	got := applyDraft(t, parsed, root, channelDraftFor("P", configmap.ChannelDraft{Family: "ipv4", RemoveExport: true}))["bird.conf"]
+
+	want := with(config, "    import none;\n    export all;\n", "    import none;\n")
+	if got != want {
+		t.Errorf("bird.conf after the removal:\n%s\nwant:\n%s", got, want)
+	}
 }
 
 // The body states the channel each filter was rendered for. The names say nothing,
