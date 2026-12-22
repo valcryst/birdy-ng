@@ -337,7 +337,7 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /policies/functions/new", s.requireAuth(s.guardAdaptiveObjectPost(s.handleAdaptiveFunctionSave)))
 	s.mux.Handle("GET /policies/functions/new/builder", s.requireAuth(s.handleAdaptiveFunctionBuilder))
 	s.mux.Handle("POST /policies/functions/new/builder", s.requireAuth(s.guardAdaptiveObjectPost(s.handleAdaptiveFunctionBuilderSave)))
-	s.mux.Handle("POST /policies/functions/new/builder/preview", s.requireAuth(s.handleAdaptiveFunctionBuilderPreview))
+	s.mux.Handle("POST /policies/functions/new/builder/preview", s.requireAuth(s.adaptivePolicyEditPreview(true)))
 	s.mux.Handle("GET /policies/functions/{name}/edit", s.requireAuth(s.handleAdaptiveFunctionForm))
 	s.mux.Handle("POST /policies/functions/{name}/edit", s.requireAuth(s.guardAdaptiveObjectPost(s.handleAdaptiveFunctionSave)))
 	s.mux.Handle("POST /policies/functions/{name}/edit/preview", s.requireAuth(s.adaptivePolicyEditPreview(true)))

@@ -211,13 +211,15 @@ func TestAdaptiveFunctionRefusalsStageNothing(t *testing.T) {
 func TestAdaptiveFunctionRoutesAreAdaptiveOnly(t *testing.T) {
 	env := newTestEnv(t, false)
 
-	for _, path := range []string{"/policies/functions/new", "/policies/functions/pick/edit"} {
+	for _, path := range []string{"/policies/functions/new", functionBuilderPath, "/policies/functions/pick/edit"} {
 		if rec := env.do(t, "GET", path, nil); rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s outside Adaptive mode: code=%d, want 404", path, rec.Code)
 		}
 	}
-	if rec := env.do(t, "POST", "/policies/functions/pick/delete", url.Values{"draftView": {""}}); rec.Code != http.StatusConflict {
-		t.Errorf("POST delete outside Adaptive mode: code=%d, want 409", rec.Code)
+	for _, path := range []string{functionBuilderPath, "/policies/functions/pick/delete"} {
+		if rec := env.do(t, "POST", path, url.Values{"draftView": {""}}); rec.Code != http.StatusConflict {
+			t.Errorf("POST %s outside Adaptive mode: code=%d, want 409", path, rec.Code)
+		}
 	}
 }
 

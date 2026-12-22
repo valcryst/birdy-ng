@@ -320,16 +320,7 @@ func adaptiveFunctionChangeFromForm(r *http.Request, v *adaptiveFunctionFormView
 	shownBody := v.Body
 	if v.IsNew {
 		v.Body = configmap.TrimFilterBody(r.FormValue("body"))
-		v.Name = strings.TrimSpace(r.FormValue("name"))
-		if v.CloneFrom == "" {
-			v.File = strings.TrimSpace(r.FormValue("file"))
-		}
-		v.Signature = strings.TrimSpace(r.FormValue("signature"))
-		recordFieldProblem(v.Errs, "name", newFunctionNameProblem(v))
-		recordFieldProblem(v.Errs, "file", functionTargetFileProblem(v))
-		if v.Signature == "" {
-			v.Errs["signature"] = "A function needs its parameter list, at least ()."
-		}
+		v.readNewFunctionFields(r.FormValue("name"), r.FormValue("file"), r.FormValue("signature"))
 		v.Block = configmap.FunctionBlockText(v.Name, v.Signature, v.Body)
 	} else {
 		emptyBlock := configmap.FunctionBlockText(v.Name, v.Signature, "")
@@ -345,6 +336,19 @@ func adaptiveFunctionChangeFromForm(r *http.Request, v *adaptiveFunctionFormView
 	}
 	body := v.Body
 	return updateAdaptiveFunctionBody(v, body), false, true
+}
+
+func (v *adaptiveFunctionFormView) readNewFunctionFields(name, file, signature string) {
+	v.Name = strings.TrimSpace(name)
+	if v.CloneFrom == "" {
+		v.File = strings.TrimSpace(file)
+	}
+	v.Signature = strings.TrimSpace(signature)
+	recordFieldProblem(v.Errs, "name", newFunctionNameProblem(v))
+	recordFieldProblem(v.Errs, "file", functionTargetFileProblem(v))
+	if v.Signature == "" {
+		v.Errs["signature"] = "A function needs its parameter list, at least ()."
+	}
 }
 
 // newFunctionNameProblem checks what the updater does not: the shape of the name, the

@@ -45,17 +45,7 @@ type adaptiveBuilderPolicy struct {
 // refusal leaves every problem in Errs under its control, so a caller that only shows
 // the message still repeats all of them.
 func (v *adaptivePolicyBuilderView) structuredPolicyDraft(form url.Values) (configmap.Draft, error) {
-	return v.readStructuredPolicy(form, true)
-}
 
-// previewStructuredPolicy is the same read without the empty-policy refusal: an
-// operator typing a name has not chosen a rule yet, and a red control for it would
-// blame them for a form they are still filling in.
-func (v *adaptivePolicyBuilderView) previewStructuredPolicy(form url.Values) (configmap.Draft, error) {
-	return v.readStructuredPolicy(form, false)
-}
-
-func (v *adaptivePolicyBuilderView) readStructuredPolicy(form url.Values, staging bool) (configmap.Draft, error) {
 	v.Preview = ""
 	v.Errs = map[string]string{}
 	v.problems = nil
@@ -68,9 +58,6 @@ func (v *adaptivePolicyBuilderView) readStructuredPolicy(form url.Values, stagin
 		return configmap.Draft{}, err
 	}
 	if !adaptiveBuilderPolicySelects(policy) {
-		if !staging {
-			return configmap.Draft{}, nil
-		}
 		v.builderProblem("name", adaptiveBuilderEmptyProblem)
 		return configmap.Draft{}, v.builderRefusal()
 	}

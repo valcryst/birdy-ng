@@ -16,9 +16,14 @@ import (
 )
 
 type functionRules struct {
-	Digest  string
-	Body    functionRuleList
-	Bool    bool
+	Digest string
+	Body   functionRuleList
+	Bool   bool
+	functionRuleScope
+	Scope map[string]functionRuleScope `json:",omitempty"`
+}
+
+type functionRuleScope struct {
 	Tables  []string
 	Symbols []string
 }
@@ -58,6 +63,10 @@ func (e functionRules) postedBody(form url.Values, original string) (string, err
 	if form.Get("functionDigest") != e.Digest {
 		return "", errors.New("The function body changed. Reload the page before editing.")
 	}
+	return readFunctionBody(form, original)
+}
+
+func readFunctionBody(form url.Values, original string) (string, error) {
 	if !form.Has("functionBody") {
 		return "", errors.New("The function builder did not submit a body. Reload the page before editing.")
 	}
@@ -92,6 +101,27 @@ func (s *Server) loadFunctionRules(v *adaptivePolicyEditView, source adaptivePol
 	if !v.CanSave {
 		return
 	}
+	v.loadFunctionRuleBody()
+	if v.Rule == nil {
+		return
+	}
+	parsed := source.config.parsed
+	if !draftStagesNothing(source.pending) {
+		candidate, blockers, err := s.adaptiveEdits(parsed, source.pending)
+		if err == nil && len(blockers) == 0 {
+			parsed = &birdcfg.ParsedConfig{Files: candidate.parsed.Files, Root: candidate.parsed.Files[0]}
+		}
+	}
+	catalog := newFunctionRuleCatalog(parsed)
+	for _, f := range catalog.projection.Functions {
+		if f.Name == v.BlockName {
+			v.Rule.functionRuleScope = catalog.before(f.Span)
+			break
+		}
+	}
+}
+
+func (v *adaptivePolicyEditView) loadFunctionRuleBody() {
 	if v.block.Body != birdconf.MaskPasswords(v.block.Body) {
 		v.Notice = "This function contains masked values and cannot be edited in the builder."
 		return
@@ -101,43 +131,42 @@ func (s *Server) loadFunctionRules(v *adaptivePolicyEditView, source adaptivePol
 		v.Notice = "This function could not be opened in the builder. Use BIRD code to edit it."
 		return
 	}
-	e := &functionRules{Digest: functionBodyDigest(v.block.Body), Body: body}
 	signature, _ := (configmap.Function{Signature: v.block.Signature}).ParsedSignature()
-	e.Bool = signature.ReturnType == "bool"
-	parsed := source.config.parsed
-	if !draftStagesNothing(source.pending) {
-		candidate, blockers, err := s.adaptiveEdits(parsed, source.pending)
-		if err == nil && len(blockers) == 0 {
-			parsed = &birdcfg.ParsedConfig{Files: candidate.parsed.Files, Root: candidate.parsed.Files[0]}
+	v.Rule = &functionRules{Digest: functionBodyDigest(v.block.Body), Body: body, Bool: signature.ReturnType == "bool"}
+}
+
+type functionRuleCatalog struct {
+	projection *configmap.Projection
+	tables     []configmap.TableDeclaration
+	order      *readOrder
+}
+
+func newFunctionRuleCatalog(parsed *birdcfg.ParsedConfig) functionRuleCatalog {
+	return functionRuleCatalog{configmap.ProjectConfig(parsed), configmap.TableDeclarations(parsed), newReadOrder(parsed.Files)}
+}
+
+func (c functionRuleCatalog) before(span birdcfg.Span) (scope functionRuleScope) {
+	pos, ok := c.order.at(span)
+	if !ok {
+		return scope
+	}
+	for _, table := range c.tables {
+		if (table.Family == "roa4" || table.Family == "roa6") && c.order.before(table.Span, pos) {
+			scope.Tables = append(scope.Tables, table.Name)
 		}
 	}
-	projection := configmap.ProjectConfig(parsed)
-	order := newReadOrder(parsed.Files)
-	for _, function := range projection.Functions {
-		if function.Name != v.BlockName {
-			continue
+	for _, f := range c.projection.Functions {
+		if f.CallableBool() && c.order.before(f.Span, pos) {
+			scope.Symbols = append(scope.Symbols, f.Name+"()")
 		}
-		if pos, ok := order.at(function.Span); ok {
-			for _, table := range configmap.TableDeclarations(parsed) {
-				if (table.Family == "roa4" || table.Family == "roa6") && order.before(table.Span, pos) {
-					e.Tables = append(e.Tables, table.Name)
-				}
-			}
-			for _, f := range projection.Functions {
-				if f.CallableBool() && order.before(f.Span, pos) {
-					e.Symbols = append(e.Symbols, f.Name+"()")
-				}
-			}
-			for _, set := range projection.PrefixSets {
-				if order.before(set.Span, pos) {
-					e.Symbols = append(e.Symbols, "net ~ "+set.Name)
-				}
-			}
-		}
-		break
 	}
-	sort.Strings(e.Symbols)
-	v.Rule = e
+	for _, set := range c.projection.PrefixSets {
+		if c.order.before(set.Span, pos) {
+			scope.Symbols = append(scope.Symbols, "net ~ "+set.Name)
+		}
+	}
+	sort.Strings(scope.Symbols)
+	return scope
 }
 
 type functionRuleProjector struct {

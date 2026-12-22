@@ -27,7 +27,7 @@ func (s *Server) newFilterEditor(form adaptivePolicyFormView, raw, withScope boo
 		},
 		BlockName: "new", editPath: adaptiveFilterNewPath,
 	}
-	v.PreviewFile = v.filterFileLabel()
+	v.PreviewFile = v.targetFileLabel()
 	v.Preview = configmap.FilterBlockText("FILTER_NAME", newFilterDefaultBody)
 	if !v.CanSave {
 		v.Preview = ""
@@ -132,7 +132,7 @@ func (s *Server) newFilterScope(form adaptivePolicyFormView, effective []*birdcf
 	return string(encoded)
 }
 
-func (v adaptivePolicyEditView) filterFileLabel() string {
+func (v adaptivePolicyEditView) targetFileLabel() string {
 	if at := slices.IndexFunc(v.Files, func(f adaptivePolicyFile) bool { return f.Path == v.File }); at >= 0 {
 		return v.Files[at].Label
 	}
@@ -152,7 +152,7 @@ func (s *Server) handleAdaptiveFilterNew(w http.ResponseWriter, r *http.Request)
 
 func (v *adaptivePolicyEditView) readNewFilter(form url.Values, preview bool) configmap.PolicyDraft {
 	v.Name, v.File = strings.TrimSpace(form.Get("name")), strings.TrimSpace(form.Get("file"))
-	v.PreviewFile = v.filterFileLabel()
+	v.PreviewFile = v.targetFileLabel()
 	if v.Name != "" || !preview {
 		if problem := newFilterNameProblem(&v.adaptivePolicyFormView); problem != "" {
 			v.Errs["name"] = problem

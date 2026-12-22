@@ -36,15 +36,12 @@ type adaptivePolicyBuilderView struct {
 
 	// A list is empty when the config declares nothing the matching control could
 	// bind, which keeps a preset from naming a symbol that does not exist.
-	PrefixV4     []adaptivePolicyOption
-	PrefixV6     []adaptivePolicyOption
-	ASSets       []adaptivePolicyOption
-	ROATablesV4  []adaptivePolicyOption
-	ROATablesV6  []adaptivePolicyOption
-	Communities  []store.CommunityDef
-	Presets      []adaptivePolicyOption
-	Preset       string
-	PresetNotice string
+	PrefixV4    []adaptivePolicyOption
+	PrefixV6    []adaptivePolicyOption
+	ASSets      []adaptivePolicyOption
+	ROATablesV4 []adaptivePolicyOption
+	ROATablesV6 []adaptivePolicyOption
+	Communities []store.CommunityDef
 
 	// The controls of an import policy.
 	BogonV4      string
@@ -137,7 +134,9 @@ func populateAdaptivePolicyBuilder(v *adaptivePolicyBuilderView, source adaptive
 	}
 	v.IsNew = true
 	v.bindings = adaptivePolicyBuilderBindings(source.parsed, pending)
-	v.Direction = adaptivePolicyPresetDirection(v.Direction)
+	if v.Direction != store.DirExport {
+		v.Direction = store.DirImport
+	}
 	v.FamilyV4, v.FamilyV6 = true, true
 	v.Files, v.File = adaptivePolicyBuilderFiles(v.File, source)
 	v.Communities = v.bindings.communityDefs()
@@ -420,13 +419,6 @@ func adaptivePrefixEntryFamily(pattern string) (string, bool) {
 		return store.FamilyV4, true
 	}
 	return store.FamilyV6, true
-}
-
-func (v adaptivePolicyBuilderView) Title() string {
-	if v.Callable {
-		return "New function"
-	}
-	return "New " + v.Direction + " policy"
 }
 
 func (v adaptivePolicyBuilderView) objectKind() string {

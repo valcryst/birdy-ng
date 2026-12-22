@@ -1,7 +1,6 @@
 package web
 
 import (
-	"encoding/json"
 	"net/url"
 	"strings"
 	"testing"
@@ -118,30 +117,6 @@ func TestAdaptiveFunctionFormOffersBothWaysToCreate(t *testing.T) {
 	}
 }
 
-func TestAdaptiveFunctionBuilderPageSharesTheStructuredFormWithoutACheckbox(t *testing.T) {
-	env := policyEnv(t)
-	for _, query := range []string{"", "?direction=export", "?direction=import&preset=EXPORT_OWN"} {
-		rec := env.do(t, "GET", functionBuilderPath+query, nil)
-		if rec.Code != 200 {
-			t.Fatalf("builder%s answered %d", query, rec.Code)
-		}
-		page := rec.Body.String()
-		if control := adaptiveBuilderControlTag(page, "callable"); control != "" {
-			t.Errorf("builder%s shows a callable checkbox: %q", query, control)
-		}
-		for _, want := range []string{`name="name"`, `href="/policies/functions/new"`, subnavFunctions, "<h1>New function</h1>", `name="maxAsPathLen"`} {
-			if !strings.Contains(page, want) {
-				t.Errorf("builder%s lacks %q", query, want)
-			}
-		}
-		for _, banned := range []string{`name="direction"`, `name="announceEverything"`, `name="roleTag"`, "Direction", `class="badge">import`, `class="badge">export`, "New import", "New export", subnavFilters} {
-			if strings.Contains(page, banned) {
-				t.Errorf("builder%s still shows %q", query, banned)
-			}
-		}
-	}
-}
-
 func TestAdaptiveFunctionsPageOpensTheBuilderAndKeepsClone(t *testing.T) {
 	env := policyEnv(t)
 	page := env.do(t, "GET", "/policies?tab=functions", nil).Body.String()
@@ -151,83 +126,4 @@ func TestAdaptiveFunctionsPageOpensTheBuilderAndKeepsClone(t *testing.T) {
 	if strings.Contains(page, `href="/policies/functions/new">`) {
 		t.Error("Add function still opens the BIRD code form")
 	}
-}
-
-func TestAdaptiveFunctionBuilderStagesOnlyBoolFunctions(t *testing.T) {
-	env := policyEnv(t)
-	rec := postAdaptiveForm(t, env, functionBuilderPath, url.Values{
-		"policyBuilder": {"1"}, "name": {"LAB"}, "file": {peerFile(env)},
-		"familyV4": {"on"}, "familyV6": {"on"}, "maxAsPathLen": {"64"},
-	})
-	assertSeeOther(t, rec, "stage builder functions")
-	if got := rec.Header().Get("Location"); got != "/policies?tab=functions" {
-		t.Fatalf("redirect = %q, want the Functions tab", got)
-	}
-	changes := storedDraft(t, env).Changes
-	if len(changes.Policies) != 0 || len(changes.Functions) != 2 {
-		t.Fatalf("staged changes = %+v, want two functions and no filter", changes)
-	}
-	for _, function := range changes.Functions {
-		if function.Kind != configmap.ChangeCreate || function.Signature == nil || *function.Signature != "() -> bool" {
-			t.Errorf("staged function = %+v, want a create with () -> bool", function)
-		}
-	}
-}
-
-// A stale direction in the URL or the post must not select the export rule set.
-func TestAdaptiveFunctionBuilderIgnoresAStaleDirection(t *testing.T) {
-	env := policyEnv(t)
-	rec := postAdaptiveForm(t, env, functionBuilderPath+"?direction=export", url.Values{
-		"policyBuilder": {"1"}, "direction": {"export"}, "name": {"LAB"}, "file": {peerFile(env)},
-		"familyV4": {"on"}, "announceEverything": {"on"},
-	})
-	if rec.Code != 200 {
-		t.Fatalf("export rule answered %d, want the form back refusing it", rec.Code)
-	}
-	if draft, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
-		t.Errorf("a refused form stored a draft: %+v (ok %t, err %v)", draft, ok, err)
-	}
-	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
-	v.Callable = true
-	if _, err := v.structuredPolicyDraft(url.Values{
-		"direction": {"export"}, "name": {"LAB"}, "file": {v.File}, "familyV4": {"on"}, "announceEverything": {"on"},
-	}); err == nil || v.Errs["announceEverything"] != "AnnounceEverything is an export setting and has no place in an import policy." {
-		t.Errorf("announceEverything error = %q (err %v), want the import rule set to refuse it", v.Errs["announceEverything"], err)
-	}
-	rec = postAdaptiveForm(t, env, functionBuilderPath+"?direction=export", url.Values{
-		"policyBuilder": {"1"}, "direction": {"bogus"}, "name": {"LAB"}, "file": {peerFile(env)},
-		"familyV4": {"on"}, "maxAsPathLen": {"64"},
-	})
-	assertSeeOther(t, rec, "stage a function despite a stale direction")
-}
-
-func TestAdaptiveFunctionBuilderRefusesAnEmptyFunction(t *testing.T) {
-	env := policyEnv(t)
-	rec := postAdaptiveForm(t, env, functionBuilderPath, url.Values{
-		"policyBuilder": {"1"}, "name": {"LAB"}, "file": {peerFile(env)}, "familyV4": {"on"},
-	})
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "An empty policy cannot be saved.") {
-		t.Fatalf("empty function answered %d, want the form back with the refusal", rec.Code)
-	}
-	if draft, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
-		t.Errorf("a refused form stored a draft: %+v (ok %t, err %v)", draft, ok, err)
-	}
-}
-
-func TestAdaptiveFunctionBuilderPreviewShowsFunctions(t *testing.T) {
-	env := policyEnv(t)
-	rec := env.do(t, "POST", functionBuilderPath+"/preview", url.Values{
-		"policyBuilder": {"1"}, "name": {"LAB"}, "file": {peerFile(env)}, "familyV4": {"on"}, "maxAsPathLen": {"64"},
-	})
-	if rec.Code != 200 {
-		t.Fatalf("preview answered %d: %s", rec.Code, rec.Body.String())
-	}
-	var payload previewResp
-	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
-		t.Fatalf("preview is not JSON: %v", err)
-	}
-	if payload.Err != "" || !strings.Contains(payload.Preview, "function LAB_v4() -> bool {") || strings.Contains(payload.Preview, "filter ") {
-		t.Errorf("preview = %+v, want the function and no filter", payload)
-	}
-
 }

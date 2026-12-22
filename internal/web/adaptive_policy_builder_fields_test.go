@@ -1,8 +1,6 @@
 package web
 
 import (
-	"encoding/json"
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -419,90 +417,5 @@ func TestAdaptivePolicyBuilderRefusesInvalidBindings(t *testing.T) {
 				t.Errorf("a refused form previewed:\n%s", v.Preview)
 			}
 		})
-	}
-}
-
-// The live preview names the control a refusal belongs to, so the pane can stay a
-// pane instead of becoming the place field messages end up in.
-func TestAdaptiveFunctionBuilderPreviewNamesTheRefusedField(t *testing.T) {
-	env := policyEnv(t)
-	rec := env.do(t, "POST", functionBuilderPath+"/preview", url.Values{
-		"policyBuilder":  {"1"},
-		"name":           {"IMPORT_TAG"},
-		"matchCommunity": {"NO_SUCH_COMMUNITY"},
-	})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("preview answered %d: %s", rec.Code, rec.Body.String())
-	}
-	var payload struct {
-		Err    string            `json:"err"`
-		Fields map[string]string `json:"fields"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
-		t.Fatalf("preview is not JSON: %v", err)
-	}
-	if got := payload.Fields["matchCommunity"]; !strings.Contains(got, "NO_SUCH_COMMUNITY") {
-		t.Errorf("fields[matchCommunity] = %q, want the refusal for that control", got)
-	}
-	if payload.Err == "" {
-		t.Error("the joined error must stay for a browser still running the previous live-preview.js")
-	}
-}
-
-// A name alone is a form being filled in, not a mistake: the preview stays quiet and
-// only the save names the missing rule.
-func TestAdaptiveFunctionBuilderBlamesTheMissingRuleOnSaveOnly(t *testing.T) {
-	env := policyEnv(t)
-	form := url.Values{
-		"policyBuilder": {"1"},
-		"name":          {"LAB"},
-		"file":          {adaptiveFunctionBuilderSelectedFile(t, env)},
-		"familyV4":      {"on"},
-		"familyV6":      {"on"},
-	}
-	preview := env.do(t, "POST", functionBuilderPath+"/preview", form)
-	if preview.Code != http.StatusOK {
-		t.Fatalf("preview answered %d: %s", preview.Code, preview.Body.String())
-	}
-	var payload struct {
-		Err    string            `json:"err"`
-		Fields map[string]string `json:"fields"`
-	}
-	if err := json.Unmarshal(preview.Body.Bytes(), &payload); err != nil {
-		t.Fatalf("preview is not JSON: %v", err)
-	}
-	if payload.Err != "" || len(payload.Fields) != 0 {
-		t.Errorf("preview err = %q, fields = %v; want a quiet pane while the form is filled in",
-			payload.Err, payload.Fields)
-	}
-
-	rec := postAdaptiveForm(t, env, functionBuilderPath, form)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("save answered %d, want the form back: %s", rec.Code, rec.Body.String())
-	}
-	if page := rec.Body.String(); !strings.Contains(page, "An empty policy cannot be saved.") {
-		t.Error("staging a policy without a rule does not say why it was refused")
-	}
-}
-
-// One refusal, one place: the field it belongs to. The red banner is for problems
-// that have no control, such as a held draft.
-func TestAdaptiveFunctionBuilderShowsARefusalOnce(t *testing.T) {
-	env := policyEnv(t)
-	rec := postAdaptiveForm(t, env, functionBuilderPath, url.Values{
-		"policyBuilder":  {"1"},
-		"name":           {"IMPORT_TAG"},
-		"matchCommunity": {"NO_SUCH_COMMUNITY"},
-	})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("save answered %d: %s", rec.Code, rec.Body.String())
-	}
-	body := rec.Body.String()
-	const message = "The config has no community named NO_SUCH_COMMUNITY."
-	if got := strings.Count(body, message); got != 1 {
-		t.Errorf("the refusal appears %d times, want once under its field", got)
-	}
-	if strings.Contains(body, "card card-danger") {
-		t.Error("a refusal with a control under it belongs there, not in the page banner")
 	}
 }

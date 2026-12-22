@@ -14,21 +14,23 @@
 				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="{{.ListPath}}">{{if .Callable}}Functions{{else}}Filters{{end}}</a><span class="sep">/</span><span class="current mono">{{.BlockName}}</span></div>
 			</div>
 			<div class="page-header"><div><h1>{{.Title}}</h1>{{if .PendingCreate}}<div class="page-sub"><span class="badge badge-info">pending new {{if .Callable}}function{{else}}filter{{end}}</span> Saving updates the pending draft.</div>{{end}}</div></div>
-			<div class="setup-assistant policy-setup">{{template "adaptive-policy-edit-mode" .ModeSwitch}}</div>
+			<div class="setup-assistant policy-setup">{{if and .Callable .IsNew}}{{template "function-mode-switch" "builder"}}{{else}}{{template "adaptive-policy-edit-mode" .ModeSwitch}}{{end}}</div>
 			{{if .IsNew}}<p class="hint">Switching editors starts a fresh form.</p>{{else if not .Callable}}<p class="hint">Builder and BIRD code are separate views. Stage your edits before switching.</p>{{end}}
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 			{{if and .Err (or .IsNew (not .Errs)) (not (and .Filter .Filter.Error (eq .Err .Filter.Error)))}}<div class="card card-danger" role="alert"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}
 			{{if .Why}}<div class="card panel-warning"><div class="card-body">{{.Why}}</div></div>{{end}}
 			{{if .Notice}}<div class="card"><div class="card-body">{{.Notice}}</div></div>{{end}}
 			{{if .ShowForm}}
-			<form method="post" action="{{.FormAction}}" data-preview-url="{{.PreviewURL}}" data-preview-keep-code data-editor{{if .Rule}} data-preview-validation{{end}}{{if .FilterScope}} data-filter-scope="{{.FilterScope}}"{{end}}>
+			<form method="post" action="{{.FormAction}}" data-preview-url="{{.PreviewURL}}" data-preview-keep-code data-editor{{if .Rule}} data-preview-validation{{if and .IsNew .Name}} data-preview-initial{{end}}{{end}}{{if .FilterScope}} data-filter-scope="{{.FilterScope}}"{{end}}>
 				{{if not .IsNew}}<input type="hidden" name="policyBuilder" value="1">{{end}}
 				<input type="hidden" name="editMode" value="{{.BuilderMode}}">
 				<input type="hidden" name="draftView" value="{{.DraftView}}">
 			{{end}}
 			<div class="split split-chain-editor{{if .Rule}} function-flow-columns{{end}}">
 				<div>
-					{{if or .Filter (and .IsNew .CanSave)}}
+					{{if and .Callable .IsNew .ShowForm}}
+					{{template "adaptive-new-function-fields" .}}
+					{{else if or .Filter (and .IsNew .CanSave)}}
 					<div class="card">
 						<div class="card-body">
 							<div class="field filter-name-field">
@@ -58,7 +60,7 @@
 							{{if .Filter.Error}}<div class="field-error filter-rule-error" role="alert">{{.Filter.Error}}</div>{{end}}
 						</div>
 					</details>
-					{{else if and .IsNew .CanSave}}
+					{{else if and .IsNew (not .Callable) .CanSave}}
 					<div class="card">
 						<div class="card-body">
 							<div class="field">
@@ -86,7 +88,7 @@
 					{{end}}
 					{{end}}
 					<div class="form-actions">
-						{{if .ShowForm}}<button type="submit" class="btn btn-primary"{{if .Rule}} data-function-stage disabled{{end}}>{{if .IsNew}}Stage filter{{else}}Stage change{{end}}</button>{{end}}
+						{{if .ShowForm}}<button type="submit" class="btn btn-primary"{{if .Rule}} data-function-stage disabled{{end}}>{{if .IsNew}}Stage {{if .Callable}}function{{else}}filter{{end}}{{else}}Stage change{{end}}</button>{{end}}
 						<a class="btn" href="{{.ListPath}}">{{if .ShowForm}}Cancel{{else}}Back{{end}}</a>
 					</div>
 				</div>
@@ -94,7 +96,7 @@
 					{{if or .Preview (and .IsNew .ShowForm)}}
 					<div class="card sticky-preview">
 						<div class="card-header"><span class="card-title">BIRD code</span>{{if .ShowForm}}<span class="live-badge">live</span>{{end}}</div>
-						<div data-preview-body aria-live="polite">{{if .PreviewFile}}<div class="card-body"><span class="file-path mono">{{.PreviewFile}}</span></div>{{end}}{{if .Preview}}<pre class="code-block">{{.Preview}}</pre>{{end}}</div>
+						<div data-preview-body aria-live="polite">{{if .PreviewFile}}<div class="card-body"><span class="file-path mono">{{.PreviewFile}}</span></div>{{end}}{{if .Preview}}<pre class="code-block">{{.Preview}}</pre>{{else if and .IsNew .Callable}}<div class="card-body text-muted" data-preview-initial-hint>Enter a function name to see the BIRD code.</div>{{end}}</div>
 					</div>
 					{{end}}
 				</div>

@@ -1,6 +1,6 @@
 {{define "adaptive-function-rules"}}
 <div class="rules function-rules" data-function-rules="{{.Rule.JSON}}" data-function-name="{{.BlockName}}">
-	<input type="hidden" name="functionDigest" value="{{.Rule.Digest}}">
+	{{if not .IsNew}}<input type="hidden" name="functionDigest" value="{{.Rule.Digest}}">{{end}}
 	<input type="hidden" name="functionBody" disabled>
 	<template data-icon="up">{{template "chain-arrow-up"}}</template>
 	<template data-icon="down">{{template "chain-arrow-down"}}</template>
@@ -24,6 +24,36 @@
 			<button type="button" class="btn btn-primary" data-fn-apply>Apply</button>
 		</div>
 	</dialog>
-	<noscript><p class="hint">The builder requires JavaScript. Use BIRD code to edit this function.</p></noscript>
+	<noscript><p class="hint">The builder requires JavaScript. Use the BIRD code editor.</p></noscript>
 </div>
+{{end}}
+
+{{define "adaptive-new-function-fields"}}
+<section class="card" aria-labelledby="function-definition-title">
+	<div class="card-header"><h2 id="function-definition-title" class="card-title">Function definition</h2></div>
+	<div class="card-body">
+		<div class="field-row">
+			<div class="field">
+				<label for="function-name">Name</label>
+				<input id="function-name" name="name" type="text" class="mono" value="{{.Name}}" autocomplete="off" required{{if index .Errs "name"}} aria-invalid="true"{{end}}>
+				{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+			<div class="field">
+				<label for="function-signature">Signature</label>
+				<input id="function-signature" name="signature" type="text" class="mono" value="{{.Signature}}" autocomplete="off" spellcheck="false" required aria-describedby="function-signature-hint"{{if index .Errs "signature"}} aria-invalid="true"{{end}}>
+				<div id="function-signature-hint" class="hint">For example <code>(int x) -&gt; bool</code>.</div>
+				{{with index .Errs "signature"}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+		</div>
+		<div class="field">
+			<label for="function-file">File</label>
+			<select id="function-file" name="file" required aria-describedby="function-file-hint"{{if index .Errs "file"}} aria-invalid="true"{{end}}>
+				{{if not .PreviewFile}}<option value="" selected>Choose a file</option>{{end}}
+				{{range .Files}}<option value="{{.Path}}"{{if eq $.File .Path}} selected{{end}}>{{.Label}}</option>{{end}}
+			</select>
+			<div id="function-file-hint" class="hint">BIRD must read this function after the declarations it uses and before anything that calls it.</div>
+			{{with index .Errs "file"}}<div class="field-error">{{.}}</div>{{end}}
+		</div>
+	</div>
+</section>
 {{end}}

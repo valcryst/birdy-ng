@@ -158,14 +158,20 @@
     return select(text, [['', text], ...options], value, handler, attrs);
   }
   function suggestions(name, values) {
-    if (!values.length) return undefined;
     const id = 'fn-' + name;
     if (!document.getElementById(id)) {
       root.append(element('datalist', { id }, ...values.map(value => element('option', { value }))));
     }
     return id;
   }
-  const symbolList = suggestions('symbols', model.Symbols || []);
+  const file = form.elements.file;
+  const signature = form.elements.signature;
+  const scope = () => file ? model.Scope?.[file.value] || {} : model;
+  const symbolList = suggestions('symbols', scope().Symbols || []);
+  file?.addEventListener('change', () => {
+    const list = document.getElementById('fn-symbols');
+    if (list) list.replaceChildren(...(scope().Symbols || []).map(value => element('option', { value })));
+  });
   const routePrefix = [['net', 'Route prefix']];
   const pathOrigins = [['bgp_path.last', 'Last ASN'], ['bgp_path.last_nonaggregated', 'Last non-aggregated ASN']];
   const types = suggestions('types', ['int', 'bool', 'ip', 'prefix', 'pair', 'ec', 'lc', 'string', 'bgppath', 'clist', 'eclist', 'lclist']);
@@ -204,7 +210,8 @@
   function returnInput(f) {
     if (!f.Values?.length) return label('Return');
     const value = f.Values[0];
-    if (!model.Bool && !f.expression && value !== 'true' && value !== 'false') return valueInput(f, 0, 'Return expression', 'Return expression');
+    const bool = signature ? /\)\s*->\s*bool\b/.test(signature.value) : model.Bool;
+    if (!bool && !f.expression && value !== 'true' && value !== 'false') return valueInput(f, 0, 'Return expression', 'Return expression');
     const literal = value === 'true' || value === 'false';
     const expression = f.expression || (value && !literal);
     const menu = choice('Choose value', [['true', 'True'], ['false', 'False'], ['expr', 'Expression…']],
@@ -331,7 +338,7 @@
       redraw(`${k}-selector`);
     }, { 'data-focus': `${k}-selector` });
     if (f.Kind !== 'roa') return div('fn-fields fn-case-fields', picker, valueInput(f, 0, 'Selector expression', 'Value to match'));
-    const tables = (model.Tables || []).map(name => [name, name]);
+    const tables = (scope().Tables || []).map(name => [name, name]);
     const table = valueChoice(f, 0, 'ROA table', tables, 'Choose ROA table');
     const explicit = f.Values.length === 3;
     const args = select('RPKI operands', [['route', 'Current route'], ['explicit', 'Prefix and ASN']], explicit ? 'explicit' : 'route', val => {
@@ -435,13 +442,6 @@
   let selected = model.Body.Rows?.[0];
   let editor;
 
-  function openEditor(trigger, title, prepare) {
-    // Unbraced lists compare row identities to tell whether their original layout still applies.
-    const draft = structuredClone(model.Body);
-    const index = model.Body.Rows.indexOf(selected);
-    editor = { draft, row: draft.Rows[index], index, trigger };
-    editor.render = prepare(editor);
-    dialog.querySelector('h2').textContent = title;
   function placeEditor() {
     if (!dialog.open || !editor) return;
     const gap = 8;
@@ -458,9 +458,18 @@
   window.addEventListener('resize', placeEditor);
   window.addEventListener('scroll', placeEditor, true);
 
+  function openEditor(trigger, title, prepare) {
+    // Unbraced lists compare row identities to tell whether their original layout still applies.
+    const draft = structuredClone(model.Body);
+    const index = model.Body.Rows.indexOf(selected);
+    editor = { draft, row: draft.Rows[index], index, trigger };
+    editor.render = prepare(editor);
+    dialog.querySelector('h2').textContent = title;
     trigger.classList.add('is-editing');
     drawEditor();
+    trigger.focus({ preventScroll: true });
     dialog.showModal();
+    placeEditor();
     focusField();
     dialog.addEventListener('close', () => {
       if (!dialog.open || editor?.trigger !== trigger) trigger.classList.remove('is-editing');
@@ -469,9 +478,7 @@
   function focusField(focus, rowKey) {
     const target = focus && dialogFields.querySelector('[data-focus="' + focus + '"]:not(:disabled)');
     const row = rowKey && dialogFields.querySelector('[data-row="' + rowKey + '"]');
-    trigger.focus({ preventScroll: true });
     const group = rowKey && dialogFields.querySelector('[data-group-focus="' + rowKey + '"]');
-    placeEditor();
     (target || row?.querySelector('input, select, textarea, button:not(:disabled)') || group ||
       dialogFields.querySelector('input, select, textarea, button:not(:disabled)') || apply).focus();
   }
@@ -570,7 +577,9 @@
   }
   function chain() {
     const ordered = element('ol', { class: 'fn-sequence', 'aria-label': 'Function sequence' });
-    ordered.append(element('li', {}, node(root.dataset.functionName + '()', '', 'function', null, { class: 'fn-node fn-entry' })));
+    const name = signature ? form.elements.name.value.trim() : root.dataset.functionName;
+    const entry = node(name ? name + '()' : 'New function', '', 'function', null, { class: 'fn-node fn-entry' });
+    ordered.append(element('li', {}, entry));
     model.Body.Rows.forEach((row, i) => {
       const title = ruleTitle(row);
       const arrow = div('fn-chain-link', button('Insert rule before ' + title, 'add', event => addRule(i, event.currentTarget)));
@@ -593,7 +602,9 @@
     return band('Function', div('fn-sequence-track', ordered));
   }
   function band(title, ...children) {
-    return div('fn-band', element('h3', { class: 'fn-band-label' }, title), ...children);
+    const outline = svgElement('svg', { class: 'fn-band-outline', 'aria-hidden': 'true' });
+    outline.append(svgElement('rect'));
+    return div('fn-band', outline, element('h3', { class: 'fn-band-label' }, title), ...children);
   }
   function editIf(trigger, branch, add = false, focusActions = false) {
     const name = branch === 'Else' ? 'Else' : 'Body';

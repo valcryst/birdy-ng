@@ -43,8 +43,8 @@ type adaptivePolicyEditCase struct {
 
 func adaptivePolicyEditCases(file string) []adaptivePolicyEditCase {
 	functionForm := url.Values{
-		"policyBuilder": {"1"}, "direction": {"import"}, "name": {"EDIT_FN"}, "file": {file},
-		"familyV4": {"on"}, "maxAsPathLen": {"64"},
+		"editMode": {"rules"}, "name": {"EDIT_FN_v4"}, "file": {file},
+		"signature": {"() -> bool"}, "functionBody": {"if bgp_path.len > 64 then return false;\nreturn true;"},
 	}
 	return []adaptivePolicyEditCase{
 		{name: "import filter", block: "EDIT_IN", editPath: "/policies/EDIT_IN/edit", create: adaptiveFilterNewPath,

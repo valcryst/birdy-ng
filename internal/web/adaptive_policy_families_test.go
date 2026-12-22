@@ -1,7 +1,6 @@
 package web
 
 import (
-	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -144,88 +143,8 @@ func TestAdaptivePolicyBuilderRefusesARuleOfASwitchedOffFamily(t *testing.T) {
 	}
 }
 
-func TestAdaptiveFunctionBuilderChecksBothFamiliesByDefault(t *testing.T) {
-	env := policyEnv(t)
-	page := env.do(t, "GET", functionBuilderPath, nil).Body.String()
-	for _, field := range []string{"familyV4", "familyV6"} {
-		control := adaptiveBuilderControlTag(page, field)
-		if !strings.Contains(control, "checked") {
-			t.Errorf("%s is not checked by default: %s", field, control)
-		}
-	}
-}
-
-// The controls of an unchecked family are disabled, so the browser neither sends them
-// nor lets them be edited.
-func TestAdaptiveFunctionBuilderDisablesTheSwitchedOffFamily(t *testing.T) {
-	env := policyEnv(t)
-	rec := postAdaptiveForm(t, env, functionBuilderPath, url.Values{
-		"policyBuilder":  {"1"},
-		"name":           {"LAB"},
-		"familyV4":       {"on"},
-		"matchCommunity": {"NO_SUCH_COMMUNITY"},
-	})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("save answered %d, want the form back: %s", rec.Code, rec.Body.String())
-	}
-	page := rec.Body.String()
-	if !strings.Contains(page, "/static/live-preview.js") {
-		t.Error("the page does not load the script that keeps the controls in step with the checkboxes")
-	}
-	for _, field := range []string{"bogonV6", "minLenV6", "maxLenV6", "acceptOnlyV6", "roa6"} {
-		control := adaptiveBuilderControlTag(page, field)
-		if control == "" {
-			t.Errorf("the form does not render %s", field)
-			continue
-		}
-		if !strings.Contains(control, "disabled") {
-			t.Errorf("%s stays editable while IPv6 is off: %s", field, control)
-		}
-		if !strings.Contains(control, `data-family="v6"`) {
-			t.Errorf("%s does not name its family: %s", field, control)
-		}
-	}
-	for _, field := range []string{"bogonV4", "minLenV4", "maxAsPathLen"} {
-		control := adaptiveBuilderControlTag(page, field)
-		if control == "" || strings.Contains(control, "disabled") {
-			t.Errorf("%s is missing or disabled although the control is usable: %s", field, control)
-		}
-	}
-}
-
-// A refusal for a checked family that renders nothing must be visible in the page,
-// not only in the preview pane.
-func TestAdaptiveFunctionBuilderShowsTheCheckedFamilyRefusal(t *testing.T) {
-	env := policyEnv(t)
-	rec := postAdaptiveForm(t, env, functionBuilderPath, url.Values{
-		"policyBuilder": {"1"},
-		"name":          {"LAB"},
-		"file":          {adaptiveFunctionBuilderSelectedFile(t, env)},
-		"familyV4":      {"on"},
-		"familyV6":      {"on"},
-		"minLenV4":      {"8"},
-		"maxLenV4":      {"24"},
-	})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("save answered %d, want the form back: %s", rec.Code, rec.Body.String())
-	}
-	if page := rec.Body.String(); !strings.Contains(page, "IPv6 is checked, but no rule of this function applies to it.") {
-		t.Error("the returned page does not explain why the policy was refused")
-	}
-}
-
 // adaptiveBuilderControlTag returns the opening tag of the named control, so an
 // assertion reads the attributes in whatever order the template writes them.
 func adaptiveBuilderControlTag(page, field string) string {
 	return regexp.MustCompile(`<(?:input|select)[^>]*name="` + field + `"[^>]*>`).FindString(page)
-}
-
-func adaptiveFunctionBuilderSelectedFile(t *testing.T, env *testEnv) string {
-	t.Helper()
-	page := env.do(t, "GET", functionBuilderPath, nil).Body.String()
-	match := regexp.MustCompile(`<option value="([^"]+)"[^>]*selected`).FindStringSubmatch(page)
-	if match == nil {
-		t.Fatal("the builder page preselects no file")
-	}
-	return match[1]
 }

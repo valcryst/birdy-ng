@@ -20,30 +20,34 @@ type adaptivePolicyEditSource struct {
 
 type adaptivePolicyEditView struct {
 	adaptivePolicyBuilderView
-	BlockName     string
-	ExistingCode  string
-	PreviewFile   string
-	FamilyLabel   string
-	Structured    bool
-	PendingCreate bool
-	Rule          *functionRules
-	Filter        *adaptiveFilterEdit
-	FilterScope   string
-	Notice        string
-	editPath      string
-	block         adaptiveBuilderBlock
-	change        func(string, string) (configmap.Draft, adaptiveDraftMerge, func(int64) string)
+	BlockName      string
+	ExistingCode   string
+	PreviewFile    string
+	FamilyLabel    string
+	Structured     bool
+	PendingCreate  bool
+	Rule           *functionRules
+	Filter         *adaptiveFilterEdit
+	FilterScope    string
+	Notice         string
+	editPath       string
+	block          adaptiveBuilderBlock
+	functionCreate *adaptiveFunctionFormView
+	change         func(string, string) (configmap.Draft, adaptiveDraftMerge, func(int64) string)
 }
 
 func (v adaptivePolicyEditView) Title() string {
 	if v.IsNew {
+		if v.Callable {
+			return "New function"
+		}
 		return "New filter"
 	}
 	return "Edit " + v.BlockName
 }
 
 func (v adaptivePolicyEditView) ShowForm() bool {
-	return v.CanSave && (v.IsNew || v.BuilderMode() != "")
+	return v.CanSave && v.BuilderMode() != ""
 }
 
 func (v adaptivePolicyEditView) NameField() string {
@@ -74,7 +78,10 @@ type adaptivePolicyEditMode struct {
 }
 
 func (v adaptivePolicyEditView) BuilderMode() string {
-	if v.IsNew && v.Filter == nil {
+	if v.Rule != nil {
+		return "rules"
+	}
+	if v.IsNew && !v.Callable && v.Filter == nil {
 		return "code"
 	}
 	if v.Filter != nil {
@@ -82,9 +89,6 @@ func (v adaptivePolicyEditView) BuilderMode() string {
 	}
 	if v.Structured {
 		return "structured"
-	}
-	if v.Rule != nil {
-		return "rules"
 	}
 	return ""
 }
@@ -123,7 +127,7 @@ func (s *Server) filterEdit(v adaptivePolicyFormView) adaptivePolicyEditView {
 
 func (s *Server) functionEdit(v adaptiveFunctionFormView) adaptivePolicyEditView {
 	form := adaptivePolicyFormView{
-		Active: v.Active, Name: v.Name, File: v.File, Body: v.Body, ReadOnly: v.ReadOnly,
+		Active: v.Active, Name: v.Name, File: v.File, Files: v.Files, Body: v.Body, ReadOnly: v.ReadOnly, IsNew: v.IsNew,
 		Flash: v.Flash, Err: v.Err, Errs: v.Errs, Why: v.Why, CanSave: v.CanSave, DraftView: v.DraftView,
 		functionSources: v.functionSources,
 	}
@@ -133,6 +137,9 @@ func (s *Server) functionEdit(v adaptiveFunctionFormView) adaptivePolicyEditView
 		s.loadFunctionRules(&e, v.editSource)
 	}
 	e.PendingCreate = v.PendingCreate
+	if v.IsNew {
+		e.functionCreate = &v
+	}
 	e.change = func(body, _ string) (configmap.Draft, adaptiveDraftMerge, func(int64) string) {
 		change := updateAdaptiveFunctionBody(&v, body)
 		return configmap.Draft{Functions: []configmap.FunctionDraft{change}},
@@ -224,6 +231,10 @@ func (v *adaptivePolicyEditView) readPolicyEdit(form url.Values) (string, error)
 		return body, err
 	}
 	if v.Rule != nil {
+		if v.IsNew {
+			v.readNewFunction(form)
+			return readFunctionBody(form, "")
+		}
 		return v.Rule.postedBody(form, v.block.Body)
 	}
 	v.Errs, v.problems = map[string]string{}, nil
@@ -264,7 +275,7 @@ func (s *Server) stageAdaptivePolicyEdit(w http.ResponseWriter, r *http.Request,
 		s.renderAdaptivePolicyEdit(w, v)
 		return
 	}
-	if body == v.block.Body && !v.filterRenamed() {
+	if !v.IsNew && body == v.block.Body && !v.filterRenamed() {
 		s.flashRedirect(w, r, v.ListPath, "The form changed nothing on "+v.BlockName+"; nothing was saved.", false)
 		return
 	}
@@ -272,6 +283,10 @@ func (s *Server) stageAdaptivePolicyEdit(w http.ResponseWriter, r *http.Request,
 		if projected, err := projectFunctionRules(body); err == nil {
 			v.Rule.Body = projected
 		}
+	}
+	if len(v.Errs) != 0 {
+		s.renderAdaptivePolicyEdit(w, v)
+		return
 	}
 	change, merge, audit := v.change(body, v.FilterName)
 	staged, outcome, err := s.stagedConfigChange(change, merge, &shown)
@@ -298,7 +313,21 @@ func (s *Server) stageAdaptivePolicyEdit(w http.ResponseWriter, r *http.Request,
 		s.renderAdaptivePolicyEdit(w, v)
 		return
 	}
+	if v.IsNew {
+		s.flashRedirect(w, r, v.ListPath, fmt.Sprintf("Staged a new function %s (draft revision %d).", v.Name, outcome.Revision), false)
+		return
+	}
 	s.flashRedirect(w, r, v.ListPath, fmt.Sprintf("Staged a change to %s (draft revision %d).", v.BlockName, outcome.Revision), false)
+}
+
+func (v adaptivePolicyEditView) refusal() string {
+	if v.Err != "" {
+		return v.Err
+	}
+	if v.Why != "" {
+		return v.Why
+	}
+	return "Editing this " + v.blockKind() + " is read-only."
 }
 
 func (s *Server) adaptivePolicyEditPreview(callable bool) http.HandlerFunc {
@@ -319,7 +348,11 @@ func (s *Server) adaptivePolicyEditPreview(callable bool) http.HandlerFunc {
 			var form adaptiveFunctionFormView
 			form, err = s.adaptiveFunctionForm(r.PathValue("name"), "")
 			if err == nil {
-				v = s.functionEdit(form)
+				if form.IsNew {
+					v = s.newFunctionEditor(form, false)
+				} else {
+					v = s.functionEdit(form)
+				}
 			}
 		} else {
 			var form adaptivePolicyFormView
@@ -345,7 +378,11 @@ func (s *Server) adaptivePolicyEditPreview(callable bool) http.HandlerFunc {
 			writeJSON(w, previewResp{Err: err.Error(), Fields: v.Errs})
 			return
 		}
-		if body == v.block.Body && !v.filterRenamed() {
+		if len(v.Errs) != 0 {
+			writeJSON(w, previewResp{Err: "Check the marked fields.", Fields: v.Errs})
+			return
+		}
+		if !v.IsNew && body == v.block.Body && !v.filterRenamed() {
 			writeJSON(w, previewResp{Preview: v.ExistingCode, File: v.PreviewFile})
 			return
 		}
@@ -368,7 +405,7 @@ func (s *Server) adaptivePolicyEditPreview(callable bool) http.HandlerFunc {
 		}
 		files := staged.candidate.parsed.Files
 		if callable {
-			writeJSON(w, previewResp{Preview: functionCandidateBlock(files, v.BlockName)})
+			writeJSON(w, previewResp{Preview: functionCandidateBlock(files, v.Name), File: v.PreviewFile})
 			return
 		}
 		writeJSON(w, previewResp{Preview: filterCandidateBlock(files, v.FilterName), File: v.PreviewFile})
