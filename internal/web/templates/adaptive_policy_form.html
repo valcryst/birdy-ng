@@ -49,7 +49,7 @@
 			</div>
 			{{end}}
 
-			<form method="post" action="{{if .IsNew}}/policies/new{{else}}/policies/{{.Name}}/edit{{end}}" data-filter-form>
+			<form method="post" action="{{if .IsNew}}/policies/new{{else}}/policies/{{.Name}}/edit{{end}}" data-filter-form{{if .CanSave}} data-editor="header"{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			{{if and .IsNew .CloneFrom}}<input type="hidden" name="clone" value="{{.CloneFrom}}">{{end}}
 			<div class="split">

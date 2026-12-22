@@ -44,7 +44,7 @@
 			</div>
 			{{end}}
 
-			<form method="post" action="/peers/{{.Name}}/edit" data-peer-raw-body{{if .CanSave}} data-preview-url="/peers/{{.Name}}/edit/preview" data-preview-initial data-preview-keep-code{{end}}>
+			<form method="post" action="/peers/{{.Name}}/edit" data-peer-raw-body{{if .CanSave}} data-preview-url="/peers/{{.Name}}/edit/preview" data-preview-initial data-preview-keep-code data-editor="header"{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			<input type="hidden" name="rawEdited" value="{{if .Raw.Edited}}1{{end}}">
 			<div class="mode-grid" role="radiogroup" aria-label="Editing mode" style="margin:0 0 var(--space-3)">

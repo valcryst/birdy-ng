@@ -15,7 +15,7 @@
 			</div>
 			<div class="page-header"><h1>{{if .Clone}}Clone {{.Clone}}{{else if .IsNew}}New BGP template{{else}}Edit {{.Name}}{{end}}</h1></div>
 			{{if .Err}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}
-			<form method="post" action="{{if .IsNew}}/peers/templates/new{{else}}/peers/templates/{{.Name}}/edit{{end}}"{{if .Builder}} data-preview-url="{{if .IsNew}}/peers/templates/new/preview{{else}}/peers/templates/{{.Name}}/edit/preview{{end}}" data-preview-initial data-preview-keep-code data-bgp-template-builder{{end}}>
+			<form method="post" action="{{if .IsNew}}/peers/templates/new{{else}}/peers/templates/{{.Name}}/edit{{end}}"{{if .Builder}} data-preview-url="{{if .IsNew}}/peers/templates/new/preview{{else}}/peers/templates/{{.Name}}/edit/preview{{end}}" data-preview-initial data-preview-keep-code data-bgp-template-builder{{end}}{{if and (not .ReadOnly) .DraftView}} data-editor="header"{{end}}>
 				<input type="hidden" name="draftView" value="{{.DraftView}}">
 				{{if .Clone}}<input type="hidden" name="clone" value="{{.Clone}}">{{end}}
 				{{if .Builder}}{{template "bgp-template-builder" .}}{{else}}

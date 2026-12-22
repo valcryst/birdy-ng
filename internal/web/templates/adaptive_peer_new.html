@@ -42,7 +42,7 @@
 			</div>
 			{{end}}
 
-			<form method="post" action="/peers/new" data-peer-create data-peer-raw-body data-peer-raw-seed data-preview-url="/peers/new/preview" data-preview-keep-code>
+			<form method="post" action="/peers/new" data-peer-create data-peer-raw-body data-peer-raw-seed data-preview-url="/peers/new/preview" data-preview-keep-code{{if .CanSave}} data-editor="header"{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			<input type="hidden" name="rawEdited" value="{{if .Raw.Edited}}1{{end}}">
 			<div class="mode-grid" role="radiogroup" aria-label="Editing mode" style="margin:0 0 var(--space-3)">

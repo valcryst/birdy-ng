@@ -21,7 +21,7 @@
 			{{if .Why}}<div class="card panel-warning"><div class="card-body">{{.Why}}</div></div>{{end}}
 			{{if .Notice}}<div class="card"><div class="card-body">{{.Notice}}</div></div>{{end}}
 			{{if .ShowForm}}
-			<form method="post" action="{{.FormAction}}" data-preview-url="{{.PreviewURL}}" data-preview-keep-code data-editor{{if .Rule}} data-preview-validation{{if and .IsNew .Name}} data-preview-initial{{end}}{{end}}{{if .FilterScope}} data-filter-scope="{{.FilterScope}}"{{end}}>
+			<form method="post" action="{{.FormAction}}" data-preview-url="{{.PreviewURL}}" data-preview-keep-code data-editor="header"{{if .Rule}} data-preview-validation{{if and .IsNew .Name}} data-preview-initial{{end}}{{end}}{{if .FilterScope}} data-filter-scope="{{.FilterScope}}"{{end}}>
 				{{if not .IsNew}}<input type="hidden" name="policyBuilder" value="1">{{end}}
 				<input type="hidden" name="editMode" value="{{.BuilderMode}}">
 				<input type="hidden" name="draftView" value="{{.DraftView}}">

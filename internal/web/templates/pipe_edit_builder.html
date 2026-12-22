@@ -1,6 +1,6 @@
 {{define "pipe-edit-builder"}}
 {{$writable := and .CanWrite (ne .Config.Pending "pending removal")}}
-<form method="post" action="{{.Edit.URL}}" data-pipe-builder{{if .New}} data-pipe-create{{end}}{{if $writable}} data-preview-url="{{.Edit.URL}}/preview" data-preview-keep-code{{if .New}} data-preview-partial-rules{{end}}{{end}}>
+<form method="post" action="{{.Edit.URL}}" data-pipe-builder{{if .New}} data-pipe-create{{end}}{{if $writable}} data-editor="header" data-preview-url="{{.Edit.URL}}/preview" data-preview-keep-code{{if .New}} data-preview-partial-rules{{end}}{{end}}>
 	<input type="hidden" name="draftView" value="{{.DraftView}}">
 	{{if .Config.Pending}}<p><span class="badge badge-warning">{{.Config.Pending}}</span></p>{{end}}
 	{{if .Form.Problem}}<p class="hint">{{.Form.Problem}}</p>{{end}}
