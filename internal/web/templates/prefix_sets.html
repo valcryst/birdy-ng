@@ -31,12 +31,12 @@
 				<div class="card-header"><span class="card-title">Prefix sets</span></div>
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Declared at</th><th class="num">Prefixes</th></tr></thead>
+					<thead><tr><th>Name</th><th class="num">Prefixes</th></tr></thead>
 					<tbody data-search-target>
 						{{range .Sets}}
-						<tr><td class="mono">{{.Name}}</td><td class="mono">{{.Where}}</td><td class="num mono">{{.Entries}}</td></tr>
+						<tr><td class="mono">{{.Name}}</td><td class="num mono">{{.Entries}}</td></tr>
 						{{else}}
-						<tr><td colspan="3" class="empty">No prefix sets in the config files.</td></tr>
+						<tr><td colspan="2" class="empty">No prefix sets in the config files.</td></tr>
 						{{end}}
 					</tbody>
 				</table>

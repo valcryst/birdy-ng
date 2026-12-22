@@ -41,6 +41,9 @@ func TestAdaptiveASSetEditStagesTheListAndKeepsOtherPendingChanges(t *testing.T)
 	if row := tableRowNaming(t, page, "CUSTOMER_AS"); !strings.Contains(row, `<td class="num mono">2</td>`) {
 		t.Fatalf("the row does not count the two members: %s", row)
 	}
+	if strings.Contains(page, "Declared at") {
+		t.Fatal("the list should not show where an AS set is declared")
+	}
 
 	assertSeeOther(t, postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
 		"neighbor": {"10.77.3.9"}, "remoteAS": {"702"},
@@ -70,6 +73,9 @@ func TestAdaptiveASSetEditStagesTheListAndKeepsOtherPendingChanges(t *testing.T)
 	form := env.do(t, "GET", "/library/as-sets/CUSTOMER_AS/edit", nil).Body.String()
 	if !strings.Contains(form, "64502..64510") {
 		t.Error("the form does not show the staged members")
+	}
+	if strings.Contains(form, "Declared at") {
+		t.Error("the form should not show where the AS set is declared")
 	}
 	if rec := postAdaptiveForm(t, env, "/library/as-sets/CUSTOMER_AS/edit", url.Values{
 		"entries": {"64500\n64502..64510"},

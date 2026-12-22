@@ -17,10 +17,7 @@
 			<div class="page-header">
 				<div>
 					<h1>{{if .IsNew}}Add prefix set{{else}}Edit {{.Name}}{{end}}</h1>
-					<div class="page-sub">
-						{{if .Where}}Declared at <span class="mono">{{.Where}}</span>. {{end}}
-						{{if .IsNew}}A new set goes in front of the first statement of the entry file.{{end}}
-					</div>
+					{{if .IsNew}}<div class="page-sub">A new set goes in front of the first statement of the entry file.</div>{{end}}
 				</div>
 			</div>
 

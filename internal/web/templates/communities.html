@@ -31,12 +31,12 @@
 				<div class="card-header"><span class="card-title">Communities</span></div>
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Community</th><th>Declared at</th></tr></thead>
+					<thead><tr><th>Name</th><th>Community</th></tr></thead>
 					<tbody data-search-target>
 						{{range .Communities}}
-						<tr><td class="mono">{{.Name}}</td><td class="mono">{{.Value}}</td><td class="mono">{{.Where}}</td></tr>
+						<tr><td class="mono">{{.Name}}</td><td class="mono">{{.Value}}</td></tr>
 						{{else}}
-						<tr><td colspan="3" class="empty">No communities in the config files.</td></tr>
+						<tr><td colspan="2" class="empty">No communities in the config files.</td></tr>
 						{{end}}
 					</tbody>
 				</table>

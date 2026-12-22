@@ -50,7 +50,7 @@
 				{{if not .Err}}
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Declared at</th><th class="num">Prefixes</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Name</th><th class="num">Prefixes</th><th class="num">Actions</th></tr></thead>
 					<tbody data-search-target>
 						{{range .Sets}}
 						<tr>
@@ -59,7 +59,6 @@
 								{{if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this prefix set">pending removal</span></div>
 								{{else if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this prefix set">pending edit</span></div>{{end}}
 							</td>
-							<td class="mono">{{.Where}}</td>
 							<td class="num mono">{{.Entries}}</td>
 							<td class="row-actions">
 								{{if $.CanEdit}}
@@ -72,7 +71,7 @@
 							</td>
 						</tr>
 						{{else}}
-						<tr><td colspan="4" class="empty">No <span class="mono">define</span> of the config files is a list of prefixes.</td></tr>
+						<tr><td colspan="3" class="empty">No <span class="mono">define</span> of the config files is a list of prefixes.</td></tr>
 						{{end}}
 					</tbody>
 				</table>

@@ -18,7 +18,6 @@
 				<div>
 					<h1>{{if .IsNew}}Add AS set{{else}}Edit {{.Name}}{{end}}</h1>
 					<div class="page-sub">
-						{{if .Where}}Declared at <span class="mono">{{.Where}}</span>. {{end}}
 						{{if .IsNew}}A new set goes in front of the first statement of the entry file.{{end}}
 						An IRR AS-SET name, a description and auto-refresh belong to birdy's model; a define in your files carries members only, so the form does not offer them.
 					</div>

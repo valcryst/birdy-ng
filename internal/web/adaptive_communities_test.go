@@ -40,6 +40,9 @@ func TestAdaptiveCommunityEditStagesTheTupleAndKeepsOtherPendingChanges(t *testi
 	if row := tableRowNaming(t, page, "TRANSIT_ONLY"); !strings.Contains(row, "(65000, 666)") {
 		t.Errorf("the row does not show the tuple: %s", row)
 	}
+	if strings.Contains(page, "Declared at") {
+		t.Fatal("the list should not show where a community is declared")
+	}
 	// The native library and a define that lists several communities must not appear.
 	for _, unwanted := range []string{"TAG_LIST", "GRACEFUL_SHUTDOWN", "BLACKHOLE"} {
 		if strings.Contains(page, unwanted) {
@@ -80,6 +83,9 @@ func TestAdaptiveCommunityEditStagesTheTupleAndKeepsOtherPendingChanges(t *testi
 	form := env.do(t, "GET", "/library/communities/TRANSIT_ONLY/edit", nil).Body.String()
 	if !strings.Contains(form, "(65000, 667)") {
 		t.Error("the form does not show the staged value")
+	}
+	if strings.Contains(form, "Declared at") {
+		t.Error("the form should not show where the community is declared")
 	}
 	if rec := postAdaptiveForm(t, env, "/library/communities/TRANSIT_ONLY/edit", url.Values{
 		"value": {"(65000, 667)"},

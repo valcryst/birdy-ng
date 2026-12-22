@@ -54,7 +54,7 @@
 				{{if not .Err}}
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Community</th><th>Declared at</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Name</th><th>Community</th><th class="num">Actions</th></tr></thead>
 					<tbody data-search-target>
 						{{range .Communities}}
 						<tr>
@@ -64,7 +64,6 @@
 								{{else if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this community">pending edit</span></div>{{end}}
 							</td>
 							<td class="mono">{{.Value}}</td>
-							<td class="mono">{{.Where}}</td>
 							<td class="row-actions">
 								{{if $.CanEdit}}
 								<a class="icon-action a-primary" href="/library/communities/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
@@ -76,7 +75,7 @@
 							</td>
 						</tr>
 						{{else}}
-						<tr><td colspan="4" class="empty">No <span class="mono">define</span> of the config files holds a single community tuple.</td></tr>
+						<tr><td colspan="3" class="empty">No <span class="mono">define</span> of the config files holds a single community tuple.</td></tr>
 						{{end}}
 					</tbody>
 				</table>

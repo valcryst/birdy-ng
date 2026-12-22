@@ -25,6 +25,9 @@ func TestAdaptivePeerSourceAddressChangesTheLocalTokenInPlace(t *testing.T) {
 	if want := `id="sourceAddress" name="sourceAddress" class="mono" value="10.77.3.1" autocomplete="off">`; !strings.Contains(page, want) {
 		t.Errorf("the form should contain %q", want)
 	}
+	if strings.Contains(page, "verizon.conf:") {
+		t.Error("the form should not show where a statement is declared")
+	}
 
 	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.3"}, "sourceAddress": {"10.77.3.1"}})
 	assertNothingSaved(t, env, rec, "the unchanged source address")

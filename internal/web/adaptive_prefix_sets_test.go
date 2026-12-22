@@ -39,6 +39,9 @@ func TestAdaptivePrefixSetEditStagesTheListAndKeepsOtherPendingChanges(t *testin
 	if row := tableRowNaming(t, page, "ANNOUNCE_V4"); !strings.Contains(row, `<td class="num mono">2</td>`) {
 		t.Fatalf("the row does not count the two entries: %s", row)
 	}
+	if strings.Contains(page, "Declared at") {
+		t.Fatal("the list should not show where a prefix set is declared")
+	}
 
 	assertSeeOther(t, postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
 		"neighbor": {"10.77.3.9"}, "remoteAS": {"702"},
@@ -69,6 +72,9 @@ func TestAdaptivePrefixSetEditStagesTheListAndKeepsOtherPendingChanges(t *testin
 	form := env.do(t, "GET", "/library/prefix-sets/ANNOUNCE_V4/edit", nil).Body.String()
 	if !strings.Contains(form, "203.0.113.0/24&#43;") {
 		t.Error("the form does not show the staged entries")
+	}
+	if strings.Contains(form, "Declared at") {
+		t.Error("the form should not show where the prefix set is declared")
 	}
 	if rec := postAdaptiveForm(t, env, "/library/prefix-sets/ANNOUNCE_V4/edit", url.Values{
 		"entries": {"192.0.2.0/24\n203.0.113.0/24+"},

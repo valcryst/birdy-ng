@@ -36,8 +36,6 @@ func TestAdaptivePeerCloneStagesACopyOfTheBlockFromTheRowAction(t *testing.T) {
 		`id="name" name="name"`,
 		`id="neighbor" name="neighbor"`,
 		`Inherits from template <span class="mono">verizon</span>.`,
-		`Declared at <span class="mono">`,
-		`verizon.conf:12:1</span>`,
 	} {
 		if !strings.Contains(form, want) {
 			t.Errorf("the clone page should contain %q", want)
@@ -45,6 +43,9 @@ func TestAdaptivePeerCloneStagesACopyOfTheBlockFromTheRowAction(t *testing.T) {
 	}
 	if strings.Contains(form, "old-secret") {
 		t.Error("the clone page shows the source's password")
+	}
+	if strings.Contains(form, "Declared at") || strings.Contains(form, "verizon.conf:12:1") {
+		t.Error("the clone page shows where the source block is declared")
 	}
 
 	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/clone", url.Values{

@@ -17,10 +17,7 @@
 			<div class="page-header">
 				<div>
 					<h1 class="mono">Clone {{.Source}}</h1>
-					<div class="page-sub">
-						{{if .Template}}Inherits from template <span class="mono">{{.Template}}</span>. {{end}}
-						{{if .Where}}Declared at <span class="mono">{{.Where}}</span>. {{end}}
-					</div>
+					{{if .Template}}<div class="page-sub">Inherits from template <span class="mono">{{.Template}}</span>.</div>{{end}}
 				</div>
 			</div>
 
