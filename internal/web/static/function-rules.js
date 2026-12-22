@@ -640,7 +640,8 @@
     const grid = div('fn-path-grid');
     grid.style.setProperty('--fn-branches', branches.length);
     ['Match', 'Actions', 'Return'].forEach((name, i) => {
-      const background = div('fn-band fn-grid-band', element('h3', { class: 'fn-band-label' }, i === 0 ? heading : name));
+      const background = band(i === 0 ? heading : name);
+      background.classList.add('fn-grid-band');
       background.style.gridRow = String(i + 1);
       grid.append(background);
     });
@@ -775,9 +776,9 @@
       const radius = Math.max(0, Math.min(5, Math.abs(shift) / 2, bend - from.y, to.y - bend));
       const dx = Math.sign(shift) * radius;
       const route = shift ? `V${bend - radius} Q${from.x} ${bend} ${from.x + dx} ${bend} H${to.x - dx} Q${to.x} ${bend} ${to.x} ${bend + radius}` : '';
-      stroke(`M${from.x} ${from.y} ${route} V${to.y}`, dashed);
-      wires.append(svgElement('path', { d: `M${to.x - 4} ${to.y - 5} L${to.x} ${to.y} l4 -5`,
-        class: dashed ? 'fn-wire-head fn-wire-muted' : 'fn-wire-head' }));
+      stroke(`M${from.x} ${from.y} ${route} V${to.y - 2}`, dashed);
+      wires.append(svgElement('polygon', { points: `${to.x - 4},${to.y - 6} ${to.x + 4},${to.y - 6} ${to.x},${to.y}`,
+        class: dashed ? 'fn-wire-head fn-wire-head-muted' : 'fn-wire-head' }));
     }
     wires.replaceChildren();
     if (active && first) {
@@ -902,7 +903,14 @@
   drawFlow();
   commitBody(false);
   output.disabled = false;
-  stage.disabled = false;
+  stage.disabled = Boolean(signature);
+  if (signature) form.elements.name.addEventListener('input', () => {
+    const entry = content.querySelector('.fn-entry .fn-node-title');
+    const name = form.elements.name.value.trim();
+    entry.title = entry.textContent = name ? name + '()' : 'New function';
+    fittedWidths.delete(content.querySelector('.fn-sequence'));
+    scheduleWires();
+  });
   form.addEventListener('preview:validity', event => {
     form.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = !event.detail; });
   });

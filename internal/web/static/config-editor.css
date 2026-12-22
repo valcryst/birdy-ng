@@ -355,9 +355,15 @@
 	--fn-band-gutter: 4.65rem;
 	--fn-action-width: 13.4rem;
 }
+.function-flow-card > .card-body {
+	background-color: var(--well);
+	background-image: radial-gradient(color-mix(in srgb, var(--border) 75%, transparent) 1px, transparent 1.2px);
+	background-size: 20px 20px;
+}
 [data-function-content] { position: relative; }
 .fn-wires {
 	position: absolute;
+	z-index: 1;
 	inset: 0;
 	width: 100%;
 	height: 100%;
@@ -366,20 +372,40 @@
 .fn-wires path {
 	fill: none;
 	stroke: var(--fn-rail);
-	stroke-width: 1.5;
+	stroke-width: 1.8;
 	stroke-linecap: round;
 	stroke-linejoin: round;
 }
 .fn-wires .fn-wire-muted { stroke: var(--secondary-deep); stroke-dasharray: 4 4; }
-.fn-wires .fn-wire-head { stroke-dasharray: none; }
+.fn-wire-head { fill: var(--fn-rail); }
+.fn-wire-head-muted { fill: var(--secondary-deep); }
 .fn-wires circle { fill: var(--fn-rail); }
 .fn-band {
+	position: relative;
 	min-width: 0;
 	min-height: var(--fn-band-height);
-	border: 1px dashed var(--fn-line);
-	border-radius: 10px;
-	padding: 0.6rem 0.75rem;
-	background: var(--surface);
+	border-radius: 14px;
+	padding: calc(0.6rem + 1px) calc(0.75rem + 1px);
+	background: color-mix(in srgb, var(--surface) 72%, transparent);
+}
+.fn-band-outline {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+.fn-band-outline rect {
+	x: 1px;
+	y: 1px;
+	width: calc(100% - 2px);
+	height: calc(100% - 2px);
+	rx: 13px;
+	fill: none;
+	stroke: color-mix(in srgb, var(--info) 20%, var(--border));
+	stroke-width: 1.5;
+	stroke-dasharray: 7 6;
+	stroke-linecap: round;
 }
 .fn-band:not(.fn-grid-band) {
 	height: var(--fn-band-height);
@@ -403,20 +429,19 @@
 .fn-chain-link::before {
 	content: '';
 	position: absolute;
-	inset-inline: 0.1rem 0.2rem;
-	border-top: 1px solid var(--text-muted);
+	inset-inline: 0 0.38rem;
+	border-top: 1.5px solid var(--text-muted);
 }
 .fn-chain-link::after {
 	content: '';
 	position: absolute;
-	inset-inline-end: 0.2rem;
-	width: 0.38rem;
-	height: 0.38rem;
-	border: solid var(--text-muted);
-	border-width: 1px 1px 0 0;
-	transform: rotate(45deg);
+	inset-inline-end: 0;
+	width: 0.4rem;
+	height: 0.48rem;
+	background: var(--text-muted);
+	clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
-.fn-chain-link > .icon-action { position: relative; z-index: 1; }
+.fn-chain-link > .icon-action { position: relative; z-index: 2; }
 .fn-node > svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .fn-node {
 	display: flex;
@@ -510,7 +535,7 @@ button.fn-node:hover { border-color: var(--primary); background: color-mix(in sr
 	border-color: color-mix(in srgb, var(--fn-branch-color) 45%, var(--border));
 	background: color-mix(in srgb, var(--fn-branch-color) 8%, var(--surface));
 }
-.fn-path-add { position: absolute; inset-block-end: -0.75rem; z-index: 1; }
+.fn-path-add { position: absolute; inset-block-end: -0.75rem; z-index: 2; }
 .fn-path-cell > .fn-node { overflow-wrap: anywhere; }
 .fn-path-cell > .fn-continuation { border-style: dashed; background: var(--surface); }
 .fn-case-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: calc(-1 * var(--fn-band-gap) + 0.5rem); }
@@ -542,7 +567,7 @@ button.fn-node:hover { border-color: var(--primary); background: color-mix(in sr
 	.function-rules { --fn-band-gutter: 4.25rem; }
 	.fn-band:not(.fn-grid-band) { grid-template-columns: var(--fn-band-gutter) minmax(0, 1fr) auto; }
 	.fn-path-grid { grid-template-columns: var(--fn-band-gutter) repeat(var(--fn-branches), minmax(calc(var(--fn-action-width) + 0.5rem), 1fr)) 0.25rem; }
-	.fn-band { padding-inline: 0.55rem; }
+	.fn-band { padding-inline: calc(0.55rem + 1px); }
 	.fn-path-cell { padding-inline: 0.25rem; }
 	.fn-path-cell .fn-node { gap: 0.35rem; padding-inline: 0.4rem; }
 }
