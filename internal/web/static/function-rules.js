@@ -439,19 +439,39 @@
     // Unbraced lists compare row identities to tell whether their original layout still applies.
     const draft = structuredClone(model.Body);
     const index = model.Body.Rows.indexOf(selected);
-    editor = { draft, row: draft.Rows[index], index };
+    editor = { draft, row: draft.Rows[index], index, trigger };
     editor.render = prepare(editor);
     dialog.querySelector('h2').textContent = title;
+  function placeEditor() {
+    if (!dialog.open || !editor) return;
+    const gap = 8;
+    const { clientWidth: width, clientHeight: height } = document.documentElement;
+    const anchor = editor.trigger.getBoundingClientRect();
+    const { width: panelWidth, height: panelHeight } = dialog.getBoundingClientRect();
+    const below = height - anchor.bottom - 2 * gap;
+    const above = anchor.top - 2 * gap;
+    const y = panelHeight <= below || below >= above ? anchor.bottom + gap : anchor.top - gap - panelHeight;
+    dialog.style.left = Math.max(gap, Math.min(anchor.left, width - gap - panelWidth)) + 'px';
+    dialog.style.top = Math.max(gap, Math.min(y, height - gap - panelHeight)) + 'px';
+  }
+  new ResizeObserver(placeEditor).observe(dialog);
+  window.addEventListener('resize', placeEditor);
+  window.addEventListener('scroll', placeEditor, true);
+
     trigger.classList.add('is-editing');
     drawEditor();
     dialog.showModal();
     focusField();
-    dialog.addEventListener('close', () => trigger.classList.remove('is-editing'), { once: true });
+    dialog.addEventListener('close', () => {
+      if (!dialog.open || editor?.trigger !== trigger) trigger.classList.remove('is-editing');
+    }, { once: true });
   }
   function focusField(focus, rowKey) {
     const target = focus && dialogFields.querySelector('[data-focus="' + focus + '"]:not(:disabled)');
     const row = rowKey && dialogFields.querySelector('[data-row="' + rowKey + '"]');
+    trigger.focus({ preventScroll: true });
     const group = rowKey && dialogFields.querySelector('[data-group-focus="' + rowKey + '"]');
+    placeEditor();
     (target || row?.querySelector('input, select, textarea, button:not(:disabled)') || group ||
       dialogFields.querySelector('input, select, textarea, button:not(:disabled)') || apply).focus();
   }
@@ -468,7 +488,20 @@
   dialog.addEventListener('keydown', event => {
     if (event.key === 'Enter' && event.target.matches('input:not([list])')) event.preventDefault();
   });
-  dialog.addEventListener('close', () => { editor = undefined; });
+  if (!('closedBy' in dialog)) {
+    let startedOutside = false;
+    function outside(event) {
+      const { left, right, top, bottom } = dialog.getBoundingClientRect();
+      return event.target === dialog && (event.clientX < left || event.clientX >= right ||
+        event.clientY < top || event.clientY >= bottom);
+    }
+    dialog.addEventListener('pointerdown', event => { startedOutside = outside(event); });
+    dialog.addEventListener('click', event => {
+      if (startedOutside && outside(event)) dialog.close();
+      startedOutside = false;
+    });
+  }
+  dialog.addEventListener('close', () => { if (!dialog.open) editor = undefined; });
   dialog.querySelectorAll('[data-fn-close], [data-fn-cancel]').forEach(btn => btn.addEventListener('click', () => dialog.close()));
   apply.addEventListener('click', () => {
     const missing = dialogFields.querySelector(':invalid');

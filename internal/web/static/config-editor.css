@@ -542,9 +542,9 @@ button.fn-node:hover { border-color: var(--primary); background: color-mix(in sr
 .fn-empty { margin: 0.75rem 0 0; }
 .fn-dialog {
 	position: fixed;
-	inset: auto 1.5rem 2rem auto;
-	width: min(42rem, calc(100vw - 3rem));
-	max-height: 80dvh;
+	inset: 0 auto auto 0;
+	width: min(42rem, calc(100% - 1rem));
+	max-height: min(80dvh, calc(100% - 1rem));
 	margin: 0;
 	padding: 0;
 	color: var(--text);
@@ -572,7 +572,7 @@ button.fn-node:hover { border-color: var(--primary); background: color-mix(in sr
 	.fn-path-cell .fn-node { gap: 0.35rem; padding-inline: 0.4rem; }
 }
 @media (max-width: 600px) {
-	.fn-dialog { inset: auto 0.5rem 0.5rem; width: calc(100vw - 1rem); max-height: 85dvh; }
+	.fn-dialog { max-height: min(85dvh, calc(100% - 1rem)); }
 }
 .preview-note { color: var(--text-muted); }
 
