@@ -1,5 +1,5 @@
 {{define "adaptive-function-rules"}}
-<div class="rules function-rules" data-function-rules="{{.Rule.JSON}}" data-function-name="{{.BlockName}}">
+<div class="rules function-rules" data-function-rules="{{.Rule.JSON}}" data-function-name="{{.BlockName}}"{{if not .Callable}} data-filter-rules{{end}}>
 	{{if not .IsNew}}<input type="hidden" name="functionDigest" value="{{.Rule.Digest}}">{{end}}
 	<input type="hidden" name="functionBody" disabled>
 	<template data-icon="up">{{template "chain-arrow-up"}}</template>

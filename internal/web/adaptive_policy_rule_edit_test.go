@@ -97,15 +97,15 @@ func TestFunctionBuilderRefusesMissingAndStalePost(t *testing.T) {
 	const original = "  return true;\r\n  # keep line endings"
 	edit := functionRules{Digest: functionBodyDigest(original)}
 	form := url.Values{"functionBody": {strings.ReplaceAll(original, "\r\n", "\n")}}
-	if _, err := edit.postedBody(form, original); err == nil {
+	if _, err := edit.postedBody(form, original, "function"); err == nil {
 		t.Fatal("accepted missing digest")
 	}
 	form.Set("functionDigest", edit.Digest)
-	if got, err := edit.postedBody(form, original); err != nil || got != original {
+	if got, err := edit.postedBody(form, original, "function"); err != nil || got != original {
 		t.Fatalf("unchanged body = %q, err = %v", got, err)
 	}
 	form.Del("functionBody")
-	if _, err := edit.postedBody(form, original); err == nil {
+	if _, err := edit.postedBody(form, original, "function"); err == nil {
 		t.Fatal("accepted missing body")
 	}
 }

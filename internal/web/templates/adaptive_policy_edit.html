@@ -30,7 +30,7 @@
 				<div>
 					{{if and .Callable .IsNew .ShowForm}}
 					{{template "adaptive-new-function-fields" .}}
-					{{else if or .Filter (and .IsNew .CanSave)}}
+					{{else if or .Filter (and .Rule (not .Callable)) (and .IsNew .CanSave)}}
 					<div class="card">
 						<div class="card-body">
 							<div class="field filter-name-field">
@@ -76,7 +76,7 @@
 					{{else if .Rule}}
 					<section class="card function-flow-card" aria-labelledby="function-rules-title">
 						<div class="card-header">
-							<h2 id="function-rules-title" class="card-title">Function rules</h2>
+							<h2 id="function-rules-title" class="card-title">{{if .Callable}}Function{{else}}Filter{{end}} rules</h2>
 							<div class="card-header-actions" data-function-layout hidden>
 								<button type="button" class="btn btn-sm" data-fn-layout="fit" aria-pressed="true" aria-controls="function-preview">Fit</button>
 								<button type="button" class="btn btn-sm" data-fn-layout="expand" aria-pressed="false" aria-controls="function-preview">Expand</button>
@@ -109,7 +109,7 @@
 <script src="/static/chain-condition-search.js?v=3"></script>
 <script src="/static/chain-rules.js?v=9"></script>
 {{end}}
-{{if and .Rule .ShowForm}}<script src="/static/function-rules.js?v=12"></script>{{end}}
+{{if and .Rule .ShowForm}}<script src="/static/function-rules.js?v=13"></script>{{end}}
 <script src="/static/live-preview.js?v=dev-ui7"></script>
 <script src="/static/peer-form-accordion.js"></script>
 </body>

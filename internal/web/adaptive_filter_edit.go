@@ -121,7 +121,16 @@ func (s *Server) loadFilterEditor(v *adaptivePolicyEditView, source adaptivePoli
 	}
 	base, ok := readFilterChain(v.block.Body, codec)
 	if !ok {
-		v.Notice = "This filter cannot be represented as numbered rules without changing its control flow or statements. Use BIRD code to edit it."
+		if v.Structured || !v.CanSave {
+			return
+		}
+		body, err := projectFilterRules(v.block.Body)
+		if err != nil {
+			v.Notice = "This filter could not be opened in the builder. Use BIRD code to edit it."
+			return
+		}
+		catalog := newFunctionRuleCatalog(parsed)
+		v.Rule = &functionRules{Digest: functionBodyDigest(v.block.Body), Body: body, functionRuleScope: catalog.before(policy.Span)}
 		return
 	}
 	v.Filter = &adaptiveFilterEdit{body: v.block.Body, reader: reader, codec: codec, base: base, locked: !v.CanSave}
