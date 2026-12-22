@@ -19,7 +19,7 @@ description: |
   as soon as you log in, or bind it to loopback and reach it over an SSH tunnel.
 vendor: birdy
 homepage: https://github.com/valcryst/birdy-ng
-license: 0BSD
+license: LicenseRef-PolyForm-Shield-1.0.0
 section: net
 priority: optional
 

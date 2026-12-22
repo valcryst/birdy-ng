@@ -11,5 +11,4 @@
 - [ ] Fits birdy-ng's opinionated, single-router scope (or was discussed in an issue first)
 - [ ] No new dependency, or the PR justifies it
 - [ ] No secrets logged or rendered to the browser
-
-<!-- By contributing you agree your work is released under the project's 0BSD license. -->
+- [ ] I have read the [Contributor License Agreement](https://github.com/valcryst/birdy-ng/blob/main/CONTRIBUTING.md#contributor-license-agreement) and agree to it for this contribution, including the maintainer's right to relicense it

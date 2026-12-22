@@ -20,8 +20,9 @@ multi-router controller, no interface management, no importing a hand-written `b
 
 If your change adds a knob, a dependency, or surface area, **open an issue first** and describe
 the use case. A small, focused change that fits the existing grain is far more likely to land
-than a large one that broadens the project's scope. If you disagree with the opinions, hand-writing
-`bird.conf` is a perfectly good way to run a router, and forking is free (it's 0BSD).
+than a large one that broadens the project's scope. If you disagree with the opinions,
+hand-writing `bird.conf` is a perfectly good way to run a router. See [LICENSE](LICENSE) for
+usage and distribution terms.
 
 ## Development
 
@@ -61,8 +62,31 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o birdy ./cmd/birdy
 
 - Branch from `main`, keep the PR focused, and write a clear description of the problem and the fix.
 - One logical change per PR. Unrelated cleanups are welcome but as separate PRs.
-- By contributing you agree your work is released under the project's [0BSD license](LICENSE):
-  public-domain-equivalent, no attribution required. No CLA, no sign-off needed.
+- Contributions are accepted only under the [Contributor License Agreement](#contributor-license-agreement)
+  below. The checkbox in the pull request template confirms it.
+
+## Contributor License Agreement
+
+By submitting a pull request or otherwise contributing code, documentation or other material
+("your contribution") to birdy-ng, you agree to the following terms with Matthias Fehl (valcryst),
+the project maintainer ("the maintainer"):
+
+1. **Copyright license.** You grant the maintainer a perpetual, worldwide, non-exclusive,
+   royalty-free, irrevocable, sublicensable and transferable license to use, reproduce, modify,
+   distribute, publicly display and perform your contribution and works based on it, and to
+   license them under any terms, including proprietary and commercial licenses.
+2. **Patent license.** You grant the maintainer and every recipient of software distributed by the
+   maintainer a perpetual, worldwide, non-exclusive, royalty-free, irrevocable patent license to
+   make, use, sell, offer for sale, import and otherwise transfer your contribution, alone or
+   combined with the software it was submitted to. The license covers the patent claims you can
+   license that your contribution infringes.
+3. **Your rights.** You confirm that your contribution is your own original work and that you are
+   legally entitled to grant these licenses. If your employer has rights in what you create, you
+   confirm it has allowed you to contribute under these terms. If parts of your contribution come
+   from someone else, you name the source and its license in the pull request.
+4. **No obligation.** The maintainer does not have to use your contribution. You keep your
+   copyright and may use your contribution in any other way. You provide it as is, without
+   warranty.
 
 ## Security
 

@@ -81,4 +81,4 @@ lost access to the router.
 birdy-ng is a fork of [floreabogdan/birdy](https://github.com/floreabogdan/birdy)
 for BIRD 3.3.x, tested with 3.3.4. This fork no longer maintains support for BIRD 2.x.
 
-[Contributing](CONTRIBUTING.md) · [0BSD license](LICENSE) · [Font licenses](internal/web/static/fonts/LICENSE.txt)
+[Contributing](CONTRIBUTING.md) · [PolyForm Shield license](LICENSE) · [Font licenses](internal/web/static/fonts/LICENSE.txt)
