@@ -50,18 +50,17 @@ With RPKI validation set to *log only*, the [dry run](docs/OPERATIONS.md#rpki)
 lists the routes you’d lose by switching to *drop invalid*. Each RTR session
 shows the ROA count and how long the serial has stayed the same.
 
-## What happens on apply?
+## Building policies and complex functions
 
 In **Native** mode (the default), birdy-ng replaces the entire configuration
 with one generated from its database.
 
 If you maintain `bird.conf` by hand, choose **Adaptive**. It edits supported
-entries in `bird.conf` and its includes. In the example below, removing a
-filter touches just one of four files.
+entries in `bird.conf` and its includes, including filters and functions.
 
-| Import policy and generated filter | Removing a filter from `bgp.d/sessions.conf` |
+| Import policy and generated filter | Function rule builder with live BIRD code |
 | --- | --- |
-| [![Import policy editor with the generated BIRD filter](docs/screenshots/policies-dark1.png)](docs/screenshots/policies-dark1.png) | [![Changes view with syntax checks and the lines that would be removed](docs/screenshots/changes-dark1.png)](docs/screenshots/changes-dark1.png) |
+| [![Import policy editor with the generated BIRD filter](docs/screenshots/policies-dark1.png)](docs/screenshots/policies-dark1.png) | [![Function rule builder for is_v4_rpki_invalid with the generated BIRD code beside it](docs/screenshots/policies-function-dark1.png)](docs/screenshots/policies-function-dark1.png) |
 
 birdy-ng checks the syntax and shows you the diff before you apply a change.
 If you don’t confirm it in time, BIRD rolls back on its own, even if you’ve
