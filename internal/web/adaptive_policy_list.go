@@ -27,14 +27,6 @@ type adaptivePolicyRow struct {
 	PendingCreate  bool
 }
 
-// Each table needs its own offset parameter so paging one does not move another.
-type adaptivePolicySection struct {
-	Title string
-	Param string
-	Rows  []adaptivePolicyRow
-	Pager Pager
-}
-
 type adaptivePoliciesView struct {
 	Active    string
 	ReadOnly  bool
@@ -42,7 +34,7 @@ type adaptivePoliciesView struct {
 	Err       string
 	Ownership string
 	CanEdit   bool
-	Sections  []adaptivePolicySection
+	Filters   []adaptivePolicyRow
 	Functions []adaptiveFunctionRow
 	Pager     Pager
 	Draft     *adaptiveDraftStatus
@@ -51,12 +43,7 @@ type adaptivePoliciesView struct {
 }
 
 func (v adaptivePoliciesView) HasFilters() bool {
-	for _, section := range v.Sections {
-		if len(section.Rows) != 0 {
-			return true
-		}
-	}
-	return false
+	return len(v.Filters) != 0
 }
 
 func (s *Server) handleAdaptivePoliciesList(w http.ResponseWriter, r *http.Request) {
@@ -84,60 +71,39 @@ func (s *Server) handleAdaptivePoliciesList(w http.ResponseWriter, r *http.Reque
 	if v.Active == "policies/functions" {
 		v.Functions = pageModelRowsRecovering(r, "offset", adaptiveFunctionRows(source.parsed, held.Pending), &v.Pager)
 	} else {
-		v.Sections = pagedPolicySections(r, adaptivePolicySections(source, held.Pending))
+		v.Filters = pageModelRowsRecovering(r, "offset", adaptivePolicyFilterRows(source, held.Pending), &v.Pager)
 	}
 	render(w, s.log, "adaptive_policies.html", v)
 }
 
-func pagedPolicySections(r *http.Request, sections []adaptivePolicySection) []adaptivePolicySection {
-	for at := range sections {
-		sections[at].Rows = pageModelRowsRecovering(r, sections[at].Param, sections[at].Rows, &sections[at].Pager)
-	}
-	return sections
+type adaptivePolicyUsage struct {
+	users   map[string][]adaptivePolicyPeerUse
+	imports map[string][]adaptivePolicyPeerUse
+	exports map[string][]adaptivePolicyPeerUse
 }
 
-// A named filter declares no direction of its own; these sections state only where
-// peers currently assign it.
-func adaptivePolicySections(source adaptiveConfig, pending configmap.Draft) []adaptivePolicySection {
-	projection := configmap.ProjectConfig(source.parsed)
-	users := adaptivePolicyUsers(projection, pending, adaptiveFilterDirections...)
-	imports := adaptivePolicyUsers(projection, pending, "import")
-	exports := adaptivePolicyUsers(projection, pending, "export")
+// The named filter itself carries no direction; users come from channel and pipe
+// assignments in either direction. Imports and exports remain only for the
+// federation payload older readers still classify.
+func adaptivePolicyUsageData(source adaptiveConfig, projection *configmap.Projection,
+	pending configmap.Draft) adaptivePolicyUsage {
+	usage := adaptivePolicyUsage{
+		users:   adaptivePolicyUsers(projection, pending, adaptiveFilterDirections...),
+		imports: adaptivePolicyUsers(projection, pending, "import"),
+		exports: adaptivePolicyUsers(projection, pending, "export"),
+	}
 	pipeImports, pipeExports := adaptivePipeUsers(source.parsed)
-	mergePolicyUsers(imports, pipeImports)
-	mergePolicyUsers(exports, pipeExports)
-	mergePolicyUsers(users, pipeImports)
-	mergePolicyUsers(users, pipeExports)
-	sections := []adaptivePolicySection{
-		{Title: "Used on import only", Param: "offset"},
-		{Title: "Used on export only", Param: "eoffset"},
-		{Title: "Used in both directions", Param: "boffset"},
-		{Title: "Unused", Param: "uoffset"},
-	}
-	for _, row := range adaptivePolicyRows(projection, pending, users) {
-		at := policySectionIndex(len(imports[row.Name]) != 0, len(exports[row.Name]) != 0)
-		sections[at].Rows = append(sections[at].Rows, row)
-	}
-	return sections
+	mergePolicyUsers(usage.imports, pipeImports)
+	mergePolicyUsers(usage.exports, pipeExports)
+	mergePolicyUsers(usage.users, pipeImports)
+	mergePolicyUsers(usage.users, pipeExports)
+	return usage
 }
 
-const (
-	sectionImportOnly = iota
-	sectionExportOnly
-	sectionBoth
-	sectionUnused
-)
-
-func policySectionIndex(imported, exported bool) int {
-	switch {
-	case imported && exported:
-		return sectionBoth
-	case imported:
-		return sectionImportOnly
-	case exported:
-		return sectionExportOnly
-	}
-	return sectionUnused
+func adaptivePolicyFilterRows(source adaptiveConfig, pending configmap.Draft) []adaptivePolicyRow {
+	projection := configmap.ProjectConfig(source.parsed)
+	usage := adaptivePolicyUsageData(source, projection, pending)
+	return adaptivePolicyRows(projection, pending, usage.users)
 }
 
 // adaptivePolicyRows lists every named filter the files declare. A name declared

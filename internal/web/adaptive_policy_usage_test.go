@@ -22,7 +22,7 @@ func TestAdaptivePolicyUsagePopover(t *testing.T) {
 		name string
 	}{
 		{adaptivePoliciesView{Active: "policies/functions", Functions: []adaptiveFunctionRow{function}}, function.Name},
-		{adaptivePoliciesView{Active: "policies/filters", Sections: []adaptivePolicySection{{Param: "offset", Rows: []adaptivePolicyRow{filter}}}}, filter.Name},
+		{adaptivePoliciesView{Active: "policies/filters", Filters: []adaptivePolicyRow{filter}}, filter.Name},
 	} {
 		var buf bytes.Buffer
 		render(&nopHeaderWriter{&buf}, slog.Default(), "adaptive_policies.html", tc.view)

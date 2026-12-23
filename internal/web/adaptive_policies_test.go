@@ -36,7 +36,7 @@ func TestAdaptivePoliciesListShowsCustomFiltersAndTheirActions(t *testing.T) {
 
 	page := env.do(t, "GET", "/policies", nil).Body.String()
 	for _, want := range []string{
-		"Filters in your config files",
+		`<h1 class="card-title">Filters</h1>`,
 		`href="/policies/new"`,
 		"Add Filter</a>",
 		`href="/policies?tab=functions"`,
@@ -124,41 +124,30 @@ protocol bgp AS702_BROKEN from verizon {
 }
 `
 
-// sectionTitleOf names the table heading above the row that holds a filter's delete form.
-func sectionTitleOf(t *testing.T, page, name string) string {
-	t.Helper()
-	at := strings.Index(page, `action="/policies/`+name+`/delete"`)
-	if at < 0 {
-		t.Fatalf("no row deletes filter %s", name)
-	}
-	const open = `<h2 class="card-title">`
-	start := strings.LastIndex(page[:at], open)
-	if start < 0 {
-		t.Fatalf("no section heading above filter %s", name)
-	}
-	start += len(open)
-	return page[start : start+strings.Index(page[start:], "</h2>")]
-}
-
-func TestAdaptivePoliciesListGroupsFiltersByActualUsageOnly(t *testing.T) {
+func TestAdaptivePoliciesListShowsAllFiltersInOneList(t *testing.T) {
 	env := policyEnv(t)
 	writeAdaptiveFile(t, peerFile(env), adaptiveSectionConf)
 	adoptValidAdaptiveConfig(t, env)
 
 	page := env.do(t, "GET", "/policies", nil).Body.String()
-	for name, want := range map[string]string{
-		"in_used":       "Used on import only",
-		"out_used":      "Used on export only",
-		"marked_out":    "Used on import only",
-		"broken_marker": "Used on import only",
-		"both_used":     "Used in both directions",
-		"marked_in":     "Unused",
-		"imp_lookalike": "Unused",
-		"orphan_export": "Unused",
+	for _, heading := range []string{
+		"Used on import only",
+		"Used on export only",
+		"Used in both directions",
+		"Unused",
 	} {
-		if got := sectionTitleOf(t, page, name); got != want {
-			t.Errorf("filter %s sits under %q, want %q", name, got, want)
+		if strings.Contains(page, heading) {
+			t.Errorf("the filters list must not group filters under %q", heading)
 		}
+	}
+	if strings.Contains(page, `<h2 class="card-title">`) {
+		t.Error("the filters list must not add section headings")
+	}
+	for _, name := range []string{
+		"in_used", "out_used", "marked_out", "broken_marker",
+		"both_used", "marked_in", "imp_lookalike", "orphan_export",
+	} {
+		tableRowNaming(t, page, "/policies/"+name+"/edit")
 	}
 }
 
@@ -227,7 +216,7 @@ func TestAdaptivePoliciesListShowsEffectiveImportAndExportUsers(t *testing.T) {
 	}
 }
 
-func TestAdaptivePoliciesListClassifiesNestedTemplateInheritedFilters(t *testing.T) {
+func TestAdaptivePoliciesListShowsNestedTemplateInheritedFilterUsers(t *testing.T) {
 	env := policyEnv(t)
 	writeAdaptiveFile(t, peerFile(env), `filter chain_in { accept; }
 filter chain_out { accept; }
@@ -252,16 +241,10 @@ protocol bgp AS702_CHAINED from chain_leaf {
 	adoptValidAdaptiveConfig(t, env)
 
 	page := env.do(t, "GET", "/policies", nil).Body.String()
-	for _, tc := range []struct{ filter, heading string }{
-		{"chain_in", "Used on import only"},
-		{"chain_out", "Used on export only"},
-	} {
-		if got := sectionTitleOf(t, page, tc.filter); got != tc.heading {
-			t.Errorf("filter %s sits under %q, want %q", tc.filter, got, tc.heading)
-		}
-		row := tableRowNaming(t, page, "/policies/"+tc.filter+"/edit")
+	for _, filter := range []string{"chain_in", "chain_out"} {
+		row := tableRowNaming(t, page, "/policies/"+filter+"/edit")
 		if !strings.Contains(row, "AS702_CHAINED") {
-			t.Errorf("filter %s should list peer AS702_CHAINED under Used by: %s", tc.filter, row)
+			t.Errorf("filter %s should list peer AS702_CHAINED under Used by: %s", filter, row)
 		}
 	}
 }

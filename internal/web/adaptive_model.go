@@ -81,17 +81,17 @@ func adaptiveModelPolicies(source adaptiveConfig) federation.AdaptivePolicies {
 		Filters:   make([]federation.AdaptivePolicyFilterRow, 0),
 		Functions: make([]federation.AdaptivePolicyFunctionRow, 0),
 	}
-	for at, section := range adaptivePolicySections(source, configmap.Draft{}) {
-		sectionKey := adaptiveModelPolicySectionKey(at)
-		for _, row := range section.Rows {
-			users := make([]string, 0, len(row.Users))
-			for _, user := range row.Users {
-				users = append(users, user.Name)
-			}
-			payload.Filters = append(payload.Filters, federation.AdaptivePolicyFilterRow{
-				Name: row.Name, Kind: row.Kind, Section: sectionKey, Users: users,
-			})
+	pending := configmap.Draft{}
+	projection := configmap.ProjectConfig(source.parsed)
+	usage := adaptivePolicyUsageData(source, projection, pending)
+	for _, row := range adaptivePolicyRows(projection, pending, usage.users) {
+		users := make([]string, 0, len(row.Users))
+		for _, user := range row.Users {
+			users = append(users, user.Name)
 		}
+		payload.Filters = append(payload.Filters, federation.AdaptivePolicyFilterRow{
+			Name: row.Name, Kind: row.Kind, Section: adaptiveModelFilterSection(usage, row.Name), Users: users,
+		})
 	}
 	for _, row := range adaptiveFunctionRows(source.parsed, configmap.Draft{}) {
 		users := make([]string, 0, len(row.Users))
@@ -105,14 +105,16 @@ func adaptiveModelPolicies(source adaptiveConfig) federation.AdaptivePolicies {
 	return payload
 }
 
-func adaptiveModelPolicySectionKey(section int) string {
-	switch section {
-	case sectionImportOnly:
-		return "import"
-	case sectionExportOnly:
-		return "export"
-	case sectionBoth:
+func adaptiveModelFilterSection(usage adaptivePolicyUsage, name string) string {
+	imported := len(usage.imports[name]) != 0
+	exported := len(usage.exports[name]) != 0
+	switch {
+	case imported && exported:
 		return "both"
+	case imported:
+		return "import"
+	case exported:
+		return "export"
 	default:
 		return "unused"
 	}

@@ -17,7 +17,7 @@
 
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 
-			<div class="page-header"><h1 class="card-title">Policies {{template "help-button" "policy-help"}}</h1></div>
+			<div class="page-header"><h1 class="card-title">Filters {{template "help-button" "policy-help"}}</h1></div>
 			<div popover id="policy-help" class="section-help" aria-label="How policies compose">
 				{{template "help-close" "policy-help"}}
 				<div>
@@ -39,15 +39,14 @@
 			</div>
 			{{if not .HasFilters}}
 			<div class="card"><div class="empty card-body">The target's config files declare no filter.</div></div>
-			{{end}}
-			{{range .Sections}}{{if .Rows}}
+			{{else}}
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{.Title}}</span></div>
+				<div class="card-header"><span class="card-title">Filters</span></div>
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Name</th><th>Kind</th><th>Used by</th></tr></thead>
 					<tbody data-search-target>
-						{{range .Rows}}
+						{{range .Filters}}
 						<tr>
 							<td class="mono">{{.Name}}</td>
 							<td><span class="badge">{{.Kind}}</span></td>
@@ -58,7 +57,7 @@
 				</table>
 				</div>
 			</div>
-			{{end}}{{end}}
+			{{end}}
 			<div class="card">
 				<div class="card-header"><span class="card-title">Functions</span></div>
 				<div class="table-scroll">
@@ -81,7 +80,7 @@
 			{{else}}
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">Policies</span>
+					<span class="card-title">Filters</span>
 					{{if not (remoteView .)}}<a class="btn btn-success" href="/policies/new">{{template "icon-plus"}}Add policy</a>{{end}}
 				</div>
 				<div class="table-scroll">

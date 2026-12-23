@@ -16,22 +16,12 @@ type remoteAdaptiveData struct {
 }
 
 type remoteAdaptivePoliciesView struct {
-	Sections  []remoteAdaptivePolicySection
+	Filters   []federation.AdaptivePolicyFilterRow
 	Functions []federation.AdaptivePolicyFunctionRow
 }
 
-type remoteAdaptivePolicySection struct {
-	Title string
-	Rows  []federation.AdaptivePolicyFilterRow
-}
-
 func (v remoteAdaptivePoliciesView) HasFilters() bool {
-	for _, section := range v.Sections {
-		if len(section.Rows) != 0 {
-			return true
-		}
-	}
-	return false
+	return len(v.Filters) != 0
 }
 
 type remoteAdaptiveStaticsView struct {
@@ -44,38 +34,10 @@ type remoteAdaptiveStaticBlock struct {
 	EffectiveTable string
 }
 
-func newRemoteAdaptivePoliciesView(payload federation.AdaptivePolicies) (remoteAdaptivePoliciesView, error) {
-	view := remoteAdaptivePoliciesView{
-		Sections: []remoteAdaptivePolicySection{
-			{Title: "Used on import only"},
-			{Title: "Used on export only"},
-			{Title: "Used in both directions"},
-			{Title: "Unused"},
-		},
+func newRemoteAdaptivePoliciesView(payload federation.AdaptivePolicies) remoteAdaptivePoliciesView {
+	return remoteAdaptivePoliciesView{
+		Filters:   payload.Filters,
 		Functions: payload.Functions,
-	}
-	for _, row := range payload.Filters {
-		section, ok := adaptiveModelPolicySection(row.Section)
-		if !ok {
-			return remoteAdaptivePoliciesView{}, errRemoteModelPayload
-		}
-		view.Sections[section].Rows = append(view.Sections[section].Rows, row)
-	}
-	return view, nil
-}
-
-func adaptiveModelPolicySection(section string) (int, bool) {
-	switch section {
-	case "import":
-		return sectionImportOnly, true
-	case "export":
-		return sectionExportOnly, true
-	case "both":
-		return sectionBoth, true
-	case "unused", "uncategorized":
-		return sectionUnused, true
-	default:
-		return 0, false
 	}
 }
 
@@ -116,10 +78,7 @@ func decodeRemoteAdaptivePolicies(body []byte) (*remoteAdaptiveData, error) {
 	if err != nil {
 		return nil, err
 	}
-	view, err := newRemoteAdaptivePoliciesView(payload)
-	if err != nil {
-		return nil, err
-	}
+	view := newRemoteAdaptivePoliciesView(payload)
 	return &remoteAdaptiveData{Policies: &view}, nil
 }
 

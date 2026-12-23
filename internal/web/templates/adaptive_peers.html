@@ -1,13 +1,13 @@
 {{define "adaptive-peers"}}
 <div class="card">
 	<div class="card-header">
-		<h1 class="card-title">Peers in your config files {{template "help-button" "adaptive-peers-help"}}</h1>
+		<h1 class="card-title">Peers {{template "help-button" "adaptive-peers-help"}}</h1>
 		<div class="card-header-actions">
 			{{if .CanEdit}}<a class="btn btn-success" href="/peers/new" title="Stage a new protocol bgp block as a pending draft">{{template "icon-plus"}}Add peer</a>{{end}}
 			<a class="btn" href="/changes" title="Preview the pending draft and apply it">{{template "icon-changes"}}Changes</a>
 		</div>
 	</div>
-	<div popover id="adaptive-peers-help" class="section-help" aria-label="Peers in your config files">
+	<div popover id="adaptive-peers-help" class="section-help" aria-label="Peers">
 		{{template "help-close" "adaptive-peers-help"}}
 		<div>
 			These are the <span class="mono">protocol bgp</span> blocks your own config files declare.

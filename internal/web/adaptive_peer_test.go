@@ -122,7 +122,7 @@ func TestAdaptivePeersListShowsPeersFromTheConfigFiles(t *testing.T) {
 
 	page := env.do(t, "GET", "/peers", nil).Body.String()
 	for _, want := range []string{
-		"Peers in your config files",
+		`<h1 class="card-title">Peers `,
 		"AS702_SR3_V4",
 		"10.77.3.3",
 		`<span class="chip">AS702</span>`,
@@ -558,7 +558,7 @@ func TestNativePeersPageKeepsTheModelTable(t *testing.T) {
 	if !strings.Contains(page, "Configured peers") {
 		t.Error("native mode should keep the model table")
 	}
-	if strings.Contains(page, "Peers in your config files") {
+	if strings.Contains(page, `<h1 class="card-title">Peers `) {
 		t.Error("native mode rendered the adaptive table")
 	}
 }
