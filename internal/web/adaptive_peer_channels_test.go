@@ -1,7 +1,6 @@
 package web
 
 import (
-	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -649,8 +648,7 @@ func TestAdaptivePeerChannelFilterIgnoresAStaleDraft(t *testing.T) {
 	}
 }
 
-// The filter is read before the include, so every peer may reference it. Its body
-// states the channel; the name is what a bug would read instead.
+// The filter is read before the include, so every peer may reference it.
 const adaptiveEntryMarkedFilter = `router id 10.99.0.1;
 filter imp_TRANSIT_v4 {
   # birdy-channel: ipv4 import
@@ -673,47 +671,81 @@ func channelFilterSelect(t *testing.T, page, input string) string {
 	return page[open : open+closeAt]
 }
 
-func TestAdaptivePeerChannelFilterOffersOnlyTheFiltersOfItsOwnChannel(t *testing.T) {
-	env := localPeerEnv(t)
-	writeAdaptiveFile(t, env.confPath, adaptiveEntryMarkedFilter)
-	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfDualStack)
-	adoptValidAdaptiveConfig(t, env)
+func TestAdaptivePeerFilterAssignmentIsDirectionNeutral(t *testing.T) {
+	cases := []struct{ name, filterName, body string }{
+		{"no marker", "plain_filter", "  accept;"},
+		{"import-like name", "import_example", "  accept;"},
+		{"export-like name", "export_example", "  accept;"},
+		{"legacy import marker", "marked_import", "  # birdy-channel: ipv4 import\n  accept;"},
+		{"legacy export marker", "marked_export", "  # birdy-channel: ipv6 export\n  accept;"},
+		{"incomplete legacy marker", "legacy_incomplete", "  # birdy-channel: ipv4\n  accept;"},
+		{"invalid legacy marker", "broken_marker", "  # birdy-channel: ipv9 sideways\n  accept;"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := localPeerEnv(t)
+			entry := "router id 10.99.0.1;\nfilter " + tc.filterName + " {\n" + tc.body + "\n}\ninclude \"bgp.d/*.conf\";\ncli \"/run/birdy/bird.ctl\";\n"
+			conf := "template bgp verizon {\n  local as 65547;\n  ipv4 {\n    import none;\n    export none;\n  };\n}\n" +
+				"protocol bgp AS702_SR3_V4 from verizon {\n  source address 10.77.3.1;\n  neighbor 10.77.3.3 as 702;\n  ipv4 {\n    import none;\n    export none;\n  };\n}\n" +
+				"protocol bgp AS702_USER {\n  local as 65547;\n  source address 10.77.3.1;\n  neighbor 10.77.3.4 as 702;\n  ipv4 {\n    import filter " + tc.filterName + ";\n    export none;\n  };\n}\n"
+			writeAdaptiveFile(t, env.confPath, entry)
+			writeAdaptiveFile(t, peerFile(env), conf)
+			adoptValidAdaptiveConfig(t, env)
 
-	page := env.do(t, "GET", "/peers/AS702_SR3_V6/edit", nil).Body.String()
-	if options := channelFilterSelect(t, page, "ipv4_import"); !strings.Contains(options, `<option value="filter imp_TRANSIT_v4">`) {
-		t.Errorf("the ipv4 import select should offer the filter of its channel, got %s", options)
-	}
-	for _, input := range []string{"ipv6_import", "ipv4_export", "ipv6_export"} {
-		if options := channelFilterSelect(t, page, input); strings.Contains(options, "imp_TRANSIT_v4") {
-			t.Errorf("the %s select should hide a filter of another channel, got %s", input, options)
-		}
-	}
-	if options := channelFilterSelect(t, page, "ipv6_export"); !strings.Contains(options, `<option value="filter v6_in">`) {
-		t.Errorf("a filter that states no channel stays offered, got %s", options)
+			page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
+			for _, input := range []string{"ipv4_import", "ipv4_export", "ipv6_import", "ipv6_export"} {
+				options := channelFilterSelect(t, page, input)
+				if !strings.Contains(options, `<option value="filter `+tc.filterName+`">`) &&
+					!strings.Contains(options, `<option value="filter `+tc.filterName+`" selected>`) {
+					t.Errorf("the %s select should offer %s, got %s", input, tc.filterName, options)
+				}
+			}
+
+			rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
+				"neighbor":    {"10.77.3.3"},
+				"ipv4_import": {"filter " + tc.filterName},
+				"ipv4_export": {"filter " + tc.filterName},
+			})
+			assertSeeOther(t, rec, "save the filter in both directions")
+			draft := storedDraft(t, env)
+			channels := onlyPeerChange(t, draft).Channels
+			wantRef := "filter " + tc.filterName
+			if len(channels) != 1 || channels[0].Family != "ipv4" || refText(channels[0].Import) != wantRef || refText(channels[0].Export) != wantRef {
+				t.Errorf("channels = %+v, want the same filter in both ipv4 directions", channels)
+			}
+			assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf",
+				"protocol bgp AS702_SR3_V4 from verizon {\n  source address 10.77.3.1;\n  neighbor 10.77.3.3 as 702;\n  ipv4 {\n    import filter "+tc.filterName+";\n    export filter "+tc.filterName+";\n  };\n}")
+			if got := readAdaptiveFile(t, env.confPath); got != entry {
+				t.Errorf("the filter declaration changed:\n%s", got)
+			}
+
+			reopened := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
+			for _, input := range []string{"ipv4_import", "ipv4_export"} {
+				options := channelFilterSelect(t, reopened, input)
+				if !strings.Contains(options, `<option value="`+wantRef+`" selected>`) {
+					t.Errorf("the reopened %s select should keep %s, got %s", input, wantRef, options)
+				}
+			}
+		})
 	}
 }
 
-func TestAdaptivePeerFormsRefuseAFilterOfAnotherChannel(t *testing.T) {
-	for name, post := range map[string]func(*testEnv) *httptest.ResponseRecorder{
-		"edit": func(env *testEnv) *httptest.ResponseRecorder {
-			return postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
-				"neighbor": {"10.77.3.3"}, "ipv4_export": {"filter imp_TRANSIT_v4"},
-			})
-		},
-		"create": func(env *testEnv) *httptest.ResponseRecorder {
-			return postNewPeerFilters(t, env, url.Values{"ipv4_export": {"filter imp_TRANSIT_v4"}})
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			env := localPeerEnv(t)
-			writeAdaptiveFile(t, env.confPath, adaptiveEntryMarkedFilter)
-			adoptValidAdaptiveConfig(t, env)
+func TestAdaptivePeerCreateAssignsTheSameMarkedFilterInBothDirections(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, env.confPath, adaptiveEntryMarkedFilter)
+	writeAdaptiveFile(t, peerFile(env), newPeerFilterTemplate("    import all;\n"))
+	adoptValidAdaptiveConfig(t, env)
 
-			rec := post(env)
-			if page := rec.Body.String(); rec.Code != 200 || !strings.Contains(page, "The filter belongs to the ipv4 import channel.") {
-				t.Errorf("code=%d, want the form with the refusal beside the field", rec.Code)
-			}
-			assertNoPeerDraft(t, env, "a filter of another channel")
-		})
+	rec := postNewPeerFilters(t, env, url.Values{
+		"ipv4_import": {"filter imp_TRANSIT_v4"},
+		"ipv4_export": {"filter imp_TRANSIT_v4"},
+	})
+	assertSeeOther(t, rec, "create the filter in both directions")
+	draft := storedDraft(t, env)
+	channels := onlyPeerChange(t, draft).Channels
+	if len(channels) != 1 || channels[0].Family != "ipv4" || refText(channels[0].Import) != "filter imp_TRANSIT_v4" || refText(channels[0].Export) != "filter imp_TRANSIT_v4" {
+		t.Errorf("channels = %+v, want the marked filter in both ipv4 directions", channels)
 	}
+	assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf",
+		"  ipv4 {\n    import filter imp_TRANSIT_v4;\n    export filter imp_TRANSIT_v4;\n  };")
 }

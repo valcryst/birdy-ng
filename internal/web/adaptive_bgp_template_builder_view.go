@@ -292,7 +292,7 @@ func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direct
 		builderChoiceView{Value: directionModeNone, Label: "none"},
 		builderChoiceView{Value: directionModeChain, Label: "Numbered chain"},
 	)
-	for _, filter := range v.Catalog.filtersFor(channel.Family, direction) {
+	for _, filter := range v.Catalog.filtersFor(channel.Family) {
 		optionValue := directionModeFilter + " " + filter.Name
 		card.Choices = append(card.Choices, v.choice(filter.Name, optionValue, filter.Name, value))
 	}

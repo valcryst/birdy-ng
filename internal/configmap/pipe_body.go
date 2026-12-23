@@ -72,6 +72,11 @@ func Pipes(parsed *birdcfg.ParsedConfig) []Pipe {
 	return pipes
 }
 
+// PipeBodyText returns the body of a pipe block, protocol or template.
+func PipeBodyText(src string, node *birdcfg.Node) (string, bool) {
+	return blockBodyText(src, node)
+}
+
 func projectPipe(file *birdcfg.File, node *birdcfg.Node) (Pipe, bool) {
 	name, template, ok := pipeIdentity(node)
 	if !ok {

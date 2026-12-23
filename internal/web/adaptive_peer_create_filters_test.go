@@ -394,26 +394,18 @@ include "bgp.d/*.conf";
 cli "/run/birdy/bird.ctl";
 `
 
-func TestAdaptivePeerCreateOffersOnlyTheFiltersOfTheChannel(t *testing.T) {
+func TestAdaptivePeerCreateOffersMarkedFiltersInEveryDirection(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, env.confPath, adaptiveCreateMarkedFilters)
 	adoptValidAdaptiveConfig(t, env)
 
 	page := env.do(t, "GET", "/peers/new", nil).Body.String()
-	for _, want := range []struct{ input, option string }{
-		{"ipv4_import", `<option value="filter imp_v4">`},
-		{"ipv6_export", `<option value="filter out_v6">`},
-	} {
-		if options := channelFilterSelect(t, page, want.input); !strings.Contains(options, want.option) {
-			t.Errorf("the %s select should offer the filter of its channel, got %s", want.input, options)
-		}
-	}
-	for _, unwanted := range []struct{ input, filter string }{
-		{"ipv4_import", "out_v6"},
-		{"ipv6_export", "imp_v4"},
-	} {
-		if options := channelFilterSelect(t, page, unwanted.input); strings.Contains(options, unwanted.filter) {
-			t.Errorf("the %s select should hide a filter of another channel, got %s", unwanted.input, options)
+	for _, input := range []string{"ipv4_import", "ipv4_export", "ipv6_import", "ipv6_export"} {
+		options := channelFilterSelect(t, page, input)
+		for _, filter := range []string{"imp_v4", "out_v6"} {
+			if !strings.Contains(options, `<option value="filter `+filter+`">`) {
+				t.Errorf("the %s select should offer %s, got %s", input, filter, options)
+			}
 		}
 	}
 }

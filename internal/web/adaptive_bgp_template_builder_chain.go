@@ -53,9 +53,9 @@ func (r *builderRender) filterDirection(family, direction string, d bgpTemplateD
 		r.problems.add(prefix+"_mode", "Rules belong to a chain, not to a named filter.")
 		return nil
 	}
-	offered := slices.ContainsFunc(r.catalog.filtersFor(family, direction), func(filter bgpTemplateFilter) bool { return filter.Name == d.Filter })
+	offered := slices.ContainsFunc(r.catalog.filtersFor(family), func(filter bgpTemplateFilter) bool { return filter.Name == d.Filter })
 	if !offered {
-		r.problems.add(prefix+"_filter", "Choose a filter the config declares once for this channel direction.")
+		r.problems.add(prefix+"_filter", "Choose a filter the config declares once for this address family.")
 		return nil
 	}
 	if message := r.readable(d.Filter); message != "" {

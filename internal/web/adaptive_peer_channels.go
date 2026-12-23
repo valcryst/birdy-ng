@@ -67,32 +67,26 @@ func (field adaptiveChannelFilterField) CustomPolicyChoice(choices []adaptivePol
 
 // Keep an existing assignment visible even if the updater would refuse it today.
 func (field adaptiveChannelFilterField) Choices(choices []adaptivePolicyChoice) []adaptivePolicyChoice {
-	return adaptivePolicyChoicesFor(choices, field.Family, field.Direction)
+	return adaptivePolicyChoicesFor(choices, field.Family)
 }
 
-func adaptivePolicyChoicesFor(choices []adaptivePolicyChoice, family, direction string) []adaptivePolicyChoice {
+func adaptivePolicyChoicesFor(choices []adaptivePolicyChoice, family string) []adaptivePolicyChoice {
 	out := make([]adaptivePolicyChoice, 0, len(choices))
 	for _, choice := range choices {
-		if choice.Marker.Fits(family, direction) {
+		if choice.Marker.FitsFamily(family) {
 			out = append(out, choice)
 		}
 	}
 	return out
 }
 
-// adaptiveFilterChannelProblem names why a generated policy filter cannot be assigned
-// to a channel direction, or "" when it can.
-func adaptiveFilterChannelProblem(marker configmap.FilterChannelMarker, family, direction string) string {
-	if marker.Fits(family, direction) {
+// adaptiveFilterChannelProblem names why a filter whose own ROA check fixes the
+// other address family cannot be assigned here, or "" when it can.
+func adaptiveFilterChannelProblem(marker configmap.FilterChannelMarker, family string) string {
+	if marker.FitsFamily(family) {
 		return ""
 	}
-	if !marker.Stated {
-		return "The filter checks the current route against an " + marker.Family + " ROA table."
-	}
-	if marker.Family == "" || marker.Direction == "" {
-		return "The filter's body marker names no channel direction birdy can read, so it cannot be assigned here."
-	}
-	return "The filter belongs to the " + marker.Family + " " + marker.Direction + " channel."
+	return "The filter checks the current route against an " + marker.Family + " ROA table."
 }
 
 const removeOverrideConflict = "Remove the statement or enter a new value, not both."
@@ -254,7 +248,7 @@ func adaptiveChannelFilterChanges(r *http.Request, v *adaptivePeerFormView) ([]c
 			problem = removeOverrideConflict
 		}
 		if problem == "" && ref != nil && ref.Mode == configmap.FilterNamed {
-			problem = adaptiveFilterChannelProblem(v.policyMarkers[ref.Name], field.Family, field.Direction)
+			problem = adaptiveFilterChannelProblem(v.policyMarkers[ref.Name], field.Family)
 		}
 		if problem != "" {
 			v.Errs[field.Input] = problem

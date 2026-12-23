@@ -65,10 +65,10 @@ func TestBGPTemplateBuilderCatalogOffersOnlyZeroArgumentBoolFunctions(t *testing
 		t.Errorf("callable functions = %q, want ok_v4,is_v4_rpki_invalid,is_ownas_net4,export_only_v4 (a parameter or a missing bool return makes a function uncallable)", got)
 	}
 	if got := len(catalog.functionsFor("ipv4", "import")); got != 3 {
-		t.Errorf("ipv4 import functions = %d, want 1: the channel marker keeps export_only_v4 out", got)
+		t.Errorf("ipv4 import functions = %d, want 3: the channel marker keeps export_only_v4 out", got)
 	}
-	if got := len(catalog.filtersFor("ipv6", "import")); got != 1 {
-		t.Errorf("ipv6 import filters = %d, want 1: export_only_v6 states another direction", got)
+	if got := len(catalog.filtersFor("ipv6")); got != 2 {
+		t.Errorf("ipv6 filters = %d, want 2: a legacy marker does not restrict a named filter", got)
 	}
 }
 
@@ -298,7 +298,6 @@ func TestBGPTemplateBuilderRefusesWhatBIRDWouldMisread(t *testing.T) {
 		{"a copy count without a number", directionPrependForm("ipv4_export", "OWNAS", ""), "ipv4_export_chain_box", "how many copies"},
 		{"a copy count that is not a number", directionPrependForm("ipv4_export", "OWNAS", "many"), "ipv4_export_chain_box", "enter a whole number"},
 		{"a copy count past the size limit", directionPrependForm("ipv4_export", "OWNAS", "4294967295"), "ipv4_export_chain_box", "size limit"},
-		{"filter of another direction", builderForm("ipv6_import_mode", "filter", "ipv6_import_filter", "export_only_v6"), "ipv6_import_filter", "declares once for this channel direction"},
 		{"next hop self on neighbors", builderForm("neighbors_channel", "1", "neighbors_next_hop_self", "on"), "neighbors_next_hop_self", "does not accept next hop self on the neighbors channel"},
 		{"next hop address on mpls", builderForm("mpls_channel", "1", "mpls_next_hop_address", "192.0.2.1"), "mpls_next_hop_address", "does not accept next hop address on the mpls channel"},
 	}

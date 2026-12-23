@@ -116,6 +116,83 @@ func TestBGPTemplateBuilderEditRoundTrip(t *testing.T) {
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
 }
 
+func optionTag(options, value string) (string, bool) {
+	at := strings.Index(options, `<option value="`+value+`"`)
+	if at < 0 {
+		return "", false
+	}
+	end := strings.Index(options[at:], ">")
+	if end < 0 {
+		return "", false
+	}
+	return options[at : at+end+1], true
+}
+
+func filterOptionOffered(options, filterName string) bool {
+	tag, ok := optionTag(options, "filter "+filterName)
+	return ok && !strings.Contains(tag, "hidden") && !strings.Contains(tag, "disabled")
+}
+
+func filterOptionSelected(options, filterName string) bool {
+	tag, ok := optionTag(options, "filter "+filterName)
+	return ok && strings.Contains(tag, " selected")
+}
+
+func TestBGPTemplateBuilderEditAssignsMarkedFiltersInBothDirections(t *testing.T) {
+	cases := []struct{ name, filterName, body string }{
+		{"no marker", "plain_filter", "  accept;"},
+		{"import-like name", "import_example", "  accept;"},
+		{"export-like name", "export_example", "  accept;"},
+		{"legacy import marker", "marked_import", "  # birdy-channel: ipv4 import\n  accept;"},
+		{"legacy export marker", "marked_export", "  # birdy-channel: ipv6 export\n  accept;"},
+		{"invalid legacy marker", "broken_marker", "  # birdy-channel: ipv9 sideways\n  accept;"},
+	}
+	const path = "/peers/templates/edge/edit"
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := localPeerEnv(t)
+			entry := "router id 10.99.0.1;\nfilter " + tc.filterName + " {\n" + tc.body + "\n}\ninclude \"bgp.d/*.conf\";\ncli \"/run/birdy/bird.ctl\";\n"
+			conf := "template bgp edge {\n  local as 65547;\n  ipv4 {\n    import none;\n    export none;\n  };\n}\n" +
+				"protocol bgp AS702_USER {\n  local as 65547;\n  neighbor 10.77.3.4 as 702;\n  ipv4 {\n    import filter " + tc.filterName + ";\n    export none;\n  };\n}\n"
+			writeAdaptiveFile(t, env.confPath, entry)
+			writeAdaptiveFile(t, peerFile(env), conf)
+			adoptValidAdaptiveConfig(t, env)
+
+			page := env.do(t, "GET", path, nil).Body.String()
+			for _, input := range []string{"ipv4_import_mode", "ipv4_export_mode", "ipv6_import_mode", "ipv6_export_mode"} {
+				options := channelFilterSelect(t, page, input)
+				if !filterOptionOffered(options, tc.filterName) {
+					t.Errorf("the %s select should offer %s, got %s", input, tc.filterName, options)
+				}
+			}
+
+			rec := postAdaptiveForm(t, env, path, builderForm(
+				"localAS", "65547",
+				"ipv4_import_mode", "filter", "ipv4_import_filter", tc.filterName,
+				"ipv4_export_mode", "filter", "ipv4_export_filter", tc.filterName,
+			))
+			assertSeeOther(t, rec, "save the template filter in both directions")
+			draft := storedDraft(t, env)
+			if len(draft.Changes.BGPTemplates) != 1 {
+				t.Fatalf("draft changes = %+v, want one template change", draft.Changes)
+			}
+			assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf",
+				"    import filter "+tc.filterName+";\n    export filter "+tc.filterName+";")
+			if got := readAdaptiveFile(t, env.confPath); got != entry {
+				t.Errorf("the filter declaration changed:\n%s", got)
+			}
+
+			reopened := env.do(t, "GET", path, nil).Body.String()
+			for _, input := range []string{"ipv4_import_mode", "ipv4_export_mode"} {
+				options := channelFilterSelect(t, reopened, input)
+				if !filterOptionSelected(options, tc.filterName) {
+					t.Errorf("the reopened %s select should keep %s, got %s", input, tc.filterName, options)
+				}
+			}
+		})
+	}
+}
+
 func TestBGPTemplateBuilderPreservesCommentedPolicy(t *testing.T) {
 	const path = "/peers/templates/commented/edit"
 	const block = `template bgp commented {

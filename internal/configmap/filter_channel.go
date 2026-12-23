@@ -8,7 +8,8 @@ import (
 
 const filterChannelMarkerPrefix = "# birdy-channel: "
 
-// Legacy assignments still honor an explicit marker; new policies rely on BIRD code.
+// FilterChannelMarker is the channel metadata of a declaration. Functions still
+// honor the legacy marker; for named filters only Family is set from a ROA check.
 type FilterChannelMarker struct {
 	Family    string
 	Direction string
@@ -19,18 +20,30 @@ func (m FilterChannelMarker) Fits(family, direction string) bool {
 	if m.Stated {
 		return m.Family == family && m.Direction == direction
 	}
+	return m.FitsFamily(family)
+}
+
+// FitsFamily reports whether a marker without a stated direction allows this family.
+func (m FilterChannelMarker) FitsFamily(family string) bool {
 	return m.Family == "" || m.Family == family
 }
 
+// FilterChannelMarkers fixes only the address family a filter's own ROA check
+// implies. Direction belongs to the channel assignment, and a filter's legacy
+// marker neither states nor blocks one.
 func FilterChannelMarkers(parsed *birdcfg.ParsedConfig) map[string]FilterChannelMarker {
-	return policyChannels(parsed, declareFilter)
+	return policyChannels(parsed, declareFilter, func(i *configIndex, ref blockRef) FilterChannelMarker {
+		return FilterChannelMarker{Family: i.roaPolicyFamily(ref.node)}
+	})
 }
 
 func FunctionChannels(parsed *birdcfg.ParsedConfig) map[string]FilterChannelMarker {
-	return policyChannels(parsed, declareFunction)
+	return policyChannels(parsed, declareFunction, func(i *configIndex, ref blockRef) FilterChannelMarker {
+		return i.policyChannel(ref)
+	})
 }
 
-func policyChannels(parsed *birdcfg.ParsedConfig, kind declarationKind) map[string]FilterChannelMarker {
+func policyChannels(parsed *birdcfg.ParsedConfig, kind declarationKind, classify func(*configIndex, blockRef) FilterChannelMarker) map[string]FilterChannelMarker {
 	index, err := newConfigIndex(parsed)
 	if err != nil {
 		return nil
@@ -38,7 +51,7 @@ func policyChannels(parsed *birdcfg.ParsedConfig, kind declarationKind) map[stri
 	channels := make(map[string]FilterChannelMarker)
 	for key, refs := range index.decls {
 		if key.kind == kind && len(refs) == 1 {
-			channels[key.name] = index.policyChannel(refs[0])
+			channels[key.name] = classify(index, refs[0])
 		}
 	}
 	return channels
@@ -80,6 +93,13 @@ func filterChannelRefusal(marker FilterChannelMarker, family, direction string) 
 		return reasonFilterMarker
 	}
 	return reasonFilterChannel
+}
+
+func filterROAFamilyRefusal(marker FilterChannelMarker, channelFamily string) string {
+	if marker.FitsFamily(channelFamily) {
+		return ""
+	}
+	return reasonFilterROAFamily
 }
 
 // channelFamily reports whether the word names a unicast channel birdy writes.

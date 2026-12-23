@@ -328,7 +328,7 @@ func (c *channelEdit) setFilter(direction string, ref *ChannelFilterRef) bool {
 		return false
 	}
 	if ref.Mode == FilterNamed && !c.peer.builder.resolveFilter(filterBinding{
-		object: c.peer.object, field: field, name: ref.Name, family: c.family, direction: direction, limit: c.readLimit,
+		object: c.peer.object, field: field, name: ref.Name, family: c.family, limit: c.readLimit,
 	}) {
 		return false
 	}

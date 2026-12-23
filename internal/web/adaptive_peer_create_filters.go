@@ -145,7 +145,7 @@ func (v adaptivePeerNewView) limitInput(family, direction string) adaptiveNewPee
 func (v adaptivePeerNewView) filterInput(templates []configmap.BGPSession, family, direction string) adaptiveNewPeerFilterInput {
 	input := family + "_" + direction
 	value := v.Filters[input]
-	choices := adaptivePolicyChoicesFor(v.PolicyChoices, family, direction)
+	choices := adaptivePolicyChoicesFor(v.PolicyChoices, family)
 	field := adaptiveNewPeerFilterInput{
 		Input: input, Label: family + " " + direction, Value: value, Err: v.Errs[input],
 		Choices:    choices,
@@ -354,7 +354,7 @@ func adaptiveNewPeerLimits(v *adaptivePeerNewView, draft *configmap.ChannelDraft
 
 // adaptiveNewPeerFilter yields no override for an empty field or for the filter the
 // template provably applies already; anything else is the writer's to accept. A filter
-// whose body states another channel direction is refused before it reaches the writer.
+// whose own ROA check fixes the other address family is refused before it reaches the writer.
 func adaptiveNewPeerFilter(v *adaptivePeerNewView, family, direction string) *configmap.ChannelFilterRef {
 	input := family + "_" + direction
 	if v.Filters[input] == directionModeChain {
@@ -364,7 +364,7 @@ func adaptiveNewPeerFilter(v *adaptivePeerNewView, family, direction string) *co
 	}
 	ref, problem := adaptiveChannelFilterDraft(adaptiveNewPeerTemplateFilter(v, family, direction), v.Filters[input])
 	if problem == "" && ref != nil && ref.Mode == configmap.FilterNamed {
-		problem = adaptiveFilterChannelProblem(v.policyMarkers[ref.Name], family, direction)
+		problem = adaptiveFilterChannelProblem(v.policyMarkers[ref.Name], family)
 	}
 	if problem != "" {
 		v.Errs[input] = problem

@@ -151,9 +151,9 @@ func (c bgpTemplateCatalog) functionsFor(family, direction string) []bgpTemplate
 	})
 }
 
-func (c bgpTemplateCatalog) filtersFor(family, direction string) []bgpTemplateFilter {
+func (c bgpTemplateCatalog) filtersFor(family string) []bgpTemplateFilter {
 	return slices.DeleteFunc(slices.Clone(c.Filters), func(filter bgpTemplateFilter) bool {
-		return !filter.Marker.Fits(family, direction)
+		return !filter.Marker.FitsFamily(family)
 	})
 }
 

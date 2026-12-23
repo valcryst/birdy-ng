@@ -60,7 +60,6 @@ func adaptiveProjectionFailure(in adaptiveProjectionInput, cause error) error {
 	return fmt.Errorf("project structured policy block %s: %w: %w", in.Block.Name, errAdaptiveProjectionUnsupported, cause)
 }
 
-// The name only breaks a tie between two readings that both regenerate.
 func adaptiveProjectionDirections(in adaptiveProjectionInput) ([]string, error) {
 	switch in.Direction {
 	case store.DirImport:
@@ -77,30 +76,7 @@ func adaptiveProjectionDirections(in adaptiveProjectionInput) ([]string, error) 
 	if in.Block.Callable {
 		return []string{store.DirImport}, nil
 	}
-	if adaptiveProjectionNameDirection(in.Block.Name) == store.DirExport {
-		return []string{store.DirExport, store.DirImport}, nil
-	}
 	return []string{store.DirImport, store.DirExport}, nil
-}
-
-func adaptiveProjectionNameDirection(name string) string {
-	direction := ""
-	for _, token := range strings.Split(strings.ToLower(name), "_") {
-		var tokenDirection string
-		switch token {
-		case "export", "out":
-			tokenDirection = store.DirExport
-		case "import", "in":
-			tokenDirection = store.DirImport
-		default:
-			continue
-		}
-		if direction != "" && direction != tokenDirection {
-			return ""
-		}
-		direction = tokenDirection
-	}
-	return direction
 }
 
 func adaptiveProjectionBlockName(name string) (base, family string) {

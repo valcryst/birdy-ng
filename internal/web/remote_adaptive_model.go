@@ -47,9 +47,10 @@ type remoteAdaptiveStaticBlock struct {
 func newRemoteAdaptivePoliciesView(payload federation.AdaptivePolicies) (remoteAdaptivePoliciesView, error) {
 	view := remoteAdaptivePoliciesView{
 		Sections: []remoteAdaptivePolicySection{
-			{Title: "Import filters"},
-			{Title: "Export filters"},
-			{Title: "Uncategorized"},
+			{Title: "Used on import only"},
+			{Title: "Used on export only"},
+			{Title: "Used in both directions"},
+			{Title: "Unused"},
 		},
 		Functions: payload.Functions,
 	}
@@ -66,11 +67,13 @@ func newRemoteAdaptivePoliciesView(payload federation.AdaptivePolicies) (remoteA
 func adaptiveModelPolicySection(section string) (int, bool) {
 	switch section {
 	case "import":
-		return sectionImport, true
+		return sectionImportOnly, true
 	case "export":
-		return sectionExport, true
-	case "uncategorized":
-		return sectionUncategorized, true
+		return sectionExportOnly, true
+	case "both":
+		return sectionBoth, true
+	case "unused", "uncategorized":
+		return sectionUnused, true
 	default:
 		return 0, false
 	}

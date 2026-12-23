@@ -96,44 +96,48 @@ func pagedPolicySections(r *http.Request, sections []adaptivePolicySection) []ad
 	return sections
 }
 
-// A free-standing BIRD filter is not tied to import or export. Without a legacy
-// marker, only an actual peer assignment provides direction.
+// A named filter declares no direction of its own; these sections state only where
+// peers currently assign it.
 func adaptivePolicySections(source adaptiveConfig, pending configmap.Draft) []adaptivePolicySection {
 	projection := configmap.ProjectConfig(source.parsed)
-	markers := configmap.FilterChannelMarkers(source.parsed)
 	users := adaptivePolicyUsers(projection, pending, adaptiveFilterDirections...)
 	imports := adaptivePolicyUsers(projection, pending, "import")
 	exports := adaptivePolicyUsers(projection, pending, "export")
+	pipeImports, pipeExports := adaptivePipeUsers(source.parsed)
+	mergePolicyUsers(imports, pipeImports)
+	mergePolicyUsers(exports, pipeExports)
+	mergePolicyUsers(users, pipeImports)
+	mergePolicyUsers(users, pipeExports)
 	sections := []adaptivePolicySection{
-		{Title: "Import filters", Param: "offset"},
-		{Title: "Export filters", Param: "eoffset"},
-		{Title: "Uncategorized", Param: "uoffset"},
+		{Title: "Used on import only", Param: "offset"},
+		{Title: "Used on export only", Param: "eoffset"},
+		{Title: "Used in both directions", Param: "boffset"},
+		{Title: "Unused", Param: "uoffset"},
 	}
 	for _, row := range adaptivePolicyRows(projection, pending, users) {
-		at := policySectionIndex(markers[row.Name], len(imports[row.Name]) != 0, len(exports[row.Name]) != 0)
+		at := policySectionIndex(len(imports[row.Name]) != 0, len(exports[row.Name]) != 0)
 		sections[at].Rows = append(sections[at].Rows, row)
 	}
 	return sections
 }
 
 const (
-	sectionImport = iota
-	sectionExport
-	sectionUncategorized
+	sectionImportOnly = iota
+	sectionExportOnly
+	sectionBoth
+	sectionUnused
 )
 
-func policySectionIndex(marker configmap.FilterChannelMarker, imported, exported bool) int {
+func policySectionIndex(imported, exported bool) int {
 	switch {
-	case marker.Direction == "import":
-		return sectionImport
-	case marker.Direction == "export":
-		return sectionExport
-	case marker.Stated, imported == exported:
-		return sectionUncategorized
+	case imported && exported:
+		return sectionBoth
 	case imported:
-		return sectionImport
+		return sectionImportOnly
+	case exported:
+		return sectionExportOnly
 	}
-	return sectionExport
+	return sectionUnused
 }
 
 // adaptivePolicyRows lists every named filter the files declare. A name declared

@@ -280,12 +280,11 @@ func (u *draftBuilder) projectedSession(node *birdcfg.Node) (BGPSession, bool) {
 // where the reference stands, the channel it goes into, and the reading position it
 // has to precede.
 type filterBinding struct {
-	object    string
-	field     string
-	name      string
-	family    string
-	direction string
-	limit     int
+	object string
+	field  string
+	name   string
+	family string
+	limit  int
 }
 
 // resolveFilter reports whether the config declares the one filter a channel
@@ -300,7 +299,7 @@ func (u *draftBuilder) resolveFilter(b filterBinding) bool {
 			u.block(b.object, b.field, reasonFilterForward, refs[0].node.Span)
 			return false
 		}
-		if reason := filterChannelRefusal(u.index.policyChannel(refs[0]), b.family, b.direction); reason != "" {
+		if reason := filterROAFamilyRefusal(FilterChannelMarker{Family: u.index.roaPolicyFamily(refs[0].node)}, b.family); reason != "" {
 			u.block(b.object, b.field, reason, refs[0].node.Span)
 			return false
 		}

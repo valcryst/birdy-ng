@@ -107,8 +107,8 @@ func TestAdaptivePolicyProjectionPrefillsFieldsAndWeighsEvidence(t *testing.T) {
 
 	ambiguous := adaptiveBuilderBlock{Name: "LAB_OUT_v4", Body: "\tif net ~ DISTRUST_V4 then reject \"bogon prefix\";\n\tbgp_community.empty;\n\taccept;\n"}
 	byName, err := v.projectStructuredPolicyBlock(adaptiveProjectionInput{Block: ambiguous})
-	if err != nil || byName.Direction != "export" || byName.AlternativeDirection != "import" || byName.Form.Get("announceEverything") != "on" {
-		t.Errorf("name evidence: projection = %+v, err = %v; want export with import as the alternative", byName, err)
+	if err != nil || byName.Direction != "import" || byName.AlternativeDirection != "export" || byName.Form.Get("clearCommunities") != "on" {
+		t.Errorf("name evidence: projection = %+v, err = %v; want an import reading despite the export-like name", byName, err)
 	}
 	hinted, err := v.projectStructuredPolicyBlock(adaptiveProjectionInput{Block: ambiguous, Direction: "import"})
 	if err != nil || hinted.Direction != "import" || hinted.AlternativeDirection != "" || hinted.Form.Get("clearCommunities") != "on" {

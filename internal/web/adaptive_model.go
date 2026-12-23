@@ -107,12 +107,14 @@ func adaptiveModelPolicies(source adaptiveConfig) federation.AdaptivePolicies {
 
 func adaptiveModelPolicySectionKey(section int) string {
 	switch section {
-	case sectionImport:
+	case sectionImportOnly:
 		return "import"
-	case sectionExport:
+	case sectionExportOnly:
 		return "export"
+	case sectionBoth:
+		return "both"
 	default:
-		return "uncategorized"
+		return "unused"
 	}
 }
 

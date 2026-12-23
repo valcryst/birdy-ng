@@ -111,7 +111,7 @@ TCP-AO keys.
 
 ### Adaptive: a policy
 
-1. Under *Policies*, choose *Add filter* and select import or export.
+1. Under *Policies*, choose *Add filter* and select an import or export recipe in the builder. This selects the rules the builder offers, not a direction declared on the BIRD filter. Import or export is set when you attach the filter to a channel.
 2. Start from a [preset](PEERING.md#starter-pack) or choose your own checks.
    Select IPv4, IPv6 or both. The builder generates one filter per family,
    named `NAME_v4` and `NAME_v6`.

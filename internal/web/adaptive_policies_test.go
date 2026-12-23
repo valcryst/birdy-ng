@@ -140,21 +140,21 @@ func sectionTitleOf(t *testing.T, page, name string) string {
 	return page[start : start+strings.Index(page[start:], "</h2>")]
 }
 
-func TestAdaptivePoliciesListSortsFiltersByMarkerThenByAssignment(t *testing.T) {
+func TestAdaptivePoliciesListGroupsFiltersByActualUsageOnly(t *testing.T) {
 	env := policyEnv(t)
 	writeAdaptiveFile(t, peerFile(env), adaptiveSectionConf)
 	adoptValidAdaptiveConfig(t, env)
 
 	page := env.do(t, "GET", "/policies", nil).Body.String()
 	for name, want := range map[string]string{
-		"marked_in":     "Import filters",
-		"in_used":       "Import filters",
-		"marked_out":    "Export filters",
-		"out_used":      "Export filters",
-		"both_used":     "Uncategorized",
-		"broken_marker": "Uncategorized",
-		"imp_lookalike": "Uncategorized",
-		"orphan_export": "Uncategorized",
+		"in_used":       "Used on import only",
+		"out_used":      "Used on export only",
+		"marked_out":    "Used on import only",
+		"broken_marker": "Used on import only",
+		"both_used":     "Used in both directions",
+		"marked_in":     "Unused",
+		"imp_lookalike": "Unused",
+		"orphan_export": "Unused",
 	} {
 		if got := sectionTitleOf(t, page, name); got != want {
 			t.Errorf("filter %s sits under %q, want %q", name, got, want)
@@ -253,8 +253,8 @@ protocol bgp AS702_CHAINED from chain_leaf {
 
 	page := env.do(t, "GET", "/policies", nil).Body.String()
 	for _, tc := range []struct{ filter, heading string }{
-		{"chain_in", "Import filters"},
-		{"chain_out", "Export filters"},
+		{"chain_in", "Used on import only"},
+		{"chain_out", "Used on export only"},
 	} {
 		if got := sectionTitleOf(t, page, tc.filter); got != tc.heading {
 			t.Errorf("filter %s sits under %q, want %q", tc.filter, got, tc.heading)
