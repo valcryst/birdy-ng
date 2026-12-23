@@ -472,7 +472,7 @@ func (s *Store) TemplateUsage() (map[int64]int, error) {
 
 // TemplatePolicyUsage counts, per policy id, the templates whose chain holds it.
 func (s *Store) TemplatePolicyUsage() (map[int64]int, error) {
-	rows, err := s.db.Query(`SELECT policy_id, COUNT(*) FROM template_policies GROUP BY policy_id`)
+	rows, err := s.db.Query(`SELECT policy_id, COUNT(DISTINCT template_id) FROM template_policies GROUP BY policy_id`)
 	if err != nil {
 		return nil, fmt.Errorf("store: template policy usage: %w", err)
 	}

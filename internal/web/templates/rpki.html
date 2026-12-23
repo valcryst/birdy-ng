@@ -162,8 +162,8 @@
 				</div>
 				<div popover id="rov-help" class="section-help" aria-label="Reading the RPKI policy table">
 					{{template "help-close" "rov-help"}}
-					The table includes every import policy, even those that do not check RPKI.
-					<strong>Used by</strong> lists the sessions affected if you switch the policy to reject invalid routes.
+					The table includes every policy with checks or an assignment, even those that do not check RPKI.
+					<strong>Used by</strong> lists the sessions affected if you switch the policy to reject invalid routes, marked with the channel side they assign it to.
 				</div>
 				{{if eq .Source "adaptive"}}
 				<div class="table-scroll">
@@ -192,7 +192,7 @@
 				{{else}}
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Import policy</th><th>RPKI</th><th>What it does to an invalid route</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
+					<thead><tr><th>Policy</th><th>RPKI</th><th>What it does to an invalid route</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
 					<tbody data-search-target>
 						{{range .Policies}}
 						<tr>
@@ -204,7 +204,7 @@
 							</td>
 							<td class="text-muted" style="font-size:0.8125rem">
 								{{if eq .ROV "reject"}}Dropped.
-								{{else if eq .ROV "log"}}Kept, and tagged <span class="chip">RPKI_INVALID</span>; counted in the dry run below.
+								{{else if eq .ROV "log"}}Kept, and tagged <span class="chip">RPKI_INVALID</span>.
 								{{else}}Accepted, unchecked. No origin validation happens on this policy.{{end}}
 							</td>
 							<td>
@@ -217,7 +217,7 @@
 						</tr>
 						{{else}}
 						<tr><td colspan="{{if remoteView .}}4{{else}}5{{end}}" class="empty">
-							No import policies yet.{{if not (remoteView .)}} <a href="/policies">Create one</a> and set <strong>RPKI validation</strong> on it to start checking origins.{{end}}
+							No policies with checks or an assignment yet.{{if not (remoteView .)}} <a href="/policies">Create one</a> and set <strong>RPKI validation</strong> on it to start checking origins.{{end}}
 						</td></tr>
 						{{end}}
 					</tbody>
@@ -229,12 +229,14 @@
 			{{if .HasLogging}}
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">RPKI-invalid routes (dry run)</span>
+					<span class="card-title">RPKI-invalid routes (import dry run)</span>
 					{{if .InvalidTotal}}<span class="badge badge-danger">{{comma .InvalidTotal}} would be dropped</span>{{end}}
 				</div>
 				<p class="card-intro">
-					Routes BIRD is tagging <span class="chip">RPKI_INVALID</span> right now under log-only mode: exactly
-					what a <span class="badge badge-danger">reject invalid</span> policy would drop.
+					Routes BIRD holds tagged <span class="chip">RPKI_INVALID</span> in its routing tables right now under
+					log-only import validation: what a <span class="badge badge-danger">reject invalid</span> policy on an
+					import chain would drop from the table. A log-only policy assigned only to export chains tags
+					announcements and is not part of this table count.
 					{{if .InvalidTotal}}
 					BIRD counts <strong>{{comma .InvalidTotal}}</strong> of them{{if .InvalidByTable}}
 						({{range $i, $t := .InvalidByTable}}{{if $i}}, {{end}}<span class="mono">{{$t.Table}}</span>: {{comma $t.Routes}}{{end}}){{end}}.

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/valcryst/birdy-ng/internal/federation"
@@ -60,7 +62,7 @@ type modelCollection struct {
 var modelCollections = [...]modelCollection{
 	{
 		name: "policies", page: "/policies",
-		payloadShape:  payloadShape{keys: []string{"imports", "exports", "inUse", "templateUse", "setNames"}, rows: []string{"imports", "exports"}},
+		payloadShape:  payloadShape{keys: []string{"policies", "inUse", "templateUse", "setNames"}, rows: []string{"policies"}},
 		adaptiveShape: payloadShape{keys: []string{"source", "filters", "functions"}, strict: []string{"source"}, rows: []string{"filters", "functions"}},
 	},
 	{
@@ -88,6 +90,28 @@ var modelCollections = [...]modelCollection{
 		payloadShape:  payloadShape{keys: []string{"templates", "usage"}, rows: []string{"templates"}},
 		adaptiveShape: payloadShape{keys: []string{"source", "templates"}, strict: []string{"source"}, rows: []string{"templates"}},
 	},
+}
+
+// legacyPoliciesPayload is the policy envelope targets before direction-neutral
+// policies sent. Reading it keeps a central Birdy on the current version usable
+// while a target is still on the older one; a new target cannot be read by an
+// old central, which fails its own shape check rather than guessing.
+var legacyPoliciesPayload = payloadShape{
+	keys: []string{"imports", "exports", "inUse", "templateUse", "setNames"},
+	rows: []string{"imports", "exports"},
+}
+
+type legacyPolicyRow struct {
+	store.Policy
+	Direction string
+}
+
+type legacyPoliciesEnvelope struct {
+	Imports     []legacyPolicyRow `json:"imports"`
+	Exports     []legacyPolicyRow `json:"exports"`
+	InUse       map[int64]int     `json:"inUse"`
+	TemplateUse map[int64]int     `json:"templateUse"`
+	SetNames    map[int64]string  `json:"setNames"`
 }
 
 // Every collection-name lookup goes through the table, so a name it does not
@@ -217,6 +241,20 @@ func (s *Server) fetchRemoteNativeModel(ctx context.Context, instanceID int64, c
 	if err != nil {
 		return err
 	}
+	if collection == "policies" && isLegacyPoliciesEnvelope(body) {
+		legacy, err := decodeLegacyPolicies(body)
+		if err != nil {
+			s.log.Error("invalid legacy remote policy payload", "instance", instanceID, "error", err)
+			return errRemoteModelPayload
+		}
+		view, ok := v.(*policiesView)
+		if !ok {
+			s.log.Error("remote view cannot carry the policy model", "instance", instanceID)
+			return errRemoteModelPayload
+		}
+		*view = legacy
+		return nil
+	}
 	if err := checkPayload(body, shape); err != nil {
 		s.log.Error("incomplete remote model payload", "collection", collection, "instance", instanceID, "error", err)
 		return errRemoteModelPayload
@@ -226,6 +264,59 @@ func (s *Server) fetchRemoteNativeModel(ctx context.Context, instanceID int64, c
 		return errRemoteModelPayload
 	}
 	return nil
+}
+
+func isLegacyPoliciesEnvelope(body []byte) bool {
+	var envelope map[string]json.RawMessage
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return false
+	}
+	if _, ok := envelope["policies"]; ok {
+		return false
+	}
+	_, hasImports := envelope["imports"]
+	_, hasExports := envelope["exports"]
+	return hasImports && hasExports
+}
+
+// decodeLegacyPolicies turns the old direction-bound envelope into the neutral
+// policy list. The old target derived a MatchCommunity action from its policy
+// direction; spelling that action out preserves what the remote rows mean
+// without inventing a direction for a new object.
+func decodeLegacyPolicies(body []byte) (policiesView, error) {
+	if err := checkPayload(body, legacyPoliciesPayload); err != nil {
+		return policiesView{}, err
+	}
+	var envelope legacyPoliciesEnvelope
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return policiesView{}, err
+	}
+	view := policiesView{
+		InUse:       envelope.InUse,
+		TemplateUse: envelope.TemplateUse,
+		SetNames:    envelope.SetNames,
+	}
+	appendRow := func(row legacyPolicyRow) {
+		p := row.Policy
+		if p.MatchCommunity != "" && p.MatchCommunityAction == "" {
+			if row.Direction == store.DirExport {
+				p.MatchCommunityAction = store.MatchCommunityAccept
+			} else {
+				p.MatchCommunityAction = store.MatchCommunityReject
+			}
+		}
+		view.Policies = append(view.Policies, p)
+	}
+	for _, row := range envelope.Imports {
+		appendRow(row)
+	}
+	for _, row := range envelope.Exports {
+		appendRow(row)
+	}
+	slices.SortFunc(view.Policies, func(a, b store.Policy) int {
+		return strings.Compare(a.Name, b.Name)
+	})
+	return view, nil
 }
 
 func (s *Server) fetchRemoteAdaptiveModel(ctx context.Context, instanceID int64, collection string,

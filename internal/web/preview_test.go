@@ -146,17 +146,17 @@ func TestPreview(t *testing.T) {
 		Family: store.FamilyV6, Builtin: true, System: true,
 		Entries: []store.PrefixEntry{{Prefix: "fc00::/7", Modifier: "+"}},
 	}
-	impSanity := store.Policy{ID: 100, Name: "IMPORT_SANITY", Direction: store.DirImport,
+	impSanity := store.Policy{ID: 100, Name: "IMPORT_SANITY",
 		Description: "Standard eBGP hygiene.", DefaultRoute: store.DefaultReject, RejectBogonPrefixes: true,
 		MinLenV4: 8, MaxLenV4: 24, MinLenV6: 12, MaxLenV6: 48,
 		RejectOwnASN: true, MaxASPathLen: 64, BogonASNs: store.BogonASNsAll, Builtin: true}
-	impDefaultOnly := store.Policy{ID: 101, Name: "IMPORT_DEFAULT_ONLY", Direction: store.DirImport,
+	impDefaultOnly := store.Policy{ID: 101, Name: "IMPORT_DEFAULT_ONLY",
 		Description: "Accept nothing but the default route.", DefaultRoute: store.DefaultOnly,
 		BogonASNs: store.BogonASNsOff, Builtin: true}
-	expOwn := store.Policy{ID: 110, Name: "EXPORT_OWN_AND_CUSTOMERS", Direction: store.DirExport,
+	expOwn := store.Policy{ID: 110, Name: "EXPORT_OWN_AND_CUSTOMERS",
 		Description:          "Our aggregates plus everything our customers send us.",
 		AnnounceFromCustomer: true, RejectBogonPrefixes: true, SetIDs: []int64{3}, Builtin: true}
-	expDownstream := store.Policy{ID: 111, Name: "EXPORT_DOWNSTREAM", Direction: store.DirExport,
+	expDownstream := store.Policy{ID: 111, Name: "EXPORT_DOWNSTREAM",
 		AnnounceDefault: true, AnnounceFromIX: true, AnnounceFromCustomer: true,
 		RejectBogonPrefixes: true, SetIDs: []int64{3}, Builtin: true}
 	allPolicies := []store.Policy{impSanity, impDefaultOnly, expOwn, expDownstream}
@@ -202,26 +202,18 @@ func TestPreview(t *testing.T) {
 	}
 
 	sets := []store.PrefixSet{bogons, bogonsV6, announce}
-	formV := peerFormView{Active: "peers/all", Peer: modelPeer}
-	for _, p := range allPolicies {
-		if p.IsImport() {
-			formV.Imports = append(formV.Imports, p)
-		} else {
-			formV.Exports = append(formV.Exports, p)
-		}
-	}
+	formV := peerFormView{Active: "peers/all", Peer: modelPeer, Policies: allPolicies}
 	formV.Preview, formV.PreviewErr, formV.Warnings = previewPeer(formV.Peer, previewLibrary{sets: sets, policies: allPolicies, localASN: 65551})
 
 	// A peer whose configuration parses but misbehaves, to show the lint panel.
 	leaky := customer
 	leaky.Name, leaky.Role, leaky.RemoteASN = "leaky", store.RoleUpstream, 65001
-	expFull := store.Policy{ID: 112, Name: "EXPORT_FULL_TABLE", Direction: store.DirExport, AnnounceEverything: true, Builtin: true}
+	expFull := store.Policy{ID: 112, Name: "EXPORT_FULL_TABLE", AnnounceEverything: true, Builtin: true}
 	leaky.ExportPolicies = []store.Policy{expFull}
-	leakyV := peerFormView{Active: "peers/all", Peer: leaky, Imports: formV.Imports,
-		Exports: append(append([]store.Policy{}, formV.Exports...), expFull)}
+	leakyV := peerFormView{Active: "peers/all", Peer: leaky, Policies: append(append([]store.Policy{}, allPolicies...), expFull)}
 	leakyV.Preview, leakyV.PreviewErr, leakyV.Warnings = previewPeer(leaky, previewLibrary{sets: sets, policies: append(allPolicies, expFull), localASN: 65551})
 
-	policiesV := policiesView{Active: "policies/filters", Imports: formV.Imports, Exports: formV.Exports,
+	policiesV := policiesView{Active: "policies/filters", Policies: allPolicies,
 		InUse: map[int64]int{100: 2, 110: 1}, SetNames: map[int64]string{3: "ANNOUNCE_V4", 1: "BOGONS_V4"}}
 
 	// Peer templates: the list, a peer linked to one, and the template editor.
@@ -242,7 +234,7 @@ func TestPreview(t *testing.T) {
 		NeighborIP: "198.51.100.20", RemoteASN: 64510, LocalIP: "198.51.100.2", Password: "hunter2",
 		ImportLimitAction: "restart"}
 	ixTemplate.ApplyTo(&linked)
-	linkedV := peerFormView{Active: "peers/all", Peer: linked, Imports: formV.Imports, Exports: formV.Exports,
+	linkedV := peerFormView{Active: "peers/all", Peer: linked, Policies: formV.Policies,
 		Templates: templates, TemplateData: map[int64]templateFormData{}}
 	for _, t := range templates {
 		linkedV.TemplateData[t.ID] = formDataFor(t)
@@ -250,7 +242,7 @@ func TestPreview(t *testing.T) {
 	linkedV.Preview, linkedV.PreviewErr, linkedV.Warnings = previewPeer(linked, previewLibrary{sets: sets, policies: allPolicies, templates: templates, localASN: 65551})
 
 	templateFormV := peerFormView{Active: "peers/templates", IsTemplate: true, Template: ixTemplate, Peer: displayPeer(ixTemplate),
-		Usage: 31, Imports: formV.Imports, Exports: formV.Exports}
+		Usage: 31, Policies: formV.Policies}
 	templateSample := samplePeer(ixTemplate, 0)
 	templateFormV.Preview, templateFormV.PreviewErr, templateFormV.Warnings = previewPeer(templateSample, previewLibrary{sets: sets, policies: allPolicies, templates: []store.PeerTemplate{ixTemplate}, localASN: 65551})
 	templateFormV.Warnings = attributeToTemplate(templateFormV.Warnings, templateSample.Name, ixTemplate.Name)

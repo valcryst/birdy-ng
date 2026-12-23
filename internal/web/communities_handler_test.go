@@ -53,7 +53,7 @@ func TestCommunityFormsShowDefinedNames(t *testing.T) {
 	if body := env.do(t, "GET", "/peers/new", nil).Body.String(); !strings.Contains(body, "MY_TAG") {
 		t.Error("peer form should list the defined community names")
 	}
-	body := env.do(t, "GET", "/policies/new?direction=import", nil).Body.String()
+	body := env.do(t, "GET", "/policies/new", nil).Body.String()
 	if !strings.Contains(body, `id="community-names"`) || !strings.Contains(body, `value="MY_TAG"`) {
 		t.Error("policy form should offer the defined communities in an autocomplete datalist")
 	}

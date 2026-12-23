@@ -61,7 +61,7 @@ func TestRemoteProtectPagesUseAdaptiveTargetConfigSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := targetEnv.store.CreatePolicy(store.Policy{
-		Name: "stale_policy", Direction: store.DirImport, DefaultRoute: store.DefaultReject,
+		Name: "stale_policy", DefaultRoute: store.DefaultReject,
 		BogonASNs: store.BogonASNsAll, ROV: store.ROVLog,
 	}); err != nil {
 		t.Fatal(err)

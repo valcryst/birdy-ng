@@ -309,7 +309,7 @@ func TestBFDAndBlackholePersist(t *testing.T) {
 		t.Error("BFD should persist on the peer")
 	}
 
-	pol := url.Values{"name": {"CUST_IN"}, "direction": {"import"}, "defaultRoute": {"reject"},
+	pol := url.Values{"name": {"CUST_IN"}, "defaultRoute": {"reject"},
 		"bogonAsns": {"off"}, "rov": {"off"}, "acceptBlackhole": {"on"},
 		"familyV4": {"on"}, "familyV6": {"on"}}
 	if rec := env.do(t, "POST", "/policies/new", pol); rec.Code != http.StatusSeeOther {

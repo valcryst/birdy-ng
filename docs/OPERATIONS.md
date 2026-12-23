@@ -142,7 +142,7 @@ birdy_rpki_feed_established
 | Mode | What to check |
 | :--- | :--- |
 | Adaptive | Follow `roa_check()` through named functions to the import filters and peers that use them. Read the invalid branch to see whether it tags or rejects. |
-| Native | Review each import policy’s validation mode and the peers using it, including policies with validation turned off. |
+| Native | Review each policy’s validation mode and the peers using it, including policies with validation turned off. |
 
 In Adaptive, a new RTR session needs an existing `roa4` or `roa6` table.
 Removing a server leaves the tables and filters in place. If no server
@@ -150,7 +150,7 @@ feeds a table, the checks return unknown once its data expires.
 
 ### Dry run
 
-In Native, set the relevant import policy to *log only*, apply it and
+In Native, set the relevant policy to *log only*, apply it and
 check the RPKI page. The dry run counts routes carrying `RPKI_INVALID`
 across all log-only policies, grouped by table. Review the prefix, source
 protocol and AS path before switching a policy to *reject invalid*.

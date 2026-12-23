@@ -27,7 +27,7 @@ func TestCommunityRenameRefusedWhileReferenced(t *testing.T) {
 	if _, err := s.CreatePeerTemplate(tmpl, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	pol := Policy{Name: "DROP_TAGGED", Direction: DirImport, DefaultRoute: DefaultReject, BogonASNs: BogonASNsOff, ROV: ROVOff, MatchCommunity: "TAG"}
+	pol := Policy{Name: "DROP_TAGGED", DefaultRoute: DefaultReject, BogonASNs: BogonASNsOff, ROV: ROVOff, MatchCommunity: "TAG", MatchCommunityAction: MatchCommunityReject}
 	if _, err := s.CreatePolicy(pol); err != nil {
 		t.Fatal(err)
 	}

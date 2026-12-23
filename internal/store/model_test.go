@@ -159,7 +159,7 @@ func TestDeletePrefixSetInUseIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	polID, err := s.CreatePolicy(Policy{
-		Name: "EXPORT_MINE", Direction: DirExport, SetIDs: []int64{setID},
+		Name: "EXPORT_MINE", SetIDs: []int64{setID},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -186,7 +186,7 @@ func TestDeletePrefixSetUsedAsAcceptOnlyIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := s.CreatePolicy(Policy{
-		Name: "IMPORT_CUST_A", Direction: DirImport, DefaultRoute: DefaultReject,
+		Name: "IMPORT_CUST_A", DefaultRoute: DefaultReject,
 		BogonASNs: BogonASNsOff, AcceptOnlySetID: sql.NullInt64{Int64: setID, Valid: true},
 	}); err != nil {
 		t.Fatal(err)

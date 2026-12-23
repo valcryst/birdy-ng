@@ -36,8 +36,7 @@ type peerFormView struct {
 	ReadOnly bool
 	IsNew    bool
 	Peer     store.Peer
-	Imports  []store.Policy // every import policy, for the picker
-	Exports  []store.Policy
+	Policies []store.Policy // every policy, for both chain pickers
 	Errs     map[string]string
 	// ClonedFrom names the peer a new form was pre-filled from, so the operator
 	// knows the shape came from somewhere and only the identity needs its values.
@@ -513,8 +512,8 @@ func (s *Server) handlePeersAttach(w http.ResponseWriter, r *http.Request) {
 	s.flashRedirect(w, r, "/peers", msg, false)
 }
 
-// checkChains rejects a chain that names a policy of the wrong direction, or a
-// policy that no longer exists.
+// checkChains rejects a chain that names a policy which no longer exists. A
+// policy carries no direction, so the same policy may stand in both chains.
 func (s *Server) checkChains(importIDs, exportIDs []int64, errs map[string]string) {
 	// Resolve every referenced policy from one table scan, not one per id.
 	all, err := s.store.ListPolicies()
@@ -526,15 +525,10 @@ func (s *Server) checkChains(importIDs, exportIDs []int64, errs map[string]strin
 	for _, pol := range all {
 		byID[pol.ID] = pol
 	}
-	for dir, ids := range map[string][]int64{store.DirImport: importIDs, store.DirExport: exportIDs} {
+	for _, ids := range [][]int64{importIDs, exportIDs} {
 		for _, id := range ids {
-			pol, ok := byID[id]
-			if !ok {
+			if _, ok := byID[id]; !ok {
 				errs["policies"] = "One of the selected policies no longer exists."
-				return
-			}
-			if pol.Direction != dir {
-				errs["policies"] = pol.Name + " is an " + pol.Direction + " policy and cannot be used as an " + dir + " policy."
 				return
 			}
 		}
@@ -599,13 +593,7 @@ func (s *Server) renderPeerForm(w http.ResponseWriter, v peerFormView) {
 		s.serverError(w, "list policies", err)
 		return
 	}
-	for _, p := range policies {
-		if p.IsImport() {
-			v.Imports = append(v.Imports, p)
-		} else {
-			v.Exports = append(v.Exports, p)
-		}
-	}
+	v.Policies = policies
 	if !v.IsTemplate {
 		templates, err := s.store.ListPeerTemplates()
 		if err != nil {

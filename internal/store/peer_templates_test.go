@@ -21,7 +21,7 @@ func seedTemplateFixture(t *testing.T, s *Store) (PeerTemplate, Policy, Policy, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	noDefault := Policy{Name: "NO_DEFAULT", Direction: DirImport, DefaultRoute: DefaultReject, BogonASNs: BogonASNsOff, ROV: ROVOff}
+	noDefault := Policy{Name: "NO_DEFAULT", DefaultRoute: DefaultReject, BogonASNs: BogonASNsOff, ROV: ROVOff}
 	if errs := noDefault.Validate(); len(errs) != 0 {
 		t.Fatalf("fixture policy: %v", errs)
 	}

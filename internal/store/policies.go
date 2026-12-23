@@ -6,27 +6,36 @@ import (
 	"strings"
 )
 
-// Policy directions. An import policy only ever rejects a route; an export
-// policy only ever accepts one. That asymmetry is what makes chaining work:
-// a peer's import policies compose with AND (any one may veto), its export
-// policies with OR (any one may permit).
+// Channel directions. A peer channel assigns policies as its import chain or
+// its export chain; the direction belongs to the assignment, never to the
+// reusable policy. Imports and exports compose differently: an import chain
+// rejects a route no policy lets pass, an export chain announces a route one
+// policy accepts.
 const (
 	DirImport = "import"
 	DirExport = "export"
 )
 
-// How an import policy treats the default route.
+// How a policy treats the default route. Empty leaves the route to the other
+// policies in the chain.
 const (
 	DefaultReject = "reject" // 0.0.0.0/0 and ::/0 are dropped
 	DefaultAccept = "accept" // the default is accepted alongside everything else
 	DefaultOnly   = "only"   // nothing but the default is accepted
 )
 
-// How an import policy treats reserved AS numbers in the received path.
+// How a policy treats reserved AS numbers in the received path.
 const (
 	BogonASNsOff           = "off"
 	BogonASNsAll           = "all"
 	BogonASNsExceptPrivate = "except_private" // for peers that legitimately use a private ASN
+)
+
+// Explicit actions of a MatchCommunity rule. An object stores the action, so
+// the same match means the same thing in an import and in an export chain.
+const (
+	MatchCommunityReject = "reject"
+	MatchCommunityAccept = "accept"
 )
 
 // FamiliesBoth is the render scope of a policy that serves IPv4 and IPv6. The
@@ -39,20 +48,22 @@ const FamiliesBoth = "both"
 const PolicyFamiliesProblem = "Choose IPv4, IPv6 or both."
 
 var (
-	defaultRouteModes = map[string]bool{DefaultReject: true, DefaultAccept: true, DefaultOnly: true}
-	bogonASNModes     = map[string]bool{BogonASNsOff: true, BogonASNsAll: true, BogonASNsExceptPrivate: true}
+	defaultRouteModes   = map[string]bool{"": true, DefaultReject: true, DefaultAccept: true, DefaultOnly: true}
+	bogonASNModes       = map[string]bool{BogonASNsOff: true, BogonASNsAll: true, BogonASNsExceptPrivate: true}
+	matchCommunityModes = map[string]bool{MatchCommunityReject: true, MatchCommunityAccept: true}
 )
 
-// Policy is one reusable import or export rule set. Peers attach policies in
-// ordered chains; imports compose with AND, exports with OR.
+// Policy is one reusable rule set with no import or export direction of its
+// own. Peers and templates assign it to a channel's import or export chain;
+// the same object may appear in both at once.
 type Policy struct {
 	ID          int64
 	Name        string
 	Description string
-	Direction   string
 	Builtin     bool
 
-	// import
+	// Checks and actions. Each configured rule is an explicit statement; an
+	// empty value means the policy carries no rule of that kind.
 	DefaultRoute    string
 	MinLenV4        int
 	MaxLenV4        int
@@ -63,42 +74,66 @@ type Policy struct {
 	BogonASNs       string
 	AcceptOnlySetID sql.NullInt64
 	// OriginASSetID accepts only prefixes whose origin AS is a member of this
-	// AS set — how an IRR AS-SET, once expanded, is actually enforced.
+	// AS set; this is how an IRR AS-SET, once expanded, is actually enforced.
 	OriginASSetID sql.NullInt64
 	// ROV is RPKI route-origin validation: off, log, or reject.
 	ROV          string
 	SetLocalPref int64
 
-	// export
+	// Permit rules. They accept a route that matches; a chain may combine them
+	// with other policies, so an object holding none permits nothing.
 	AnnounceEverything   bool
 	AnnounceDefault      bool
 	AnnounceFromUpstream bool
 	AnnounceFromIX       bool
 	AnnounceFromCustomer bool
-	SetIDs               []int64 // prefix sets this policy announces
+	SetIDs               []int64 // prefix sets this policy accepts
 
 	// Families is the render scope: both, FamilyV4 or FamilyV6. A policy renders
 	// one function per family it names, and a peer's filter skips it on the other
 	// channel. Empty means both, which is what a policy without a choice renders.
 	Families string
 
-	// both
 	RejectBogonPrefixes bool
-	// MatchCommunity matches a single BGP community on the route. Its action
-	// follows the direction: an import policy rejects a route that carries it, an
-	// export policy accepts one that does. Empty = no community match.
-	MatchCommunity string
-	// AcceptBlackhole opts a peer's import chain into the RFC 7999 BLACKHOLE
-	// community (65535:666), so a customer can null-route a host under attack: a
-	// host route (a /32 or /128) tagged with it is turned into a discard once it
-	// has passed every policy in the chain, exempt only from the prefix-length
-	// bounds and RPKI, and inside every allow-list in it. A chain with no
-	// allow-list honours none: nothing else says which addresses the peer holds.
-	// Import only.
+	// MatchCommunity matches a single BGP community on the route and
+	// MatchCommunityAction states what happens to a matching route: reject or
+	// accept. Empty MatchCommunity = no community match.
+	MatchCommunity       string
+	MatchCommunityAction string
+	// AcceptBlackhole makes an import chain honour the RFC 7999 BLACKHOLE
+	// community (65535:666): a host route (a /32 or /128) tagged with it becomes
+	// a discard once it has passed every policy in the chain, exempt only from
+	// the prefix-length bounds and RPKI, and inside every allow-list in it. A
+	// chain with no allow-list honours none: nothing else says which addresses
+	// the peer holds.
 	AcceptBlackhole bool
 }
 
-func (p Policy) IsImport() bool { return p.Direction == DirImport }
+// HasChecks reports whether any reject or action rule is configured.
+func (p Policy) HasChecks() bool {
+	return p.DefaultRoute != "" || p.RejectBogonPrefixes ||
+		p.MinLenV4 != 0 || p.MaxLenV4 != 0 || p.MinLenV6 != 0 || p.MaxLenV6 != 0 ||
+		p.RejectOwnASN || p.MaxASPathLen > 0 || p.SetLocalPref > 0 || p.AcceptBlackhole ||
+		(p.BogonASNs != "" && p.BogonASNs != BogonASNsOff) ||
+		(p.ROV != "" && p.ROV != ROVOff) ||
+		p.AcceptOnlySetID.Valid || p.OriginASSetID.Valid ||
+		(p.MatchCommunity != "" && p.MatchCommunityAction == MatchCommunityReject)
+}
+
+// HasPermitCondition reports whether a permit rule other than the announce sets
+// can accept a route.
+func (p Policy) HasPermitCondition() bool {
+	return p.AnnounceEverything || p.AnnounceDefault ||
+		p.DefaultRoute == DefaultAccept || p.DefaultRoute == DefaultOnly ||
+		p.AnnounceFromUpstream || p.AnnounceFromIX || p.AnnounceFromCustomer ||
+		(p.MatchCommunity != "" && p.MatchCommunityAction == MatchCommunityAccept)
+}
+
+// HasPermits reports whether the policy carries any permit rule.
+func (p Policy) HasPermits() bool { return p.HasPermitCondition() || len(p.SetIDs) > 0 }
+
+// HasRules reports whether the policy carries any rule or action at all.
+func (p Policy) HasRules() bool { return p.HasChecks() || p.HasPermits() }
 
 func (p *Policy) Validate() map[string]string {
 	var errs map[string]string
@@ -111,60 +146,54 @@ func (p *Policy) Validate() map[string]string {
 		errs["families"] = PolicyFamiliesProblem
 	}
 
-	if p.Direction != DirImport && p.Direction != DirExport {
-		errs["direction"] = "Choose import or export."
-		return errs
+	p.DefaultRoute = strings.TrimSpace(p.DefaultRoute)
+	if !defaultRouteModes[p.DefaultRoute] {
+		errs["defaultRoute"] = "Choose no rule, reject, accept or accept-only."
 	}
+	if p.BogonASNs == "" {
+		p.BogonASNs = BogonASNsOff
+	}
+	if !bogonASNModes[p.BogonASNs] {
+		errs["bogonAsns"] = "Choose off, all, or all except private."
+	}
+	if p.ROV == "" {
+		p.ROV = ROVOff
+	}
+	if !rovModes[p.ROV] {
+		errs["rov"] = "Choose off, log only, or reject invalid."
+	}
+	if msg := checkLenBounds(p.MinLenV4, p.MaxLenV4, 32); msg != "" {
+		errs["lenV4"] = msg
+	}
+	if msg := checkLenBounds(p.MinLenV6, p.MaxLenV6, 128); msg != "" {
+		errs["lenV6"] = msg
+	}
+	// A window in a family the policy does not render would be dropped without a
+	// word, which reads as a check that is in force.
+	if p.Families == FamilyV4 && (p.MinLenV6 != 0 || p.MaxLenV6 != 0) {
+		errs["lenV6"] = "IPv6 is switched off for this policy."
+	}
+	if p.Families == FamilyV6 && (p.MinLenV4 != 0 || p.MaxLenV4 != 0) {
+		errs["lenV4"] = "IPv4 is switched off for this policy."
+	}
+	if p.MaxASPathLen < 0 || p.MaxASPathLen > 255 {
+		errs["maxAsPathLen"] = "Enter a length between 1 and 255, or 0 to not check."
+	}
+	if p.SetLocalPref < 0 || p.SetLocalPref > 4294967295 {
+		errs["setLocalPref"] = "Enter a local preference, or 0 to leave it alone."
+	}
+
 	p.MatchCommunity = strings.TrimSpace(p.MatchCommunity)
+	p.MatchCommunityAction = strings.TrimSpace(p.MatchCommunityAction)
 	if _, _, msg := ParseMatchCommunityRef(p.MatchCommunity); msg != "" {
 		errs["matchCommunity"] = msg
 	}
-
-	if p.IsImport() {
-		p.zeroExportFields()
-		if !defaultRouteModes[p.DefaultRoute] {
-			errs["defaultRoute"] = "Choose reject, accept or accept-only."
-		}
-		if !bogonASNModes[p.BogonASNs] {
-			errs["bogonAsns"] = "Choose off, all, or all except private."
-		}
-		if p.ROV == "" {
-			p.ROV = ROVOff
-		}
-		if !rovModes[p.ROV] {
-			errs["rov"] = "Choose off, log only, or reject invalid."
-		}
-		if msg := checkLenBounds(p.MinLenV4, p.MaxLenV4, 32); msg != "" {
-			errs["lenV4"] = msg
-		}
-		if msg := checkLenBounds(p.MinLenV6, p.MaxLenV6, 128); msg != "" {
-			errs["lenV6"] = msg
-		}
-		// A window in a family the policy does not render would be dropped without a
-		// word, which reads as a check that is in force.
-		if p.Families == FamilyV4 && (p.MinLenV6 != 0 || p.MaxLenV6 != 0) {
-			errs["lenV6"] = "IPv6 is switched off for this policy."
-		}
-		if p.Families == FamilyV6 && (p.MinLenV4 != 0 || p.MaxLenV4 != 0) {
-			errs["lenV4"] = "IPv4 is switched off for this policy."
-		}
-		if p.MaxASPathLen < 0 || p.MaxASPathLen > 255 {
-			errs["maxAsPathLen"] = "Enter a length between 1 and 255, or 0 to not check."
-		}
-		if p.SetLocalPref < 0 || p.SetLocalPref > 4294967295 {
-			errs["setLocalPref"] = "Enter a local preference, or 0 to leave it alone."
-		}
-		return errs
+	if p.MatchCommunity == "" {
+		p.MatchCommunityAction = ""
+	} else if !matchCommunityModes[p.MatchCommunityAction] {
+		errs["matchCommunityAction"] = "Choose whether a matched route is rejected or accepted."
 	}
 
-	p.zeroImportFields()
-	// An export policy that permits nothing renders a filter that rejects every
-	// route. That is a valid thing to want ("receive only"), but not by accident.
-	permits := p.AnnounceEverything || p.AnnounceDefault || p.AnnounceFromUpstream ||
-		p.AnnounceFromIX || p.AnnounceFromCustomer || len(p.SetIDs) > 0 || p.MatchCommunity != ""
-	if !permits {
-		errs["announce"] = "This policy announces nothing. Choose at least one source, or attach no export policy at all to make the session receive-only."
-	}
 	return errs
 }
 
@@ -182,44 +211,21 @@ func checkLenBounds(minLen, maxLen, bits int) string {
 	return ""
 }
 
-// zeroExportFields and zeroImportFields keep the row honest: this is one table
-// serving two shapes, and a stale value in the unused half would be a trap for
-// whoever reads the database next.
-func (p *Policy) zeroExportFields() {
-	p.AnnounceEverything = false
-	p.AnnounceDefault = false
-	p.AnnounceFromUpstream = false
-	p.AnnounceFromIX = false
-	p.AnnounceFromCustomer = false
-	p.SetIDs = nil
-}
-
-func (p *Policy) zeroImportFields() {
-	p.DefaultRoute = DefaultReject
-	p.MinLenV4, p.MaxLenV4, p.MinLenV6, p.MaxLenV6 = 0, 0, 0, 0
-	p.RejectOwnASN = false
-	p.MaxASPathLen = 0
-	p.BogonASNs = BogonASNsOff
-	p.AcceptOnlySetID = sql.NullInt64{}
-	p.OriginASSetID = sql.NullInt64{}
-	p.ROV = ROVOff
-	p.SetLocalPref = 0
-	p.AcceptBlackhole = false
-}
-
-const policyCols = `id, name, description, direction, builtin,
+const policyCols = `id, name, description, builtin,
 	default_route, min_len_v4, max_len_v4, min_len_v6, max_len_v6,
 	reject_own_asn, max_as_path_len, bogon_asns, accept_only_set_id, origin_as_set_id, rov, set_local_pref,
 	announce_everything, announce_default, announce_from_upstream, announce_from_ix,
-	announce_from_customer, reject_bogon_prefixes, match_community, accept_blackhole, families`
+	announce_from_customer, reject_bogon_prefixes, match_community, match_community_action, accept_blackhole, families`
 
-func scanPolicy(sc scanner) (Policy, error) {
+func scanPolicy(sc scanner, extra ...any) (Policy, error) {
 	var p Policy
-	err := sc.Scan(&p.ID, &p.Name, &p.Description, &p.Direction, &p.Builtin,
+	args := []any{&p.ID, &p.Name, &p.Description, &p.Builtin,
 		&p.DefaultRoute, &p.MinLenV4, &p.MaxLenV4, &p.MinLenV6, &p.MaxLenV6,
 		&p.RejectOwnASN, &p.MaxASPathLen, &p.BogonASNs, &p.AcceptOnlySetID, &p.OriginASSetID, &p.ROV, &p.SetLocalPref,
 		&p.AnnounceEverything, &p.AnnounceDefault, &p.AnnounceFromUpstream, &p.AnnounceFromIX,
-		&p.AnnounceFromCustomer, &p.RejectBogonPrefixes, &p.MatchCommunity, &p.AcceptBlackhole, &p.Families)
+		&p.AnnounceFromCustomer, &p.RejectBogonPrefixes, &p.MatchCommunity, &p.MatchCommunityAction, &p.AcceptBlackhole, &p.Families}
+	args = append(args, extra...)
+	err := sc.Scan(args...)
 	if p.Families == "" {
 		p.Families = FamiliesBoth
 	}
@@ -227,7 +233,7 @@ func scanPolicy(sc scanner) (Policy, error) {
 }
 
 func (s *Store) ListPolicies() ([]Policy, error) {
-	rows, err := s.db.Query(`SELECT ` + policyCols + ` FROM policies ORDER BY direction, name`)
+	rows, err := s.db.Query(`SELECT ` + policyCols + ` FROM policies ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("store: list policies: %w", err)
 	}
@@ -244,9 +250,6 @@ func (s *Store) ListPolicies() ([]Policy, error) {
 		return nil, err
 	}
 	for i := range out {
-		if out[i].IsImport() {
-			continue
-		}
 		ids, err := s.policySetIDs(s.db, out[i].ID)
 		if err != nil {
 			return nil, err
@@ -265,10 +268,8 @@ func (s *Store) GetPolicyByName(name string) (Policy, error) {
 	if err != nil {
 		return Policy{}, fmt.Errorf("store: get policy: %w", err)
 	}
-	if !p.IsImport() {
-		if p.SetIDs, err = s.policySetIDs(s.db, p.ID); err != nil {
-			return Policy{}, err
-		}
+	if p.SetIDs, err = s.policySetIDs(s.db, p.ID); err != nil {
+		return Policy{}, err
 	}
 	return p, nil
 }
@@ -299,17 +300,17 @@ func (s *Store) CreatePolicy(p Policy) (int64, error) {
 	defer tx.Rollback()
 	ts := now()
 	res, err := tx.Exec(`
-		INSERT INTO policies (name, description, direction, builtin,
+		INSERT INTO policies (name, description, builtin,
 			default_route, min_len_v4, max_len_v4, min_len_v6, max_len_v6,
 			reject_own_asn, max_as_path_len, bogon_asns, accept_only_set_id, origin_as_set_id, rov, set_local_pref,
 			announce_everything, announce_default, announce_from_upstream, announce_from_ix,
-			announce_from_customer, reject_bogon_prefixes, match_community, accept_blackhole, families, created_at, updated_at)
-		VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.Name, p.Description, p.Direction,
+			announce_from_customer, reject_bogon_prefixes, match_community, match_community_action, accept_blackhole, families, created_at, updated_at)
+		VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.Name, p.Description,
 		p.DefaultRoute, p.MinLenV4, p.MaxLenV4, p.MinLenV6, p.MaxLenV6,
 		p.RejectOwnASN, p.MaxASPathLen, p.BogonASNs, p.AcceptOnlySetID, p.OriginASSetID, p.ROV, p.SetLocalPref,
 		p.AnnounceEverything, p.AnnounceDefault, p.AnnounceFromUpstream, p.AnnounceFromIX,
-		p.AnnounceFromCustomer, p.RejectBogonPrefixes, p.MatchCommunity, p.AcceptBlackhole, p.Families, ts, ts)
+		p.AnnounceFromCustomer, p.RejectBogonPrefixes, p.MatchCommunity, p.MatchCommunityAction, p.AcceptBlackhole, p.Families, ts, ts)
 	if err != nil {
 		return 0, fmt.Errorf("store: create policy: %w", err)
 	}
@@ -330,19 +331,19 @@ func (s *Store) UpdatePolicy(p Policy) error {
 	}
 	defer tx.Rollback()
 	res, err := tx.Exec(`
-		UPDATE policies SET name = ?, description = ?, direction = ?,
+		UPDATE policies SET name = ?, description = ?,
 			default_route = ?, min_len_v4 = ?, max_len_v4 = ?, min_len_v6 = ?, max_len_v6 = ?,
 			reject_own_asn = ?, max_as_path_len = ?, bogon_asns = ?, accept_only_set_id = ?,
 			origin_as_set_id = ?, rov = ?, set_local_pref = ?,
 			announce_everything = ?, announce_default = ?, announce_from_upstream = ?, announce_from_ix = ?,
-			announce_from_customer = ?, reject_bogon_prefixes = ?, match_community = ?, accept_blackhole = ?,
+			announce_from_customer = ?, reject_bogon_prefixes = ?, match_community = ?, match_community_action = ?, accept_blackhole = ?,
 			families = ?, updated_at = ?
 		WHERE id = ?`,
-		p.Name, p.Description, p.Direction,
+		p.Name, p.Description,
 		p.DefaultRoute, p.MinLenV4, p.MaxLenV4, p.MinLenV6, p.MaxLenV6,
 		p.RejectOwnASN, p.MaxASPathLen, p.BogonASNs, p.AcceptOnlySetID, p.OriginASSetID, p.ROV, p.SetLocalPref,
 		p.AnnounceEverything, p.AnnounceDefault, p.AnnounceFromUpstream, p.AnnounceFromIX,
-		p.AnnounceFromCustomer, p.RejectBogonPrefixes, p.MatchCommunity, p.AcceptBlackhole, p.Families, now(), p.ID)
+		p.AnnounceFromCustomer, p.RejectBogonPrefixes, p.MatchCommunity, p.MatchCommunityAction, p.AcceptBlackhole, p.Families, now(), p.ID)
 	if err != nil {
 		return fmt.Errorf("store: update policy: %w", err)
 	}
@@ -373,10 +374,10 @@ func replacePolicySets(tx *sql.Tx, policyID int64, setIDs []int64) error {
 // template count is the templates themselves, not the peers behind them.
 func (s *Store) DeletePolicy(id int64) error {
 	var peers, templates int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM peer_policies WHERE policy_id = ?`, id).Scan(&peers); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(DISTINCT peer_id) FROM peer_policies WHERE policy_id = ?`, id).Scan(&peers); err != nil {
 		return err
 	}
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM template_policies WHERE policy_id = ?`, id).Scan(&templates); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(DISTINCT template_id) FROM template_policies WHERE policy_id = ?`, id).Scan(&templates); err != nil {
 		return err
 	}
 	switch {
@@ -405,32 +406,41 @@ type querier interface {
 	Query(query string, args ...any) (*sql.Rows, error)
 }
 
-// chainFor reads an ordered chain out of one of the two chain tables —
-// peer_policies keyed by peer_id, template_policies keyed by template_id —
-// and splits it by direction. The table and key are code constants, never
-// user input, which is the only reason they are spliced into the SQL.
+// chainFor reads both ordered chains out of peer_policies or template_policies.
+// The assignment row states the direction; a policy has none of its own. The
+// table and key are code constants, never user input, which is the only reason
+// they are spliced into the SQL.
 func (s *Store) chainFor(q querier, table, key string, id int64) (imports, exports []Policy, err error) {
 	rows, err := q.Query(`
-		SELECT `+withPrefix(policyCols, "p.")+`
+		SELECT `+withPrefix(policyCols, "p.")+`, c.direction
 		FROM `+table+` c JOIN policies p ON p.id = c.policy_id
-		WHERE c.`+key+` = ? ORDER BY c.position, p.name`, id)
+		WHERE c.`+key+` = ? ORDER BY c.direction, c.position, p.name`, id)
 	if err != nil {
 		return nil, nil, fmt.Errorf("store: %s: %w", table, err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		p, err := scanPolicy(rows)
+		var direction string
+		p, err := scanPolicy(rows, &direction)
 		if err != nil {
 			return nil, nil, err
 		}
-		if p.IsImport() {
-			imports = append(imports, p)
-		} else {
+		if direction == DirExport {
 			exports = append(exports, p)
+		} else {
+			imports = append(imports, p)
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, nil, err
+	}
+	for i := range imports {
+		if imports[i].SetIDs, err = s.policySetIDs(q, imports[i].ID); err != nil {
+			return nil, nil, err
+		}
 	}
 	for i := range exports {
 		if exports[i].SetIDs, err = s.policySetIDs(q, exports[i].ID); err != nil {
@@ -449,8 +459,7 @@ func withPrefix(cols, prefix string) string {
 	return strings.Join(parts, ", ")
 }
 
-// SetPeerPolicies replaces both chains. Positions are assigned from the slice
-// order: imports first, then exports, so the two never collide on a position.
+// SetPeerPolicies replaces both chains, each in its own application order.
 func (s *Store) SetPeerPolicies(peerID int64, importIDs, exportIDs []int64) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -463,19 +472,22 @@ func (s *Store) SetPeerPolicies(peerID int64, importIDs, exportIDs []int64) erro
 	return tx.Commit()
 }
 
-// replaceChain rewrites one row's chain in either chain table, inside the
-// caller's transaction. See chainFor for why the table name is spliced in.
+// replaceChain rewrites both directions of one row's chain in either chain
+// table, inside the caller's transaction. Position counts per direction, so the
+// same policy can sit at any place in both chains at once. See chainFor for why
+// the table name is spliced in.
 func replaceChain(tx *sql.Tx, table, key string, id int64, importIDs, exportIDs []int64) error {
 	if _, err := tx.Exec(`DELETE FROM `+table+` WHERE `+key+` = ?`, id); err != nil {
 		return err
 	}
-	pos := 0
-	for _, ids := range [][]int64{importIDs, exportIDs} {
-		for _, pid := range ids {
-			if _, err := tx.Exec(`INSERT INTO `+table+` (`+key+`, policy_id, position) VALUES (?, ?, ?)`, id, pid, pos); err != nil {
+	for _, chain := range []struct {
+		direction string
+		ids       []int64
+	}{{DirImport, importIDs}, {DirExport, exportIDs}} {
+		for pos, pid := range chain.ids {
+			if _, err := tx.Exec(`INSERT INTO `+table+` (`+key+`, policy_id, direction, position) VALUES (?, ?, ?, ?)`, id, pid, chain.direction, pos); err != nil {
 				return fmt.Errorf("store: attach policy (%s): %w", table, err)
 			}
-			pos++
 		}
 	}
 	return nil

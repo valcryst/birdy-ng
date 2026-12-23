@@ -64,8 +64,8 @@ func newRemoteFederationTarget(t *testing.T) *httptest.Server {
 			// page shows both.
 			fmt.Fprint(w, `{"name":"remote_v4","neighbor":"10.77.3.4","editable":false}`)
 		case "/api/model/policies":
-			fmt.Fprint(w, `{"imports":[{"ID":11,"Name":"remote_in","Direction":"import","DefaultRoute":"reject","MinLenV4":8,"MaxLenV4":24,"BogonASNs":"all","ROV":"off","AcceptOnlySetID":{"Int64":12,"Valid":true}}],`+
-				`"exports":[{"ID":13,"Name":"remote_out","Direction":"export","AnnounceFromCustomer":true}],`+
+			fmt.Fprint(w, `{"policies":[{"ID":11,"Name":"remote_in","DefaultRoute":"reject","MinLenV4":8,"MaxLenV4":24,"BogonASNs":"all","ROV":"off","AcceptOnlySetID":{"Int64":12,"Valid":true}},`+
+				`{"ID":13,"Name":"remote_out","AnnounceFromCustomer":true}],`+
 				`"inUse":{"11":1},"templateUse":{},"setNames":{"12":"REMOTE_POLICY_SET"}}`)
 		case "/api/model/prefix-sets":
 			fmt.Fprint(w, `{"sets":[{"ID":21,"Name":"REMOTE_PREFIXES","Family":"ipv4","Originate":true,"OriginateAction":"blackhole",`+
@@ -208,7 +208,7 @@ func newRemoteSelectionEnv(t *testing.T, target *httptest.Server, opts ...func(*
 		t.Fatal(err)
 	}
 	if _, err := env.store.CreatePolicy(store.Policy{
-		Name: localOnlyPolicy, Direction: store.DirImport, DefaultRoute: store.DefaultReject,
+		Name: localOnlyPolicy, DefaultRoute: store.DefaultReject,
 		BogonASNs: store.BogonASNsAll, ROV: store.ROVOff,
 	}); err != nil {
 		t.Fatal(err)

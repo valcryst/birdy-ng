@@ -222,29 +222,6 @@ func TestPolicyChainPreservesPostedOrder(t *testing.T) {
 	}
 }
 
-// An export policy in the import chain would render a call to a function that
-// does not exist in that position, or worse, one that accepts.
-func TestPolicyChainRejectsWrongDirection(t *testing.T) {
-	env := newTestEnv(t, false)
-	exp, err := env.store.GetPolicyByName("EXPORT_FULL_TABLE")
-	if err != nil {
-		t.Fatal(err)
-	}
-	form := peerForm()
-	form["importPolicyIds"] = []string{strconv.FormatInt(exp.ID, 10)}
-
-	rec := env.do(t, "POST", "/peers/new", form)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected the form back, got %d", rec.Code)
-	}
-	if !strings.Contains(rec.Body.String(), "cannot be used as an import policy") {
-		t.Errorf("direction mismatch should be explained: %s", rec.Body)
-	}
-	if peers, _ := env.store.ListPeers(); len(peers) != 0 {
-		t.Error("peer must not be stored")
-	}
-}
-
 // An internal session takes policy chains like any other now: "carry everything"
 // is right for a full mesh and wrong the moment the far router has its own
 // upstream you do not want to inherit.
@@ -347,7 +324,7 @@ func TestPrefixSetCreateAndDeleteGuard(t *testing.T) {
 
 	// Point a policy at it, then try to delete the set.
 	if _, err := env.store.CreatePolicy(store.Policy{
-		Name: "EXPORT_MINE", Direction: store.DirExport, SetIDs: []int64{ps.ID},
+		Name: "EXPORT_MINE", SetIDs: []int64{ps.ID},
 	}); err != nil {
 		t.Fatal(err)
 	}

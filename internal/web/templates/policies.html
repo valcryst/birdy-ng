@@ -21,10 +21,11 @@
 			<div popover id="policy-help" class="section-help" aria-label="How policies compose">
 				{{template "help-close" "policy-help"}}
 				<div>
-					A peer applies its policies <strong>in order</strong>.
-					<strong>Import policies only reject</strong>, so any one of them can veto a route: everything must pass.
-					<strong>Export policies only accept</strong>, so a route is announced if any one of them permits it, and dropped if none do.
-					Each policy becomes a BIRD function; a peer's filter simply calls them.
+					A policy is a reusable rule set with no direction of its own. Assign it to a peer channel&rsquo;s
+					<strong>import</strong> or <strong>export</strong> chain; the same policy can be used in both.
+					Each policy becomes a BIRD function and its rules run the same wherever it is assigned.
+					An import chain accepts a route unless a policy rejects it. An export chain announces a route
+					once a policy accepts it, and rejects what is left at the end.
 				</div>
 			</div>
 
@@ -80,14 +81,14 @@
 			{{else}}
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">Import policies</span>
-					{{if not (remoteView .)}}<a class="btn btn-success" href="/policies/new?direction=import">{{template "icon-plus"}}Add import policy</a>{{end}}
+					<span class="card-title">Policies</span>
+					{{if not (remoteView .)}}<a class="btn btn-success" href="/policies/new">{{template "icon-plus"}}Add policy</a>{{end}}
 				</div>
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Default route</th><th>Prefix guards</th><th>AS path</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
+					<thead><tr><th>Name</th><th>Rules</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
 					<tbody data-search-target>
-						{{range .Imports}}
+						{{range .Policies}}
 						<tr>
 							<td class="mono">
 								{{if remoteView $}}{{.Name}}{{else}}<a href="/policies/{{.Name}}/edit">{{.Name}}</a>{{end}}
@@ -95,21 +96,27 @@
 								{{if .Description}}<div class="text-muted" style="font-size:0.75rem">{{.Description}}</div>{{end}}
 							</td>
 							<td>
-								{{if eq .DefaultRoute "reject"}}<span class="badge badge-danger">reject</span>
-								{{else if eq .DefaultRoute "accept"}}<span class="badge badge-success">accept</span>
-								{{else}}<span class="badge badge-warning">only the default</span>{{end}}
-							</td>
-							<td>
+								{{if .DefaultRoute}}<span class="chip">default {{if eq .DefaultRoute "only"}}only{{else}}{{.DefaultRoute}}{{end}}</span>{{end}}
 								{{if .RejectBogonPrefixes}}<span class="chip">no bogons</span>{{end}}
 								{{if .MaxLenV4}}<span class="chip">v4 /{{.MinLenV4}}–/{{.MaxLenV4}}</span>{{end}}
 								{{if .MaxLenV6}}<span class="chip">v6 /{{.MinLenV6}}–/{{.MaxLenV6}}</span>{{end}}
 								{{if .AcceptOnlySetID.Valid}}<span class="chip chip-secondary">only {{index $.SetNames .AcceptOnlySetID.Int64}}</span>{{end}}
-							</td>
-							<td>
 								{{if .RejectOwnASN}}<span class="chip">no loops</span>{{end}}
 								{{if .MaxASPathLen}}<span class="chip">max {{.MaxASPathLen}}</span>{{end}}
 								{{if eq .BogonASNs "all"}}<span class="chip">no bogon ASNs</span>
 								{{else if eq .BogonASNs "except_private"}}<span class="chip chip-info">private ASNs ok</span>{{end}}
+								{{if eq .ROV "log"}}<span class="chip chip-info">ROV log</span>
+								{{else if eq .ROV "reject"}}<span class="chip chip-danger">ROV reject</span>{{end}}
+								{{if .SetLocalPref}}<span class="chip">local pref {{.SetLocalPref}}</span>{{end}}
+								{{if .AcceptBlackhole}}<span class="chip">blackhole</span>{{end}}
+								{{if .MatchCommunity}}<span class="chip {{if eq .MatchCommunityAction "reject"}}chip-danger{{else}}chip-primary{{end}}">{{.MatchCommunityAction}} {{.MatchCommunity}}</span>{{end}}
+								{{if .AnnounceEverything}}<span class="badge badge-danger">the full table</span>{{end}}
+								{{if .AnnounceDefault}}<span class="chip chip-primary">default route</span>{{end}}
+								{{range .SetIDs}}<span class="chip chip-secondary">{{index $.SetNames .}}</span>{{end}}
+								{{if .AnnounceFromUpstream}}<span class="chip">from upstreams</span>{{end}}
+								{{if .AnnounceFromIX}}<span class="chip">from IX peers</span>{{end}}
+								{{if .AnnounceFromCustomer}}<span class="chip">from customers</span>{{end}}
+								{{if not .HasRules}}<span class="text-muted">no rules</span>{{end}}
 							</td>
 							<td>{{$n := index $.InUse .ID}}{{$tn := index $.TemplateUse .ID}}{{if $n}}<span class="badge badge-warning">{{$n}} peer{{if ne $n 1}}s{{end}}</span>{{end}}{{if $tn}}{{if $n}} {{end}}<span class="badge badge-warning">{{$tn}} template{{if ne $tn 1}}s{{end}}</span>{{end}}{{if not (or $n $tn)}}<span class="text-muted">nothing</span>{{end}}</td>
 							{{if not (remoteView $)}}<td class="row-actions">
@@ -120,55 +127,12 @@
 							</td>{{end}}
 						</tr>
 						{{else}}
-						<tr><td colspan="{{if remoteView .}}5{{else}}6{{end}}" class="empty">No import policies.</td></tr>
+						<tr><td colspan="{{if remoteView .}}3{{else}}4{{end}}" class="empty">No policies.</td></tr>
 						{{end}}
 					</tbody>
 				</table>
 				</div>
-				{{template "pager" .ImportPager}}
-			</div>
-
-			<div class="card">
-				<div class="card-header">
-					<span class="card-title">Export policies</span>
-					{{if not (remoteView .)}}<a class="btn btn-success" href="/policies/new?direction=export">{{template "icon-plus"}}Add export policy</a>{{end}}
-				</div>
-				<div class="table-scroll">
-				<table>
-					<thead><tr><th>Name</th><th>Announces</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
-					<tbody data-search-target>
-						{{range .Exports}}
-						<tr>
-							<td class="mono">
-								{{if remoteView $}}{{.Name}}{{else}}<a href="/policies/{{.Name}}/edit">{{.Name}}</a>{{end}}
-								{{if .Builtin}}<span class="badge">built-in</span>{{end}}
-								{{if .Description}}<div class="text-muted" style="font-size:0.75rem">{{.Description}}</div>{{end}}
-							</td>
-							<td>
-								{{if .AnnounceEverything}}<span class="badge badge-danger">the full table</span>
-								{{else}}
-									{{if .AnnounceDefault}}<span class="chip chip-primary">default route</span>{{end}}
-									{{range .SetIDs}}<span class="chip chip-secondary">{{index $.SetNames .}}</span>{{end}}
-									{{if .AnnounceFromUpstream}}<span class="chip">from upstreams</span>{{end}}
-									{{if .AnnounceFromIX}}<span class="chip">from IX peers</span>{{end}}
-									{{if .AnnounceFromCustomer}}<span class="chip">from customers</span>{{end}}
-								{{end}}
-							</td>
-							<td>{{$n := index $.InUse .ID}}{{$tn := index $.TemplateUse .ID}}{{if $n}}<span class="badge badge-warning">{{$n}} peer{{if ne $n 1}}s{{end}}</span>{{end}}{{if $tn}}{{if $n}} {{end}}<span class="badge badge-warning">{{$tn}} template{{if ne $tn 1}}s{{end}}</span>{{end}}{{if not (or $n $tn)}}<span class="text-muted">nothing</span>{{end}}</td>
-							{{if not (remoteView $)}}<td class="row-actions">
-								<a class="icon-action a-primary" href="/policies/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
-								<form method="post" action="/policies/{{.Name}}/delete" data-confirm="Delete policy {{.Name}}?">
-									<button type="submit" class="icon-action a-danger" title="Delete {{.Name}}" aria-label="Delete {{.Name}}">{{template "icon-trash"}}</button>
-								</form>
-							</td>{{end}}
-						</tr>
-						{{else}}
-						<tr><td colspan="{{if remoteView .}}3{{else}}4{{end}}" class="empty">No export policies.</td></tr>
-						{{end}}
-					</tbody>
-				</table>
-				</div>
-				{{template "pager" .ExportPager}}
+				{{template "pager" .Pager}}
 			</div>
 			{{end}}
 		</div>

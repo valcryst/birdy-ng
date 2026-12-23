@@ -159,19 +159,30 @@ func Lint(in Input) []Warning {
 		}
 	}
 
-	// The one that leaks your internal deaggregates to the internet. An export
-	// filter is "if net ~ SET then accept", so a "+" on the aggregate accepts
+	// The one that leaks your internal deaggregates to the internet. A permit
+	// rule is "if net ~ SET then return true", so a "+" on the aggregate accepts
 	// every more-specific inside it too — including the /26s you split it into
 	// for your own routers. Nothing else stops them: birdy puts no prefix-length
 	// guard on export, and by the time your upstream's filter catches it you are
 	// relying on someone else's config to enforce your intent.
-	for _, pol := range in.Policies {
-		if pol.Direction != store.DirExport {
-			continue
+	exportedFamilies := map[string]map[string]bool{}
+	for _, p := range in.Peers {
+		fam := peerFamily(p)
+		for _, pol := range p.ExportPolicies {
+			if !policyRendersFamily(pol, fam) {
+				continue
+			}
+			if exportedFamilies[pol.Name] == nil {
+				exportedFamilies[pol.Name] = map[string]bool{}
+			}
+			exportedFamilies[pol.Name][fam.suffix] = true
 		}
+	}
+	for _, pol := range in.Policies {
+		fams := exportedFamilies[pol.Name]
 		for _, id := range pol.SetIDs {
 			ps, ok := prefixSets[id]
-			if !ok {
+			if !ok || !fams[familyOf(ps)] {
 				continue
 			}
 			for _, e := range ps.Entries {
@@ -198,8 +209,9 @@ func Lint(in Input) []Warning {
 					pol.Name, ps.Name, ps.Name)
 			}
 		}
+		fams := exportedFamilies[pol.Name]
 		for _, id := range pol.SetIDs {
-			if ps, ok := prefixSets[id]; ok && ps.Disabled {
+			if ps, ok := prefixSets[id]; ok && ps.Disabled && fams[familyOf(ps)] {
 				add(SeverityWarn, "",
 					"%s announces %s, which is disabled: it will not be announced until you re-enable the set.",
 					pol.Name, ps.Name)
@@ -228,6 +240,22 @@ func Lint(in Input) []Warning {
 	}
 
 	for _, p := range in.Peers {
+		fam := peerFamily(p)
+		// EXPORT_OWN ships pointing at the empty ANNOUNCE_V4/V6 sets, so an
+		// operator can attach it and quietly announce nothing at all. A set that
+		// exists but holds no prefixes permits exactly as much as no set. A
+		// policy holding only checks or vetoes permits nothing either, which is
+		// fine beside a permitting policy and fatal in an export chain alone.
+		// An iBGP export chain filters the same way, so it is checked too.
+		if len(p.ExportPolicies) > 0 && !exportChainPermits(p.ExportPolicies, prefixSets, fam) {
+			names := make([]string, 0, len(p.ExportPolicies))
+			for _, pol := range p.ExportPolicies {
+				names = append(names, pol.Name)
+			}
+			add(SeverityDanger, p.Name,
+				"No policy in this export chain permits a route on its %s channel (%s), so this session announces nothing. Attach a permit rule or a prefix set with entries.",
+				fam.channel, strings.Join(names, ", "))
+		}
 		if p.IsIBGP() {
 			continue
 		}
@@ -310,31 +338,10 @@ func Lint(in Input) []Warning {
 				"No import limit. A route leak or accidental full table can consume unbounded routing memory; set a ceiling appropriate for this relationship and address family.")
 		}
 
-		// EXPORT_OWN ships pointing at the empty ANNOUNCE_V4/V6 sets, so an
-		// operator can attach it and quietly announce nothing at all. A set that
-		// exists but holds no prefixes permits exactly as much as no set.
-		for _, pol := range p.ExportPolicies {
-			var withEntries int
-			for _, id := range pol.SetIDs {
-				if ps, ok := prefixSets[id]; ok && !ps.Disabled && len(ps.Entries) > 0 {
-					withEntries++
-				}
-			}
-			if !pol.AnnounceEverything && !pol.AnnounceDefault && !pol.AnnounceFromUpstream &&
-				!pol.AnnounceFromIX && !pol.AnnounceFromCustomer && withEntries == 0 {
-				detail := "Attach a prefix set to it, or tick one of its route sources."
-				if len(pol.SetIDs) > 0 {
-					detail = "Its prefix sets are empty. Add your aggregates to them."
-				}
-				add(SeverityDanger, p.Name,
-					"%s permits nothing, so this session announces no routes at all. %s", pol.Name, detail)
-			}
-		}
-
 		// Announcing the full table to an upstream or an IX peer is a route
 		// leak: you become transit for the whole internet.
 		if p.Role == store.RoleUpstream || p.Role == store.RoleIXPeer {
-			for _, pol := range p.ExportPolicies {
+			for _, pol := range renderedChain(p.ExportPolicies, fam) {
 				if pol.AnnounceEverything {
 					add(SeverityDanger, p.Name,
 						"%s announces the full table to a peer whose role is %q. That is a route leak: you would be offering transit to everyone. Announce only your own prefixes and your customers'.",
@@ -367,7 +374,7 @@ func Lint(in Input) []Warning {
 	switch {
 	case rtrEnabled && len(validating) == 0 && len(logging) == 0:
 		add(SeverityWarn, "",
-			"An RTR server is configured but no import policy validates against it. RPKI data is being fetched and ignored.")
+			"An RTR server is configured but no policy in an import chain validates against it. RPKI data is being fetched and ignored.")
 	case len(logging) > 0 && len(validating) == 0:
 		add(SeverityWarn, "",
 			"RPKI is in log-only mode everywhere (%s). Invalid routes are tagged with RPKI_INVALID and still used. Switch a policy to \"reject invalid\" once you have counted them.",
@@ -378,6 +385,23 @@ func Lint(in Input) []Warning {
 		add(SeverityWarn, "", "Set the router ID and local ASN before applying anything.")
 	}
 	return foldByTemplate(out, in.Peers)
+}
+
+// exportChainPermits reports whether any policy of an export chain can accept a
+// route. A policy that only rejects or acts permits nothing of its own.
+func exportChainPermits(chain []store.Policy, prefixSets map[int64]store.PrefixSet, fam family) bool {
+	for _, pol := range renderedChain(chain, fam) {
+		if pol.HasPermitCondition() {
+			return true
+		}
+		for _, id := range pol.SetIDs {
+			ps, ok := prefixSets[id]
+			if ok && !ps.Disabled && len(ps.Entries) > 0 && familyOf(ps) == fam.suffix {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // foldByTemplate collapses identical findings about peers linked to the same

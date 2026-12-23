@@ -26,7 +26,7 @@ func bogonSets() []store.PrefixSet {
 
 func sanityPolicy() store.Policy {
 	return store.Policy{
-		ID: 1, Name: "IMPORT_SANITY", Direction: store.DirImport,
+		ID: 1, Name: "IMPORT_SANITY",
 		DefaultRoute: store.DefaultReject, RejectBogonPrefixes: true,
 		MinLenV4: 8, MaxLenV4: 24, MinLenV6: 12, MaxLenV6: 48,
 		RejectOwnASN: true, MaxASPathLen: 64, BogonASNs: store.BogonASNsAll,
@@ -95,5 +95,173 @@ func TestNoExportTransformsForIBGP(t *testing.T) {
 	}
 	if strings.Contains(out, "bgp_path.prepend") || strings.Contains(out, "GRACEFUL_SHUTDOWN") {
 		t.Error("iBGP peer should carry no export transforms")
+	}
+}
+
+// A policy has no direction of its own: its function body is the same wherever
+// it is assigned, and the channel assignment alone says import or export.
+func TestNeutralPolicyBodyIsIndependentOfChainAssignment(t *testing.T) {
+	pol := store.Policy{
+		ID: 7, Name: "SHARED_RULES",
+		DefaultRoute: store.DefaultReject, RejectBogonPrefixes: true,
+		BogonASNs: store.BogonASNsAll, RejectOwnASN: true, ROV: store.ROVOff,
+		MatchCommunity: "65000:666", MatchCommunityAction: store.MatchCommunityReject,
+		AnnounceFromCustomer: true,
+	}
+	renderBody := func(importChain, exportChain bool) string {
+		in := baseInput()
+		in.PrefixSets = bogonSets()
+		in.Policies = []store.Policy{pol}
+		p := ebgpPeer()
+		if importChain {
+			p.ImportPolicies = []store.Policy{pol}
+		}
+		if exportChain {
+			p.ExportPolicies = []store.Policy{pol}
+		}
+		in.Peers = []store.Peer{p}
+		cfg := mustRender(t, in)
+		return block(t, cfg, "function SHARED_RULES_v4")
+	}
+	importBody := renderBody(true, false)
+	exportBody := renderBody(false, true)
+	if importBody != exportBody {
+		t.Fatalf("the same policy renders differently by chain:\nimport:\n%s\nexport:\n%s", importBody, exportBody)
+	}
+	for _, want := range []string{
+		`if (65000, 666) ~ bgp_community then reject "matched community 65000:666";`,
+		`if FROM_CUSTOMER ~ bgp_large_community then return true;`,
+		`if bgp_path ~ [65551] then reject "our own ASN in AS path";`,
+		`return false;`,
+	} {
+		if !strings.Contains(importBody, want) {
+			t.Errorf("policy rule %q missing:\n%s", want, importBody)
+		}
+	}
+}
+
+// An explicit permit in one import policy must neither skip a later veto nor
+// the channel's drain transform: the import chain composes with AND and ends in
+// accept only after every policy and the drain ran.
+func TestImportChainKeepsLaterVetoesAndDrainAfterPermit(t *testing.T) {
+	permit := store.Policy{
+		ID: 1, Name: "PERMIT_TAG", BogonASNs: store.BogonASNsOff, ROV: store.ROVOff,
+		MatchCommunity: "65000:200", MatchCommunityAction: store.MatchCommunityAccept,
+	}
+	veto := store.Policy{
+		ID: 2, Name: "VETO_TAG", BogonASNs: store.BogonASNsOff, ROV: store.ROVOff,
+		MatchCommunity: "65000:666", MatchCommunityAction: store.MatchCommunityReject,
+	}
+	in := baseInput()
+	in.PrefixSets = bogonSets()
+	in.Policies = []store.Policy{permit, veto}
+	p := ebgpPeer()
+	p.Drained = true
+	p.ImportPolicies = []store.Policy{permit, veto}
+	in.Peers = []store.Peer{p}
+	cfg := mustRender(t, in)
+
+	importFilter := block(t, cfg, "filter ebgp_in_edge_v4")
+	order := []string{
+		"chain_verdict = PERMIT_TAG_v4();",
+		"chain_verdict = VETO_TAG_v4();",
+		"bgp_local_pref = 0;",
+		"\taccept;",
+	}
+	last := -1
+	for _, want := range order {
+		at := strings.Index(importFilter, want)
+		if at < 0 {
+			t.Fatalf("import filter missing %q:\n%s", want, importFilter)
+		}
+		if at <= last {
+			t.Fatalf("import filter order wrong for %q:\n%s", want, importFilter)
+		}
+		last = at
+	}
+	if strings.Contains(importFilter, "if chain_verdict then accept;") {
+		t.Errorf("a policy permit must not short-circuit the import chain:\n%s", importFilter)
+	}
+}
+
+// Default-route accept and only are explicit permits at the end of the policy,
+// after every check, so an export chain can use them and an import chain still
+// runs later vetoes.
+func TestDefaultRoutePermitRunsAfterChecks(t *testing.T) {
+	pol := store.Policy{
+		ID: 9, Name: "DEFAULT_ONLY_POLICY", DefaultRoute: store.DefaultOnly,
+		BogonASNs: store.BogonASNsOff, ROV: store.ROVOff,
+	}
+	in := baseInput()
+	in.PrefixSets = bogonSets()
+	in.Policies = []store.Policy{pol}
+	p := ebgpPeer()
+	p.ImportPolicies = []store.Policy{pol}
+	p.ExportPolicies = []store.Policy{pol}
+	in.Peers = []store.Peer{p}
+	cfg := mustRender(t, in)
+
+	fn := block(t, cfg, "function DEFAULT_ONLY_POLICY_v4")
+	rejectAt := strings.Index(fn, "then reject;")
+	permitAt := strings.Index(fn, "if net = 0.0.0.0/0 then return true;")
+	if rejectAt < 0 || permitAt < 0 || permitAt < rejectAt {
+		t.Errorf("default-only check must reject first and permit the default after:\n%s", fn)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(fn), "return false;") {
+		t.Errorf("a policy without a matching permit returns false at the end:\n%s", fn)
+	}
+	importFilter := block(t, cfg, "filter ebgp_in_edge_v4")
+	if strings.Contains(importFilter, "if chain_verdict then accept;") {
+		t.Errorf("the default permit must not short-circuit the import chain:\n%s", importFilter)
+	}
+	exportFilter := block(t, cfg, "filter ebgp_out_edge_v4")
+	if !strings.Contains(exportFilter, "if chain_verdict then accept;") {
+		t.Errorf("the default permit must be able to accept on export:\n%s", exportFilter)
+	}
+}
+
+// The same policy may stand in both chains of one peer; both channel blocks
+// carry their assignment and call the one function, and each chain keeps its
+// own closing verdict.
+func TestNeutralPolicyCalledFromBothChains(t *testing.T) {
+	pol := store.Policy{
+		ID: 7, Name: "SHARED_RULES", BogonASNs: store.BogonASNsOff, ROV: store.ROVOff,
+		MatchCommunity: "65000:200", MatchCommunityAction: store.MatchCommunityAccept,
+	}
+	in := baseInput()
+	in.PrefixSets = bogonSets()
+	in.Policies = []store.Policy{pol}
+	p := ebgpPeer()
+	p.ImportPolicies = []store.Policy{pol}
+	p.ExportPolicies = []store.Policy{pol}
+	in.Peers = []store.Peer{p}
+	cfg := mustRender(t, in)
+
+	if got := strings.Count(cfg, "function SHARED_RULES_v4"); got != 1 {
+		t.Fatalf("one reusable function, got %d declarations", got)
+	}
+	channel := cfg[strings.Index(cfg, "protocol bgp edge_v4"):]
+	for _, want := range []string{"import filter ebgp_in_edge_v4;", "export filter ebgp_out_edge_v4;"} {
+		if !strings.Contains(channel, want) {
+			t.Errorf("channel block missing explicit %q:\n%s", want, channel)
+		}
+	}
+	importFilter := block(t, cfg, "filter ebgp_in_edge_v4")
+	exportFilter := block(t, cfg, "filter ebgp_out_edge_v4")
+	if !strings.Contains(importFilter, "SHARED_RULES_v4();") || !strings.Contains(exportFilter, "SHARED_RULES_v4();") {
+		t.Errorf("both channel filters must call the policy:\nimport:\n%s\nexport:\n%s", importFilter, exportFilter)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(importFilter), "chain_verdict = SHARED_RULES_v4();\n\taccept;") {
+		t.Errorf("import chain must call the policy and end in accept:\n%s", importFilter)
+	}
+	if !strings.Contains(exportFilter, "chain_verdict = SHARED_RULES_v4();\n\tif chain_verdict then accept;\n\treject;") {
+		t.Errorf("export chain must accept on the policy's permit and end in reject:\n%s", exportFilter)
+	}
+	if strings.Contains(importFilter, "if chain_verdict then accept;") {
+		t.Errorf("an import chain must not accept on one policy's permit:\n%s", importFilter)
+	}
+	fn := block(t, cfg, "function SHARED_RULES_v4")
+	if !strings.Contains(fn, "then return true;") || strings.Contains(fn, `reject "matched community`) {
+		t.Errorf("the explicit accept action must not be reinterpreted:\n%s", fn)
 	}
 }

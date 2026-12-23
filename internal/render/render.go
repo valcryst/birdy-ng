@@ -1,16 +1,18 @@
 // Package render turns birdy's database model into a complete bird.conf.
 //
 // The generated config follows common BGP hygiene practice (RFC 8212 default
-// deny, the NLNOG BGP filter guide, MANRS). Policies are the unit of reuse:
+// deny, the NLNOG BGP filter guide, MANRS). Policies are reusable rule sets
+// with no direction of their own; a peer channel's chains are the explicit use:
 //
-//   - An import policy only ever rejects. A peer's import policies are called
-//     in order, so they compose with AND: any one of them can veto a route.
-//   - An export policy only ever accepts. A peer's export policies compose with
-//     OR: a route is announced if any one of them permits it, and rejected at
-//     the end of the filter if none did. That is RFC 8212 default deny.
+//   - An import chain calls its policies in order and accepts a route no policy
+//     rejected; any rejection vetoes it, so the chain composes with AND.
+//   - An export chain calls its policies in order; the first accept or explicit
+//     rejection ends evaluation, and a route left at the end is rejected. That
+//     is RFC 8212 default deny.
 //
 // Each policy renders as a pair of BIRD functions, one per address family, so
-// no filter ever compares an IPv4 prefix against an IPv6 set.
+// no filter ever compares an IPv4 prefix against an IPv6 set, and the function
+// body is the same whichever chain calls it.
 //
 // Nothing here escapes or quotes untrusted input. Every value that reaches the
 // output has already been checked by store.Peer.Validate, store.Policy.Validate

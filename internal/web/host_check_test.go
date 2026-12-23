@@ -246,7 +246,7 @@ func TestHostCheckLetsModelTokenReadsThrough(t *testing.T) {
 	// Spelled out rather than read off modelCollections, so a collection that loses its exemption fails here by name.
 	type modelRead struct{ path, envelope string }
 	reads := []modelRead{
-		{"/api/model/policies", `"imports"`},
+		{"/api/model/policies", `"policies"`},
 		{"/api/model/prefix-sets", `"sets"`},
 		{"/api/model/as-sets", `"bgpq4"`},
 		{"/api/model/communities", `"defs"`},

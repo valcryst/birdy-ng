@@ -20,7 +20,7 @@ func TestBogonSetsAreNotOfferedInPickers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, path := range []string{"/policies/new?direction=export", "/policies/new?direction=import"} {
+	for _, path := range []string{"/policies/new"} {
 		body := env.do(t, "GET", path, nil).Body.String()
 		if !strings.Contains(body, "MY_AGGREGATES") {
 			t.Errorf("%s should offer the operator's own sets", path)
@@ -176,8 +176,8 @@ func TestExportOwnIsSeededWithAnnounceSets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EXPORT_OWN not seeded: %v", err)
 	}
-	if !p.Builtin || p.IsImport() {
-		t.Errorf("EXPORT_OWN should be a builtin export policy: %+v", p)
+	if !p.Builtin {
+		t.Errorf("EXPORT_OWN should be a builtin policy: %+v", p)
 	}
 	if p.AnnounceEverything || p.AnnounceFromCustomer {
 		t.Error("EXPORT_OWN announces only our own prefixes")

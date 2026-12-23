@@ -23,9 +23,15 @@ func checkRPKI(policies []store.Policy, enabled []store.RPKIServer) error {
 	return nil
 }
 
-// writePolicy emits one function per address family the policy renders for. An
-// import policy that a blackhole-honouring chain uses also gets its blackhole form,
-// one more function per family it renders for (see blackholeForms).
+// writePolicy emits one function per address family the policy renders for.
+// Its body is the same whatever chain the policy is assigned to: every rule
+// carries its own action, and the channel only decides how the chain combines
+// the policies it calls. The bool result is the policy's explicit permit: an
+// import chain keeps checking the later policies and accepts at the end, an
+// export chain accepts once a policy returns true. Rejections terminate the
+// filter as before. A chain that honours blackhole requests also gets a bh_
+// form per family, which carries the same checks with the exemptions listed on
+// writePolicyBody.
 func writePolicy(b *strings.Builder, in Input, pol store.Policy, sets map[int64]store.PrefixSet, asSets map[int64]store.ASSet, blackhole bool) error {
 	for _, fam := range []family{familyV4, familyV6} {
 		if !policyRendersFamily(pol, fam) {
@@ -34,19 +40,13 @@ func writePolicy(b *strings.Builder, in Input, pol store.Policy, sets map[int64]
 		if pol.Description != "" {
 			fmt.Fprintf(b, "# %s\n", pol.Description)
 		}
-		fmt.Fprintf(b, "function %s\n{\n", policyFunc(pol, fam))
-		var err error
-		if pol.IsImport() {
-			err = writeImportBody(b, in, pol, fam, sets, asSets, false)
-		} else {
-			err = writeExportBody(b, in, pol, fam, sets)
-		}
-		if err != nil {
+		fmt.Fprintf(b, "function %s -> bool\n{\n", policyFunc(pol, fam))
+		if err := writePolicyBody(b, in, pol, fam, sets, asSets, false); err != nil {
 			return err
 		}
 		b.WriteString("}\n\n")
 	}
-	if !blackhole || !pol.IsImport() {
+	if !blackhole {
 		return nil
 	}
 	fmt.Fprintf(b, "# %s as it applies to an RFC 7999 blackhole request: the same checks,\n"+
@@ -56,8 +56,8 @@ func writePolicy(b *strings.Builder, in Input, pol store.Policy, sets map[int64]
 		if !policyRendersFamily(pol, fam) {
 			continue
 		}
-		fmt.Fprintf(b, "function %s\n{\n", blackholeFunc(pol, fam))
-		if err := writeImportBody(b, in, pol, fam, sets, asSets, true); err != nil {
+		fmt.Fprintf(b, "function %s -> bool\n{\n", blackholeFunc(pol, fam))
+		if err := writePolicyBody(b, in, pol, fam, sets, asSets, true); err != nil {
 			return err
 		}
 		b.WriteString("}\n\n")
@@ -75,7 +75,7 @@ func policyFunc(pol store.Policy, fam family) string {
 	return pol.Name + "_" + fam.suffix + "()"
 }
 
-// blackholeFunc names an import policy's blackhole form. It is no longer than
+// blackholeFunc names a policy's blackhole form. It is no longer than
 // policyFunc's name, so it fits wherever that does.
 func blackholeFunc(pol store.Policy, fam family) string {
 	return "bh_" + pol.Name + "_" + fam.suffix + "()"
@@ -101,11 +101,12 @@ func honoursBlackholes(chain []store.Policy, fam family) bool {
 	return optIn && allowList
 }
 
-// blackholeForms names the import policies that need a blackhole form: a policy a
-// chain that honours blackholes calls on its own channel. The form is written only
-// where a channel calls it, so a router that honours no blackhole renders exactly
-// as it did before blackhole requests went through the whole chain, and a policy
-// scoped to a family no session of this router carries gets no function at all.
+// blackholeForms names the policies that need a blackhole form: a policy an
+// import chain that honours blackholes calls on its own channel. The form is
+// written only where a channel calls it, so a router that honours no blackhole
+// renders exactly as it did before blackhole requests went through the whole
+// chain, and a policy scoped to a family no session of this router carries gets
+// no function at all.
 func blackholeForms(peers []store.Peer) map[string]bool {
 	out := map[string]bool{}
 	for _, p := range peers {
@@ -122,24 +123,28 @@ func blackholeForms(peers []store.Peer) map[string]bool {
 	return out
 }
 
-// writeImportBody emits only rejects. Falling off the end means "no objection";
-// the caller decides what to do with a route no policy rejected.
+// writePolicyBody renders every explicit rule the policy carries, in the same
+// order wherever the policy is assigned. Rejections terminate the filter and
+// run before actions and permit rules so a route is judged on what it arrived
+// with; actions run before a permit returns true so a permitted route keeps
+// them. Falling off the end returns false: the policy permits nothing, and the
+// channel supplies the chain's closing verdict.
 //
-// With blackhole set it writes the policy's blackhole form, for a host route
-// tagged BLACKHOLE (RFC 7999). Such a route is held to every check the policy
-// makes, with exactly the exemptions its length forces: the prefix-length bounds
-// do not apply, an allow-list is read as "inside one of these prefixes" rather
-// than "matches one of these patterns", and RPKI is not consulted, a ROA for a
-// /24 makes every /32 inside it invalid on length (RFC 9319 discourages the
-// maxLength that would cover it), so ROV would refuse the very requests RTBH
-// exists for. The allow-list coverage is what authorises the request instead.
-func writeImportBody(b *strings.Builder, in Input, pol store.Policy, fam family, sets map[int64]store.PrefixSet, asSets map[int64]store.ASSet, blackhole bool) error {
+// With blackhole set it writes the RFC 7999 variant for a host route tagged
+// BLACKHOLE: the prefix-length bounds do not apply, an allow-list is read as
+// "inside one of these prefixes" rather than "matches one of these patterns",
+// and RPKI is not consulted, a ROA for a /24 makes every /32 inside it invalid
+// on length (RFC 9319 discourages the maxLength that would cover it), so ROV
+// would refuse the very requests RTBH exists for. Permit rules are left out:
+// the blackhole branch installs the discard only after every chain policy lets
+// the request through, so a permit here could cut that branch short.
+func writePolicyBody(b *strings.Builder, in Input, pol store.Policy, fam family, sets map[int64]store.PrefixSet, asSets map[int64]store.ASSet, blackhole bool) error {
 	out := filterDecisionOutput(b)
 	// An accept-only set names the entire universe this policy permits. If it
 	// belongs to the other address family, then for this family the policy
 	// permits nothing, rejecting is the only safe reading. Silently emitting
 	// no rule would turn "accept only my customer's prefixes" into "accept
-	// anything" on the peer's other channel.
+	// anything" on the other channel.
 	if pol.AcceptOnlySetID.Valid {
 		ps, ok := sets[pol.AcceptOnlySetID.Int64]
 		if !ok {
@@ -178,10 +183,14 @@ func writeImportBody(b *strings.Builder, in Input, pol store.Policy, fam family,
 	if pol.RejectBogonPrefixes {
 		writeBogonPrefixVeto(out, fam.bogonSet)
 	}
-	// An import policy rejects routes carrying the matched community, a blocklist
-	// signal, e.g. a peer or customer tagging routes you agreed not to accept.
-	if ref, ok, _ := store.ParseMatchCommunityRef(pol.MatchCommunity); ok {
-		attr, expr := communityRefExpr(ref, in.communityByName())
+	matchRef, matchSet, _ := store.ParseMatchCommunityRef(pol.MatchCommunity)
+	if matchSet && pol.MatchCommunityAction != store.MatchCommunityReject && pol.MatchCommunityAction != store.MatchCommunityAccept {
+		return fmt.Errorf("matched community %q has no action", pol.MatchCommunity)
+	}
+	// A community match rejects or accepts because the policy says so, not
+	// because of the chain it happens to stand in.
+	if matchSet && pol.MatchCommunityAction == store.MatchCommunityReject {
+		attr, expr := communityRefExpr(matchRef, in.communityByName())
 		fmt.Fprintf(b, "\tif %s ~ %s then reject \"matched community %s\";\n", expr, attr, pol.MatchCommunity)
 	}
 	if pol.AcceptOnlySetID.Valid {
@@ -244,22 +253,17 @@ func writeImportBody(b *strings.Builder, in Input, pol store.Policy, fam family,
 	if pol.SetLocalPref > 0 {
 		writeLocalPref(b, pol.SetLocalPref)
 	}
-	return nil
-}
 
-// writeExportBody emits only accepts (plus an optional bogon veto). Falling off
-// the end means "not permitted by this policy"; the caller rejects.
-func writeExportBody(b *strings.Builder, in Input, pol store.Policy, fam family, sets map[int64]store.PrefixSet) error {
-	out := filterDecisionOutput(b)
-	if pol.RejectBogonPrefixes {
-		writeBogonPrefixVeto(out, fam.bogonSet)
-	}
-	if pol.AnnounceEverything {
-		b.WriteString("\taccept;\n")
+	if blackhole {
+		b.WriteString("\treturn false;\n")
 		return nil
 	}
-	if pol.AnnounceDefault {
-		fmt.Fprintf(b, "\tif net = %s then accept;\n", fam.anyRoute)
+	if pol.AnnounceEverything {
+		b.WriteString("\treturn true;\n")
+		return nil
+	}
+	if pol.AnnounceDefault || pol.DefaultRoute == store.DefaultAccept || pol.DefaultRoute == store.DefaultOnly {
+		fmt.Fprintf(b, "\tif net = %s then return true;\n", fam.anyRoute)
 	}
 	for _, id := range pol.SetIDs {
 		ps, ok := sets[id]
@@ -283,23 +287,22 @@ func writeExportBody(b *strings.Builder, in Input, pol store.Policy, fam family,
 			fmt.Fprintf(b, "\t# %s is empty, so it permits nothing yet\n", ps.Name)
 			continue
 		}
-		fmt.Fprintf(b, "\tif net ~ %s then accept;\n", ps.Name)
+		fmt.Fprintf(b, "\tif net ~ %s then return true;\n", ps.Name)
 	}
 	if pol.AnnounceFromUpstream {
-		b.WriteString("\tif FROM_UPSTREAM ~ bgp_large_community then accept;\n")
+		b.WriteString("\tif FROM_UPSTREAM ~ bgp_large_community then return true;\n")
 	}
 	if pol.AnnounceFromIX {
-		b.WriteString("\tif FROM_IX ~ bgp_large_community then accept;\n")
+		b.WriteString("\tif FROM_IX ~ bgp_large_community then return true;\n")
 	}
 	if pol.AnnounceFromCustomer {
-		b.WriteString("\tif FROM_CUSTOMER ~ bgp_large_community then accept;\n")
+		b.WriteString("\tif FROM_CUSTOMER ~ bgp_large_community then return true;\n")
 	}
-	// An export policy accepts routes carrying the matched community, how a
-	// customer signals "announce this one" with a community you publish.
-	if ref, ok, _ := store.ParseMatchCommunityRef(pol.MatchCommunity); ok {
-		attr, expr := communityRefExpr(ref, in.communityByName())
-		fmt.Fprintf(b, "\tif %s ~ %s then accept;\n", expr, attr)
+	if matchSet && pol.MatchCommunityAction == store.MatchCommunityAccept {
+		attr, expr := communityRefExpr(matchRef, in.communityByName())
+		fmt.Fprintf(b, "\tif %s ~ %s then return true;\n", expr, attr)
 	}
+	b.WriteString("\treturn false;\n")
 	return nil
 }
 

@@ -180,41 +180,41 @@ CREATE TABLE IF NOT EXISTS peer_templates (
 CREATE TABLE IF NOT EXISTS template_policies (
 	template_id INTEGER NOT NULL REFERENCES peer_templates(id) ON DELETE CASCADE,
 	policy_id   INTEGER NOT NULL REFERENCES policies(id) ON DELETE RESTRICT,
+	direction   TEXT NOT NULL,
 	position    INTEGER NOT NULL DEFAULT 0,
-	PRIMARY KEY (template_id, policy_id)
+	PRIMARY KEY (template_id, policy_id, direction)
 );
 
--- One policies table with a direction discriminator. Import policies only ever
--- reject; export policies only ever accept. That is what lets a peer chain
--- several of them: imports compose with AND, exports with OR.
+-- A policy is a reusable rule set with no import or export direction of its own.
+-- Peers and templates assign policies to a channel's import or export chain; the
+-- chain tables carry that direction. Import chains reject a route no policy lets
+-- pass, export chains announce a route one policy accepts.
 CREATE TABLE IF NOT EXISTS policies (
 	id          INTEGER PRIMARY KEY AUTOINCREMENT,
 	name        TEXT NOT NULL UNIQUE,
 	description TEXT NOT NULL DEFAULT '',
-	direction   TEXT NOT NULL,
 	builtin     INTEGER NOT NULL DEFAULT 0,
 
-	-- import-only knobs
-	default_route         TEXT NOT NULL DEFAULT 'reject',  -- reject | accept | only
+	-- check and action rules; an empty or zero value means no rule of that kind
+	default_route         TEXT NOT NULL DEFAULT '',  -- '' | reject | accept | only
 	min_len_v4            INTEGER NOT NULL DEFAULT 0,
 	max_len_v4            INTEGER NOT NULL DEFAULT 0,
 	min_len_v6            INTEGER NOT NULL DEFAULT 0,
 	max_len_v6            INTEGER NOT NULL DEFAULT 0,
-	reject_own_asn        INTEGER NOT NULL DEFAULT 1,
+	reject_own_asn        INTEGER NOT NULL DEFAULT 0,
 	max_as_path_len       INTEGER NOT NULL DEFAULT 0,
-	bogon_asns            TEXT NOT NULL DEFAULT 'all',     -- off | all | except_private
+	bogon_asns            TEXT NOT NULL DEFAULT 'off',  -- off | all | except_private
 	accept_only_set_id    INTEGER REFERENCES prefix_sets(id) ON DELETE RESTRICT,
 	set_local_pref        INTEGER NOT NULL DEFAULT 0,
 
-	-- export-only knobs
+	-- permit rules
 	announce_everything    INTEGER NOT NULL DEFAULT 0,
 	announce_default       INTEGER NOT NULL DEFAULT 0,
 	announce_from_upstream INTEGER NOT NULL DEFAULT 0,
 	announce_from_ix       INTEGER NOT NULL DEFAULT 0,
 	announce_from_customer INTEGER NOT NULL DEFAULT 0,
 
-	-- used by both directions
-	reject_bogon_prefixes INTEGER NOT NULL DEFAULT 1,
+	reject_bogon_prefixes INTEGER NOT NULL DEFAULT 0,
 	-- one function per family named here; 'both' is what every policy rendered
 	-- before this column existed
 	families              TEXT NOT NULL DEFAULT 'both',
@@ -223,7 +223,7 @@ CREATE TABLE IF NOT EXISTS policies (
 	updated_at TEXT NOT NULL
 );
 
--- Export policies announce the prefixes in these sets.
+-- Prefixes a policy's permit rules accept.
 CREATE TABLE IF NOT EXISTS policy_prefix_sets (
 	policy_id INTEGER NOT NULL REFERENCES policies(id) ON DELETE CASCADE,
 	set_id    INTEGER NOT NULL REFERENCES prefix_sets(id) ON DELETE RESTRICT,
@@ -231,13 +231,14 @@ CREATE TABLE IF NOT EXISTS policy_prefix_sets (
 	PRIMARY KEY (policy_id, set_id)
 );
 
--- The ordered chain. Position is per (peer, direction), derived from the
--- policy's own direction.
+-- The ordered chains. Direction belongs to the assignment: the same policy can
+-- stand in both chains, each with its own position.
 CREATE TABLE IF NOT EXISTS peer_policies (
 	peer_id   INTEGER NOT NULL REFERENCES peers(id) ON DELETE CASCADE,
 	policy_id INTEGER NOT NULL REFERENCES policies(id) ON DELETE RESTRICT,
+	direction TEXT NOT NULL,
 	position  INTEGER NOT NULL DEFAULT 0,
-	PRIMARY KEY (peer_id, policy_id)
+	PRIMARY KEY (peer_id, policy_id, direction)
 );
 
 CREATE TABLE IF NOT EXISTS prefix_sets (

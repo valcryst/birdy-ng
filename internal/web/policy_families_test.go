@@ -19,11 +19,11 @@ func familyBoxChecked(t *testing.T, html, name string) bool {
 	return strings.Contains(m[1], "checked")
 }
 
-// policyFormForFamilies is the smallest import form that saves, so a case varies
+// policyFormForFamilies is the smallest policy form that saves, so a case varies
 // only in what it is about.
 func policyFormForFamilies(name string, families ...string) url.Values {
 	form := url.Values{
-		"name": {name}, "direction": {"import"}, "defaultRoute": {"reject"},
+		"name": {name}, "defaultRoute": {"reject"},
 		"bogonAsns": {"off"}, "rov": {"off"},
 	}
 	for _, family := range families {

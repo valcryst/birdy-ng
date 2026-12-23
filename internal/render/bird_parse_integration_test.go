@@ -27,13 +27,29 @@ func representativeInputs() map[string]Input {
 	exp := ebgpPeer()
 	exp.PrependCount, exp.Drained = 2, true
 	exp.ExportCommunities = "65000:666\n65551:1:2"
-	exportMine := store.Policy{ID: 2, Name: "EXPORT_MINE", Direction: store.DirExport, AnnounceEverything: true}
+	exportMine := store.Policy{ID: 2, Name: "EXPORT_MINE", AnnounceEverything: true}
 	exp.ExportPolicies = []store.Policy{exportMine}
 	exp.ImportPolicies = []store.Policy{sanityPolicy()}
 	transforms.Policies = []store.Policy{sanityPolicy(), exportMine}
 	transforms.Peers = []store.Peer{exp}
 
 	out := map[string]Input{"full model": full, "export transforms": transforms}
+
+	both := baseInput()
+	both.PrefixSets = bogonSets()
+	shared := store.Policy{
+		ID: 41, Name: "SHARED_RULES",
+		DefaultRoute: store.DefaultReject, RejectBogonPrefixes: true,
+		MinLenV4: 8, MaxLenV4: 24, BogonASNs: store.BogonASNsAll, RejectOwnASN: true,
+		MatchCommunity: "65000:666", MatchCommunityAction: store.MatchCommunityReject,
+		AnnounceFromCustomer: true,
+	}
+	bothPeer := ebgpPeer()
+	bothPeer.ImportPolicies = []store.Policy{shared}
+	bothPeer.ExportPolicies = []store.Policy{shared}
+	both.Policies = []store.Policy{shared}
+	both.Peers = []store.Peer{bothPeer}
+	out["neutral policy in both chains"] = both
 	for _, mode := range []string{store.ROVLog, store.ROVReject} {
 		in := baseInput()
 		in.PrefixSets = bogonSets()
@@ -120,7 +136,8 @@ func structuredFilters(t *testing.T) string {
 
 func structuredImportSpec() StructuredPolicy {
 	return StructuredPolicy{
-		Name: "CUSTOMER_IN", Direction: store.DirImport,
+		Name:         "CUSTOMER_IN",
+		Direction:    store.DirImport,
 		DefaultRoute: store.DefaultAccept,
 		MinLenV4:     8, MaxLenV4: 24, MinLenV6: 12, MaxLenV6: 48,
 		BogonSetV4: "BOGONS_V4", BogonSetV6: "BOGONS_V6",
@@ -145,7 +162,8 @@ func structuredImportSpec() StructuredPolicy {
 
 func structuredExportSpec() StructuredPolicy {
 	return StructuredPolicy{
-		Name: "CUSTOMER_OUT", Direction: store.DirExport,
+		Name:       "CUSTOMER_OUT",
+		Direction:  store.DirExport,
 		BogonSetV4: "BOGONS_V4", BogonSetV6: "BOGONS_V6",
 		AnnounceDefault: true,
 		AnnounceSets: []store.PrefixSet{

@@ -101,7 +101,7 @@ func TestDeleteASSetInUseIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := env.store.CreatePolicy(store.Policy{
-		Name: "IMPORT_CUST", Direction: store.DirImport, DefaultRoute: store.DefaultReject,
+		Name: "IMPORT_CUST", DefaultRoute: store.DefaultReject,
 		BogonASNs: store.BogonASNsOff, OriginASSetID: nullInt(id),
 	}); err != nil {
 		t.Fatal(err)
@@ -160,7 +160,7 @@ func TestPolicyOriginASSetRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	form := url.Values{
-		"name": {"IMPORT_CUST"}, "direction": {"import"}, "defaultRoute": {"reject"},
+		"name": {"IMPORT_CUST"}, "defaultRoute": {"reject"},
 		"bogonAsns": {"except_private"}, "originAsSetId": {itoa(id)},
 		"familyV4": {"on"}, "familyV6": {"on"},
 	}

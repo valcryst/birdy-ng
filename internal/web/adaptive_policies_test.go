@@ -30,7 +30,7 @@ func policyEnv(t *testing.T) *testEnv {
 
 func TestAdaptivePoliciesListShowsCustomFiltersAndTheirActions(t *testing.T) {
 	env := policyEnv(t)
-	if _, err := env.store.CreatePolicy(store.Policy{Name: "MODEL_IMPORT", Direction: store.DirImport}); err != nil {
+	if _, err := env.store.CreatePolicy(store.Policy{Name: "MODEL_IMPORT"}); err != nil {
 		t.Fatalf("create a model policy: %v", err)
 	}
 

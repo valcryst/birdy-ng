@@ -204,7 +204,7 @@
 								the route was stamped with at the edge.
 							</div>
 							<label>Import chain: what we accept from {{if .IsTemplate}}these peers{{else}}this peer{{end}}</label>
-							<div class="hint" style="margin-bottom:8px">Applied in order. Each policy can only reject, so a route must survive all of them.</div>
+							<div class="hint" style="margin-bottom:8px">Applied in order. A policy's reject ends evaluation; a route no policy rejects is accepted at the end of the chain.</div>
 							<div class="chain" data-name="importPolicyIds" data-governed{{if $inh}} data-locked{{end}}>
 								<div class="chain-rows">
 									{{range .Peer.ImportPolicies}}
@@ -212,7 +212,7 @@
 										<span class="chain-pos"></span>
 										<select name="importPolicyIds" {{if $inh}}disabled{{end}}>
 											{{$cur := .ID}}
-											{{range $.Imports}}<option value="{{.ID}}" {{if eq .ID $cur}}selected{{end}}>{{.Name}}</option>{{end}}
+											{{range $.Policies}}<option value="{{.ID}}" {{if eq .ID $cur}}selected{{end}}>{{.Name}}</option>{{end}}
 										</select>
 										<button type="button" class="icon-action" data-move="up" title="Move up" aria-label="Move up" {{if $inh}}disabled{{end}}>&uarr;</button>
 										<button type="button" class="icon-action" data-move="down" title="Move down" aria-label="Move down" {{if $inh}}disabled{{end}}>&darr;</button>
@@ -226,7 +226,7 @@
 									<div class="chain-row">
 										<span class="chain-pos"></span>
 										<select name="importPolicyIds">
-											{{range .Imports}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+											{{range .Policies}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
 										</select>
 										<button type="button" class="icon-action" data-move="up" title="Move up" aria-label="Move up">&uarr;</button>
 										<button type="button" class="icon-action" data-move="down" title="Move down" aria-label="Move down">&darr;</button>
@@ -244,8 +244,8 @@
 							<hr style="border:none;border-top:1px solid var(--border);margin:20px 0">
 
 							<label>Export chain: what we announce to {{if .IsTemplate}}these peers{{else}}this peer{{end}}</label>
-							<div class="hint" data-role-only="ebgp"{{if eq .Peer.Role "ibgp"}} hidden{{end}} style="margin-bottom:8px">A route is announced if any policy permits it. With no export policy the session is receive-only (RFC 8212 default-deny).</div>
-							<div class="hint" data-role-only="ibgp"{{if ne .Peer.Role "ibgp"}} hidden{{end}} style="margin-bottom:8px">A route is announced if any policy permits it. With no export policy, this iBGP session uses the fallback you choose below.</div>
+							<div class="hint" data-role-only="ebgp"{{if eq .Peer.Role "ibgp"}} hidden{{end}} style="margin-bottom:8px">Applied in order: a reject ends evaluation, a route some policy accepts is announced, and anything left at the end is rejected. With no export policy the session is receive-only (RFC 8212 default-deny).</div>
+							<div class="hint" data-role-only="ibgp"{{if ne .Peer.Role "ibgp"}} hidden{{end}} style="margin-bottom:8px">Applied in order: a reject ends evaluation, a route some policy accepts is announced, and anything left at the end is rejected. With no export policy, this iBGP session uses the fallback you choose below.</div>
 							<div class="field" data-role-only="ibgp"{{if ne .Peer.Role "ibgp"}} hidden{{end}} style="margin-bottom:12px">
 								<label for="ibgpExportDefault">With no export policy attached</label>
 								<select id="ibgpExportDefault" name="ibgpExportDefault" data-governed {{if $inh}}disabled{{end}}>
@@ -262,7 +262,7 @@
 										<span class="chain-pos"></span>
 										<select name="exportPolicyIds" {{if $inh}}disabled{{end}}>
 											{{$cur := .ID}}
-											{{range $.Exports}}<option value="{{.ID}}" {{if eq .ID $cur}}selected{{end}}>{{.Name}}</option>{{end}}
+											{{range $.Policies}}<option value="{{.ID}}" {{if eq .ID $cur}}selected{{end}}>{{.Name}}</option>{{end}}
 										</select>
 										<button type="button" class="icon-action" data-move="up" title="Move up" aria-label="Move up" {{if $inh}}disabled{{end}}>&uarr;</button>
 										<button type="button" class="icon-action" data-move="down" title="Move down" aria-label="Move down" {{if $inh}}disabled{{end}}>&darr;</button>
@@ -276,7 +276,7 @@
 									<div class="chain-row">
 										<span class="chain-pos"></span>
 										<select name="exportPolicyIds">
-											{{range .Exports}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+											{{range .Policies}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
 										</select>
 										<button type="button" class="icon-action" data-move="up" title="Move up" aria-label="Move up">&uarr;</button>
 										<button type="button" class="icon-action" data-move="down" title="Move down" aria-label="Move down">&darr;</button>

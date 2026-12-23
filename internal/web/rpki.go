@@ -55,10 +55,11 @@ type rpkiView struct {
 	// payload: a target that predates it still answers a complete view.
 	Unmanaged []rpkiSession `json:"-"`
 
-	// Policies is every import policy and what it does about RPKI — including the
-	// ones doing nothing, because "which of my policies is not validating, and who
-	// does it carry?" is the question this page should answer. HasLogging gates the
-	// dry-run panel: only a log-only policy tags invalids for it to count.
+	// Policies is every policy with checks or an assignment and what it does about
+	// RPKI, including the ones doing nothing, because "which of my policies is not
+	// validating, and who does it carry?" is the question this page answers.
+	// HasLogging gates the import dry-run panel: only a log-only policy whose tags
+	// reach the routing table gives that count something to measure.
 	Policies   []rpkiPolicyRow `json:"policies"`
 	HasLogging bool            `json:"hasLogging"`
 
@@ -84,7 +85,7 @@ type rpkiView struct {
 	Flash       string `json:"-"`
 }
 
-// rpkiPolicyRow is one import policy on the "which policies validate" table: what
+// rpkiPolicyRow is one policy on the "which policies validate" table: what
 // it does about RPKI, and — the part a list of names could never tell you — which
 // peers ride on it. That is the blast radius of switching it to reject.
 type rpkiPolicyRow struct {
@@ -396,27 +397,38 @@ func (s *Server) buildRPKIView(r *http.Request) (rpkiView, error) {
 	v := rpkiView{Active: "rpki", ReadOnly: s.readOnly, Servers: servers}
 	state := s.poller.RPKIState()
 	v.Live, v.Feeds = rpkiLiveRows(state.Protocols), feedRows(state.Feeds, time.Now())
-	// Which peers ride on each import policy. A policy that validates nothing but
-	// carries every session is a very different thing from one nobody uses, and the
-	// old list of names could not tell them apart.
+	// Which sessions ride on each policy and on which channel side. A policy that
+	// validates nothing but carries every session is a very different thing from
+	// one nobody uses; an export assignment is affected just as much as an import
+	// one, and the side is the difference the RPKI table has to show.
 	peerNames := map[int64][]string{}
+	usedImport := map[int64]bool{}
+	usedExport := map[int64]bool{}
 	if peers, err := s.store.ListPeers(); err == nil {
 		for _, peer := range peers {
-			imports, _, err := s.store.PeerPolicies(peer.ID)
+			imports, exports, err := s.store.PeerPolicies(peer.ID)
 			if err != nil {
 				continue
 			}
 			for _, pol := range imports {
-				peerNames[pol.ID] = append(peerNames[pol.ID], peer.Name)
+				peerNames[pol.ID] = append(peerNames[pol.ID], peer.Name+" (import)")
+				usedImport[pol.ID] = true
+			}
+			for _, pol := range exports {
+				peerNames[pol.ID] = append(peerNames[pol.ID], peer.Name+" (export)")
+				usedExport[pol.ID] = true
 			}
 		}
 	}
 	for _, p := range policies {
-		if !p.IsImport() {
-			continue // RPKI validation is an import-side check; export policies cannot do it
+		if len(peerNames[p.ID]) == 0 && !p.HasChecks() {
+			continue
 		}
 		v.Policies = append(v.Policies, rpkiPolicyRow{Name: p.Name, ROV: p.ROV, Peers: peerNames[p.ID]})
-		if p.ROV == store.ROVLog {
+		// The table-based dry run reads routes tagged in the routing tables, which
+		// is an import-side effect. A log-only policy assigned only to export
+		// tags announcements and is not measured by that count.
+		if p.ROV == store.ROVLog && (!usedExport[p.ID] || usedImport[p.ID]) {
 			v.HasLogging = true
 		}
 	}

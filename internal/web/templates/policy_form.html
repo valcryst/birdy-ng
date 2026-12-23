@@ -11,21 +11,19 @@
 		{{template "topbar" .}}
 		<div class="page">
 			<div class="page-top">
-				<span class="page-eyebrow">{{if .IsNew}}New{{else}}Edit{{end}} {{.Policy.Direction}} policy</span>
+				<span class="page-eyebrow">{{if .IsNew}}New{{else}}Edit{{end}} policy</span>
 				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/policies">Policies</a><span class="sep">/</span><span class="current mono">{{if .IsNew}}new{{else}}{{.Policy.Name}}{{end}}</span></div>
 			</div>
 			<div class="page-header">
 				<div>
-					<h1>{{if .IsNew}}New {{.Policy.Direction}} policy{{else}}Edit {{.Policy.Name}}{{end}}</h1>
+					<h1>{{if .IsNew}}New policy{{else}}Edit {{.Policy.Name}}{{end}}</h1>
 					<div class="page-sub">
-						{{if .Policy.IsImport}}Rules that reject routes a peer sends us. Attach it to any number of peers.
-						{{else}}Rules that permit routes to be announced to a peer. Anything no policy permits is dropped.{{end}}
+						A reusable rule set with no direction of its own. Assign it to a peer channel&rsquo;s import or export chain; the same policy can be used on both.
 					</div>
 				</div>
 			</div>
 
 			<form method="post" action="{{if .IsNew}}/policies/new{{else}}/policies/{{or .StoredName .Policy.Name}}/edit{{end}}" data-preview-url="/policies/preview" data-editor="header">
-			<input type="hidden" name="direction" value="{{.Policy.Direction}}">
 			<div class="split">
 				<div>
 					<div class="card">
@@ -52,18 +50,18 @@
 						</div>
 					</div>
 
-					{{if .Policy.IsImport}}
 					<div class="card">
-						<div class="card-header"><span class="card-title">Prefixes</span></div>
+						<div class="card-header"><span class="card-title">Reject rules</span></div>
 						<div class="card-body">
 							<div class="field">
 								<label for="defaultRoute">The default route</label>
 								<select id="defaultRoute" name="defaultRoute">
+									<option value="" {{if eq .Policy.DefaultRoute ""}}selected{{end}}>No rule: leave the default route to the other policies</option>
 									<option value="reject" {{if eq .Policy.DefaultRoute "reject"}}selected{{end}}>Reject it: normal for a peer sending a full table</option>
 									<option value="accept" {{if eq .Policy.DefaultRoute "accept"}}selected{{end}}>Accept it, alongside everything else</option>
 									<option value="only" {{if eq .Policy.DefaultRoute "only"}}selected{{end}}>Accept only the default route, nothing else</option>
 								</select>
-								<div class="hint">Some upstreams send you nothing but <code class="mono">0.0.0.0/0</code>. That is the third option.</div>
+								<div class="hint">Some upstreams send you nothing but <code class="mono">0.0.0.0/0</code>. That is the third option. Accept and accept-only permit the default route at the end of the policy; on an import chain later policies still run.</div>
 								{{with index .Errs "defaultRoute"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							<div class="checks">
@@ -119,6 +117,27 @@
 					</div>
 
 					<div class="card">
+						<div class="card-header"><span class="card-title">Community match</span></div>
+						<div class="card-body">
+							<div class="field">
+								<label for="matchCommunity">Match routes carrying community</label>
+								<input type="text" id="matchCommunity" name="matchCommunity" class="mono" value="{{.Policy.MatchCommunity}}" placeholder="e.g. 65000:666 or BLACKHOLE (blank = off)" autocomplete="off" list="community-names">
+								{{template "community-datalist" .Communities}}
+								<div class="hint">A literal (<span class="mono">ASN:value</span> or <span class="mono">ASN:x:y</span>) or a <a href="/library/communities">named community</a>. The action below is stored with the policy, so the same match means the same thing in either chain.</div>
+								{{with index .Errs "matchCommunity"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+							<div class="field">
+								<label for="matchCommunityAction">Action on a matching route</label>
+								<select id="matchCommunityAction" name="matchCommunityAction">
+									<option value="reject" {{if ne .Policy.MatchCommunityAction "accept"}}selected{{end}}>Reject the route</option>
+									<option value="accept" {{if eq .Policy.MatchCommunityAction "accept"}}selected{{end}}>Accept the route</option>
+								</select>
+								{{with index .Errs "matchCommunityAction"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+						</div>
+					</div>
+
+					<div class="card">
 						<div class="card-header"><span class="card-title">RPKI</span></div>
 						<div class="card-body">
 							<div class="field">
@@ -139,7 +158,7 @@
 					</div>
 
 					<div class="card">
-						<div class="card-header"><span class="card-title">AS path</span></div>
+						<div class="card-header"><span class="card-title">AS path and actions</span></div>
 						<div class="card-body">
 							<div class="checks">
 								<label class="check"><input type="checkbox" name="rejectOwnAsn" {{if .Policy.RejectOwnASN}}checked{{end}}> Reject routes with our own ASN in the path (a routing loop)</label>
@@ -163,17 +182,10 @@
 								<select id="bogonAsns" name="bogonAsns">
 									<option value="all" {{if eq .Policy.BogonASNs "all"}}selected{{end}}>Reject all reserved ASNs, private ones included</option>
 									<option value="except_private" {{if eq .Policy.BogonASNs "except_private"}}selected{{end}}>Reject reserved ASNs, but allow private ones</option>
-									<option value="off" {{if eq .Policy.BogonASNs "off"}}selected{{end}}>Do not check the path for reserved ASNs</option>
+									<option value="off" {{if ne .Policy.BogonASNs "all"}}{{if ne .Policy.BogonASNs "except_private"}}selected{{end}}{{end}}>Do not check the path for reserved ASNs</option>
 								</select>
 								<div class="hint">If the peer itself uses a private AS number, "all" would reject every route it sends you.</div>
 								{{with index .Errs "bogonAsns"}}<div class="field-error">{{.}}</div>{{end}}
-							</div>
-							<div class="field">
-								<label for="matchCommunity">Reject routes carrying community</label>
-								<input type="text" id="matchCommunity" name="matchCommunity" class="mono" value="{{.Policy.MatchCommunity}}" placeholder="e.g. 65000:666 or BLACKHOLE (blank = off)" autocomplete="off" list="community-names">
-								{{template "community-datalist" .Communities}}
-								<div class="hint">Drop any route tagged with this community: a blocklist signal. A literal (<span class="mono">ASN:value</span> or <span class="mono">ASN:x:y</span>) or a <a href="/library/communities">named community</a>.</div>
-								{{with index .Errs "matchCommunity"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							<div class="checks">
 								<label class="check"><input type="checkbox" name="acceptBlackhole" {{if .Policy.AcceptBlackhole}}checked{{end}}> Accept customer blackhole requests (RFC 7999)</label>
@@ -186,17 +198,17 @@
 							</div>
 						</div>
 					</div>
-					{{else}}
+
 					<div class="card">
-						<div class="card-header"><span class="card-title">Announce</span></div>
+						<div class="card-header"><span class="card-title">Permit rules</span></div>
 						<div class="card-body">
 							<div class="checks">
-								<label class="check"><input type="checkbox" name="announceEverything" {{if .Policy.AnnounceEverything}}checked{{end}}> <strong>The full table</strong>: everything we know</label>
+								<label class="check"><input type="checkbox" name="announceEverything" {{if .Policy.AnnounceEverything}}checked{{end}}> <strong>The full table</strong>: accept everything the route table knows</label>
 							</div>
 							<div class="hint">Only ever right towards a customer buying transit. Announcing the full table to an upstream or an IX peer is a route leak.</div>
 
 							<hr style="border:none;border-top:1px solid var(--border);margin:18px 0">
-							<label>Or pick what to announce</label>
+							<label>Or accept routes by source</label>
 							<div class="checks">
 								<label class="check"><input type="checkbox" name="announceDefault" {{if .Policy.AnnounceDefault}}checked{{end}}> The default route</label>
 								<label class="check"><input type="checkbox" name="announceFromCustomer" {{if .Policy.AnnounceFromCustomer}}checked{{end}}> Routes learned from our customers</label>
@@ -215,22 +227,8 @@
 								</select>
 								<div class="hint">Hold Ctrl (or Cmd) to pick more than one. A set of the other address family is simply ignored in that family's filter.</div>
 							</div>
-
-							<div class="field" style="margin-top:16px">
-								<label for="matchCommunity">Or announce routes carrying community</label>
-								<input type="text" id="matchCommunity" name="matchCommunity" class="mono" value="{{.Policy.MatchCommunity}}" placeholder="e.g. 65000:100 or A_NAME (blank = off)" autocomplete="off" list="community-names">
-								{{template "community-datalist" .Communities}}
-								<div class="hint">Announce a route if it carries this community: how a customer signals &ldquo;announce this one&rdquo; with a community you publish. A literal (<span class="mono">ASN:value</span> or <span class="mono">ASN:x:y</span>) or a <a href="/library/communities">named community</a>.</div>
-								{{with index .Errs "matchCommunity"}}<div class="field-error">{{.}}</div>{{end}}
-							</div>
-
-							<div class="checks" style="margin-top:14px">
-								<label class="check"><input type="checkbox" name="rejectBogonPrefixes" {{if .Policy.RejectBogonPrefixes}}checked{{end}}> Never announce bogon prefixes</label>
-							</div>
-							{{with index .Errs "announce"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
 					</div>
-					{{end}}
 
 					<div class="form-actions">
 						{{if .IsNew}}<button type="submit" class="btn btn-success">{{template "icon-plus"}}Create policy</button>
@@ -251,8 +249,7 @@
 						</div>
 						<div class="card-body preview-note">
 							One function per checked family, so an IPv4 filter never compares against an IPv6 set.
-							{{if .Policy.IsImport}}An import policy only rejects; falling off the end means "no objection".
-							{{else}}An export policy only accepts; falling off the end means "not permitted by me".{{end}}
+							Every rule runs the same wherever the policy is assigned; the channel decides how the chain combines the policies it calls.
 						</div>
 					</div>
 				</div>

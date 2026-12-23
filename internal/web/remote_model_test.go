@@ -55,7 +55,7 @@ func seedModelFixture(t *testing.T, env *testEnv, f modelFixture) {
 		t.Fatal(err)
 	}
 	if _, err := env.store.CreatePolicy(store.Policy{
-		Name: f.policy, Direction: store.DirImport, DefaultRoute: store.DefaultReject,
+		Name: f.policy, DefaultRoute: store.DefaultReject,
 		BogonASNs: store.BogonASNsAll, ROV: store.ROVOff,
 		AcceptOnlySetID: sql.NullInt64{Int64: setID, Valid: true},
 		OriginASSetID:   sql.NullInt64{Int64: asSetID, Valid: true},
@@ -68,14 +68,14 @@ func seedModelFixture(t *testing.T, env *testEnv, f modelFixture) {
 		t.Fatal(err)
 	}
 	templateImportID, err := env.store.CreatePolicy(store.Policy{
-		Name: f.templateImport, Direction: store.DirImport, DefaultRoute: store.DefaultReject,
+		Name: f.templateImport, DefaultRoute: store.DefaultReject,
 		BogonASNs: store.BogonASNsAll, ROV: store.ROVOff,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	templateExportID, err := env.store.CreatePolicy(store.Policy{
-		Name: f.templateExport, Direction: store.DirExport, AnnounceFromCustomer: true,
+		Name: f.templateExport, AnnounceFromCustomer: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -121,7 +121,7 @@ func seedExtraPolicies(t *testing.T, env *testEnv, imports, exports int) {
 	t.Helper()
 	for i := 1; i <= imports; i++ {
 		if _, err := env.store.CreatePolicy(store.Policy{
-			Name: fmt.Sprintf("paged_import_%d", i), Direction: store.DirImport,
+			Name:         fmt.Sprintf("paged_import_%d", i),
 			DefaultRoute: store.DefaultReject, BogonASNs: store.BogonASNsAll, ROV: store.ROVOff,
 		}); err != nil {
 			t.Fatal(err)
@@ -129,7 +129,7 @@ func seedExtraPolicies(t *testing.T, env *testEnv, imports, exports int) {
 	}
 	for i := 1; i <= exports; i++ {
 		if _, err := env.store.CreatePolicy(store.Policy{
-			Name: fmt.Sprintf("paged_export_%d", i), Direction: store.DirExport,
+			Name:                 fmt.Sprintf("paged_export_%d", i),
 			AnnounceFromCustomer: true,
 		}); err != nil {
 			t.Fatal(err)
@@ -137,20 +137,13 @@ func seedExtraPolicies(t *testing.T, env *testEnv, imports, exports int) {
 	}
 }
 
-func countPoliciesByDirection(t *testing.T, env *testEnv) (imports, exports int) {
+func countPolicies(t *testing.T, env *testEnv) int {
 	t.Helper()
 	policies, err := env.store.ListPolicies()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range policies {
-		if p.IsImport() {
-			imports++
-			continue
-		}
-		exports++
-	}
-	return imports, exports
+	return len(policies)
 }
 
 func TestRemoteModelPagesRenderTheTargetsLibraryWithoutWrites(t *testing.T) {
@@ -184,27 +177,21 @@ func TestRemoteModelPagesRenderTheTargetsLibraryWithoutWrites(t *testing.T) {
 		{
 			path:        "/policies",
 			shows:       []string{"target_policy", "only TARGET_PREFIXES"},
-			writes:      []string{`href="/policies/new?direction=import"`, `class="row-actions"`},
+			writes:      []string{`href="/policies/new"`, `class="row-actions"`},
 			targetForms: []string{`href="/policies/target_policy/edit"`, `action="/policies/target_policy/delete"`},
 			local:       []string{"central_policy", "only CENTRAL_PREFIXES"},
 			also: func(t *testing.T, _, _ string) {
-				importTotal, exportTotal := countPoliciesByDirection(t, target)
-				if importTotal == exportTotal {
-					t.Fatalf("fixture: %d imports and %d exports; the page has to show two distinct totals", importTotal, exportTotal)
-				}
-				paged := remoteModelGet(t, central, "/policies?limit=2&eoffset=2", id)
+				total := countPolicies(t, target)
+				paged := remoteModelGet(t, central, "/policies?limit=5&offset=5", id)
 				for _, want := range []string{
-					"IMPORT_DEFAULT_ONLY", "EXPORT_FULL_TABLE", "EXPORT_OWN",
-					fmt.Sprintf("rows 1\u20132 of %d", importTotal),
-					fmt.Sprintf("rows 3\u20134 of %d", exportTotal),
-					`href="/policies?eoffset=2&amp;limit=2&amp;offset=2"`,
-					`href="/policies?eoffset=0&amp;limit=2"`,
+					"IMPORT_DEFAULT_ONLY", "IMPORT_SANITY", "TARGET_TEMPLATE_IN", "TARGET_TEMPLATE_OUT",
+					fmt.Sprintf("rows 6\u201310 of %d", total),
 				} {
 					if !strings.Contains(paged, want) {
 						t.Errorf("the paged policy page does not show %q", want)
 					}
 				}
-				for _, unwanted := range []string{"IMPORT_SANITY_PRIVATE_AS", "EXPORT_DEFAULT_ONLY", "EXPORT_DOWNSTREAM"} {
+				for _, unwanted := range []string{"EXPORT_OWN", "paged_import_1"} {
 					if strings.Contains(paged, unwanted) {
 						t.Errorf("the paged policy page still shows %q", unwanted)
 					}
@@ -365,7 +352,7 @@ func TestRemoteModelKeepsTemplateOnlyPolicyUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	policyID, err := target.store.CreatePolicy(store.Policy{
-		Name: templateHeld, Direction: store.DirImport, DefaultRoute: store.DefaultReject,
+		Name: templateHeld, DefaultRoute: store.DefaultReject,
 		BogonASNs: store.BogonASNsAll, ROV: store.ROVOff,
 	})
 	if err != nil {
@@ -462,7 +449,7 @@ func TestRemoteModelRefusesAnIncompleteEnvelope(t *testing.T) {
 
 func TestRemoteModelEmptyCollections(t *testing.T) {
 	empty := map[string]string{
-		"/api/model/policies":       `{"imports":[],"exports":null,"inUse":{},"setNames":null,"templateUse":{}}`,
+		"/api/model/policies":       `{"policies":[],"inUse":{},"setNames":null,"templateUse":{}}`,
 		"/api/model/prefix-sets":    `{"sets":[],"inUse":null}`,
 		"/api/model/as-sets":        `{"sets":null,"inUse":{},"bgpq4":false}`,
 		"/api/model/communities":    `{"defs":[]}`,
@@ -492,8 +479,7 @@ func TestRemoteModelEmptyCollections(t *testing.T) {
 		row           string
 		remote, local int
 	}{
-		{page: "/policies", row: "No import policies.", remote: 5, local: 6},
-		{page: "/policies", row: "No export policies.", remote: 3, local: 4},
+		{page: "/policies", row: "No policies.", remote: 3, local: 4},
 		{page: "/library/prefix-sets", row: "No prefix sets.", remote: 5, local: 6},
 		{page: "/library/as-sets", row: "No AS sets.", remote: 4, local: 5},
 		{page: "/library/communities", row: "No communities yet.", remote: 4, local: 5},

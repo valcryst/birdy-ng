@@ -174,7 +174,7 @@ func TestRemoteRPKIHidesTheTargetsDryRunError(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := target.store.CreatePolicy(store.Policy{
-		Name: "REMOTE_IMPORT", Direction: store.DirImport, DefaultRoute: store.DefaultReject,
+		Name: "REMOTE_IMPORT", DefaultRoute: store.DefaultReject,
 		BogonASNs: store.BogonASNsAll, ROV: store.ROVLog,
 	}); err != nil {
 		t.Fatal(err)

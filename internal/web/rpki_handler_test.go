@@ -178,7 +178,7 @@ func TestPeersListSaysNotApplied(t *testing.T) {
 func TestRPKIInvalidsDryRun(t *testing.T) {
 	env := applyReady(t)
 	if _, err := env.store.CreatePolicy(store.Policy{
-		Name: "IMPORT_LOG", Direction: store.DirImport, ROV: store.ROVLog,
+		Name: "IMPORT_LOG", ROV: store.ROVLog,
 		DefaultRoute: store.DefaultReject, BogonASNs: store.BogonASNsAll,
 	}); err != nil {
 		t.Fatal(err)
@@ -217,7 +217,7 @@ func TestRPKIInvalidsDryRun(t *testing.T) {
 func TestRPKIPolicyTableShowsTheBlastRadius(t *testing.T) {
 	env := applyReady(t)
 	id, err := env.store.CreatePolicy(store.Policy{
-		Name: "IMPORT_LOG", Direction: store.DirImport, ROV: store.ROVLog,
+		Name: "IMPORT_LOG", ROV: store.ROVLog,
 		DefaultRoute: store.DefaultReject, BogonASNs: store.BogonASNsAll,
 	})
 	if err != nil {
@@ -242,5 +242,34 @@ func TestRPKINoInvalidsPanelWithoutLogOnly(t *testing.T) {
 	env := applyReady(t)
 	if body := env.do(t, "GET", "/rpki", nil).Body.String(); strings.Contains(body, "dry run") {
 		t.Error("the invalids panel should not appear without a log-only policy")
+	}
+}
+
+// A validating policy used only on export affects announcements, not the
+// routing-table tags the import dry run counts.
+func TestRPKIExportOnlyPolicyShowsExportHoldersWithoutImportDryRun(t *testing.T) {
+	env := applyReady(t)
+	id, err := env.store.CreatePolicy(store.Policy{
+		Name: "EXPORT_LOG", ROV: store.ROVLog, BogonASNs: store.BogonASNsOff,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := peerForm()
+	f.Set("name", "edge_v4")
+	f.Set("exportPolicyIds", strconv.FormatInt(id, 10))
+	if rec := env.do(t, "POST", "/peers/new", f); rec.Code != http.StatusSeeOther {
+		t.Fatalf("save peer: %d %s", rec.Code, rec.Body)
+	}
+
+	body := env.do(t, "GET", "/rpki", nil).Body.String()
+	if !strings.Contains(body, "EXPORT_LOG") {
+		t.Fatal("the validating policy should be listed")
+	}
+	if !strings.Contains(body, "edge_v4 (export)") {
+		t.Error("the export assignment must be named as the affected session")
+	}
+	if strings.Contains(body, "dry run") {
+		t.Error("an export-only log policy must not present the routing-table count as its dry run")
 	}
 }

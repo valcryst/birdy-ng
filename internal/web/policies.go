@@ -16,14 +16,11 @@ type policiesView struct {
 
 	Active   string         `json:"-"`
 	ReadOnly bool           `json:"-"`
-	Imports  []store.Policy `json:"imports"`
-	Exports  []store.Policy `json:"exports"`
-	// Two tables on one page, so they cannot share the plain "offset" parameter —
-	// paging the imports must not drag the exports along with it.
-	ImportPager Pager            `json:"-"`
-	ExportPager Pager            `json:"-"`
-	InUse       map[int64]int    `json:"inUse"`       // policy id -> peers attached
-	TemplateUse map[int64]int    `json:"templateUse"` // policy id -> peer templates chaining it
+	Policies []store.Policy `json:"policies"`
+	Pager    Pager          `json:"-"`
+	InUse    map[int64]int  `json:"inUse"` // policy id -> peers assigning it
+	// TemplateUse counts the templates that assign each policy.
+	TemplateUse map[int64]int    `json:"templateUse"`
 	SetNames    map[int64]string `json:"setNames"`
 	Flash       string           `json:"-"`
 }
@@ -63,19 +60,13 @@ func (s *Server) buildPoliciesView() (policiesView, error) {
 		names[ps.ID] = ps.Name
 	}
 
-	v := policiesView{Active: "policies/filters", ReadOnly: s.readOnly, InUse: inUse, TemplateUse: templateUse, SetNames: names}
-	for _, p := range policies {
-		if p.IsImport() {
-			v.Imports = append(v.Imports, p)
-		} else {
-			v.Exports = append(v.Exports, p)
-		}
-	}
+	v := policiesView{Active: "policies/filters", ReadOnly: s.readOnly, Policies: policies, InUse: inUse, TemplateUse: templateUse, SetNames: names}
 	return v, nil
 }
 
-// Both count as used, because delete refuses a policy held either way and the
-// list must not call it unused.
+// Both chains count as used, because delete refuses a policy held either way and
+// the list must not call it unused. A policy in both chains of one peer still
+// counts that peer once.
 func (s *Server) policyHolders() (inUse, templateUse map[int64]int, err error) {
 	peers, err := s.store.ListPeers()
 	if err != nil {
@@ -87,7 +78,12 @@ func (s *Server) policyHolders() (inUse, templateUse map[int64]int, err error) {
 		if err != nil {
 			return nil, nil, fmt.Errorf("peer policies: %w", err)
 		}
+		seen := map[int64]bool{}
 		for _, pol := range append(imports, exports...) {
+			if seen[pol.ID] {
+				continue
+			}
+			seen[pol.ID] = true
 			inUse[pol.ID]++
 		}
 	}
@@ -126,8 +122,7 @@ func (s *Server) handlePoliciesList(w http.ResponseWriter, r *http.Request) {
 	if !v.Remote {
 		v.Flash = s.flashMsg(w, r)
 	}
-	v.Imports = pageModelRowsNamed(r, "offset", v.Imports, &v.ImportPager)
-	v.Exports = pageModelRowsNamed(r, "eoffset", v.Exports, &v.ExportPager)
+	v.Policies = pageModelRowsNamed(r, "offset", v.Policies, &v.Pager)
 	render(w, s.log, "policies.html", v)
 }
 
@@ -157,20 +152,9 @@ func (s *Server) handlePolicyNew(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	dir := r.URL.Query().Get("direction")
-	if dir != store.DirExport {
-		dir = store.DirImport
-	}
-	// Defaults that make a new import policy safe rather than permissive.
-	p := store.Policy{
-		Direction: dir, DefaultRoute: store.DefaultReject, RejectBogonPrefixes: true,
-		RejectOwnASN: true, BogonASNs: store.BogonASNsAll, ROV: store.ROVOff,
-		MinLenV4: 8, MaxLenV4: 24, MinLenV6: 12, MaxLenV6: 48, MaxASPathLen: 64,
-		Families: store.FamiliesBoth,
-	}
-	if dir == store.DirExport {
-		p = store.Policy{Direction: dir, RejectBogonPrefixes: true, Families: store.FamiliesBoth}
-	}
+	// A new policy carries no rules until the operator picks them: every rule
+	// is an explicit statement and none should appear by direction default.
+	p := store.Policy{Families: store.FamiliesBoth, BogonASNs: store.BogonASNsOff, ROV: store.ROVOff}
 	s.renderPolicyForm(w, policyFormView{Active: "policies/filters", ReadOnly: s.readOnly, IsNew: true, Policy: p})
 }
 
@@ -197,7 +181,6 @@ func policyFromForm(r *http.Request) store.Policy {
 	p := store.Policy{
 		Name:        r.FormValue("name"),
 		Description: strings.TrimSpace(r.FormValue("description")),
-		Direction:   r.FormValue("direction"),
 
 		DefaultRoute: r.FormValue("defaultRoute"),
 		MinLenV4:     formInt(r, "minLenV4"),
@@ -216,9 +199,10 @@ func policyFromForm(r *http.Request) store.Policy {
 		AnnounceFromIX:       r.FormValue("announceFromIx") == "on",
 		AnnounceFromCustomer: r.FormValue("announceFromCustomer") == "on",
 
-		RejectBogonPrefixes: r.FormValue("rejectBogonPrefixes") == "on",
-		MatchCommunity:      strings.TrimSpace(r.FormValue("matchCommunity")),
-		AcceptBlackhole:     r.FormValue("acceptBlackhole") == "on",
+		RejectBogonPrefixes:  r.FormValue("rejectBogonPrefixes") == "on",
+		MatchCommunity:       strings.TrimSpace(r.FormValue("matchCommunity")),
+		MatchCommunityAction: strings.TrimSpace(r.FormValue("matchCommunityAction")),
+		AcceptBlackhole:      r.FormValue("acceptBlackhole") == "on",
 
 		Families: policyFamiliesFromForm(r),
 	}
@@ -293,10 +277,6 @@ func (s *Server) handlePolicySave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.ID, p.Builtin = existing.ID, existing.Builtin
-		// A policy's direction decides which half of the row is meaningful and
-		// which BIRD function it renders as. Changing it under an attached peer
-		// would silently move the policy from one chain to the other.
-		p.Direction = existing.Direction
 	}
 
 	errs := p.Validate()

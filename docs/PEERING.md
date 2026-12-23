@@ -136,8 +136,11 @@ Sessions sharing a BFD neighbor can share timers.
 
 | Direction | Composition | With no chain |
 | :--- | :--- | :--- |
-| Import | AND. A route must survive every policy, in order. | eBGP: peer safeguards and tagging still apply. iBGP: `import all`. |
+| Import | AND. A route must survive every policy, in order. A policy permit does not end the chain: later policies and the drain transform still run, and the channel accepts after the chain. | eBGP: peer safeguards and tagging still apply. iBGP: `import all`. |
 | Export | The first accept or explicit rejection ends evaluation. | eBGP: `export none` (RFC 8212). iBGP: per **Export fallback**. |
+
+A policy carries no direction of its own. The chain assignment is the
+explicit use, so the same policy can stand in both chains of one peer.
 
 ### Cloning and templates
 
@@ -280,23 +283,27 @@ protocol bgp example_export {
 
 ## Policy parameters
 
-Native import policies can reject a route or pass it to the next check.
-On export, an earlier accept stops evaluation. Put a bogon veto before
-any rule that could accept those routes. See [policy chains](#policy-chains)
-for the defaults.
+A native policy is a reusable rule set with no import or export direction of
+its own. The channel assignment is the explicit use: attach it to a peer's
+import or export chain, and the same policy can stand in both. A rule keeps
+its action wherever the policy is assigned; the policy does not change
+meaning because it is called from the other chain.
+
+An import chain accepts a route unless a policy rejects it. An export chain
+announces a route once a policy accepts it and rejects what is left. Put a
+bogon veto before any rule that could accept a route.
 
 A policy renders one function per address family (`NAME_v4()`, `NAME_v6()`).
 Set **Families** to IPv4 or IPv6 to limit that. A peer skips policies that
 are not rendered for its channel.
 
-### Import policies
+### Reject rules
 
 | Parameter | Notes |
 | :--- | :--- |
-| Default route | `reject`, `accept`, or `only`. `only` rejects everything that is not `0.0.0.0/0` or `::/0` and ignores the length window. |
+| Default route | `reject`, `accept`, `only`, or no rule. `accept` and `only` permit the default route at the end of the policy; on an import chain later policies still run. `only` rejects everything that is not `0.0.0.0/0` or `::/0` and ignores the length window. |
 | Prefix length | Minimum and maximum, per family (0 to 32, 0 to 128). `0/0` is no bound. The default route is exempt when it is accepted. |
 | Reject bogon prefixes | Rejects prefixes in `BOGONS_V4` or `BOGONS_V6`. Edit these under Settings. |
-| Match community | Rejects a route that carries the community. A single name or literal. |
 | Accept only from set | Rejects anything outside a prefix set. A disabled set or a set of the other family rejects everything. |
 | Accept only from AS set | Rejects a route whose origin AS (`bgp_path.last`) is not in an AS set. |
 | RPKI ROV | `off`, `log`, or `reject`. See [below](#rpki-validation). |
@@ -309,40 +316,45 @@ are not rendered for its channel.
 #### RPKI validation
 
 With `reject`, the policy drops RPKI-invalid routes. With `log`, it adds
-`RPKI_INVALID` (`ASN:2:1`) instead. Other import checks still apply.
+`RPKI_INVALID` (`ASN:2:1`) instead. Other checks still apply.
 Validation requires at least one enabled RTR server. See the [dry run](OPERATIONS.md#dry-run).
 
 #### Blackhole requests
 
 With Accept blackhole, a host route (`/32` or `/128`) tagged with `65535:666`
 (RFC 7999) becomes a discard (`dest = RTD_BLACKHOLE`). It is only honoured if
-the peer's chain contains at least one Accept-only prefix set, because that
-set is the only record of which addresses the peer may null-route. Without it
-the option does nothing.
+the peer's import chain contains at least one policy with an Accept-only
+prefix set, because that set is the only record of which addresses the peer
+may null-route. Without it the option does nothing.
 
-The request must pass every import policy on that channel. Prefix-length
+The request must pass every policy in the peer's import chain. Prefix-length
 bounds and RPKI do not apply, since a ROA rarely covers a host route. An
 allow-list is read as "inside one of these prefixes", not as a pattern match.
 
-### Export policies
+### Permit rules
 
-A new export policy must permit something. For receive-only eBGP,
+A policy with no permit rule permits nothing; attach it beside a policy that
+does if you only want its reject rules in the chain. For receive-only eBGP,
 leave the export chain empty. For iBGP, also set *Export fallback* to `none`.
 
 | Parameter | Notes |
 | :--- | :--- |
-| Reject bogon prefixes | Checked first. |
 | Announce everything | Accepts every route. Ends the policy. |
 | Announce default | Accepts `0.0.0.0/0` or `::/0`. |
 | Announce sets | Accepts prefixes in the chosen sets of the matching family. A disabled set is skipped. An empty set permits nothing and lint says so. |
 | Announce from upstream, IX, customer | Accepts routes carrying the matching [role tag](#role). |
-| Match community | Accepts a route carrying the community. |
+
+### Community match
+
+Match routes carrying one community and choose the action stored with the
+policy: reject the route or accept it. The same match means the same thing
+in an import and in an export chain. A single name or literal.
 
 ### Starter pack
 
 A fresh install seeds these policies. Adjust them or attach your own sets.
 
-| Policy | Direction | Behavior |
+| Policy | Typical chain | Behavior |
 | :--- | :--- | :--- |
 | `IMPORT_SANITY` | Import | Reject default, bogons, own AS in path and paths over 64. Lengths: IPv4 /8 to /24, IPv6 /12 to /48. |
 | `IMPORT_SANITY_PRIVATE_AS` | Import | As above, but allows private ASNs. |

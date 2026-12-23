@@ -27,7 +27,7 @@ func TestModelAPIsCarryNoSecrets(t *testing.T) {
 
 	// Spelled out per collection rather than read off the table, so a collection cannot be added without deciding what its answer carries.
 	envelope := map[string]string{
-		"policies":       `"imports"`,
+		"policies":       `"policies"`,
 		"prefix-sets":    `"sets"`,
 		"as-sets":        `"bgpq4"`,
 		"communities":    `"defs"`,

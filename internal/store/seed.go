@@ -64,12 +64,16 @@ func DefaultBogonPrefixes(family string) []string {
 // Adaptive builder offers it as a preset, so a preset cannot describe a policy
 // the seed does not ship.
 //
-// AnnounceSets names the prefix sets an export policy announces. Only EXPORT_OWN
+// AnnounceSets names the prefix sets a seeded policy accepts. Only EXPORT_OWN
 // carries any: the empty ANNOUNCE_* sets the seed creates for the operator's own
 // aggregates.
 type SeededPolicy struct {
 	Policy
 	AnnounceSets []string
+	// LegacyDirection exists only so migration step 3, which replays against an
+	// older schema, can fill the policies.direction column that schema still had.
+	// The column is dropped by migration 45; a fresh database never has it.
+	LegacyDirection string
 }
 
 // seededPrefixSet is a prefix set the seed plants empty for the operator to fill.
@@ -96,50 +100,50 @@ var seededAnnounceSets = []seededPrefixSet{
 // The prefix-length windows (8..24 v4, 12..48 v6) and the AS-path cap follow the
 // NLNOG BGP filter guide.
 var seededPolicies = []SeededPolicy{
-	{Policy: Policy{
-		Name:        "IMPORT_SANITY",
-		Description: "Standard eBGP hygiene: no default route, no bogons, sane prefix lengths, no AS-path nonsense.",
-		Direction:   DirImport, DefaultRoute: DefaultReject, RejectBogonPrefixes: true,
+	{LegacyDirection: DirImport, Policy: Policy{
+		Name:         "IMPORT_SANITY",
+		Description:  "Standard eBGP hygiene: no default route, no bogons, sane prefix lengths, no AS-path nonsense.",
+		DefaultRoute: DefaultReject, RejectBogonPrefixes: true,
 		MinLenV4: 8, MaxLenV4: 24, MinLenV6: 12, MaxLenV6: 48,
 		RejectOwnASN: true, MaxASPathLen: 64, BogonASNs: BogonASNsAll,
 	}},
-	{Policy: Policy{
-		Name:        "IMPORT_SANITY_PRIVATE_AS",
-		Description: "Like IMPORT_SANITY, but tolerates private AS numbers in the path, for peers that legitimately use one.",
-		Direction:   DirImport, DefaultRoute: DefaultReject, RejectBogonPrefixes: true,
+	{LegacyDirection: DirImport, Policy: Policy{
+		Name:         "IMPORT_SANITY_PRIVATE_AS",
+		Description:  "Like IMPORT_SANITY, but tolerates private AS numbers in the path, for peers that legitimately use one.",
+		DefaultRoute: DefaultReject, RejectBogonPrefixes: true,
 		MinLenV4: 8, MaxLenV4: 24, MinLenV6: 12, MaxLenV6: 48,
 		RejectOwnASN: true, MaxASPathLen: 64, BogonASNs: BogonASNsExceptPrivate,
 	}},
-	{Policy: Policy{
-		Name:        "IMPORT_DEFAULT_ONLY",
-		Description: "Accept nothing but the default route. For an upstream that only sends you 0.0.0.0/0.",
-		Direction:   DirImport, DefaultRoute: DefaultOnly,
+	{LegacyDirection: DirImport, Policy: Policy{
+		Name:         "IMPORT_DEFAULT_ONLY",
+		Description:  "Accept nothing but the default route. For an upstream that only sends you 0.0.0.0/0.",
+		DefaultRoute: DefaultOnly,
 		RejectOwnASN: true, BogonASNs: BogonASNsOff,
 	}},
-	{Policy: Policy{
-		Name:        "EXPORT_OWN",
-		Description: "Announce only our own prefixes and nothing else. Attach the prefix set holding your aggregates. Until you do, this policy announces nothing.",
-		Direction:   DirExport, RejectBogonPrefixes: true,
+	{LegacyDirection: DirExport, Policy: Policy{
+		Name:                "EXPORT_OWN",
+		Description:         "Announce only our own prefixes and nothing else. Attach the prefix set holding your aggregates. Until you do, this policy announces nothing.",
+		RejectBogonPrefixes: true,
 	}, AnnounceSets: seededAnnounceSetNames()},
-	{Policy: Policy{
-		Name:        "EXPORT_FULL_TABLE",
-		Description: "Announce everything we have. For a customer buying full transit.",
-		Direction:   DirExport, AnnounceEverything: true, RejectBogonPrefixes: true,
+	{LegacyDirection: DirExport, Policy: Policy{
+		Name:               "EXPORT_FULL_TABLE",
+		Description:        "Announce everything we have. For a customer buying full transit.",
+		AnnounceEverything: true, RejectBogonPrefixes: true,
 	}},
-	{Policy: Policy{
-		Name:        "EXPORT_DEFAULT_ONLY",
-		Description: "Announce nothing but the default route.",
-		Direction:   DirExport, AnnounceDefault: true, RejectBogonPrefixes: true,
+	{LegacyDirection: DirExport, Policy: Policy{
+		Name:            "EXPORT_DEFAULT_ONLY",
+		Description:     "Announce nothing but the default route.",
+		AnnounceDefault: true, RejectBogonPrefixes: true,
 	}},
-	{Policy: Policy{
-		Name:        "EXPORT_OWN_AND_CUSTOMERS",
-		Description: "Announce everything our customers send us. Attach your own prefix set to also announce your aggregates. The safe default towards upstreams and IX peers.",
-		Direction:   DirExport, AnnounceFromCustomer: true, RejectBogonPrefixes: true,
+	{LegacyDirection: DirExport, Policy: Policy{
+		Name:                 "EXPORT_OWN_AND_CUSTOMERS",
+		Description:          "Announce everything our customers send us. Attach your own prefix set to also announce your aggregates. The safe default towards upstreams and IX peers.",
+		AnnounceFromCustomer: true, RejectBogonPrefixes: true,
 	}},
-	{Policy: Policy{
-		Name:        "EXPORT_DOWNSTREAM",
-		Description: "Announce the default route plus what we learned from IX peers and customers, but not the full transit table. Attach your own prefix set to also announce your aggregates.",
-		Direction:   DirExport, AnnounceDefault: true, AnnounceFromIX: true,
+	{LegacyDirection: DirExport, Policy: Policy{
+		Name:            "EXPORT_DOWNSTREAM",
+		Description:     "Announce the default route plus what we learned from IX peers and customers, but not the full transit table. Attach your own prefix set to also announce your aggregates.",
+		AnnounceDefault: true, AnnounceFromIX: true,
 		AnnounceFromCustomer: true, RejectBogonPrefixes: true,
 	}},
 }
@@ -176,14 +180,15 @@ func SeededPrefixSets() []PrefixSet {
 
 func seedPolicies(tx *sql.Tx) error {
 	for _, seeded := range seededPolicies {
-		if err := seedPolicy(tx, seeded.Policy); err != nil {
+		if err := seedPolicy(tx, seeded); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func seedPolicy(tx *sql.Tx, policy Policy) error {
+func seedPolicy(tx *sql.Tx, seeded SeededPolicy) error {
+	policy := seeded.Policy
 	var exists int
 	if err := tx.QueryRow(`SELECT COUNT(*) FROM policies WHERE name = ?`, policy.Name).Scan(&exists); err != nil {
 		return err
@@ -191,7 +196,11 @@ func seedPolicy(tx *sql.Tx, policy Policy) error {
 	if exists > 0 {
 		return nil
 	}
-	cols, args := seedPolicyColumns(policy)
+	hasDirection, err := hasColumn(tx, "policies", "direction")
+	if err != nil {
+		return err
+	}
+	cols, args := seedPolicyColumns(seeded, hasDirection)
 	placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", ")
 	q := fmt.Sprintf(`INSERT INTO policies (%s) VALUES (%s)`, strings.Join(cols, ", "), placeholders)
 	if _, err := tx.Exec(q, args...); err != nil {
@@ -206,19 +215,27 @@ func seedPolicy(tx *sql.Tx, policy Policy) error {
 // added to policies after the base schema (rov, origin_as_set_id, match_community,
 // accept_blackhole, families) arrive in later migrations than this seed, so they are
 // absent.
-func seedPolicyColumns(policy Policy) ([]string, []any) {
-	cols := []string{"name", "description", "direction", "builtin", "reject_bogon_prefixes", "created_at", "updated_at"}
-	args := []any{policy.Name, policy.Description, policy.Direction, 1, policy.RejectBogonPrefixes, now(), now()}
-	if policy.IsImport() {
-		cols = append(cols, "default_route", "min_len_v4", "max_len_v4", "min_len_v6", "max_len_v6",
-			"reject_own_asn", "max_as_path_len", "bogon_asns", "set_local_pref")
-		args = append(args, policy.DefaultRoute, policy.MinLenV4, policy.MaxLenV4, policy.MinLenV6, policy.MaxLenV6,
-			policy.RejectOwnASN, policy.MaxASPathLen, policy.BogonASNs, policy.SetLocalPref)
-		return cols, args
+func seedPolicyColumns(seeded SeededPolicy, legacyDirection bool) ([]string, []any) {
+	policy := seeded.Policy
+	cols := []string{"name", "description", "builtin", "reject_bogon_prefixes", "created_at", "updated_at"}
+	args := []any{policy.Name, policy.Description, 1, policy.RejectBogonPrefixes, now(), now()}
+	// Older databases still carry policies.direction while migration 3 replays;
+	// a fresh schema has no such column and the value is intentionally dropped.
+	if legacyDirection {
+		cols = append(cols, "direction")
+		args = append(args, seeded.LegacyDirection)
 	}
-	cols = append(cols, "announce_everything", "announce_default", "announce_from_upstream",
+	bogonASNs := policy.BogonASNs
+	if bogonASNs == "" {
+		bogonASNs = BogonASNsOff
+	}
+	cols = append(cols, "default_route", "min_len_v4", "max_len_v4", "min_len_v6", "max_len_v6",
+		"reject_own_asn", "max_as_path_len", "bogon_asns", "set_local_pref",
+		"announce_everything", "announce_default", "announce_from_upstream",
 		"announce_from_ix", "announce_from_customer")
-	args = append(args, policy.AnnounceEverything, policy.AnnounceDefault, policy.AnnounceFromUpstream,
+	args = append(args, policy.DefaultRoute, policy.MinLenV4, policy.MaxLenV4, policy.MinLenV6, policy.MaxLenV6,
+		policy.RejectOwnASN, policy.MaxASPathLen, bogonASNs, policy.SetLocalPref,
+		policy.AnnounceEverything, policy.AnnounceDefault, policy.AnnounceFromUpstream,
 		policy.AnnounceFromIX, policy.AnnounceFromCustomer)
 	return cols, args
 }

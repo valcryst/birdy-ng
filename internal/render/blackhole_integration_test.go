@@ -18,10 +18,10 @@ func customerChain() (Input, store.Peer) {
 		ID: 30, Name: "CUST_PFX", Family: store.FamilyV4,
 		Entries: []store.PrefixEntry{{Prefix: "203.0.113.0/24"}, {Prefix: "198.51.100.0/24", Modifier: "{24,24}"}},
 	})
-	custIn := store.Policy{ID: 1, Name: "CUST_IN", Direction: store.DirImport,
+	custIn := store.Policy{ID: 1, Name: "CUST_IN",
 		DefaultRoute: store.DefaultReject, MinLenV4: 8, MaxLenV4: 24, MinLenV6: 12, MaxLenV6: 48,
 		RejectBogonPrefixes: true, RejectOwnASN: true, BogonASNs: store.BogonASNsAll, AcceptBlackhole: true}
-	custPfx := store.Policy{ID: 2, Name: "CUST_PFX", Direction: store.DirImport,
+	custPfx := store.Policy{ID: 2, Name: "CUST_PFX",
 		DefaultRoute: store.DefaultReject, AcceptOnlySetID: sql.NullInt64{Int64: 30, Valid: true}}
 	in.Policies = []store.Policy{custIn, custPfx}
 	p := ebgpPeer()
