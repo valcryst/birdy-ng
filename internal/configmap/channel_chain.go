@@ -18,15 +18,6 @@ func InlineChainBody(src string, node *birdcfg.Node) (string, bool) {
 	return TrimFilterBody(src[open+1 : closeAt]), true
 }
 
-func firstTextLine(body string) string {
-	for _, line := range strings.Split(body, "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			return line
-		}
-	}
-	return ""
-}
-
 // ChannelChainDraft carries callable names separately so the updater can check declaration order.
 type ChannelChainDraft struct {
 	Body      string

@@ -46,7 +46,7 @@ func (r peerChainReader) chainBody(family, direction string, d bgpTemplateDirect
 
 func (r peerChainReader) chainRules(req chainRulesRequest) chainRulesView {
 	if req.Functions == nil {
-		for _, function := range r.catalog.functionsFor(req.Family, req.Direction) {
+		for _, function := range r.catalog.functionsFor(req.Family) {
 			req.Functions = append(req.Functions, builderChoiceView{Value: function.Name, Label: function.Name + "()"})
 		}
 	}
@@ -326,7 +326,7 @@ func (c chainRulesCodec) parseCondition(text string) (chainCondition, bool) {
 	}
 
 	if name, ok := strings.CutSuffix(text, "()"); ok && builderSymbolPattern.MatchString(name) {
-		if function, declared := c.catalog.function(name); declared && (c.namedFilter || function.Marker.Fits(c.family, c.direction)) {
+		if function, declared := c.catalog.function(name); declared && (c.namedFilter || configmap.PolicyFamilyFits(function.Family, c.family)) {
 			return chainCondition{Kind: chainConditionFunction, Text: name}, true
 		}
 	}

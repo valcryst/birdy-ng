@@ -611,14 +611,14 @@ protocol bgp P {
 }
 `
 	parsed, root := parseConfigFiles(t, birdConf(config))
-	channels := configmap.FilterChannelMarkers(parsed)
+	families := configmap.FilterFamilies(parsed)
 	for _, tc := range []struct{ name, family, direction string }{
 		{"check_v6", "ipv4", "export"},
 		{"explicit_prefix", "ipv6", "import"},
 		{"checks_both", "ipv6", "import"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if !channels[tc.name].Fits(tc.family, tc.direction) {
+			if family := families[tc.name]; family != "" && family != tc.family {
 				t.Fatalf("%s is not offered for %s %s", tc.name, tc.family, tc.direction)
 			}
 			channel := configmap.ChannelDraft{Family: tc.family}
@@ -633,8 +633,8 @@ protocol bgp P {
 			}
 		})
 	}
-	if channels["check_v6"].Fits("ipv6", "import") {
-		t.Error("the IPv4 ROA check is offered on IPv6")
+	if family := families["check_v6"]; family != "ipv4" {
+		t.Errorf("check_v6 family = %q, want ipv4", family)
 	}
 	assertRefused(t, parsed, channelDraftFor("P", configmap.ChannelDraft{Family: "ipv6", Import: namedFilter("check_v6")}),
 		"the policy checks the current route against a ROA table for the other address family")
@@ -657,9 +657,9 @@ protocol bgp P {
 }
 `
 	parsed, _ := parseConfigFiles(t, birdConf(config))
-	channels := configmap.FilterChannelMarkers(parsed)
-	if marker := channels["marked_v6"]; marker.Family != "ipv4" || marker.Direction != "" || marker.Stated {
-		t.Fatalf("marker = %+v, want only the IPv4 ROA family", marker)
+	families := configmap.FilterFamilies(parsed)
+	if family := families["marked_v6"]; family != "ipv4" {
+		t.Fatalf("family = %q, want ipv4 from the ROA check", family)
 	}
 	runWriteCases(t, []writeCase{
 		{

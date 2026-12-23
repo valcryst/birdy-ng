@@ -203,9 +203,9 @@ func TestAdaptivePolicyBuilderRendersOneFilterPerFamily(t *testing.T) {
 	if len(diagnostics) != 0 {
 		t.Fatalf("parse policy config: %v", diagnostics)
 	}
-	channels := configmap.FilterChannelMarkers(&birdcfg.ParsedConfig{Root: file, Files: []*birdcfg.File{file}})
-	if channels["LAB_IN_v4"].Family != "ipv4" || channels["LAB_IN_v6"].Family != "ipv6" {
-		t.Errorf("reloaded policies do not match their ROA tables: %v", channels)
+	families := configmap.FilterFamilies(&birdcfg.ParsedConfig{Root: file, Files: []*birdcfg.File{file}})
+	if families["LAB_IN_v4"] != "ipv4" || families["LAB_IN_v6"] != "ipv6" {
+		t.Errorf("reloaded policies do not match their ROA tables: %v", families)
 	}
 }
 

@@ -14,13 +14,14 @@ import (
 // Patterns match both the filter and the function spelling of a verdict; the
 // verification render decides which one the block really is.
 const (
-	projectionSymbol    = `(` + birdc.SymbolNamePattern + `)`
-	projectionCommunity = `(\([0-9]+, [0-9]+(?:, [0-9]+)?\)|` + birdc.SymbolNamePattern + `)`
-	projectionAnyRoute  = `(0\.0\.0\.0/0|::/0)`
-	projectionAttribute = `(bgp_community|bgp_large_community)`
-	projectionReject    = `(?:reject(?: "[^"]*")?;|return false;)`
-	projectionAccept    = `(?:accept;|return true;)`
-	projectionLengths   = `net\.len [<>] [0-9]+(?: \|\| net\.len [<>] [0-9]+)*`
+	projectionSymbol          = `(` + birdc.SymbolNamePattern + `)`
+	projectionCommunity       = `(\([0-9]+, [0-9]+(?:, [0-9]+)?\)|` + birdc.SymbolNamePattern + `)`
+	projectionAnyRoute        = `(0\.0\.0\.0/0|::/0)`
+	projectionAttribute       = `(bgp_community|bgp_large_community)`
+	projectionReject          = `(?:reject(?: "[^"]*")?;|return false;)`
+	projectionAccept          = `(?:accept;|return true;)`
+	projectionLengths         = `net\.len [<>] [0-9]+(?: \|\| net\.len [<>] [0-9]+)*`
+	projectionTrailingComment = `(?:[ \t]+#[^\n]*)?`
 )
 
 type projectedFacts struct {
@@ -198,23 +199,20 @@ func projectionImportOnlyRules() []projectionRule {
 			f.anyRoute = m[1]
 			return setProjectedOnce(&f.defaultRoute, "reject", "the default route mode")
 		}),
-		projectionStringRule(`\tif net != `+projectionAnyRoute+` then `+projectionReject+`\t# only the default route is accepted`, func(f *projectedFacts, m []string) error {
+		projectionStringRule(`\tif net != `+projectionAnyRoute+` then `+projectionReject+projectionTrailingComment, func(f *projectedFacts, m []string) error {
 			f.anyRoute = m[1]
 			return setProjectedOnce(&f.defaultRoute, "only", "the default route mode")
-		}),
-		projectionStringRule(`\t# the default route is accepted like any other prefix`, func(f *projectedFacts, _ []string) error {
-			return setProjectedOnce(&f.defaultRoute, "accept", "the default route mode")
 		}),
 		projectionBogonRule,
 		projectionStringRule(`\tif `+projectionCommunity+` ~ `+projectionAttribute+` then `+projectionReject, func(f *projectedFacts, m []string) error {
 			f.matches = append(f.matches, m[1])
 			return nil
 		}),
-		projectionStringRule(`\tif ! \(net ~ `+projectionSymbol+`\) then `+projectionReject+`\t# not in `+projectionSymbol, func(f *projectedFacts, m []string) error {
-			return setProjectedSet(&f.allowSet, m, "the accept-only set")
+		projectionStringRule(`\tif ! \(net ~ `+projectionSymbol+`\) then `+projectionReject+projectionTrailingComment, func(f *projectedFacts, m []string) error {
+			return setProjectedOnce(&f.allowSet, m[1], "the accept-only set")
 		}),
-		projectionStringRule(`\tif ! \(bgp_path\.last ~ `+projectionSymbol+`\) then `+projectionReject+`\t# origin AS not in `+projectionSymbol, func(f *projectedFacts, m []string) error {
-			return setProjectedSet(&f.originSet, m, "the origin AS set")
+		projectionStringRule(`\tif ! \(bgp_path\.last ~ `+projectionSymbol+`\) then `+projectionReject+projectionTrailingComment, func(f *projectedFacts, m []string) error {
+			return setProjectedOnce(&f.originSet, m[1], "the origin AS set")
 		}),
 		projectionStringRule(`\tif bgp_path\.len > ([0-9]+) then `+projectionReject, func(f *projectedFacts, m []string) error {
 			return setProjectedNumber(&f.asPathLen, m[1], "the AS path limit")
@@ -238,8 +236,11 @@ func projectionImportOnlyRules() []projectionRule {
 		projectionStringRule(`\tif (`+projectionLengths+`) then `+projectionReject, func(f *projectedFacts, m []string) error {
 			return setProjectedLengths(f, m[1])
 		}),
-		projectionStringRule(`\tif net != `+projectionAnyRoute+` && \((`+projectionLengths+`)\) then `+projectionReject, func(f *projectedFacts, m []string) error {
+		projectionStringRule(`\tif net != `+projectionAnyRoute+` && \((`+projectionLengths+`)\) then `+projectionReject+projectionTrailingComment, func(f *projectedFacts, m []string) error {
 			f.anyRoute = m[1]
+			if err := setProjectedOnce(&f.defaultRoute, "accept", "the default route mode"); err != nil {
+				return err
+			}
 			return setProjectedLengths(f, m[2])
 		}),
 		projectionStringRule(`\tbgp_local_pref = ([0-9]+);`, func(f *projectedFacts, m []string) error {
@@ -253,13 +254,6 @@ func projectionImportOnlyRules() []projectionRule {
 		projectionStringRule(`\tif roa_check\(`+projectionSymbol+`, net, bgp_path\.last\) = ROA_INVALID then `+projectionAttribute+`\.add\(`+projectionCommunity+`\);`, applyProjectedROALog),
 		projectionAcceptRule,
 	}
-}
-
-func setProjectedSet(target *string, m []string, what string) error {
-	if m[1] != m[2] {
-		return errors.New(what + " names two sets in one line")
-	}
-	return setProjectedOnce(target, m[1], what)
 }
 
 func setProjectedLengths(f *projectedFacts, condition string) error {
@@ -350,18 +344,13 @@ func parseProjectedBody(lines []string, direction string) (projectedFacts, error
 }
 
 var (
-	projectionExportNote     = projectionStringRule(`\t# `+projectionSymbol+` is empty, so it permits nothing yet`, setProjectedNote)
-	projectionExportNoPermit = projectionLine(`\t` + projectionReject + `\t# this policy names no route to announce`)
+	projectionExportNoPermit = projectionLine(`\t` + projectionReject + projectionTrailingComment)
 	projectionExportBranch   = projectionLine(`\tif (.+) then \{`)
-	projectionExportClosing  = projectionLine(`\t` + projectionReject + `\t# not permitted by this policy`)
+	projectionExportClosing  = projectionLine(`\t` + projectionReject + projectionTrailingComment)
 	projectionPermitSet      = regexp.MustCompile(`^net ~ ` + projectionSymbol + `$`)
 	projectionPermitDefault  = regexp.MustCompile(`^net = ` + projectionAnyRoute + `$`)
 	projectionPermitMarker   = regexp.MustCompile(`^` + projectionCommunity + ` ~ ` + projectionAttribute + `$`)
 )
-
-func setProjectedNote(f *projectedFacts, m []string) error {
-	return setProjectedOnce(&f.announceSet, m[1], "the announced prefix set")
-}
 
 func parseProjectedExport(lines []string) (projectedFacts, error) {
 	var f projectedFacts
@@ -371,15 +360,6 @@ func parseProjectedExport(lines []string) (projectedFacts, error) {
 	}
 	if everything, ok := parseProjectedEverything(f, c); ok {
 		return everything, nil
-	}
-	for {
-		noted, err := c.takeRule(&f, projectionExportNote)
-		if err != nil {
-			return projectedFacts{}, err
-		}
-		if !noted {
-			break
-		}
 	}
 	if err := parseProjectedPermits(&f, c); err != nil {
 		return projectedFacts{}, err

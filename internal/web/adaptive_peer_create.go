@@ -69,7 +69,7 @@ type adaptivePeerNewView struct {
 	// templateSessions are the projected template blocks, so the multihop check reads
 	// what BIRD would inherit instead of the select's name alone.
 	templateSessions []configmap.BGPSession
-	policyMarkers    map[string]configmap.FilterChannelMarker
+	policyFamilies   map[string]string
 	// chains reads and writes the inline chains behind the channel rows.
 	chains       peerChainReader
 	chainTargets peerCreateChainTargets
@@ -117,7 +117,7 @@ func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
 		return v
 	}
 	v.templateSessions = configmap.ProjectConfig(source.parsed).PeerTemplates
-	v.policyMarkers = configmap.FilterChannelMarkers(source.parsed)
+	v.policyFamilies = configmap.FilterFamilies(source.parsed)
 	for _, template := range v.templateSessions {
 		v.Templates = append(v.Templates, template.Name)
 	}
@@ -129,7 +129,7 @@ func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
 		v.Draft = &held.Status
 	}
 	v.DraftView = held.Status.ViewToken
-	v.PolicyChoices = adaptivePolicyChoices(sortedFilterNames(v.policyMarkers), v.policyMarkers, held.Pending)
+	v.PolicyChoices = adaptivePolicyChoices(sortedFilterNames(v.policyFamilies), v.policyFamilies, held.Pending)
 	v.loadPeerCreateChainCatalog(s, source.parsed, held.Pending)
 	v.TemplateStates = adaptiveNewPeerTemplateStates(v.templateSessions)
 	if v.Why == "" {

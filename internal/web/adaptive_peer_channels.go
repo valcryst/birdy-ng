@@ -40,10 +40,10 @@ type adaptiveChannelFilterField struct {
 type adaptivePolicyChoice struct {
 	Value  string
 	Label  string
-	Marker configmap.FilterChannelMarker
+	Family string
 }
 
-func adaptivePolicyChoices(names []string, markers map[string]configmap.FilterChannelMarker, pending configmap.Draft) []adaptivePolicyChoice {
+func adaptivePolicyChoices(names []string, families map[string]string, pending configmap.Draft) []adaptivePolicyChoice {
 	choices := []adaptivePolicyChoice{
 		{Value: "all", Label: "all"},
 		{Value: "none", Label: "none"},
@@ -53,7 +53,7 @@ func adaptivePolicyChoices(names []string, markers map[string]configmap.FilterCh
 	for _, name := range names {
 		if staged[name].Kind != configmap.ChangeDelete {
 			ref := configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: name}
-			choices = append(choices, adaptivePolicyChoice{Value: ref.CanonicalText(), Label: name, Marker: markers[name]})
+			choices = append(choices, adaptivePolicyChoice{Value: ref.CanonicalText(), Label: name, Family: families[name]})
 		}
 	}
 	return choices
@@ -73,7 +73,7 @@ func (field adaptiveChannelFilterField) Choices(choices []adaptivePolicyChoice) 
 func adaptivePolicyChoicesFor(choices []adaptivePolicyChoice, family string) []adaptivePolicyChoice {
 	out := make([]adaptivePolicyChoice, 0, len(choices))
 	for _, choice := range choices {
-		if choice.Marker.FitsFamily(family) {
+		if configmap.PolicyFamilyFits(choice.Family, family) {
 			out = append(out, choice)
 		}
 	}
@@ -82,11 +82,11 @@ func adaptivePolicyChoicesFor(choices []adaptivePolicyChoice, family string) []a
 
 // adaptiveFilterChannelProblem names why a filter whose own ROA check fixes the
 // other address family cannot be assigned here, or "" when it can.
-func adaptiveFilterChannelProblem(marker configmap.FilterChannelMarker, family string) string {
-	if marker.FitsFamily(family) {
+func adaptiveFilterChannelProblem(policyFamily, family string) string {
+	if configmap.PolicyFamilyFits(policyFamily, family) {
 		return ""
 	}
-	return "The filter checks the current route against an " + marker.Family + " ROA table."
+	return "The filter checks the current route against an " + policyFamily + " ROA table."
 }
 
 const removeOverrideConflict = "Remove the statement or enter a new value, not both."
@@ -248,7 +248,7 @@ func adaptiveChannelFilterChanges(r *http.Request, v *adaptivePeerFormView) ([]c
 			problem = removeOverrideConflict
 		}
 		if problem == "" && ref != nil && ref.Mode == configmap.FilterNamed {
-			problem = adaptiveFilterChannelProblem(v.policyMarkers[ref.Name], field.Family)
+			problem = adaptiveFilterChannelProblem(v.policyFamilies[ref.Name], field.Family)
 		}
 		if problem != "" {
 			v.Errs[field.Input] = problem

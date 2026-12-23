@@ -56,7 +56,7 @@ func builderForm(pairs ...string) url.Values {
 }
 
 func TestBGPTemplateBuilderCatalogOffersOnlyZeroArgumentBoolFunctions(t *testing.T) {
-	catalog, _ := bgpTemplateBuilderCatalog(t)
+	catalog, entry := bgpTemplateBuilderCatalog(t)
 	var names []string
 	for _, function := range catalog.Functions {
 		names = append(names, function.Name)
@@ -64,11 +64,15 @@ func TestBGPTemplateBuilderCatalogOffersOnlyZeroArgumentBoolFunctions(t *testing
 	if got := strings.Join(names, ","); got != "ok_v4,is_v4_rpki_invalid,is_ownas_net4,export_only_v4" {
 		t.Errorf("callable functions = %q, want ok_v4,is_v4_rpki_invalid,is_ownas_net4,export_only_v4 (a parameter or a missing bool return makes a function uncallable)", got)
 	}
-	if got := len(catalog.functionsFor("ipv4", "import")); got != 3 {
-		t.Errorf("ipv4 import functions = %d, want 3: the channel marker keeps export_only_v4 out", got)
+	if got := len(catalog.functionsFor("ipv4")); got != 4 {
+		t.Errorf("ipv4 functions = %d, want 4: a legacy marker comment does not restrict a function", got)
 	}
-	if got := len(catalog.filtersFor("ipv6")); got != 2 {
-		t.Errorf("ipv6 filters = %d, want 2: a legacy marker does not restrict a named filter", got)
+	if got := len(catalog.filtersFor("ipv4")); got != 2 {
+		t.Errorf("ipv4 filters = %d, want 2: a legacy marker comment does not restrict a named filter", got)
+	}
+	body, problems := parseBGPTemplateBuilder(directionRuleForm("ipv4_import", "function", "export_only_v4")).body(catalog, entry)
+	if len(problems) != 0 || !strings.Contains(body, "export_only_v4()") {
+		t.Errorf("body = %q, problems = %v, want the ignored marker to leave export_only_v4 callable", body, problems)
 	}
 }
 
@@ -284,7 +288,6 @@ func TestBGPTemplateBuilderRefusesWhatBIRDWouldMisread(t *testing.T) {
 		{"a reject default with actions", chainForm("ipv4_import_mode", "chain", "ipv4_import_default_action", "reject", "ipv4_import_default_act_0_kind", "clear-community"), "ipv4_import_chain_box", "a reject default takes no actions"},
 		{"a function with a parameter", directionRuleForm("ipv4_import", "function", "takes_asn"), "ipv4_import_chain_box", "no parameters and a bool result"},
 		{"a function without a bool result", directionRuleForm("ipv4_import", "function", "terminal_v4"), "ipv4_import_chain_box", "no parameters and a bool result"},
-		{"a function of another direction", directionRuleForm("ipv4_import", "function", "export_only_v4"), "ipv4_import_chain_box", "no parameters and a bool result"},
 		{"an expression with a statement", directionRuleForm("ipv4_import", "expression", "true; accept"), "ipv4_import_chain_box", "one condition"},
 		{"an expression closing the condition", directionRuleForm("ipv4_import", "expression", "true) then accept; if (true"), "ipv4_import_chain_box", "parentheses"},
 		{"an expression with a comment", directionRuleForm("ipv4_import", "expression", "true # )"), "ipv4_import_chain_box", "comment"},

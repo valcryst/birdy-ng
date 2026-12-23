@@ -38,9 +38,9 @@ func pipeTableChoices(declared []configmap.TableDeclaration) []string {
 	return names
 }
 
-func pipeFilterChoices(markers map[string]configmap.FilterChannelMarker) []string {
+func pipeFilterChoices(families map[string]string) []string {
 	var names []string
-	for _, name := range sortedFilterNames(markers) {
+	for _, name := range sortedFilterNames(families) {
 		if birdc.SymbolName(name) {
 			names = append(names, name)
 		}

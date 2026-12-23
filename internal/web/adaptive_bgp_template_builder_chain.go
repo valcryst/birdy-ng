@@ -281,8 +281,8 @@ func (c *chainRulesCodec) conditionTerm(condition chainCondition) (string, strin
 
 func (c *chainRulesCodec) functionCondition(name string) (string, string) {
 	function, declared := c.catalog.function(name)
-	if !declared || !c.namedFilter && !function.Marker.Fits(c.family, c.direction) {
-		return "", name + " is not a function declared once with no parameters and a bool result for this channel direction."
+	if !declared || !c.namedFilter && !configmap.PolicyFamilyFits(function.Family, c.family) {
+		return "", name + " is not a function declared once with no parameters and a bool result for this address family."
 	}
 	if message := c.readable(function.Name); message != "" {
 		return "", message

@@ -24,12 +24,12 @@ type bgpTemplateCatalog struct {
 
 type bgpTemplateFunction struct {
 	Name   string
-	Marker configmap.FilterChannelMarker
+	Family string
 }
 
 type bgpTemplateFilter struct {
 	Name   string
-	Marker configmap.FilterChannelMarker
+	Family string
 }
 
 type bgpTemplateCommunity struct {
@@ -61,16 +61,16 @@ func newBGPTemplateCatalog(files []*birdcfg.File) bgpTemplateCatalog {
 	projection := configmap.ProjectConfig(parsed)
 	declared := configmap.ConfigDeclarationCounts(files)
 	var catalog bgpTemplateCatalog
-	functionChannels := configmap.FunctionChannels(parsed)
+	functionFamilies := configmap.FunctionFamilies(parsed)
 	for _, function := range projection.Functions {
 		if declared[function.Name] == 1 && function.CallableBool() {
-			catalog.Functions = append(catalog.Functions, bgpTemplateFunction{Name: function.Name, Marker: functionChannels[function.Name]})
+			catalog.Functions = append(catalog.Functions, bgpTemplateFunction{Name: function.Name, Family: functionFamilies[function.Name]})
 		}
 	}
-	markers := configmap.FilterChannelMarkers(parsed)
-	for _, name := range sortedFilterNames(markers) {
+	filterFamilies := configmap.FilterFamilies(parsed)
+	for _, name := range sortedFilterNames(filterFamilies) {
 		if declared[name] == 1 {
-			catalog.Filters = append(catalog.Filters, bgpTemplateFilter{Name: name, Marker: markers[name]})
+			catalog.Filters = append(catalog.Filters, bgpTemplateFilter{Name: name, Family: filterFamilies[name]})
 		}
 	}
 	for _, community := range projection.Communities {
@@ -145,15 +145,15 @@ func (c bgpTemplateCatalog) chainSymbolReadableFrom(file, name string) bool {
 	return c.declaredBefore == nil || c.declaredBefore[file][name]
 }
 
-func (c bgpTemplateCatalog) functionsFor(family, direction string) []bgpTemplateFunction {
+func (c bgpTemplateCatalog) functionsFor(family string) []bgpTemplateFunction {
 	return slices.DeleteFunc(slices.Clone(c.Functions), func(function bgpTemplateFunction) bool {
-		return !function.Marker.Fits(family, direction)
+		return !configmap.PolicyFamilyFits(function.Family, family)
 	})
 }
 
 func (c bgpTemplateCatalog) filtersFor(family string) []bgpTemplateFilter {
 	return slices.DeleteFunc(slices.Clone(c.Filters), func(filter bgpTemplateFilter) bool {
-		return !filter.Marker.FitsFamily(family)
+		return !configmap.PolicyFamilyFits(filter.Family, family)
 	})
 }
 

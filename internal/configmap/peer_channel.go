@@ -347,7 +347,7 @@ func (c *channelEdit) setChain(direction string, chain *ChannelChainDraft) bool 
 		return false
 	}
 	for _, name := range chain.Functions {
-		if !c.peer.builder.resolveChainFunction(c.peer.object, field, name, c.family, direction, c.readLimit) {
+		if !c.peer.builder.resolveChainFunction(c.peer.object, field, name, c.family, c.readLimit) {
 			return false
 		}
 	}

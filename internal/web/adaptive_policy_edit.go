@@ -32,6 +32,7 @@ type adaptivePolicyEditView struct {
 	Notice         string
 	editPath       string
 	block          adaptiveBuilderBlock
+	blockPrefix    string
 	functionCreate *adaptiveFunctionFormView
 	change         func(string, string) (configmap.Draft, adaptiveDraftMerge, func(int64) string)
 }
@@ -201,6 +202,7 @@ func (v *adaptivePolicyEditView) loadStructuredEdit(source adaptivePolicyEditSou
 		return
 	}
 	v.Structured = true
+	v.blockPrefix = projection.Prefix
 	builder.Name, builder.Direction = projection.Name, projection.Direction
 	builder.readBuilderFamilies(projection.Form)
 	builder.readBuilderPolicy(projection.Form)
@@ -259,6 +261,9 @@ func (v *adaptivePolicyEditView) readPolicyEdit(form url.Values) (string, error)
 		return "", errors.New("The edited rules must still render one block for this address family.")
 	}
 	body := configmap.TrimFilterBody(blocks[0].Body)
+	if v.blockPrefix != "" {
+		body = v.blockPrefix + body
+	}
 	if slices.Equal(adaptiveProjectionLines(body), adaptiveProjectionLines(v.block.Body)) {
 		return v.block.Body, nil
 	}

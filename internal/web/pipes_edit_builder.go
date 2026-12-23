@@ -192,7 +192,7 @@ func (v *pipePage) loadPipeBuilder(parsed *birdcfg.ParsedConfig, offset int) {
 	} else {
 		at, ok = order.at(birdcfg.Span{File: path, Start: birdcfg.Position{Offset: offset}})
 	}
-	v.Filters = pipeFilterChoices(configmap.FilterChannelMarkers(parsed))
+	v.Filters = pipeFilterChoices(configmap.FilterFamilies(parsed))
 	if ok {
 		projection := configmap.ProjectConfig(parsed)
 		names := declaredBeforePosition(projection, order, at)
@@ -367,10 +367,10 @@ func (d *pipeDirectionView) rules(reader peerChainReader, family string, create 
 		}
 		req.Functions = []builderChoiceView{}
 		for _, function := range reader.catalog.Functions {
-			marker := function.Marker
-			if !marker.Stated || marker.Direction == d.Direction {
-				req.Functions = append(req.Functions, builderChoiceView{Value: function.Name, Label: function.Name + "()", Family: marker.Family, Hidden: !marker.Fits(family, d.Direction)})
-			}
+			req.Functions = append(req.Functions, builderChoiceView{
+				Value: function.Name, Label: function.Name + "()",
+				Family: function.Family, Hidden: !configmap.PolicyFamilyFits(function.Family, family),
+			})
 		}
 	}
 	d.Rules = reader.chainRules(req)

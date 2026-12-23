@@ -160,7 +160,7 @@ type StructuredPolicy struct {
 	AnnounceDefault bool
 	// AnnounceSets names the prefix sets an export policy announces. A set of the
 	// other family contributes nothing. A disabled or empty set announces nothing;
-	// the filter carries a comment saying so instead of a permit. Export only.
+	// a disabled set carries a comment saying so instead of a permit. Export only.
 	AnnounceSets []store.PrefixSet
 }
 
@@ -177,8 +177,7 @@ type PolicyFilter struct {
 	Source string
 }
 
-// PolicyFunction describes the callable variant of one policy family. Body starts
-// with the channel marker used by the template picker.
+// PolicyFunction describes the callable variant of one policy family.
 type PolicyFunction struct {
 	Family    string
 	Name      string
@@ -504,7 +503,7 @@ func writeStructuredExportBody(d decisionOutput, spec StructuredPolicy, fam fami
 	fmt.Fprintf(d, "\t%s\t# not permitted by this policy\n", d.reject(""))
 }
 
-// structuredExportPermits also returns the comments for selected sets that
+// structuredExportPermits also returns the comments for disabled sets that
 // announce nothing; they precede the branch so the reader sees why a set is
 // missing from it.
 func structuredExportPermits(spec StructuredPolicy, fam family) (permits, notes []string) {
@@ -519,7 +518,7 @@ func structuredExportPermits(spec StructuredPolicy, fam family) (permits, notes 
 		case ps.Disabled:
 			notes = append(notes, fmt.Sprintf("\t# %s is disabled, so it is not announced\n", ps.Name))
 		case len(ps.Entries) == 0:
-			notes = append(notes, fmt.Sprintf("\t# %s is empty, so it permits nothing yet\n", ps.Name))
+			continue
 		default:
 			permits = append(permits, "net ~ "+ps.Name)
 		}

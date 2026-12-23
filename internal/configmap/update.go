@@ -162,7 +162,7 @@ func (u *draftBuilder) planAt(anchor insertAnchor) *insertPlan {
 // calls from the reading position limit, and records why a call cannot be written
 // otherwise. BIRD resolves a function name where the statement calls it, and a chain
 // call passes no arguments, so only a function with a bool result fits.
-func (u *draftBuilder) resolveChainFunction(object, field, name, family, direction string, limit int) bool {
+func (u *draftBuilder) resolveChainFunction(object, field, name, family string, limit int) bool {
 	refs := u.index.blocks(declaration{kind: declareFunction, name: name})
 	switch len(refs) {
 	case 1:
@@ -175,7 +175,7 @@ func (u *draftBuilder) resolveChainFunction(object, field, name, family, directi
 			u.block(object, field, reasonChainFunction, refs[0].node.Span)
 			return false
 		}
-		if reason := filterChannelRefusal(u.index.policyChannel(refs[0]), family, direction); reason != "" {
+		if reason := roaFamilyRefusal(u.index.roaPolicyFamily(refs[0].node), family); reason != "" {
 			u.block(object, field, reason, refs[0].node.Span)
 			return false
 		}
@@ -299,7 +299,7 @@ func (u *draftBuilder) resolveFilter(b filterBinding) bool {
 			u.block(b.object, b.field, reasonFilterForward, refs[0].node.Span)
 			return false
 		}
-		if reason := filterROAFamilyRefusal(FilterChannelMarker{Family: u.index.roaPolicyFamily(refs[0].node)}, b.family); reason != "" {
+		if reason := roaFamilyRefusal(u.index.roaPolicyFamily(refs[0].node), b.family); reason != "" {
 			u.block(b.object, b.field, reason, refs[0].node.Span)
 			return false
 		}

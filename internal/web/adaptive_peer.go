@@ -185,7 +185,7 @@ type adaptivePeerFormView struct {
 	ChannelKeepFiltered []adaptiveChannelKeepFilteredField
 	ChannelNextHopSelf  []adaptiveChannelNextHopSelfField
 	DraftView           string
-	policyMarkers       map[string]configmap.FilterChannelMarker
+	policyFamilies      map[string]string
 	// chains reads and writes the inline chains behind the channel rows: the catalog
 	// they are validated against, and the local AS an empty prepend falls back to.
 	chains peerChainPage
@@ -372,8 +372,8 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.chains = s.peerEditChainPage(source.parsed, held.Pending, peer.Span.File, v.SetName, v.LocalAS)
 	v.chains.reader.peerAS = peer.RemoteAS.Value
 	v.ChannelFilters = adaptiveChannelFilterFields(peer, active.Channels, v.CanSave, &v.chains)
-	v.policyMarkers = configmap.FilterChannelMarkers(source.parsed)
-	v.PolicyChoices = adaptivePolicyChoices(configmap.PeerFilterNames(source.parsed, name), v.policyMarkers, held.Pending)
+	v.policyFamilies = configmap.FilterFamilies(source.parsed)
+	v.PolicyChoices = adaptivePolicyChoices(configmap.PeerFilterNames(source.parsed, name), v.policyFamilies, held.Pending)
 	v.ChannelLimits = adaptiveChannelLimitFields(peer, active.Channels, v.CanSave)
 	v.ChannelKeepFiltered = adaptiveChannelKeepFilteredFields(peer, active.Channels, v.CanSave)
 	v.ChannelNextHopSelf = adaptiveChannelNextHopSelfFields(peer, active.Channels, v.CanSave)

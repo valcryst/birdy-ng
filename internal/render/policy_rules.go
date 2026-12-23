@@ -30,15 +30,14 @@ func writeOwnASNVeto(d decisionOutput, localASN int64) {
 }
 
 // writeDefaultRouteCheck writes the import rule for the default route. An empty
-// mode leaves the route to the other policies in the chain.
+// mode and accept leave the route to the other rules; accept still exempts it
+// from the length window in writePrefixLengthBounds.
 func writeDefaultRouteCheck(d decisionOutput, fam family, mode string) {
 	switch mode {
 	case store.DefaultReject:
 		fmt.Fprintf(d, "\tif net = %s then %s\n", fam.anyRoute, d.reject("default route not accepted"))
 	case store.DefaultOnly:
 		fmt.Fprintf(d, "\tif net != %s then %s\t# only the default route is accepted\n", fam.anyRoute, d.reject(""))
-	case store.DefaultAccept:
-		fmt.Fprintf(d, "\t# the default route is accepted like any other prefix\n")
 	}
 }
 

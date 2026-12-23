@@ -66,6 +66,46 @@ func chainDraftFor(peer string, direction string, body string, functions ...stri
 	return channelDraftFor(peer, channel)
 }
 
+const markedROAFunctionConfig = `roa4 table origins;
+function marked_v4() -> bool {
+  # birdy-channel: ipv6 import
+  if roa_check(origins, net, bgp_path.last) = ROA_INVALID then return false;
+  return true;
+}
+
+protocol bgp P {
+  neighbor 10.0.0.2 as 65001;
+  ipv4 {
+    import none;
+    export none;
+  };
+  ipv6 {
+    import none;
+    export none;
+  };
+}
+`
+
+func TestApplyDraftPeerChannelChecksFunctionROAFamilyWithoutMarker(t *testing.T) {
+	runWriteCases(t, []writeCase{
+		{
+			name: "the matching family writes the chain call", files: birdConf(markedROAFunctionConfig),
+			draft: chainDraftFor("P", "import", "if (marked_v4()) then reject;\naccept;", "marked_v4"),
+			want: birdConf(with(markedROAFunctionConfig,
+				"    import none;\n    export none;\n  };\n  ipv6",
+				"    import filter {\n      if (marked_v4()) then reject;\n      accept;\n    };\n    export none;\n  };\n  ipv6")),
+		},
+	})
+	parsed, _ := parseConfigFiles(t, birdConf(markedROAFunctionConfig))
+	draft := configmap.Draft{Peers: []configmap.PeerDraft{{
+		Name: "P", Kind: configmap.ChangeUpdate,
+		Channels: []configmap.ChannelDraft{{Family: "ipv6", ImportChain: &configmap.ChannelChainDraft{
+			Body: "if (marked_v4()) then reject;\naccept;", Functions: []string{"marked_v4"},
+		}}},
+	}}}
+	assertRefused(t, parsed, draft, "the policy checks the current route against a ROA table for the other address family")
+}
+
 func TestApplyDraftPeerChannel_WritesAndRemovesInlineFilters(t *testing.T) {
 	rewritten := "if (ok_v4()) || (bgp_path.len > 5) then {\n" +
 		"  bgp_path.prepend(65000);\n" +

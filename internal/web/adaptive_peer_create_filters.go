@@ -232,9 +232,9 @@ func adaptiveNewPeerTemplateField(template configmap.BGPSession, family, directi
 
 // sortedFilterNames lists the filters the config declares exactly once; a name
 // declared twice cannot be referenced, so it is not offered.
-func sortedFilterNames(markers map[string]configmap.FilterChannelMarker) []string {
-	names := make([]string, 0, len(markers))
-	for name := range markers {
+func sortedFilterNames(families map[string]string) []string {
+	names := make([]string, 0, len(families))
+	for name := range families {
 		names = append(names, name)
 	}
 	slices.Sort(names)
@@ -364,7 +364,7 @@ func adaptiveNewPeerFilter(v *adaptivePeerNewView, family, direction string) *co
 	}
 	ref, problem := adaptiveChannelFilterDraft(adaptiveNewPeerTemplateFilter(v, family, direction), v.Filters[input])
 	if problem == "" && ref != nil && ref.Mode == configmap.FilterNamed {
-		problem = adaptiveFilterChannelProblem(v.policyMarkers[ref.Name], family)
+		problem = adaptiveFilterChannelProblem(v.policyFamilies[ref.Name], family)
 	}
 	if problem != "" {
 		v.Errs[input] = problem

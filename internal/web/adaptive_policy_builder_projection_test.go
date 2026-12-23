@@ -122,6 +122,53 @@ func TestAdaptivePolicyProjectionPrefillsFieldsAndWeighsEvidence(t *testing.T) {
 	}
 }
 
+func TestAdaptivePolicyProjectionKeepsLeadingCommentsIndependentOfFields(t *testing.T) {
+	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
+	block := renderedProjectionBlocks(t, v, url.Values{
+		"direction": {"import"}, "name": {"LAB_IN"}, "familyV4": {"on"}, "acceptOnlyV4": {"ALLOW_V4"},
+		"acceptBlackhole": {"on"}, "minLenV4": {"8"}, "maxLenV4": {"24"},
+	}, false)[0]
+	plain, err := v.projectStructuredPolicyBlock(adaptiveProjectionInput{Block: block, File: v.File})
+	if err != nil {
+		t.Fatalf("project the generated block: %v\n%s", err, block.Body)
+	}
+	changedForm := make(url.Values, len(plain.Form)+2)
+	for name, values := range plain.Form {
+		changedForm[name] = append([]string(nil), values...)
+	}
+	changedForm.Set("editMode", "structured")
+	changedForm.Set("policyBuilder", "1")
+	changedForm.Set("maxLenV4", "25")
+	plainView := adaptivePolicyEditView{adaptivePolicyBuilderView: v, Structured: true, block: block}
+	plainView.IsNew = false
+	plainView.Name, plainView.Direction, plainView.File = plain.Name, plain.Direction, v.File
+	plainView.readBuilderFamilies(changedForm)
+	plainBody, err := plainView.readPolicyEdit(changedForm)
+	if err != nil || !strings.Contains(plainBody, "net.len > 25") {
+		t.Fatalf("save the plain block: body = %q, err = %v", plainBody, err)
+	}
+	for _, comment := range []string{"# birdy-channel: ipv4 import", "# an ordinary note"} {
+		marked := block
+		marked.Body = comment + "\n" + block.Body
+		got, err := v.projectStructuredPolicyBlock(adaptiveProjectionInput{Block: marked, File: v.File})
+		if err != nil {
+			t.Fatalf("project %q: %v", comment, err)
+		}
+		if !reflect.DeepEqual(got.Form, plain.Form) || got.Direction != plain.Direction || got.Family != plain.Family || got.Name != plain.Name {
+			t.Errorf("leading comment %q changed the fields: got %+v, want %+v", comment, got, plain)
+		}
+		if got.Prefix != comment+"\n" {
+			t.Errorf("leading comment %q prefix = %q, want it kept verbatim", comment, got.Prefix)
+		}
+		markedView := plainView
+		markedView.block, markedView.blockPrefix = marked, got.Prefix
+		markedBody, err := markedView.readPolicyEdit(changedForm)
+		if err != nil || markedBody != got.Prefix+plainBody {
+			t.Errorf("leading comment %q save = (%q, %v), want the same body beneath the prefix %q", comment, markedBody, err, plainBody)
+		}
+	}
+}
+
 func TestAdaptivePolicyProjectionRefusesWhatItCannotRegenerate(t *testing.T) {
 	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
 	const base = "\tif net ~ DISTRUST_V4 then reject \"bogon prefix\";\n\tbgp_community.add((65000, 666));\n\taccept;\n"
@@ -131,8 +178,8 @@ func TestAdaptivePolicyProjectionRefusesWhatItCannotRegenerate(t *testing.T) {
 		hint  string
 		want  string
 	}{
-		{"a hand-written comment", adaptiveBuilderBlock{Name: "LAB_v4", Body: "\t# kept by hand\n" + base},
-			"", `line 1 "\t# kept by hand"`},
+		{"a hand-written comment", adaptiveBuilderBlock{Name: "LAB_v4", Body: "\tif net ~ DISTRUST_V4 then reject \"bogon prefix\";\n\t# kept by hand\n\tbgp_community.add((65000, 666));\n\taccept;\n"},
+			"", `line 2 "\t# kept by hand"`},
 		{"a statement after the verdict", adaptiveBuilderBlock{Name: "LAB_v4", Body: base + "\tbgp_local_pref = 10;\n"},
 			"", "a statement follows the final verdict"},
 		{"a set the config does not declare", adaptiveBuilderBlock{Name: "LAB_v4", Body: strings.Replace(base, "DISTRUST_V4", "NOPE_V4", 1)},
