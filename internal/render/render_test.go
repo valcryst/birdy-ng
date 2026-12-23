@@ -220,6 +220,65 @@ func TestDefaultRoutePermitRunsAfterChecks(t *testing.T) {
 	}
 }
 
+const (
+	exportFilterEmpty = "filter ebgp_out_edge_v4\n{\n" +
+		"\treject;\t# not permitted by any export policy"
+	exportFilterOnePrepend = "filter ebgp_out_edge_v4\n{\n" +
+		"\tif FIRST_POLICY_v4() then {\n" +
+		"\t\tbgp_path.prepend(LOCAL_ASN);\n" +
+		"\t\tbgp_path.prepend(LOCAL_ASN);\n" +
+		"\t\taccept;\n" +
+		"\t}\n" +
+		"\treject;\t# not permitted by any export policy"
+	exportFilterMultiplePrepend = "filter ebgp_out_edge_v4\n{\n" +
+		"\tbgp_community.add((65535, 0));\t# GRACEFUL_SHUTDOWN (RFC 8326): draining\n" +
+		"\tbgp_community.add((65000, 666));\n" +
+		"\tbgp_large_community.add((65551, 1, 2));\n" +
+		"\tif (FIRST_POLICY_v4()) || (SECOND_POLICY_v4()) then {\n" +
+		"\t\tbgp_path.prepend(LOCAL_ASN);\n" +
+		"\t\tbgp_path.prepend(LOCAL_ASN);\n" +
+		"\t\taccept;\n" +
+		"\t}\n" +
+		"\treject;\t# not permitted by any export policy"
+	exportFilterMultipleDirect = "filter ebgp_out_edge_v4\n{\n" +
+		"\tif FIRST_POLICY_v4() then accept;\n" +
+		"\tif SECOND_POLICY_v4() then accept;\n" +
+		"\treject;\t# not permitted by any export policy"
+)
+
+func TestExportFilterPermitShapes(t *testing.T) {
+	v6Only := store.Policy{ID: 11, Name: "V6_ONLY", Families: store.FamilyV6}
+	first := store.Policy{ID: 12, Name: "FIRST_POLICY", BogonASNs: store.BogonASNsOff, ROV: store.ROVOff}
+	second := store.Policy{ID: 13, Name: "SECOND_POLICY", BogonASNs: store.BogonASNsOff, ROV: store.ROVOff}
+	tests := []struct {
+		name     string
+		policies []store.Policy
+		prepend  int
+		drained  bool
+		export   string
+		want     string
+	}{
+		{name: "empty rendered chain rejects without prepend", policies: []store.Policy{v6Only}, prepend: 2, want: exportFilterEmpty},
+		{name: "one policy prepends once inside its permit branch", policies: []store.Policy{first}, prepend: 2, want: exportFilterOnePrepend},
+		{name: "multiple policies OR their permits and prepend once", policies: []store.Policy{first, second}, prepend: 2, drained: true, export: "65000:666\n65551:1:2", want: exportFilterMultiplePrepend},
+		{name: "multiple policies without prepend keep direct accepts", policies: []store.Policy{first, second}, want: exportFilterMultipleDirect},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := baseInput()
+			in.Policies = tt.policies
+			p := ebgpPeer()
+			p.PrependCount, p.Drained, p.ExportCommunities = tt.prepend, tt.drained, tt.export
+			p.ExportPolicies = tt.policies
+			in.Peers = []store.Peer{p}
+			cfg := mustRender(t, in)
+			if got := block(t, cfg, "filter ebgp_out_edge_v4"); got != tt.want {
+				t.Errorf("export filter =\n%s\nwant:\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
 // The same policy may stand in both chains of one peer; both channel blocks
 // carry their assignment and call the one function, and each chain keeps its
 // own closing verdict.

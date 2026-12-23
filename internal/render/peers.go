@@ -369,19 +369,15 @@ func writePeerExportFilter(b *strings.Builder, in Input, p store.Peer, fam famil
 	fmt.Fprintf(b, "filter %s_out_%s\n{\n", filterPrefix(p), p.Name)
 	exported := renderedChain(p.ExportPolicies, fam)
 
-	// Transforms run before the policy calls, because a policy function accepts
-	// the route and terminates the filter, so the route must already carry these
-	// modifications by the time it is accepted.
+	// Drain and operator community tags run before the policy calls so policy
+	// conditions see the route as it will be announced. The explicit AS prepend
+	// waits until a policy permits the route: a neutral policy may check the path
+	// for our own ASN, its length or bogon ASNs, and must judge the received path.
 
 	// Draining: signal RFC 8326 graceful shutdown so a peer that honours it
 	// deprefers what we announce and shifts its traffic off this session.
 	if p.Drained {
 		b.WriteString("\tbgp_community.add((65535, 0));\t# GRACEFUL_SHUTDOWN (RFC 8326): draining\n")
-	}
-	// Prepend our own AS to make the path we advertise less preferred, steering
-	// inbound traffic toward our other peers.
-	for range p.PrependCount {
-		b.WriteString("\tbgp_path.prepend(LOCAL_ASN);\n")
 	}
 	// Operator-defined communities, e.g. an upstream's "do not export" signal.
 	// Each is a literal value or a reference to a named community in the library.
@@ -392,8 +388,22 @@ func writePeerExportFilter(b *strings.Builder, in Input, p store.Peer, fam famil
 		fmt.Fprintf(b, "\t%s.add(%s);\n", attr, expr)
 	}
 
-	for _, pol := range exported {
-		fmt.Fprintf(b, "\tif %s then accept;\n", policyFunc(pol, fam))
+	if p.PrependCount > 0 && len(exported) > 0 {
+		conditions := make([]string, len(exported))
+		for i, pol := range exported {
+			conditions[i] = policyFunc(pol, fam)
+		}
+		fmt.Fprintf(b, "\tif %s then {\n", joinPermitConditions(conditions))
+		// Prepend our own AS to make the path we advertise less preferred,
+		// steering inbound traffic toward our other peers.
+		for range p.PrependCount {
+			b.WriteString("\t\tbgp_path.prepend(LOCAL_ASN);\n")
+		}
+		b.WriteString("\t\taccept;\n\t}\n")
+	} else {
+		for _, pol := range exported {
+			fmt.Fprintf(b, "\tif %s then accept;\n", policyFunc(pol, fam))
+		}
 	}
 	// A bare reject: BIRD logs a reject's message for every route it drops, and
 	// this line drops nearly the whole table on every export to an upstream or
