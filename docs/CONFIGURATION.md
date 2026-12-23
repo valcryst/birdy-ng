@@ -156,13 +156,14 @@ that the numbered rules can’t represent.
 | What it is | Your `template bgp` block | A database object birdy-ng renders as `template bgp` |
 | Edit under *Peers → Templates* | Stage the template | Save the template |
 | Effect of an edit | Every peer that inherits sees it when BIRD loads the file | Every linked peer is rewritten in one transaction |
-| Per-peer override | Supported settings in the peer block | Import limit and action |
+| Per-peer override | Supported settings in the peer block | Import and export limits with their actions |
 | Delete | Staged as a draft change | Refused while a peer links to it |
 
 In Native the template controls policy chains, role, transport, limits
 and route transforms. Each peer keeps its name, addresses, remote AS,
 interface, tunnel endpoint, password and the *Enabled* and *Drain* switches.
-You can override the import limit and its action together.
+A linked peer can override either limit without changing the other. Each
+override covers the limit and its action together.
 
 ### Example: two upstreams
 

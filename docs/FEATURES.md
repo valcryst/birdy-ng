@@ -113,8 +113,9 @@ on a schedule. You review the changes before applying them.
 ### Peers and templates
 
 For a network with two upstreams, a single Native [peer template](CONFIGURATION.md#peer-templates)
-can hold the export policy for both. Override the import limit on one peer
-if it carries a full table and the other sends only a default route.
+can hold the export policy for both. Import and export limits can be overridden
+independently. For example, give the peer that sends a full table its own
+import limit without changing its export limit.
 Changes to the template appear in the diff for all linked peers.
 
 Native profiles for transit, IX route servers, bilateral peering, customers

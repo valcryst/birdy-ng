@@ -27,6 +27,8 @@ func TestIntegrationRenderedConfigParsesInBird(t *testing.T) {
 	f.Set("name", "edge_v4")
 	f.Set("neighborIp", "198.51.100.1")
 	f.Set("remoteAsn", "64500")
+	f.Set("exportLimit", "250000")
+	f.Set("exportLimitAction", "warn")
 	if rec := env.do(t, "POST", "/peers/new", f); rec.Code != 303 {
 		t.Fatalf("peer create: %d %s", rec.Code, rec.Body.String())
 	}
@@ -41,6 +43,9 @@ func TestIntegrationRenderedConfigParsesInBird(t *testing.T) {
 	cfg, err := birdconf.Config(in)
 	if err != nil {
 		t.Fatalf("render config: %v", err)
+	}
+	if !strings.Contains(cfg, "\t\texport limit 250000 action warn;") {
+		t.Fatalf("rendered config lacks the saved export limit:\n%s", cfg)
 	}
 
 	res := birdconf.Check(context.Background(), "bird", cfg)

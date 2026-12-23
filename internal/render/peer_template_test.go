@@ -12,7 +12,8 @@ import (
 func ixTemplate() store.PeerTemplate {
 	return store.PeerTemplate{
 		ID: 3, Name: "IX_PEERS", Description: "LONAP route servers", Role: store.RoleIXPeer,
-		ImportLimit: 50000, ImportLimitAction: "restart", GTSM: true, BGPRole: true, Multihop: 2,
+		ImportLimit: 50000, ImportLimitAction: "restart",
+		ExportLimit: 250000, ExportLimitAction: "warn", GTSM: true, BGPRole: true, Multihop: 2,
 		GracefulRestart: store.GROn, BFD: true, Passive: true,
 	}
 }
@@ -68,7 +69,7 @@ func TestLinkedPeersRenderFromATemplateBlock(t *testing.T) {
 			t.Errorf("a linked peer must leave %q to the template:\n%s", inherited, blk)
 		}
 	}
-	for _, own := range []string{"# Shape inherited from peer template IX_PEERS", "neighbor 198.51.100.10 as 64497;", "import filter ebgp_in_rs1_v4;", "import limit 50000 action restart;"} {
+	for _, own := range []string{"# Shape inherited from peer template IX_PEERS", "neighbor 198.51.100.10 as 64497;", "import filter ebgp_in_rs1_v4;", "import limit 50000 action restart;", "export limit 250000 action warn;"} {
 		if !strings.Contains(blk, own) {
 			t.Errorf("a linked peer keeps %q in its own block:\n%s", own, blk)
 		}

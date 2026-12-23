@@ -101,6 +101,7 @@ func seedPeerFromDetail(name string, d birdc.ProtocolDetail) (store.Peer, string
 		Enabled:           true,
 		EnforceFirstAS:    !internal,
 		ImportLimitAction: "restart",
+		ExportLimitAction: "restart",
 		GracefulRestart:   store.GRAware,
 		Multihop:          multihop,
 		NextHopSelf:       internal,

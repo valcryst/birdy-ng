@@ -8,7 +8,7 @@ import (
 // schemaVersion is the migration level this build expects. Bump it and append
 // a step to schemaMigrations when the shape of an existing database has to
 // change.
-const schemaVersion = 45
+const schemaVersion = 46
 
 // schemaMigration is one forward-only step of the schema history. The steps run
 // in slice order inside one transaction; version is the schema level the step
@@ -73,6 +73,7 @@ var schemaMigrations = [...]schemaMigration{
 	{43, migrateToSchemaV43},
 	{44, migrateToSchemaV44},
 	{45, migrateToSchemaV45},
+	{46, migrateToSchemaV46},
 }
 
 // migrate brings an existing database up to schemaVersion. The CREATE TABLE

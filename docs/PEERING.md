@@ -50,6 +50,7 @@ longer apply, such as route reflection on an eBGP session.
 | Description | Rendered as the protocol description. |
 | Enabled | Off renders `disabled;` on apply. The session stops connecting and no longer raises down or flap alerts. |
 | Import limit | Maximum accepted prefixes. `0` disables the limit. Actions: `warn`, `block`, `restart`, `disable`. |
+| Export limit | Limit on prefixes advertised to the peer. `0` disables the limit. Actions: `warn`, `block`, `restart`, `disable`. BIRD 3.3.4 treats this as experimental; a reload can temporarily exceed the limit. |
 | Neighbor address | IPv4 or IPv6, without a `%zone`. For a link-local address, enter the interface in **Interface** (up to 15 characters). |
 | Local address | Same family as the neighbor. Blank lets BIRD choose. |
 | Tunnel endpoint | Outer address of a GRE, WireGuard or IPsec session. |

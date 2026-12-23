@@ -39,6 +39,8 @@ type templateFormData struct {
 	Passive           bool    `json:"passive"`
 	ImportLimit       int     `json:"importLimit"`
 	ImportLimitAction string  `json:"importLimitAction"`
+	ExportLimit       int     `json:"exportLimit"`
+	ExportLimitAction string  `json:"exportLimitAction"`
 	ImportCommunities string  `json:"importCommunities"`
 	ExportCommunities string  `json:"exportCommunities"`
 	PrependCount      int     `json:"prependCount"`
@@ -61,6 +63,7 @@ func formDataFor(t store.PeerTemplate) templateFormData {
 	return templateFormData{
 		Name: t.Name, Role: t.Role, Multihop: t.Multihop, Passive: t.Passive,
 		ImportLimit: t.ImportLimit, ImportLimitAction: t.ImportLimitAction,
+		ExportLimit: t.ExportLimit, ExportLimitAction: t.ExportLimitAction,
 		ImportCommunities: t.ImportCommunities, ExportCommunities: t.ExportCommunities,
 		PrependCount: t.PrependCount, EnforceFirstAS: t.EnforceFirstAS, OriginPeerOnly: t.OriginPeerOnly,
 		BGPRole: t.BGPRole, GTSM: t.GTSM, GracefulRestart: t.GracefulRestart,
@@ -178,7 +181,7 @@ func (s *Server) handlePeerTemplateNew(w http.ResponseWriter, r *http.Request) {
 		// Source gone — a blank template rather than a 404.
 	}
 	t := store.PeerTemplate{Role: store.RoleIXPeer, ImportLimit: 100000, ImportLimitAction: "restart",
-		EnforceFirstAS: true, BGPRole: true, GTSM: true, NextHopSelf: true, GracefulRestart: store.GRAware}
+		ExportLimitAction: "restart", EnforceFirstAS: true, BGPRole: true, GTSM: true, NextHopSelf: true, GracefulRestart: store.GRAware}
 	if pol, err := s.store.GetPolicyByName("IMPORT_SANITY"); err == nil {
 		t.ImportPolicies = []store.Policy{pol}
 	}

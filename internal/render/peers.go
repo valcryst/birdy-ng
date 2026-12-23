@@ -53,8 +53,8 @@ func usedTemplates(templates []store.PeerTemplate, peers []store.Peer) []store.P
 // session options every linked peer shares, stated once. What it cannot carry
 // is anything the peers differ in, the neighbor and password, obviously, but
 // also the whole channel: its filters embed the peer's own ASN and transforms,
-// its address family follows the neighbor, and its import limit is the one
-// thing a linked peer may override. Those stay in each protocol block.
+// its address family follows the neighbor, and linked peers can override the
+// import and export limits independently. Those stay in each protocol block.
 func writeTemplate(b *strings.Builder, in Input, t store.PeerTemplate) {
 	fmt.Fprintf(b, "# Peer template %s", t.Name)
 	if t.Description != "" {
@@ -257,6 +257,9 @@ func writePeer(b *strings.Builder, in Input, p store.Peer, inherits bool) {
 	}
 	if p.ImportLimit > 0 {
 		fmt.Fprintf(b, "\t\timport limit %d action %s;\n", p.ImportLimit, p.ImportLimitAction)
+	}
+	if p.ExportLimit > 0 {
+		fmt.Fprintf(b, "\t\texport limit %d action %s;\n", p.ExportLimit, p.ExportLimitAction)
 	}
 	b.WriteString("\t};\n}\n\n")
 }

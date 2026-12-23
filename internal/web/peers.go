@@ -168,7 +168,7 @@ func (s *Server) handlePeerNew(w http.ResponseWriter, r *http.Request) {
 	// that blackholes.
 	p := store.Peer{Role: store.RoleUpstream, Enabled: true, EnforceFirstAS: true,
 		BGPRole: true, NextHopSelf: true, ImportLimit: 1500000,
-		ImportLimitAction: "restart", GracefulRestart: store.GRAware}
+		ImportLimitAction: "restart", ExportLimitAction: "restart", GracefulRestart: store.GRAware}
 	// "Add peer" from a template's row: the new session starts linked, so only
 	// the identity is left to type.
 	if name := r.URL.Query().Get("template"); name != "" {
@@ -230,6 +230,8 @@ func peerFromForm(r *http.Request) store.Peer {
 		Password:          r.FormValue("password"),
 		ImportLimit:       formInt(r, "importLimit"),
 		ImportLimitAction: r.FormValue("importLimitAction"),
+		ExportLimit:       formInt(r, "exportLimit"),
+		ExportLimitAction: r.FormValue("exportLimitAction"),
 		ImportCommunities: strings.TrimSpace(r.FormValue("importCommunities")),
 		EnforceFirstAS:    r.FormValue("enforceFirstAs") == "on",
 		OriginPeerOnly:    r.FormValue("originPeerOnly") == "on",
@@ -251,13 +253,17 @@ func peerFromForm(r *http.Request) store.Peer {
 }
 
 // overridesFromForm reads the per-peer override switches a linked peer's form
-// offers. One for now: the import limit, so one oversized IX peer can carry a
-// higher limit than the rest of its template without a template of its own.
+// offers: the import and export limits, so one peer can keep its own limits
+// without a template of its own.
 func overridesFromForm(r *http.Request) string {
+	var overrides []string
 	if r.FormValue("overrideImportLimit") == "on" {
-		return store.OverrideImportLimit
+		overrides = append(overrides, store.OverrideImportLimit)
 	}
-	return ""
+	if r.FormValue("overrideExportLimit") == "on" {
+		overrides = append(overrides, store.OverrideExportLimit)
+	}
+	return strings.Join(overrides, ",")
 }
 
 // formNullInt reads an optional positive integer — a foreign key picker whose

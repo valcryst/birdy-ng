@@ -118,6 +118,74 @@ func TestMigrateInstancesFeatureFromV30(t *testing.T) {
 	}
 }
 
+func TestMigrateExportLimitDefaultsOffFromV45(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "v45.db")
+	st, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peerID, err := st.CreatePeer(Peer{
+		Name: "edge_v4", Role: RoleUpstream, Enabled: true,
+		NeighborIP: "198.51.100.1", RemoteASN: 64497,
+		ImportLimit: 1000, ImportLimitAction: "restart",
+		ExportLimit: 77, ExportLimitAction: "block",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmplID, err := st.CreatePeerTemplate(PeerTemplate{
+		Name: "IX_PEERS", Role: RoleIXPeer,
+		ImportLimit: 50000, ImportLimitAction: "restart",
+		ExportLimit: 88, ExportLimitAction: "warn",
+	}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`ALTER TABLE peers DROP COLUMN export_limit`,
+		`ALTER TABLE peers DROP COLUMN export_limit_action`,
+		`ALTER TABLE peer_templates DROP COLUMN export_limit`,
+		`ALTER TABLE peer_templates DROP COLUMN export_limit_action`,
+		`PRAGMA user_version = 45`,
+	} {
+		if _, err := st.db.Exec(stmt); err != nil {
+			t.Fatalf("downgrade %q: %v", stmt, err)
+		}
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err = Open(path)
+	if err != nil {
+		t.Fatalf("open/migrate v45 database: %v", err)
+	}
+	defer st.Close()
+
+	p, err := st.GetPeer(peerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.ImportLimit != 1000 || p.ImportLimitAction != "restart" || p.ExportLimit != 0 || p.ExportLimitAction != "restart" {
+		t.Errorf("migrated peer = limit %d/%s export %d/%s, want 1000/restart and 0/restart", p.ImportLimit, p.ImportLimitAction, p.ExportLimit, p.ExportLimitAction)
+	}
+	tmpl, err := st.GetPeerTemplate(tmplID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tmpl.ImportLimit != 50000 || tmpl.ImportLimitAction != "restart" || tmpl.ExportLimit != 0 || tmpl.ExportLimitAction != "restart" {
+		t.Errorf("migrated template = limit %d/%s export %d/%s, want 50000/restart and 0/restart", tmpl.ImportLimit, tmpl.ImportLimitAction, tmpl.ExportLimit, tmpl.ExportLimitAction)
+	}
+
+	p.ExportLimit, p.ExportLimitAction = 250000, "warn"
+	if err := st.UpdatePeer(p); err != nil {
+		t.Fatalf("save export limit after migrate: %v", err)
+	}
+	if got, _ := st.GetPeer(peerID); got.ExportLimit != 250000 || got.ExportLimitAction != "warn" {
+		t.Errorf("saved export limit = %d/%s, want 250000/warn", got.ExportLimit, got.ExportLimitAction)
+	}
+}
+
 func TestMigrateKernelBGPExportDefaultsOffForFreshDB(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "v29.db")
 	st, err := Open(path)

@@ -26,6 +26,7 @@ func representativeInputs() map[string]Input {
 	transforms.PrefixSets = bogonSets()
 	exp := ebgpPeer()
 	exp.PrependCount, exp.Drained = 2, true
+	exp.ExportLimit, exp.ExportLimitAction = 250000, "warn"
 	exp.ExportCommunities = "65000:666\n65551:1:2"
 	exportMine := store.Policy{ID: 2, Name: "EXPORT_MINE", AnnounceEverything: true}
 	exp.ExportPolicies = []store.Policy{exportMine}

@@ -166,6 +166,8 @@ type Peer struct {
 	Password          string
 	ImportLimit       int // 0 = no limit
 	ImportLimitAction string
+	ExportLimit       int // 0 = no limit
+	ExportLimitAction string
 	// ImportCommunities are attached after an eBGP route passes import policy.
 	// They identify a specific ingress neighbor independently of the automatic
 	// relationship tag (FROM_UPSTREAM / FROM_IX / FROM_CUSTOMER).
@@ -247,7 +249,8 @@ type Peer struct {
 	// display. Never written: the link is TemplateID.
 	TemplateName string
 	// TemplateOverrides lists the governed fields this peer keeps its own value
-	// for while linked, as comma-separated keys (see OverrideImportLimit).
+	// for while linked, as comma-separated keys (see OverrideImportLimit and
+	// OverrideExportLimit).
 	TemplateOverrides string
 
 	// Ordered policy chains, filled by the caller from SetPeerPolicies/PeerPolicies.
@@ -255,13 +258,15 @@ type Peer struct {
 	ExportPolicies []Policy
 }
 
-// Override keys a linked peer may carry in TemplateOverrides. One entry for
-// now: an IX template serves thirty peers of roughly the same size and one
-// that sends a full table's worth of routes, and that one needs its own limit
-// without needing its own template.
-const OverrideImportLimit = "importLimit"
+// Override keys a linked peer may carry in TemplateOverrides: an IX template
+// serves thirty peers of roughly the same size, and one that sends a full
+// table's worth of routes needs its own limit without its own template.
+const (
+	OverrideImportLimit = "importLimit"
+	OverrideExportLimit = "exportLimit"
+)
 
-var knownOverrides = map[string]bool{OverrideImportLimit: true}
+var knownOverrides = map[string]bool{OverrideImportLimit: true, OverrideExportLimit: true}
 
 // HasOverride reports whether this peer keeps its own value for one governed
 // field while linked — the form uses it to decide which controls stay live.
@@ -460,6 +465,17 @@ func (p *Peer) validateShape(errs map[string]string) {
 	if !limitActions[p.ImportLimitAction] {
 		errs["importLimitAction"] = "Choose warn, block, restart or disable."
 	}
+	if p.ExportLimit < 0 {
+		errs["exportLimit"] = "Enter a positive limit, or 0 for no limit."
+	}
+	if p.ExportLimitAction == "" {
+		if p.ExportLimit > 0 {
+			errs["exportLimitAction"] = "Choose warn, block, restart or disable."
+		}
+		p.ExportLimitAction = "restart"
+	} else if !limitActions[p.ExportLimitAction] {
+		errs["exportLimitAction"] = "Choose warn, block, restart or disable."
+	}
 }
 
 // peerCols is the column list for a peer row, in the order scanPeer expects.
@@ -469,7 +485,7 @@ func (p *Peer) validateShape(errs map[string]string) {
 // correlated subquery rather than a JOIN so every reader can keep saying
 // "FROM peers" and the name comes back empty for an unlinked peer.
 const peerCols = `id, name, description, role, enabled, neighbor_ip, remote_asn, local_ip,
-	interface, transport_endpoint, multihop, passive, password, import_limit, import_limit_action, enforce_first_as,
+	interface, transport_endpoint, multihop, passive, password, import_limit, import_limit_action, export_limit, export_limit_action, enforce_first_as,
 	origin_peer_only, next_hop_self, rr_client,
 	prepend_count, import_communities, export_communities, drained, bfd, bfd_interval, bfd_multiplier, bgp_role, gtsm, graceful_restart,
 	ibgp_export_default, template_id, template_overrides,
@@ -519,7 +535,7 @@ func scanPeer(sc scanner) (Peer, error) {
 	var p Peer
 	err := sc.Scan(&p.ID, &p.Name, &p.Description, &p.Role, &p.Enabled, &p.NeighborIP,
 		&p.RemoteASN, &p.LocalIP, &p.Interface, &p.TransportEndpoint, &p.Multihop, &p.Passive, &p.Password,
-		&p.ImportLimit, &p.ImportLimitAction, &p.EnforceFirstAS, &p.OriginPeerOnly,
+		&p.ImportLimit, &p.ImportLimitAction, &p.ExportLimit, &p.ExportLimitAction, &p.EnforceFirstAS, &p.OriginPeerOnly,
 		&p.NextHopSelf, &p.RRClient,
 		&p.PrependCount, &p.ImportCommunities, &p.ExportCommunities, &p.Drained, &p.BFD, &p.BFDInterval, &p.BFDMultiplier, &p.BGPRole, &p.GTSM, &p.GracefulRestart,
 		&p.IBGPExportDefault, &p.TemplateID, &p.TemplateOverrides, &p.TemplateName)
@@ -538,13 +554,14 @@ func createPeer(q execer, p Peer) (int64, error) {
 	ts := now()
 	res, err := q.Exec(`
 		INSERT INTO peers (name, description, role, enabled, neighbor_ip, remote_asn, local_ip,
-		                   interface, transport_endpoint, multihop, passive, password, import_limit, import_limit_action,
+		                   interface, transport_endpoint, multihop, passive, password, import_limit, import_limit_action, export_limit, export_limit_action,
 		                   enforce_first_as, origin_peer_only, next_hop_self, rr_client,
 		                   prepend_count, import_communities, export_communities, drained, bfd, bfd_interval, bfd_multiplier, bgp_role, gtsm, graceful_restart, ibgp_export_default,
 		                   template_id, template_overrides, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.Name, p.Description, p.Role, p.Enabled, p.NeighborIP, p.RemoteASN, p.LocalIP,
 		p.Interface, p.TransportEndpoint, p.Multihop, p.Passive, p.Password, p.ImportLimit, p.ImportLimitAction,
+		p.ExportLimit, p.ExportLimitAction,
 		p.EnforceFirstAS, p.OriginPeerOnly, p.NextHopSelf, p.RRClient,
 		p.PrependCount, p.ImportCommunities, p.ExportCommunities, p.Drained, p.BFD, p.BFDInterval, p.BFDMultiplier, p.BGPRole, p.GTSM, p.GracefulRestart, p.IBGPExportDefault,
 		p.TemplateID, p.TemplateOverrides, ts, ts)
@@ -560,13 +577,14 @@ func updatePeer(q execer, p Peer) error {
 	res, err := q.Exec(`
 		UPDATE peers SET name = ?, description = ?, role = ?, enabled = ?, neighbor_ip = ?,
 		                 remote_asn = ?, local_ip = ?, interface = ?, transport_endpoint = ?, multihop = ?, passive = ?,
-		                 password = ?, import_limit = ?, import_limit_action = ?, enforce_first_as = ?,
+		                 password = ?, import_limit = ?, import_limit_action = ?, export_limit = ?, export_limit_action = ?, enforce_first_as = ?,
 		                 origin_peer_only = ?, next_hop_self = ?, rr_client = ?,
 		                 prepend_count = ?, import_communities = ?, export_communities = ?, drained = ?, bfd = ?, bfd_interval = ?, bfd_multiplier = ?, bgp_role = ?,
 		                 gtsm = ?, graceful_restart = ?, ibgp_export_default = ?, template_id = ?, template_overrides = ?, updated_at = ?
 		WHERE id = ?`,
 		p.Name, p.Description, p.Role, p.Enabled, p.NeighborIP, p.RemoteASN, p.LocalIP,
 		p.Interface, p.TransportEndpoint, p.Multihop, p.Passive, p.Password, p.ImportLimit, p.ImportLimitAction,
+		p.ExportLimit, p.ExportLimitAction,
 		p.EnforceFirstAS, p.OriginPeerOnly, p.NextHopSelf, p.RRClient,
 		p.PrependCount, p.ImportCommunities, p.ExportCommunities, p.Drained, p.BFD, p.BFDInterval, p.BFDMultiplier, p.BGPRole, p.GTSM, p.GracefulRestart, p.IBGPExportDefault,
 		p.TemplateID, p.TemplateOverrides, now(), p.ID)
@@ -590,13 +608,13 @@ func updatePeerShape(tx *sql.Tx, p Peer) error {
 		p.Drained = false
 	}
 	res, err := tx.Exec(`
-		UPDATE peers SET role = ?, multihop = ?, passive = ?, import_limit = ?, import_limit_action = ?,
+		UPDATE peers SET role = ?, multihop = ?, passive = ?, import_limit = ?, import_limit_action = ?, export_limit = ?, export_limit_action = ?,
 		                 import_communities = ?, export_communities = ?, prepend_count = ?,
 		                 enforce_first_as = ?, origin_peer_only = ?, bgp_role = ?, gtsm = ?, bfd = ?, bfd_interval = ?, bfd_multiplier = ?, graceful_restart = ?,
 		                 next_hop_self = ?, rr_client = ?, ibgp_export_default = ?, drained = ?,
 		                 template_id = ?, template_overrides = ?, updated_at = ?
 		WHERE id = ?`,
-		p.Role, p.Multihop, p.Passive, p.ImportLimit, p.ImportLimitAction,
+		p.Role, p.Multihop, p.Passive, p.ImportLimit, p.ImportLimitAction, p.ExportLimit, p.ExportLimitAction,
 		p.ImportCommunities, p.ExportCommunities, p.PrependCount,
 		p.EnforceFirstAS, p.OriginPeerOnly, p.BGPRole, p.GTSM, p.BFD, p.BFDInterval, p.BFDMultiplier, p.GracefulRestart,
 		p.NextHopSelf, p.RRClient, p.IBGPExportDefault, p.Drained,

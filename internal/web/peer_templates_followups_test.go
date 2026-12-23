@@ -81,6 +81,78 @@ func TestImportLimitOverrideOnALinkedPeer(t *testing.T) {
 	}
 }
 
+func TestExportLimitOverrideOnALinkedPeer(t *testing.T) {
+	env := newTestEnv(t, false)
+	withIdentity(t, env)
+	tf := templateForm(env, t)
+	tf.Set("exportLimit", "4000")
+	tf.Set("exportLimitAction", "block")
+	if rec := env.do(t, "POST", "/peers/templates/new", tf); rec.Code != http.StatusSeeOther {
+		t.Fatalf("create template: code=%d body=%s", rec.Code, rec.Body)
+	}
+	tmpl, err := env.store.GetPeerTemplateByName("IX_PEERS")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tmpl.ImportLimit != 50000 || tmpl.ImportLimitAction != "restart" || tmpl.ExportLimit != 4000 || tmpl.ExportLimitAction != "block" {
+		t.Fatalf("template limits = import %d/%s export %d/%s, want 50000/restart and 4000/block", tmpl.ImportLimit, tmpl.ImportLimitAction, tmpl.ExportLimit, tmpl.ExportLimitAction)
+	}
+	if body := env.do(t, "GET", "/peers/templates", nil).Body.String(); !strings.Contains(body, "export 4,000") {
+		t.Error("templates list should show the export limit")
+	}
+
+	form := linkedPeerForm(tmpl)
+	form.Set("exportLimit", "7")
+	form.Set("exportLimitAction", "warn")
+	if rec := env.do(t, "POST", "/peers/new", form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("create linked peer: code=%d body=%s", rec.Code, rec.Body)
+	}
+	p, _ := env.store.GetPeerByName("rs1_v4")
+	if p.ExportLimit != 4000 || p.ExportLimitAction != "block" || p.ImportLimit != 50000 || p.ImportLimitAction != "restart" {
+		t.Fatalf("linked peer should inherit template limits: import %d/%s export %d/%s", p.ImportLimit, p.ImportLimitAction, p.ExportLimit, p.ExportLimitAction)
+	}
+	preview := decodePreview[previewResp](t, env.do(t, "POST", "/peers/preview", form).Body.String())
+	if preview.Err != "" || !strings.Contains(preview.Preview, "\t\texport limit 4000 action block;") {
+		t.Errorf("preview should render the template export limit: err=%q\n%s", preview.Err, preview.Preview)
+	}
+
+	form.Set("overrideExportLimit", "on")
+	form.Set("exportLimit", "9000")
+	form.Set("exportLimitAction", "warn")
+	if rec := env.do(t, "POST", "/peers/rs1_v4/edit", form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("override save: code=%d body=%s", rec.Code, rec.Body)
+	}
+	p, _ = env.store.GetPeerByName("rs1_v4")
+	if p.ExportLimit != 9000 || p.ExportLimitAction != "warn" || p.ImportLimit != 50000 || p.TemplateOverrides != store.OverrideExportLimit {
+		t.Fatalf("export override should keep only its own limit: import %d/%s export %d/%s overrides %q", p.ImportLimit, p.ImportLimitAction, p.ExportLimit, p.ExportLimitAction, p.TemplateOverrides)
+	}
+	body := env.do(t, "GET", "/peers/rs1_v4/edit", nil).Body.String()
+	if !strings.Contains(body, `name="overrideExportLimit" data-override="exportLimit" checked`) {
+		t.Error("export override switch should render ticked")
+	}
+
+	tf.Set("exportLimit", "6000")
+	tf.Set("exportLimitAction", "disable")
+	if rec := env.do(t, "POST", "/peers/templates/IX_PEERS/edit", tf); rec.Code != http.StatusSeeOther {
+		t.Fatalf("template save: code=%d body=%s", rec.Code, rec.Body)
+	}
+	p, _ = env.store.GetPeerByName("rs1_v4")
+	if p.ExportLimit != 9000 || p.ExportLimitAction != "warn" {
+		t.Errorf("export override should survive a template save: export %d/%s", p.ExportLimit, p.ExportLimitAction)
+	}
+
+	form.Del("overrideExportLimit")
+	form.Set("exportLimit", "1")
+	form.Set("exportLimitAction", "restart")
+	if rec := env.do(t, "POST", "/peers/rs1_v4/edit", form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("untick override: code=%d body=%s", rec.Code, rec.Body)
+	}
+	p, _ = env.store.GetPeerByName("rs1_v4")
+	if p.ExportLimit != 6000 || p.ExportLimitAction != "disable" || p.TemplateOverrides != "" {
+		t.Errorf("without the override the template export limit wins: export %d/%s overrides %q", p.ExportLimit, p.ExportLimitAction, p.TemplateOverrides)
+	}
+}
+
 // The seed page offers a template per row; an imported session linked to one
 // arrives with the template's role, shape and — unlike any plain seed — chains.
 func TestSeedAttachesTemplate(t *testing.T) {

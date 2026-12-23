@@ -123,7 +123,7 @@
 									{{range .Templates}}<option value="{{.ID}}" {{if and $.Peer.TemplateID.Valid (eq .ID $.Peer.TemplateID.Int64)}}selected{{end}}>{{.Name}}{{if .Description}}: {{.Description}}{{end}}</option>{{end}}
 								</select>
 								<div class="hint">
-									Link this peer to a <a href="/peers/templates">peer template</a> and its role, policy chains, import limit,
+									Link this peer to a <a href="/peers/templates">peer template</a> and its role, policy chains, limits,
 									transport safeguards and export transforms come from the template. Change the template once and every
 									linked peer follows. The name, neighbor, AS, password and the enabled/drain switches stay this peer's own.
 									{{if not .Templates}}No templates yet: <a href="/peers/templates/new">create one</a>, or save this peer and use <strong>Save as template</strong>.{{end}}
@@ -342,10 +342,11 @@
 								{{end}}
 							</div>
 							{{if not .IsTemplate}}
-							{{/* One oversized IX peer can keep its own limit without a template of its own. */}}
+							{{/* One oversized IX peer can keep its own limits without a template of its own. */}}
 							<div data-inherit-only {{if not $inh}}hidden{{end}}>
 								<div class="checks">
 									<label class="check"><input type="checkbox" name="overrideImportLimit" data-override="importLimit" {{if .Peer.HasOverride "importLimit"}}checked{{end}}> Use this peer's own import limit instead of the template's</label>
+									<label class="check"><input type="checkbox" name="overrideExportLimit" data-override="exportLimit" {{if .Peer.HasOverride "exportLimit"}}checked{{end}}> Use this peer's own export limit instead of the template's</label>
 								</div>
 								<div class="hint" style="margin-bottom:12px">For the one peer at an exchange that sends far more routes than the rest. The template's other settings still apply, and its limit returns the moment this is unticked.</div>
 							</div>
@@ -368,6 +369,26 @@
 										<option value="warn" {{if eq $a "warn"}}selected{{end}}>warn only</option>
 									</select>
 									{{with index .Errs "importLimitAction"}}<div class="field-error">{{.}}</div>{{end}}
+								</div>
+							</div>
+							{{$exportLimitLocked := and $inh (not (.Peer.HasOverride "exportLimit"))}}
+							<div class="field-row">
+								<div class="field">
+									<label for="exportLimit">Export limit</label>
+									<input type="number" id="exportLimit" name="exportLimit" class="mono" value="{{.Peer.ExportLimit}}" min="0" data-governed data-override-key="exportLimit" {{if $exportLimitLocked}}disabled{{end}}>
+									<div class="hint">0 for no limit.</div>
+									{{with index .Errs "exportLimit"}}<div class="field-error">{{.}}</div>{{end}}
+								</div>
+								<div class="field">
+									<label for="exportLimitAction">When exceeded</label>
+									<select id="exportLimitAction" name="exportLimitAction" data-governed data-override-key="exportLimit" {{if $exportLimitLocked}}disabled{{end}}>
+										{{$ea := .Peer.ExportLimitAction}}
+										<option value="restart" {{if or (eq $ea "restart") (eq $ea "")}}selected{{end}}>restart the session</option>
+										<option value="block" {{if eq $ea "block"}}selected{{end}}>block further routes</option>
+										<option value="disable" {{if eq $ea "disable"}}selected{{end}}>disable the session</option>
+										<option value="warn" {{if eq $ea "warn"}}selected{{end}}>warn only</option>
+									</select>
+									{{with index .Errs "exportLimitAction"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 							</div>
 							<div class="field-row">

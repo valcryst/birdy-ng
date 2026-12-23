@@ -152,3 +152,17 @@ func migrateToSchemaV39(tx *sql.Tx) error {
 	}
 	return nil
 }
+
+func migrateToSchemaV46(tx *sql.Tx) error {
+	// Export limits default off so existing peers render unchanged; the action
+	// mirrors import limit for the form once one is set.
+	for _, table := range []string{"peers", "peer_templates"} {
+		if err := ensureColumn(tx, table, "export_limit", fmt.Sprintf(`ALTER TABLE %s ADD COLUMN export_limit INTEGER NOT NULL DEFAULT 0`, table)); err != nil {
+			return err
+		}
+		if err := ensureColumn(tx, table, "export_limit_action", fmt.Sprintf(`ALTER TABLE %s ADD COLUMN export_limit_action TEXT NOT NULL DEFAULT 'restart'`, table)); err != nil {
+			return err
+		}
+	}
+	return nil
+}

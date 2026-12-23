@@ -30,6 +30,8 @@ type PeerTemplate struct {
 	Passive           bool
 	ImportLimit       int
 	ImportLimitAction string
+	ExportLimit       int
+	ExportLimitAction string
 	ImportCommunities string
 	ExportCommunities string
 	PrependCount      int
@@ -67,6 +69,10 @@ func (t PeerTemplate) ApplyTo(p *Peer) {
 		p.ImportLimit = t.ImportLimit
 		p.ImportLimitAction = t.ImportLimitAction
 	}
+	if !keep[OverrideExportLimit] {
+		p.ExportLimit = t.ExportLimit
+		p.ExportLimitAction = t.ExportLimitAction
+	}
 	p.ImportCommunities = t.ImportCommunities
 	p.ExportCommunities = t.ExportCommunities
 	p.PrependCount = t.PrependCount
@@ -97,6 +103,8 @@ func TemplateFromPeer(p Peer) PeerTemplate {
 		Passive:           p.Passive,
 		ImportLimit:       p.ImportLimit,
 		ImportLimitAction: p.ImportLimitAction,
+		ExportLimit:       p.ExportLimit,
+		ExportLimitAction: p.ExportLimitAction,
 		ImportCommunities: p.ImportCommunities,
 		ExportCommunities: p.ExportCommunities,
 		PrependCount:      p.PrependCount,
@@ -133,13 +141,13 @@ func (t *PeerTemplate) Validate() map[string]string {
 	return errs
 }
 
-const templateCols = `id, name, description, role, multihop, passive, import_limit, import_limit_action,
+const templateCols = `id, name, description, role, multihop, passive, import_limit, import_limit_action, export_limit, export_limit_action,
 	import_communities, export_communities, prepend_count, enforce_first_as, origin_peer_only,
 	bgp_role, gtsm, bfd, bfd_interval, bfd_multiplier, graceful_restart, next_hop_self, rr_client, ibgp_export_default`
 
 func scanTemplate(sc scanner) (PeerTemplate, error) {
 	var t PeerTemplate
-	err := sc.Scan(&t.ID, &t.Name, &t.Description, &t.Role, &t.Multihop, &t.Passive, &t.ImportLimit, &t.ImportLimitAction,
+	err := sc.Scan(&t.ID, &t.Name, &t.Description, &t.Role, &t.Multihop, &t.Passive, &t.ImportLimit, &t.ImportLimitAction, &t.ExportLimit, &t.ExportLimitAction,
 		&t.ImportCommunities, &t.ExportCommunities, &t.PrependCount, &t.EnforceFirstAS, &t.OriginPeerOnly,
 		&t.BGPRole, &t.GTSM, &t.BFD, &t.BFDInterval, &t.BFDMultiplier, &t.GracefulRestart, &t.NextHopSelf, &t.RRClient, &t.IBGPExportDefault)
 	return t, err
@@ -214,11 +222,12 @@ func (s *Store) CreatePeerTemplate(t PeerTemplate, importIDs, exportIDs []int64)
 	defer tx.Rollback()
 	ts := now()
 	res, err := tx.Exec(`
-		INSERT INTO peer_templates (name, description, role, multihop, passive, import_limit, import_limit_action,
+		INSERT INTO peer_templates (name, description, role, multihop, passive, import_limit, import_limit_action, export_limit, export_limit_action,
 			import_communities, export_communities, prepend_count, enforce_first_as, origin_peer_only,
 			bgp_role, gtsm, bfd, bfd_interval, bfd_multiplier, graceful_restart, next_hop_self, rr_client, ibgp_export_default, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		t.Name, t.Description, t.Role, t.Multihop, t.Passive, t.ImportLimit, t.ImportLimitAction,
+		t.ExportLimit, t.ExportLimitAction,
 		t.ImportCommunities, t.ExportCommunities, t.PrependCount, t.EnforceFirstAS, t.OriginPeerOnly,
 		t.BGPRole, t.GTSM, t.BFD, t.BFDInterval, t.BFDMultiplier, t.GracefulRestart, t.NextHopSelf, t.RRClient, t.IBGPExportDefault, ts, ts)
 	if err != nil {
@@ -251,12 +260,12 @@ func (s *Store) UpdatePeerTemplate(t PeerTemplate, importIDs, exportIDs []int64)
 	defer tx.Rollback()
 	res, err := tx.Exec(`
 		UPDATE peer_templates SET name = ?, description = ?, role = ?, multihop = ?, passive = ?,
-			import_limit = ?, import_limit_action = ?, import_communities = ?, export_communities = ?,
+			import_limit = ?, import_limit_action = ?, export_limit = ?, export_limit_action = ?, import_communities = ?, export_communities = ?,
 			prepend_count = ?, enforce_first_as = ?, origin_peer_only = ?, bgp_role = ?, gtsm = ?, bfd = ?,
 			bfd_interval = ?, bfd_multiplier = ?, graceful_restart = ?, next_hop_self = ?, rr_client = ?, ibgp_export_default = ?, updated_at = ?
 		WHERE id = ?`,
 		t.Name, t.Description, t.Role, t.Multihop, t.Passive,
-		t.ImportLimit, t.ImportLimitAction, t.ImportCommunities, t.ExportCommunities,
+		t.ImportLimit, t.ImportLimitAction, t.ExportLimit, t.ExportLimitAction, t.ImportCommunities, t.ExportCommunities,
 		t.PrependCount, t.EnforceFirstAS, t.OriginPeerOnly, t.BGPRole, t.GTSM, t.BFD,
 		t.BFDInterval, t.BFDMultiplier, t.GracefulRestart, t.NextHopSelf, t.RRClient, t.IBGPExportDefault, now(), t.ID)
 	if err != nil {

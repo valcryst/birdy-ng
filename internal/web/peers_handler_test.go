@@ -88,6 +88,42 @@ func TestPeerCreateEditDeleteRoundTrip(t *testing.T) {
 	}
 }
 
+func TestPeerExportLimitSavesReopensAndPreviews(t *testing.T) {
+	env := applyReady(t)
+	form := peerForm()
+	form.Set("exportLimit", "250000")
+	form.Set("exportLimitAction", "warn")
+	if rec := env.do(t, "POST", "/peers/new", form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("create: code=%d body=%s", rec.Code, rec.Body)
+	}
+	p, err := env.store.GetPeerByName("transit_v4")
+	if err != nil {
+		t.Fatalf("peer not stored: %v", err)
+	}
+	if p.ImportLimit != 1000000 || p.ImportLimitAction != "restart" || p.ExportLimit != 250000 || p.ExportLimitAction != "warn" {
+		t.Errorf("stored limits = import %d/%s export %d/%s, want 1000000/restart and 250000/warn", p.ImportLimit, p.ImportLimitAction, p.ExportLimit, p.ExportLimitAction)
+	}
+
+	body := env.do(t, "GET", "/peers/transit_v4/edit", nil).Body.String()
+	for _, want := range []string{
+		`<label for="exportLimit">Export limit</label>`,
+		`id="exportLimit" name="exportLimit" class="mono" value="250000" min="0" data-governed data-override-key="exportLimit" >`,
+		`<option value="warn" selected>warn only</option>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("edit form missing %q", want)
+		}
+	}
+
+	preview := decodePreview[previewResp](t, env.do(t, "POST", "/peers/preview", form).Body.String())
+	if preview.Err != "" {
+		t.Fatalf("preview error: %s", preview.Err)
+	}
+	if !strings.Contains(preview.Preview, "\t\texport limit 250000 action warn;") || !strings.Contains(preview.Preview, "\t\timport limit 1000000 action restart;") {
+		t.Errorf("preview should render both limits with their own actions:\n%s", preview.Preview)
+	}
+}
+
 // /peers/new is a literal that must outrank the /peers/{name} wildcard used by
 // the live session view, otherwise "Add peer" renders a protocol detail page.
 func TestPeerNewOutranksSessionWildcard(t *testing.T) {

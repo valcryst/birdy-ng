@@ -121,6 +121,8 @@ CREATE TABLE IF NOT EXISTS peers (
 	password             TEXT NOT NULL DEFAULT '',
 	import_limit         INTEGER NOT NULL DEFAULT 0,
 	import_limit_action  TEXT NOT NULL DEFAULT 'restart',
+	export_limit         INTEGER NOT NULL DEFAULT 0,
+	export_limit_action  TEXT NOT NULL DEFAULT 'restart',
 	import_communities   TEXT NOT NULL DEFAULT '',
 	-- Off for IXP route servers: they do not prepend themselves, so the first
 	-- AS in the path is the peer behind them, not the session's own ASN.
@@ -157,6 +159,8 @@ CREATE TABLE IF NOT EXISTS peer_templates (
 	passive              INTEGER NOT NULL DEFAULT 0,
 	import_limit         INTEGER NOT NULL DEFAULT 0,
 	import_limit_action  TEXT NOT NULL DEFAULT 'restart',
+	export_limit         INTEGER NOT NULL DEFAULT 0,
+	export_limit_action  TEXT NOT NULL DEFAULT 'restart',
 	import_communities   TEXT NOT NULL DEFAULT '',
 	export_communities   TEXT NOT NULL DEFAULT '',
 	prepend_count        INTEGER NOT NULL DEFAULT 0,
