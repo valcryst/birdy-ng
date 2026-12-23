@@ -272,8 +272,7 @@ func filterPrefix(p store.Peer) string {
 }
 
 // renderedChain returns the policies a channel calls for fam, in order. The
-// renderer skips a policy scoped to the other family, and a channel with no
-// rendered policy declares no verdict variable.
+// renderer skips a policy scoped to the other family.
 func renderedChain(chain []store.Policy, fam family) []store.Policy {
 	out := make([]store.Policy, 0, len(chain))
 	for _, pol := range chain {
@@ -287,9 +286,6 @@ func renderedChain(chain []store.Policy, fam family) []store.Policy {
 func writePeerImportFilter(b *strings.Builder, in Input, p store.Peer, fam family) {
 	fmt.Fprintf(b, "filter %s_in_%s\n{\n", filterPrefix(p), p.Name)
 	imported := renderedChain(p.ImportPolicies, fam)
-	if len(imported) > 0 {
-		b.WriteString("\tbool chain_verdict;\n")
-	}
 	if p.EnforceFirstAS {
 		fmt.Fprintf(b, "\t# The peer must be the first AS in the path. Turn this off for an\n"+
 			"\t# IXP route server, which does not prepend itself.\n"+
@@ -346,16 +342,16 @@ func writePeerImportFilter(b *strings.Builder, in Input, p store.Peer, fam famil
 		fmt.Fprintf(b, "\t# A host route tagged BLACKHOLE (RFC 7999) must pass the whole chain too.\n"+
 			"\tif (65535, 666) ~ bgp_community && net.len = %d then {\n", fam.bits)
 		for _, pol := range imported {
-			fmt.Fprintf(b, "\t\tchain_verdict = %s;\n", blackholeFunc(pol, fam))
+			fmt.Fprintf(b, "\t\t%s;\n", blackholeFunc(pol, fam))
 		}
 		b.WriteString("\t\tdest = RTD_BLACKHOLE;\n\t} else {\n")
 		for _, pol := range imported {
-			fmt.Fprintf(b, "\t\tchain_verdict = %s;\n", policyFunc(pol, fam))
+			fmt.Fprintf(b, "\t\t%s;\n", policyFunc(pol, fam))
 		}
 		b.WriteString("\t}\n")
 	} else {
 		for _, pol := range imported {
-			fmt.Fprintf(b, "\tchain_verdict = %s;\n", policyFunc(pol, fam))
+			fmt.Fprintf(b, "\t%s;\n", policyFunc(pol, fam))
 		}
 	}
 
@@ -372,9 +368,6 @@ func writePeerImportFilter(b *strings.Builder, in Input, p store.Peer, fam famil
 func writePeerExportFilter(b *strings.Builder, in Input, p store.Peer, fam family) {
 	fmt.Fprintf(b, "filter %s_out_%s\n{\n", filterPrefix(p), p.Name)
 	exported := renderedChain(p.ExportPolicies, fam)
-	if len(exported) > 0 {
-		b.WriteString("\tbool chain_verdict;\n")
-	}
 
 	// Transforms run before the policy calls, because a policy function accepts
 	// the route and terminates the filter, so the route must already carry these
@@ -400,8 +393,7 @@ func writePeerExportFilter(b *strings.Builder, in Input, p store.Peer, fam famil
 	}
 
 	for _, pol := range exported {
-		fmt.Fprintf(b, "\tchain_verdict = %s;\n", policyFunc(pol, fam))
-		b.WriteString("\tif chain_verdict then accept;\n")
+		fmt.Fprintf(b, "\tif %s then accept;\n", policyFunc(pol, fam))
 	}
 	// A bare reject: BIRD logs a reject's message for every route it drops, and
 	// this line drops nearly the whole table on every export to an upstream or

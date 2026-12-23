@@ -240,21 +240,21 @@ func TestMigrateV44PolicyDirectionToExplicitAssignments(t *testing.T) {
 	}
 
 	importFilter := filterBody(t, cfg, "filter ebgp_in_edge_v4")
-	firstCall := strings.Index(importFilter, "chain_verdict = IMPORT_ONLY_v4();")
-	laterCall := strings.Index(importFilter, "chain_verdict = IMPORT_LATER_v4();")
+	firstCall := strings.Index(importFilter, "\tIMPORT_ONLY_v4();")
+	laterCall := strings.Index(importFilter, "\tIMPORT_LATER_v4();")
 	if firstCall < 0 || laterCall < 0 || laterCall < firstCall {
 		t.Errorf("import filter call order wrong:\n%s", importFilter)
 	}
-	if strings.Contains(importFilter, "if chain_verdict then accept;") {
+	if strings.Contains(importFilter, "then accept;") {
 		t.Errorf("an explicit permit from a policy must not short-circuit the import chain:\n%s", importFilter)
 	}
 	exportFilter := filterBody(t, cfg, "filter ebgp_out_edge_v4")
-	firstExport := strings.Index(exportFilter, "chain_verdict = Z_EXPORT_FIRST_v4();")
-	secondExport := strings.Index(exportFilter, "chain_verdict = A_EXPORT_SECOND_v4();")
+	firstExport := strings.Index(exportFilter, "\tif Z_EXPORT_FIRST_v4() then accept;")
+	secondExport := strings.Index(exportFilter, "\tif A_EXPORT_SECOND_v4() then accept;")
 	if firstExport < 0 || secondExport < 0 || secondExport < firstExport {
 		t.Errorf("export filter call order wrong:\n%s", exportFilter)
 	}
-	if !strings.Contains(exportFilter, "if chain_verdict then accept;") ||
+	if !strings.Contains(exportFilter, "\tif Z_EXPORT_FIRST_v4() then accept;") ||
 		!strings.Contains(exportFilter, "\treject;") {
 		t.Errorf("export chain composition missing:\n%s", exportFilter)
 	}

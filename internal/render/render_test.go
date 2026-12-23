@@ -163,8 +163,8 @@ func TestImportChainKeepsLaterVetoesAndDrainAfterPermit(t *testing.T) {
 
 	importFilter := block(t, cfg, "filter ebgp_in_edge_v4")
 	order := []string{
-		"chain_verdict = PERMIT_TAG_v4();",
-		"chain_verdict = VETO_TAG_v4();",
+		"\tPERMIT_TAG_v4();",
+		"\tVETO_TAG_v4();",
 		"bgp_local_pref = 0;",
 		"\taccept;",
 	}
@@ -179,7 +179,7 @@ func TestImportChainKeepsLaterVetoesAndDrainAfterPermit(t *testing.T) {
 		}
 		last = at
 	}
-	if strings.Contains(importFilter, "if chain_verdict then accept;") {
+	if strings.Contains(importFilter, "then accept;") {
 		t.Errorf("a policy permit must not short-circuit the import chain:\n%s", importFilter)
 	}
 }
@@ -211,11 +211,11 @@ func TestDefaultRoutePermitRunsAfterChecks(t *testing.T) {
 		t.Errorf("a policy without a matching permit returns false at the end:\n%s", fn)
 	}
 	importFilter := block(t, cfg, "filter ebgp_in_edge_v4")
-	if strings.Contains(importFilter, "if chain_verdict then accept;") {
+	if strings.Contains(importFilter, "then accept;") {
 		t.Errorf("the default permit must not short-circuit the import chain:\n%s", importFilter)
 	}
 	exportFilter := block(t, cfg, "filter ebgp_out_edge_v4")
-	if !strings.Contains(exportFilter, "if chain_verdict then accept;") {
+	if !strings.Contains(exportFilter, "\tif DEFAULT_ONLY_POLICY_v4() then accept;") {
 		t.Errorf("the default permit must be able to accept on export:\n%s", exportFilter)
 	}
 }
@@ -248,16 +248,16 @@ func TestNeutralPolicyCalledFromBothChains(t *testing.T) {
 	}
 	importFilter := block(t, cfg, "filter ebgp_in_edge_v4")
 	exportFilter := block(t, cfg, "filter ebgp_out_edge_v4")
-	if !strings.Contains(importFilter, "SHARED_RULES_v4();") || !strings.Contains(exportFilter, "SHARED_RULES_v4();") {
+	if !strings.Contains(importFilter, "\tSHARED_RULES_v4();") || !strings.Contains(exportFilter, "\tif SHARED_RULES_v4() then accept;") {
 		t.Errorf("both channel filters must call the policy:\nimport:\n%s\nexport:\n%s", importFilter, exportFilter)
 	}
-	if !strings.HasSuffix(strings.TrimSpace(importFilter), "chain_verdict = SHARED_RULES_v4();\n\taccept;") {
+	if !strings.HasSuffix(strings.TrimSpace(importFilter), "\n\tSHARED_RULES_v4();\n\taccept;") {
 		t.Errorf("import chain must call the policy and end in accept:\n%s", importFilter)
 	}
-	if !strings.Contains(exportFilter, "chain_verdict = SHARED_RULES_v4();\n\tif chain_verdict then accept;\n\treject;") {
+	if !strings.Contains(exportFilter, "\n\tif SHARED_RULES_v4() then accept;\n\treject;") {
 		t.Errorf("export chain must accept on the policy's permit and end in reject:\n%s", exportFilter)
 	}
-	if strings.Contains(importFilter, "if chain_verdict then accept;") {
+	if strings.Contains(importFilter, "then accept;") {
 		t.Errorf("an import chain must not accept on one policy's permit:\n%s", importFilter)
 	}
 	fn := block(t, cfg, "function SHARED_RULES_v4")
