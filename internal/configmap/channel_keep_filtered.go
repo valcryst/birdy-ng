@@ -5,15 +5,7 @@ import "github.com/valcryst/birdy-ng/internal/birdcfg"
 const keepFilteredField = "import keep filtered"
 
 func projectChannelKeepFiltered(src string, node *birdcfg.Node, channel *Channel) {
-	value := argumentValue(src, statementTokens(node), 3)
-	switch value.Value {
-	case "", "on", "yes", "true":
-		value.Value = "on"
-	case "off", "no", "false":
-		value.Value = "off"
-	default:
-		value.Origin, value.Reason = OriginUnsupported, reasonOptionShape
-	}
+	value := channelSwitchValue(src, node, 3)
 	takeEffectiveValue(&channel.ImportKeepFiltered, value, &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 

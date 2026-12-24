@@ -62,11 +62,25 @@ func projectImport(src string, node *birdcfg.Node, channel *Channel) {
 		projectChannelLimitOption(src, node, channel, "import")
 	case len(args) >= 2 && args[0] == "keep" && args[1] == "filtered":
 		projectChannelKeepFiltered(src, node, channel)
-	case len(args) >= 2 && args[0] == "table":
-		channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, reasonChannelTable))
+	case len(args) >= 1 && args[0] == "table":
+		projectChannelImportTable(src, node, channel)
 	default:
 		channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, reasonNotModeled))
 	}
+}
+
+// A switch without an argument means on in BIRD's grammar.
+func channelSwitchValue(src string, node *birdcfg.Node, from int) ModelValue {
+	value := argumentValue(src, statementTokens(node), from)
+	switch value.Value {
+	case "", "on", "yes", "true":
+		value.Value = "on"
+	case "off", "no", "false":
+		value.Value = "off"
+	default:
+		value.Origin, value.Reason = OriginUnsupported, reasonOptionShape
+	}
+	return value
 }
 
 // projectChannelLimitOption reads a number or "off" with one of four actions. Another

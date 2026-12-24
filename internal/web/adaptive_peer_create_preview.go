@@ -74,9 +74,9 @@ func (s *Server) adaptivePeerPreview(r *http.Request) (adaptivePeerPreviewResp, 
 	return preview, nil
 }
 
-// previewStagedPeer renders the block a stage would write, without storing it. A
-// change that states the whole block runs the apply's checker too, so the pane names a
-// block BIRD refuses before the save does.
+// previewStagedPeer renders the block a stage would write, without storing it. It
+// runs the checker for the same changes as the save, so the pane names a refusal
+// before the save does.
 func (s *Server) previewStagedPeer(r *http.Request, change configmap.PeerDraft, shown string) (adaptivePeerPreviewResp, adaptiveStagedChange, error) {
 	staged, outcome, err := s.stagePeerPreview(change, shown)
 	if err != nil {
@@ -90,7 +90,7 @@ func (s *Server) previewStagedPeer(r *http.Request, change configmap.PeerDraft, 
 		name = *held.SetName
 	}
 	preview := adaptivePeerBlockPreview(staged.candidate, name)
-	if change.RawBody != nil {
+	if peerChangeNeedsCandidateCheck(change) {
 		if refusal := s.adaptiveCandidateCheckRefusal(r.Context(), staged); refusal != "" {
 			preview.Err = refusal
 		}

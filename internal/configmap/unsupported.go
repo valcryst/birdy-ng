@@ -53,7 +53,7 @@ const (
 	reasonRoleForm          = "birdy rewrites the local role as one of the five BGP roles"
 	reasonSwitchForm        = "birdy rewrites this switch as on or off; another spelling stays as written"
 	reasonTimeForm          = "birdy rewrites a hold or keepalive time as a single number of seconds"
-	reasonChannelTable      = "birdy does not model a per-channel or import table"
+	reasonChannelTable      = "birdy does not model a per-channel table"
 	reasonLimitForm         = "birdy rewrites a limit only as a number or off, with one of BIRD's four actions; another form stays as written"
 	reasonBFDBlock          = "birdy models BFD timers as peer fields, not as a bfd block"
 	reasonRPKIReload        = "birdy does not model the rpki reload option"

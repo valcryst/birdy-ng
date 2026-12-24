@@ -312,15 +312,20 @@ protocol bgp AS8881_SR3_V4 from versatel {
 // BIRDY_TEST_BIRD_BINARY names a checker, the variable the candidate gates use.
 func assertCandidateParsesInBird(t *testing.T, content string) {
 	t.Helper()
-	bin := os.Getenv("BIRDY_TEST_BIRD_BINARY")
-	if bin == "" {
-		return
-	}
 	path := filepath.Join(t.TempDir(), "bird.conf")
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatalf("write the candidate: %v", err)
 	}
-	if out, err := exec.Command(bin, "-p", "-c", path).CombinedOutput(); err != nil {
-		t.Fatalf("bird -p rejected the cloned candidate: %v\n%s", err, out)
+	assertEntryParsesInBird(t, path)
+}
+
+func assertEntryParsesInBird(t *testing.T, entry string) {
+	t.Helper()
+	bin := os.Getenv("BIRDY_TEST_BIRD_BINARY")
+	if bin == "" {
+		return
+	}
+	if out, err := exec.Command(bin, "-p", "-c", entry).CombinedOutput(); err != nil {
+		t.Fatalf("bird -p rejected the candidate: %v\n%s", err, out)
 	}
 }

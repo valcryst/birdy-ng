@@ -30,9 +30,15 @@ func adaptiveChannelKeepFilteredFields(peer configmap.BGPSession, staged []confi
 		if value.InheritedFrom != "" {
 			field.Origin = "Comes from template " + value.InheritedFrom + "."
 		}
-		if reason, _ := peer.KeepFilteredProblem(channel.Family); reason != "" {
+		table := peer.EffectiveImportTable(channel.Family)
+		reason, _ := peer.KeepFilteredProblem(channel.Family)
+		switch {
+		case table.Value == "on":
+			field.Value, field.On, field.Editable = "On", true, false
+			field.Origin = "The import table is on, so BIRD always keeps filtered routes."
+		case reason != "":
 			field.Editable, field.Origin = false, reason
-		} else if draft.SetImportKeepFiltered != nil {
+		case draft.SetImportKeepFiltered != nil:
 			field.On, field.Origin = *draft.SetImportKeepFiltered, "Pending change."
 		}
 		fields = append(fields, field)

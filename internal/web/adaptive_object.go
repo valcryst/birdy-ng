@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/configdraft"
@@ -314,9 +315,9 @@ func (s *Server) saveAdaptiveObjectChange(r *http.Request, fresh configmap.Draft
 	return s.saveStagedConfigChange(r, staged, audit)
 }
 
-// saveAdaptivePeerChange stages and stores one peer change. A change that states the
-// whole block is code, so the apply's checker reads the candidate first and its refusal
-// comes back as a sentence of its own: the block, not the form, is what has to change.
+// saveAdaptivePeerChange stages and stores one peer change. A raw block is code, and a
+// template switch or keep filtered can clash with an import table elsewhere in the
+// candidate, so the apply's checker reads those first.
 // Nothing is written to disk or to the model: the draft is what an apply under Changes
 // turns into files.
 func (s *Server) saveAdaptivePeerChange(r *http.Request, change configmap.PeerDraft, shown *string) (adaptiveSaveOutcome, string, error) {
@@ -324,13 +325,18 @@ func (s *Server) saveAdaptivePeerChange(r *http.Request, change configmap.PeerDr
 	if err != nil || stagedConfigRefused(outcome) {
 		return outcome, "", err
 	}
-	if change.RawBody != nil {
+	if peerChangeNeedsCandidateCheck(change) {
 		if refusal := s.adaptiveCandidateCheckRefusal(r.Context(), staged); refusal != "" {
 			return adaptiveSaveOutcome{}, refusal, nil
 		}
 	}
 	outcome, err = s.saveStagedConfigChange(r, staged, func(revision int64) string { return adaptivePeerSaveAudit(revision, change) })
 	return outcome, "", err
+}
+
+func peerChangeNeedsCandidateCheck(change configmap.PeerDraft) bool {
+	return change.RawBody != nil || change.SetTemplate != nil ||
+		slices.ContainsFunc(change.Channels, func(c configmap.ChannelDraft) bool { return c.SetImportKeepFiltered != nil })
 }
 
 // adaptiveCandidateCheckRefusal is empty when the candidate passed or no checker

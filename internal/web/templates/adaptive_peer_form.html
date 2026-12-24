@@ -171,6 +171,13 @@
 									{{else}}<input type="text" id="{{.Input}}" value="{{.Value}}" disabled>{{end}}
 								</div>
 							{{end}}{{end}}
+							{{range $.ChannelImportTable}}{{if eq .Family $family}}
+								<div class="field">
+									{{$label := printf "%s import table" .Family}}
+									<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}</div>
+									<input type="text" id="{{.Input}}" value="{{.Value}}" disabled>
+								</div>
+							{{end}}{{end}}
 							{{range $.ChannelNextHopSelf}}{{if eq .Family $family}}
 								<div class="field">
 									{{$label := printf "%s next hop self" .Family}}

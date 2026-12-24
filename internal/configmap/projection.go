@@ -182,6 +182,8 @@ type Channel struct {
 	ReceiveLimit       ChannelLimit
 	ExportLimit        ChannelLimit
 	ImportKeepFiltered ModelValue
+	// ImportTable is the BGP Adj-RIB-In switch, not the routing table in Table.
+	ImportTable ModelValue
 
 	// ImportPolicy and ExportPolicy judge the effective policy statement of each
 	// direction; Import and Export carry the value, these say whether birdy may

@@ -120,6 +120,7 @@ func overlayIncludedChannel(channel, stated *Channel, include birdcfg.Span) {
 	overlayIncludedValue(&channel.Table, stated.Table, include)
 	overlayIncludedValue(&channel.NextHop, stated.NextHop, include)
 	overlayIncludedValue(&channel.ImportKeepFiltered, stated.ImportKeepFiltered, include)
+	overlayIncludedValue(&channel.ImportTable, stated.ImportTable, include)
 	for _, direction := range limitDirections {
 		limit, source := channel.limitRef(direction), stated.LimitFor(direction)
 		if overlayIncludedValue(&limit.Value, source.Value, include) {

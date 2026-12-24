@@ -183,6 +183,7 @@ type adaptivePeerFormView struct {
 	PolicyChoices       []adaptivePolicyChoice
 	ChannelLimits       []adaptiveChannelLimitField
 	ChannelKeepFiltered []adaptiveChannelKeepFilteredField
+	ChannelImportTable  []adaptiveChannelImportTableField
 	ChannelNextHopSelf  []adaptiveChannelNextHopSelfField
 	DraftView           string
 	policyFamilies      map[string]string
@@ -375,7 +376,13 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.policyFamilies = configmap.FilterFamilies(source.parsed)
 	v.PolicyChoices = adaptivePolicyChoices(configmap.PeerFilterNames(source.parsed, name), v.policyFamilies, held.Pending)
 	v.ChannelLimits = adaptiveChannelLimitFields(peer, active.Channels, v.CanSave)
-	v.ChannelKeepFiltered = adaptiveChannelKeepFilteredFields(peer, active.Channels, v.CanSave)
+	tablePeer := peer
+	if active.SetTemplate == nil && len(held.Pending.BGPTemplates) != 0 {
+		// A pending template edit can lift the lock an import table puts on keep filtered.
+		tablePeer = s.adaptivePeerAfterDraft(source, configmap.Draft{BGPTemplates: held.Pending.BGPTemplates}, peer)
+	}
+	v.ChannelKeepFiltered = adaptiveChannelKeepFilteredFields(tablePeer, active.Channels, v.CanSave)
+	v.ChannelImportTable = adaptiveChannelImportTableFields(tablePeer)
 	v.ChannelNextHopSelf = adaptiveChannelNextHopSelfFields(peer, active.Channels, v.CanSave)
 	return v, nil
 }
@@ -384,7 +391,11 @@ func (s *Server) adaptivePeerWithStagedTemplate(source adaptiveConfig, pending c
 	if active.SetTemplate == nil {
 		return peer
 	}
-	candidate, blockers, err := s.adaptiveEdits(source.parsed, pending)
+	return s.adaptivePeerAfterDraft(source, pending, peer)
+}
+
+func (s *Server) adaptivePeerAfterDraft(source adaptiveConfig, draft configmap.Draft, peer configmap.BGPSession) configmap.BGPSession {
+	candidate, blockers, err := s.adaptiveEdits(source.parsed, draft)
 	if err != nil {
 		s.log.Error("read staged peer template", "peer", peer.Name, "error", err)
 		return peer

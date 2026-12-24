@@ -52,7 +52,7 @@ func TestAdaptivePeerFormShowsChannelOptionsAndKeepFilteredControl(t *testing.T)
 	for _, unwanted := range []string{
 		"birdy rewrites only next hop self, with on, off, ibgp or ebgp; another next hop option stays as written",
 		"birdy does not model import keep filtered",
-		"birdy does not model a per-channel or import table",
+		"birdy does not model a per-channel table",
 		`<span class="mono">master4</span>`,
 		"Read-only: not in birdy's model",
 		`<span class="text-muted">Next hop</span>`,
