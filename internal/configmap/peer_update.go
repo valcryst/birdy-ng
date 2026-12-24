@@ -241,9 +241,15 @@ func (p *peerUpdate) neighborAS(remoteAS *int64, token birdcfg.Token) {
 	p.builder.edits = append(p.builder.edits, birdcfg.Edit{Span: token.Span, Text: *text})
 }
 
-// A derived session can inherit authentication from its template.
+// A derived session can inherit authentication from its template, and either block
+// can take it from an include.
 func (u *draftBuilder) authFormRefusal(block *birdcfg.Node, template string) string {
-	if reason := authStatementsRefusal(block); reason != "" {
+	var own []*birdcfg.Node
+	if block != nil {
+		own = block.Body
+	}
+	files := make(map[*birdcfg.File]bool)
+	if reason := authStatementsRefusal(own, files); reason != "" {
 		return reason
 	}
 	seen := make(map[string]bool)
@@ -253,7 +259,7 @@ func (u *draftBuilder) authFormRefusal(block *birdcfg.Node, template string) str
 		if len(refs) != 1 {
 			return ""
 		}
-		if reason := authStatementsRefusal(refs[0].node); reason != "" {
+		if reason := authStatementsRefusal(refs[0].node.Body, files); reason != "" {
 			return reason
 		}
 		_, parent, _ := bgpIdentity(refs[0].node)
@@ -263,11 +269,17 @@ func (u *draftBuilder) authFormRefusal(block *birdcfg.Node, template string) str
 }
 
 // BIRD pairs a plain password with MD5, not a TCP-AO key block.
-func authStatementsRefusal(node *birdcfg.Node) string {
-	if node == nil {
-		return ""
-	}
-	for _, child := range node.Body {
+func authStatementsRefusal(nodes []*birdcfg.Node, files map[*birdcfg.File]bool) string {
+	for _, child := range nodes {
+		for _, file := range child.Include {
+			if files[file] {
+				continue
+			}
+			files[file] = true
+			if reason := authStatementsRefusal(file.Nodes, files); reason != "" {
+				return reason
+			}
+		}
 		words := statementWords(child)
 		if len(words) == 0 {
 			continue

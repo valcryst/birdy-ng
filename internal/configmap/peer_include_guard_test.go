@@ -78,3 +78,52 @@ func TestApplyDraftRefusesAChannelRemovalATemplateIncludeRestates(t *testing.T) 
 		t.Fatalf("ApplyDraft = %v, %v, want an include refusal", edits, err)
 	}
 }
+
+func TestApplyDraftRefusesOnlyAnAppendBIRDRejectsBesideAnInclude(t *testing.T) {
+	const plain = "protocol bgp a {\n  neighbor 192.0.2.2 as 64497;\n  include \"options.conf\";\n}\n"
+	const derived = "template bgp t {\n  include \"options.conf\";\n}\nprotocol bgp a from t {\n  neighbor 192.0.2.2 as 64497;\n}\n"
+	declareIPv4 := configmap.PeerDraft{Channels: []configmap.ChannelDraft{{Family: "ipv4", Present: pointer(true)}}}
+	password := configmap.PeerDraft{Password: pointer("example")}
+
+	tests := []struct {
+		name    string
+		entry   string
+		options string
+		draft   configmap.PeerDraft
+		refusal string
+		added   string
+	}{
+		{name: "channel declared by the block's include", entry: plain, options: "ipv4 {\n  import none;\n};\n", draft: declareIPv4, refusal: "may restate this setting"},
+		{name: "channel declared by a nested include", entry: plain, options: "include \"nested.conf\";\n", draft: declareIPv4, refusal: "may restate this setting"},
+		{name: "other channel family", entry: plain, options: "ipv6;\n", draft: declareIPv4, added: "ipv4;"},
+		{name: "template include channel is overridable", entry: derived, options: "ipv4;\n", draft: declareIPv4, added: "ipv4;"},
+		{name: "password beside included keys", entry: plain, options: "keys {\n};\n", draft: password, refusal: "keys"},
+		{name: "password beside a template's included AO", entry: derived, options: "authentication ao;\n", draft: password, refusal: "authentication"},
+		{name: "later option wins over the include", entry: plain, options: "multihop 3;\n", draft: configmap.PeerDraft{Multihop: pointer(int64(4))}, added: "multihop 4;"},
+		{name: "later switch wins over the include", entry: plain, options: "passive off;\n", draft: configmap.PeerDraft{Passive: pointer(true)}, added: "passive;"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			parsed, root := parseConfigFiles(t, map[string]string{"bird.conf": tt.entry, "options.conf": tt.options, "nested.conf": "ipv4;\n"})
+			tt.draft.Name, tt.draft.Kind = "a", configmap.ChangeUpdate
+			draft := configmap.Draft{Peers: []configmap.PeerDraft{tt.draft}}
+
+			if tt.refusal != "" {
+				edits, err := configmap.ApplyDraft(parsed, draft)
+				if err == nil || !strings.Contains(err.Error(), tt.refusal) {
+					t.Fatalf("ApplyDraft = %v, %v, want refusal %q", edits, err, tt.refusal)
+				}
+				return
+			}
+			files := applyDraft(t, parsed, root, draft)
+
+			want := strings.TrimSuffix(tt.entry, "}\n") + "  " + tt.added + "\n}\n"
+			if files["bird.conf"] != want {
+				t.Errorf("bird.conf = %q, want %q", files["bird.conf"], want)
+			}
+			if files["options.conf"] != tt.options {
+				t.Errorf("options.conf = %q, want it unchanged", files["options.conf"])
+			}
+		})
+	}
+}

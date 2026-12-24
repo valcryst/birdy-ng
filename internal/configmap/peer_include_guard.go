@@ -37,6 +37,17 @@ func (p *peerUpdate) refuseAnyInclude(field string, restates func(*birdcfg.Node)
 	return false
 }
 
+// refuseIncludedChannel looks at the block's own includes only: BIRD lets a block
+// override its template's channel but rejects a second declaration of its own.
+func (p *peerUpdate) refuseIncludedChannel(family string) bool {
+	stated := func(node *birdcfg.Node) bool { return isChannelStatement(node, family) }
+	declared := includesRestate(p.ref.node.Body, stated, make(map[*birdcfg.File]bool))
+	if declared {
+		p.builder.block(p.object, "channel "+family, reasonPeerIncludeRestates, p.ref.node.Span)
+	}
+	return declared
+}
+
 // includesRestate follows includes only at the level of the given statements: the
 // same words inside a nested block, such as a channel, set something else. An
 // include that could not be resolved is a diagnostic, which refuses the whole

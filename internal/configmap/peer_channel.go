@@ -82,11 +82,19 @@ func (p *peerUpdate) applyChannel(draft ChannelDraft) {
 		!channel.removeOptions(draft) {
 		return
 	}
-	if draft.Present != nil && *draft.Present && !channel.hasBlock && len(channel.added) == 0 {
-		p.builder.insertStatement(p.ref, draft.Family+";", p.object, "channel "+draft.Family)
+	channel.commit(draft.Present != nil)
+}
+
+func (c *channelEdit) commit(present bool) {
+	declares := !c.hasBlock && (present || len(c.added) != 0)
+	if declares && c.peer.refuseIncludedChannel(c.family) {
 		return
 	}
-	channel.write()
+	if declares && len(c.added) == 0 {
+		c.peer.builder.insertStatement(c.peer.ref, c.family+";", c.peer.object, "channel "+c.family)
+		return
+	}
+	c.write()
 }
 
 func (p *peerUpdate) removeChannel(channel channelEdit) {
