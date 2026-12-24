@@ -8,16 +8,16 @@ import (
 )
 
 func TestApplyDraftKeepsAReusedIncludeUntouchedByAPeerEdit(t *testing.T) {
-	entry := "protocol bgp a {\n  neighbor 192.0.2.2 as 65001;\n  include \"options.conf\";\n}\n" +
-		"protocol bgp b {\n  neighbor 192.0.2.3 as 65002;\n  include \"options.conf\";\n}\n"
+	entry := "protocol bgp a {\n  neighbor 192.0.2.2 as 64497;\n  include \"options.conf\";\n}\n" +
+		"protocol bgp b {\n  neighbor 192.0.2.3 as 64498;\n  include \"options.conf\";\n}\n"
 	parsed, root := parseConfigFiles(t, map[string]string{"bird.conf": entry, "options.conf": "hold time 90;\n"})
 
 	files := applyDraft(t, parsed, root, configmap.Draft{Peers: []configmap.PeerDraft{
 		{Name: "a", Kind: configmap.ChangeUpdate, Multihop: pointer(int64(4))},
 	}})
 
-	want := "protocol bgp a {\n  neighbor 192.0.2.2 as 65001;\n  include \"options.conf\";\n  multihop 4;\n}\n" +
-		"protocol bgp b {\n  neighbor 192.0.2.3 as 65002;\n  include \"options.conf\";\n}\n"
+	want := "protocol bgp a {\n  neighbor 192.0.2.2 as 64497;\n  include \"options.conf\";\n  multihop 4;\n}\n" +
+		"protocol bgp b {\n  neighbor 192.0.2.3 as 64498;\n  include \"options.conf\";\n}\n"
 	if files["bird.conf"] != want {
 		t.Errorf("bird.conf = %q, want %q", files["bird.conf"], want)
 	}

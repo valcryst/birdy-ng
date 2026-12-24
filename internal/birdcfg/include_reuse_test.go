@@ -13,8 +13,8 @@ func TestParseConfigTreeExpandsEveryUseOfAReusedInclude(t *testing.T) {
 	root := t.TempDir()
 	writeConfigFiles(t, root, map[string]string{
 		"bird.conf": "router id 192.0.2.1;\n" +
-			"protocol bgp a {\n  local as 65000;\n  neighbor 192.0.2.2 as 65001;\n  include \"options.conf\";\n}\n" +
-			"protocol bgp b {\n  local as 65000;\n  neighbor 192.0.2.3 as 65002;\n  include \"options.conf\";\n}\n",
+			"protocol bgp a {\n  local as 64496;\n  neighbor 192.0.2.2 as 64497;\n  include \"options.conf\";\n}\n" +
+			"protocol bgp b {\n  local as 64496;\n  neighbor 192.0.2.3 as 64498;\n  include \"options.conf\";\n}\n",
 		"options.conf": "include \"timers.conf\";\n",
 		"timers.conf":  "hold time 90;\n",
 	})
