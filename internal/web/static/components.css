@@ -66,6 +66,7 @@ tbody tr:hover td > a:not(.btn, .icon-action), tbody td > a:not(.btn, .icon-acti
 /* Counts and timestamps are figures, not code. Host Grotesk's digits are tabular. */
 td.num.mono, td.event-time.mono, td.mono[data-col="since"] { font-family: var(--font-sans); }
 td.mono { font-size: 0.78125rem; }
+td.source-value { white-space: pre-wrap; }
 .peer-family {
 	display: inline-block;
 	width: 3px;

@@ -34,6 +34,7 @@ const (
 type blockContext struct {
 	kind  blockKind
 	proto protocolType
+	mpls  bool
 }
 
 func childContext(parent blockContext, head []Token) blockContext {
@@ -86,6 +87,8 @@ func protocolChildContext(parent blockContext, head []Token) blockContext {
 	switch firstTokenText(head) {
 	case "ipv4", "ipv6", "roa4", "roa6", "aspa":
 		return blockContext{kind: kindChannel}
+	case "mpls":
+		return blockContext{kind: kindChannel, mpls: true}
 	case "area":
 		if parent.proto == protocolOSPF {
 			return blockContext{kind: kindOSPFArea}
@@ -181,6 +184,9 @@ func (c blockContext) optionTables() ([][]string, string, bool) {
 	case kindChannel:
 		if c.proto == protocolBGP {
 			return [][]string{channelOptionKeys, bgpChannelOptionKeys}, "a channel", true
+		}
+		if c.mpls {
+			return [][]string{channelOptionKeys, mplsChannelOptionKeys}, "a channel", true
 		}
 		return [][]string{channelOptionKeys}, "a channel", true
 	case kindOSPFArea:

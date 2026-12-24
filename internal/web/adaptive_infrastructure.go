@@ -38,7 +38,15 @@ func (s *Server) directProtocolCards(parsed *birdcfg.ParsedConfig) []infrastruct
 	return cards
 }
 
-func (s *Server) directProtocolCard(protocol configmap.InfrastructureProtocol) infrastructureCard {
+func (s *Server) infrastructureRows(protocol configmap.InfrastructureProtocol) infrastructureRows {
+	b := infrastructureRows{location: s.adaptiveModelLocation, complete: protocol.Problem == ""}
+	if protocol.Parent != "" {
+		b.add("from", protocol.Parent, b.location(protocol.Span))
+	}
+	return b
+}
+
+func (b *infrastructureRows) card(protocol configmap.InfrastructureProtocol) infrastructureCard {
 	title := "protocol " + protocol.Kind
 	if protocol.IsTemplate {
 		title = "template " + protocol.Kind
@@ -48,10 +56,14 @@ func (s *Server) directProtocolCard(protocol configmap.InfrastructureProtocol) i
 	} else {
 		title += " " + protocol.Name
 	}
-	b := infrastructureRows{location: s.adaptiveModelLocation, complete: protocol.Problem == ""}
-	if protocol.Parent != "" {
-		b.add("from", protocol.Parent, b.location(protocol.Span))
+	for _, construct := range protocol.Unsupported {
+		b.add(construct.Text, "not read", b.source(construct.Origin, construct.InheritedFrom, construct.Span))
 	}
+	return infrastructureCard{Title: title, Problem: protocol.Problem, Rows: b.rows}
+}
+
+func (s *Server) directProtocolCard(protocol configmap.InfrastructureProtocol) infrastructureCard {
+	b := s.infrastructureRows(protocol)
 	b.setting("disabled", protocol.Setting("disabled"), "off")
 	b.setting("description", protocol.Setting("description"), "")
 	b.setting("vrf", protocol.Setting("vrf"), "")
@@ -68,10 +80,7 @@ func (s *Server) directProtocolCard(protocol configmap.InfrastructureProtocol) i
 	if len(protocol.Channels) == 0 {
 		b.setting("channel", configmap.ModelValue{}, "none")
 	}
-	for _, construct := range protocol.Unsupported {
-		b.add(construct.Text, "not read", b.source(construct.Origin, construct.InheritedFrom, construct.Span))
-	}
-	return infrastructureCard{Title: title, Problem: protocol.Problem, Rows: b.rows}
+	return b.card(protocol)
 }
 
 func (b *infrastructureRows) channel(channel configmap.InfrastructureChannel) {
@@ -121,6 +130,17 @@ func (b *infrastructureRows) source(origin configmap.ValueOrigin, parent string,
 	return b.location(span)
 }
 
+// Settings and values quote config source, so every row is masked here before it
+// reaches the page.
 func (b *infrastructureRows) add(setting, value, source string) {
-	b.rows = append(b.rows, infrastructureRow{Setting: setting, Value: value, Source: source})
+	b.rows = append(b.rows, infrastructureRow{Setting: maskedFragment(setting), Value: maskedFragment(value), Source: source})
+}
+
+// A fragment that does not lex leaves the extent of a secret unknown.
+func maskedFragment(fragment string) string {
+	masked, err := birdcfg.MaskConfigSecrets(fragment)
+	if err != nil {
+		return "withheld"
+	}
+	return masked
 }

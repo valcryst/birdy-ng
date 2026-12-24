@@ -6,19 +6,36 @@
 	</summary>
 	<div class="card-body">
 		<p class="text-muted">Read-only, from the config files on disk. Interface statements add up in this order; an interface excluded by one can still match a later one. The source stays under Config structure.</p>
-		{{range .}}
-		<h3 class="mono">{{.Title}}</h3>
-		{{if .Problem}}<p><span class="badge badge-warning">incomplete</span> {{.Problem}}</p>{{end}}
-		<div class="table-scroll">
-			<table>
-				<thead><tr><th>Setting</th><th>Value</th><th>Source</th></tr></thead>
-				<tbody>
-					{{range .Rows}}<tr><td>{{.Setting}}</td><td class="mono">{{.Value}}</td><td class="mono">{{.Source}}</td></tr>
-					{{end}}
-				</tbody>
-			</table>
-		</div>
-		{{end}}
+		{{template "infrastructure-cards" .}}
 	</div>
 </details>
+{{end}}
+
+{{define "kernel-protocols"}}
+<details class="card collapse-card">
+	<summary class="card-header">
+		<span class="card-title">Kernel protocols <span class="chip">{{len .}}</span></span>
+		<span class="collapse-hint"></span>
+	</summary>
+	<div class="card-body">
+		<p class="text-muted">Read-only, from the config files on disk. A kernel protocol syncs one BIRD table with one Linux routing table: export installs BIRD routes into the kernel, import brings kernel routes into BIRD. The source stays under Config structure.</p>
+		{{template "infrastructure-cards" .}}
+	</div>
+</details>
+{{end}}
+
+{{define "infrastructure-cards"}}
+{{range .}}
+<h3 class="mono">{{.Title}}</h3>
+{{if .Problem}}<p><span class="badge badge-warning">incomplete</span> {{.Problem}}</p>{{end}}
+<div class="table-scroll">
+	<table>
+		<thead><tr><th>Setting</th><th>Value</th><th>Source</th></tr></thead>
+		<tbody>
+			{{range .Rows}}<tr><td>{{.Setting}}</td><td class="mono source-value">{{.Value}}</td><td class="mono">{{.Source}}</td></tr>
+			{{end}}
+		</tbody>
+	</table>
+</div>
+{{end}}
 {{end}}

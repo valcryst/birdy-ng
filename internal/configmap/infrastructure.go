@@ -23,8 +23,8 @@ type InfrastructureChannel struct {
 	Settings     []InfrastructureSetting
 }
 
-// InfrastructureProtocol is the read-only projection of one direct protocol or
-// template, merged with what it inherits. No writer may take it as input.
+// InfrastructureProtocol is the read-only projection of one infrastructure
+// protocol or template, merged with what it inherits. No writer may take it as input.
 type InfrastructureProtocol struct {
 	Kind       string
 	Name       string // empty when BIRD generates the name
@@ -41,6 +41,10 @@ type InfrastructureProtocol struct {
 	// Problem is set when the values may not be the ones BIRD uses, so an
 	// absent one must not be shown as BIRD's default.
 	Problem string
+
+	// MainChannel is set for kernel protocols only. BIRD runs such a protocol on
+	// the family of its last channel statement, not on every declared channel.
+	MainChannel string
 }
 
 // Setting returns the zero ModelValue when no statement sets key.
@@ -89,6 +93,14 @@ func sourcedStatements(files []*birdcfg.File, nodes []*birdcfg.Node) []splicedSt
 // DirectProtocols projects every "protocol direct" and "template direct" of a
 // parsed config in BIRD's read order.
 func DirectProtocols(parsed *birdcfg.ParsedConfig) []InfrastructureProtocol {
+	return resolveInfrastructure(parsed, "direct", applyDirectBody)
+}
+
+// infrastructureBody applies a declaration's own statements on top of what it
+// inherited. tables holds the declarations a new channel can bind by default.
+type infrastructureBody func(files []*birdcfg.File, statement splicedStatement, protocol *InfrastructureProtocol, tables []TableDeclaration)
+
+func resolveInfrastructure(parsed *birdcfg.ParsedConfig, kind string, applyBody infrastructureBody) []InfrastructureProtocol {
 	if parsed == nil || len(parsed.Files) == 0 {
 		return nil
 	}
@@ -97,11 +109,12 @@ func DirectProtocols(parsed *birdcfg.ParsedConfig) []InfrastructureProtocol {
 	declared := make(map[string]InfrastructureProtocol)
 	for _, statement := range sourcedStatements(parsed.Files, parsed.Files[0].Nodes) {
 		words := statementWords(statement.node)
-		if !declaresProtocol(words, "direct") {
+		if !declaresProtocol(words, kind) {
 			continue
 		}
+		protocol := inheritedInfrastructure(statement, declared)
 		visible := TableDeclarationsBefore(parsed, statement.node.Span)
-		protocol := projectDirectProtocol(parsed.Files, statement, declared, firstSADRTable(visible))
+		applyBody(parsed.Files, statement, &protocol, visible)
 		if protocol.Name != "" {
 			if _, taken := declared[protocol.Name]; taken {
 				protocol.Problem = "The name " + protocol.Name + " is declared more than once; BIRD rejects this."
@@ -117,16 +130,17 @@ func declaresProtocol(words []string, kind string) bool {
 	return len(words) >= 2 && (words[0] == "protocol" || words[0] == "template") && words[1] == kind
 }
 
-// BIRD has no predefined SADR table; the first declared one is the default.
-func firstSADRTable(declarations []TableDeclaration) string {
-	at := slices.IndexFunc(declarations, func(t TableDeclaration) bool { return t.Family == "ipv6 sadr" })
+// BIRD has no predefined SADR or MPLS table; the first declared one is the default.
+func firstDeclaredTable(declarations []TableDeclaration, family string) string {
+	at := slices.IndexFunc(declarations, func(t TableDeclaration) bool { return t.Family == family })
 	if at < 0 {
 		return ""
 	}
 	return declarations[at].Name
 }
 
-func projectDirectProtocol(files []*birdcfg.File, statement splicedStatement, declared map[string]InfrastructureProtocol, sadrTable string) InfrastructureProtocol {
+// inheritedInfrastructure is the declaration before its own body is applied.
+func inheritedInfrastructure(statement splicedStatement, declared map[string]InfrastructureProtocol) InfrastructureProtocol {
 	words := statementWords(statement.node)
 	name, parent, readable := infrastructureHead(words[2:])
 	protocol := InfrastructureProtocol{Kind: words[1], IsTemplate: words[0] == "template"}
@@ -144,22 +158,25 @@ func projectDirectProtocol(files []*birdcfg.File, statement splicedStatement, de
 		protocol.IsTemplate = words[0] == "template"
 	}
 	protocol.Name, protocol.Parent, protocol.Span = name, parent, statement.node.Span
-	applyDirectBody(files, statement, &protocol, sadrTable)
-	if protocol.Problem == "" {
-		protocol.Problem = sadrChannelProblem(protocol.Channels)
-	}
 	return protocol
+}
+
+func missingTableProblem(channels []InfrastructureChannel) string {
+	for _, channel := range channels {
+		needsDeclaration := channel.Family == "ipv6 sadr" || channel.Family == "mpls"
+		if needsDeclaration && channel.Setting("table").Origin == 0 && channel.DefaultTable == "" {
+			return "The " + channel.Family + " channel names no table and none is declared before it; BIRD rejects this."
+		}
+	}
+	return ""
 }
 
 // BIRD needs a table for every channel and accepts only one kind of IPv6 channel.
 func sadrChannelProblem(channels []InfrastructureChannel) string {
-	at := infrastructureChannelAt(channels, "ipv6 sadr")
-	switch {
-	case at < 0:
-		return ""
-	case channels[at].Setting("table").Origin == 0 && channels[at].DefaultTable == "":
-		return "The ipv6 sadr channel names no table and none is declared before it; BIRD rejects this."
-	case infrastructureChannelAt(channels, "ipv6") >= 0:
+	if problem := missingTableProblem(channels); problem != "" {
+		return problem
+	}
+	if infrastructureChannelAt(channels, "ipv6 sadr") >= 0 && infrastructureChannelAt(channels, "ipv6") >= 0 {
 		return "Both ipv6 and ipv6 sadr channels are declared; BIRD rejects this."
 	}
 	return ""
@@ -195,6 +212,7 @@ func inheritInfrastructure(base InfrastructureProtocol, parent string) Infrastru
 		Interfaces:  slices.Clone(base.Interfaces),
 		Channels:    slices.Clone(base.Channels),
 		Unsupported: inheritedConstructs(base.Unsupported, parent),
+		MainChannel: base.MainChannel,
 	}
 	for at := range out.Settings {
 		out.Settings[at].ModelValue = inherit(out.Settings[at].ModelValue)
@@ -214,7 +232,7 @@ func inheritInfrastructure(base InfrastructureProtocol, parent string) Infrastru
 	return out
 }
 
-func applyDirectBody(files []*birdcfg.File, statement splicedStatement, protocol *InfrastructureProtocol, sadrTable string) {
+func applyDirectBody(files []*birdcfg.File, statement splicedStatement, protocol *InfrastructureProtocol, tables []TableDeclaration) {
 	ownChannels := make(map[string]bool)
 	for _, child := range sourcedStatements(files, statement.node.Body) {
 		words := statementWords(child.node)
@@ -223,13 +241,16 @@ func applyDirectBody(files []*birdcfg.File, statement splicedStatement, protocol
 		}
 		switch {
 		case words[0] == "ipv4" || words[0] == "ipv6":
-			applyDirectChannel(files, child, protocol, ownChannels, sadrTable)
+			applyDirectChannel(files, child, protocol, ownChannels, tables)
 		case words[0] == "interface" && len(words) > 1 && !child.node.Braced:
 			value := argumentValue(child.src, statementTokens(child.node), 1)
 			protocol.Interfaces = append(protocol.Interfaces, sourcedValue(value, protocol.Span))
 		default:
 			applyDirectOption(child, words, protocol)
 		}
+	}
+	if protocol.Problem == "" {
+		protocol.Problem = sadrChannelProblem(protocol.Channels)
 	}
 }
 
@@ -264,12 +285,21 @@ func unsupportedInfrastructure(child splicedStatement, declaration birdcfg.Span)
 	return construct
 }
 
-func applyDirectChannel(files []*birdcfg.File, child splicedStatement, protocol *InfrastructureProtocol, own map[string]bool, sadrTable string) {
+func applyDirectChannel(files []*birdcfg.File, child splicedStatement, protocol *InfrastructureProtocol, own map[string]bool, tables []TableDeclaration) {
 	family := strings.Join(statementWords(child.node), " ")
 	if family != "ipv4" && family != "ipv6" && family != "ipv6 sadr" {
 		protocol.Unsupported = append(protocol.Unsupported, unsupportedInfrastructure(child, protocol.Span))
 		return
 	}
+	channel := openInfrastructureChannel(child, family, protocol, own, tables)
+	for _, option := range sourcedStatements(files, child.node.Body) {
+		if !applyChannelSetting(option, channel, protocol.Span) {
+			protocol.Unsupported = append(protocol.Unsupported, unsupportedInfrastructure(option, protocol.Span))
+		}
+	}
+}
+
+func openInfrastructureChannel(child splicedStatement, family string, protocol *InfrastructureProtocol, own map[string]bool, tables []TableDeclaration) *InfrastructureChannel {
 	// Redefining an inherited channel overrides its options; twice in one block is an error.
 	if own[family] {
 		protocol.Problem = "The " + family + " channel is declared twice; BIRD rejects this."
@@ -278,19 +308,12 @@ func applyDirectChannel(files []*birdcfg.File, child splicedStatement, protocol 
 	at := infrastructureChannelAt(protocol.Channels, family)
 	if at < 0 {
 		at = len(protocol.Channels)
-		created := InfrastructureChannel{Family: family}
-		if family == "ipv6 sadr" {
-			created.DefaultTable = sadrTable
-		}
+		created := InfrastructureChannel{Family: family, DefaultTable: firstDeclaredTable(tables, family)}
 		protocol.Channels = append(protocol.Channels, created)
 	}
 	channel := &protocol.Channels[at]
 	channel.Span = child.node.Span
-	for _, option := range sourcedStatements(files, child.node.Body) {
-		if !applyChannelSetting(option, channel, protocol.Span) {
-			protocol.Unsupported = append(protocol.Unsupported, unsupportedInfrastructure(option, protocol.Span))
-		}
-	}
+	return channel
 }
 
 // applyChannelSetting reports false for a statement it does not carry. A policy

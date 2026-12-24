@@ -374,7 +374,7 @@ func declarationKind(base NodeKind, head []Token) NodeKind {
 		if len(head) == 2 && head[1].Kind == TokenString {
 			return NodeInclude
 		}
-	case "ipv4", "ipv6", "roa4", "roa6", "aspa":
+	case "ipv4", "ipv6", "roa4", "roa6", "aspa", "mpls":
 		if secondTokenIs(head, "table") || secondTokenIs(head, "sadr") && len(head) > 2 && head[2].Text == "table" {
 			return NodeTable
 		}

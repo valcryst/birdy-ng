@@ -53,7 +53,7 @@ var protocolKindName = map[protocolType]string{
 }
 
 // Every protocol accepts these channel openers, so they are not repeated in each list.
-var channelDeclarationKeys = []string{"ipv4", "ipv6", "roa4", "roa6", "flow4", "flow6", "aspa", "eth", "evpn", "vpn4", "vpn6"}
+var channelDeclarationKeys = []string{"ipv4", "ipv6", "roa4", "roa6", "flow4", "flow6", "aspa", "eth", "evpn", "vpn4", "vpn6", "mpls"}
 
 var bgpChannelDeclarationKeys = []string{
 	"ipv4", "ipv6", "ipv4 multicast", "ipv6 multicast", "ipv4 mpls", "ipv6 mpls",
@@ -76,6 +76,8 @@ var bgpCommonProtocolKeys = []string{
 	"hostname", "igp metric", "interface", "interface range", "med metric", "mrtdump", "restart time",
 	"router id", "start delay time", "thread group", "vrf",
 }
+
+var mplsChannelOptionKeys = []string{"domain", "label policy", "label range"}
 
 var channelOptionKeys = []string{
 	"add paths", "advertise hostname", "base table", "debug", "default bgp_local_pref",
@@ -130,8 +132,9 @@ var protocolOptionKeys = map[protocolType][]string{
 		"mrtdump", "restart time", "router id", "thread group", "vrf",
 	},
 	protocolKernel: {
-		"graceful restart", "kernel table", "learn", "merge paths", "metric",
-		"netlink rx buffer", "persist", "scan time", "strict bind",
+		"debug", "description", "disabled", "graceful restart", "hostname", "kernel table", "learn",
+		"merge paths", "metric", "mrtdump", "netlink rx buffer", "persist", "restart time",
+		"router id", "scan time", "thread group", "vrf",
 	},
 	protocolOSPF: {
 		"area", "authentication", "bfd", "check link", "default cost",
@@ -156,7 +159,7 @@ var protocolOptionKeys = map[protocolType][]string{
 	},
 	protocolStatic: {
 		"bfd", "check link", "debug", "description", "disabled", "hostname",
-		"igp table", "mpls", "mrtdump", "neighbors", "restart time", "route",
+		"igp table", "mrtdump", "neighbors", "restart time", "route",
 		"router id", "thread group", "vrf",
 	},
 }
