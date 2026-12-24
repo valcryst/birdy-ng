@@ -94,6 +94,10 @@ func (p *peerUpdate) removeChannel(channel channelEdit) {
 		p.builder.block(p.object, "channel "+channel.family, "remove the channel from its template to disable it", p.ref.node.Span)
 		return
 	}
+	stated := func(node *birdcfg.Node) bool { return isChannelStatement(node, channel.family) }
+	if p.refuseAnyInclude("channel "+channel.family, stated) {
+		return
+	}
 	if channel.hasBlock {
 		p.builder.edits = append(p.builder.edits, deleteStatement(channel.block))
 	}
@@ -148,13 +152,18 @@ func (c *channelEdit) removeOptions(draft ChannelDraft) bool {
 	return !draft.RemoveNextHopSelf || c.removeNextHopSelf()
 }
 
-// localChannels returns the peer's blocks for a family. Only a head that is the
-// family word alone counts: "ipv4 multicast" and the other variants are channels
-// of their own that a unicast draft must never edit.
+// Only a head that is the family word alone counts: "ipv4 multicast" and the other
+// variants are channels of their own that a unicast draft must never edit.
+func isChannelStatement(node *birdcfg.Node, family string) bool {
+	words := statementWords(node)
+	return len(words) == 1 && words[0] == family
+}
+
+// localChannels returns the peer's blocks for a family.
 func (p *peerUpdate) localChannels(family string) []blockRef {
 	var blocks []blockRef
 	for _, child := range p.ref.node.Body {
-		if words := statementWords(child); len(words) == 1 && words[0] == family {
+		if isChannelStatement(child, family) {
 			blocks = append(blocks, blockRef{file: p.ref.file, node: child})
 		}
 	}

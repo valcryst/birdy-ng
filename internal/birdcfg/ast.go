@@ -49,7 +49,7 @@ type File struct {
 	Nodes  []*Node
 }
 
-// ParsedConfig lists files entry-first, then depth-first at each include site.
+// ParsedConfig lists each file once, entry-first, then depth-first at its first include site.
 // Root is nil if the entry could not be read; diagnostics do not imply an empty tree.
 type ParsedConfig struct {
 	Files       []*File

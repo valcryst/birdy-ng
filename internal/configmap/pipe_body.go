@@ -3,6 +3,7 @@ package configmap
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -188,9 +189,8 @@ func (u *draftBuilder) createPipe(draft PipeDraft) {
 	if !u.newNameWritable(object, draft.Name) {
 		return
 	}
-	file, ok := u.fileAt(draft.File)
+	file, ok := u.newBlockFile(draft.File, object, reasonPipeCreateFile)
 	if !ok {
-		u.block(object, "file", reasonPipeCreateFile, birdcfg.Span{})
 		return
 	}
 	body, err := birdcfg.RestoreConfigSecretMasks("", draft.Body)
@@ -269,13 +269,14 @@ func pipeNameEdit(node *birdcfg.Node, name, target string) birdcfg.Edit {
 
 func (u *draftBuilder) pipeBlocks(draft PipeDraft) []blockRef {
 	var refs []blockRef
+	fileUses := birdcfg.IncludeUseCounts(u.index.files)
 	for _, file := range u.index.files {
 		if file.Source.Path != draft.File || pipeFileHash(file.Source.Text) != draft.FileHash {
 			continue
 		}
 		for _, node := range file.Nodes {
 			if _, _, ok := pipeIdentity(node); ok && node.Span.Start.Offset == draft.Offset {
-				refs = append(refs, blockRef{file: file, node: node})
+				refs = append(refs, slices.Repeat([]blockRef{{file: file, node: node}}, max(fileUses[file], 1))...)
 			}
 		}
 	}

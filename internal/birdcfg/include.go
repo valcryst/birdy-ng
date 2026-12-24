@@ -20,17 +20,20 @@ const maxIncludeDepth = 8
 // "/etc/bird/bird.conf" becomes "<root>/etc/bird/bird.conf". entry is the path BIRD
 // would be given with -c and is interpreted the same way.
 //
-// Files are parsed once and listed entry first, depth-first at each include site.
+// Files are parsed once and listed entry first, depth-first at the first include
+// site. Every later include of a file shares that *File, so a consumer that needs
+// BIRD's reading order walks Node.Include instead of Files.
 // Wildcards expand in glob order, and as in BIRD an unmatched wildcard is not an
-// error while a plain path must exist.
+// error while a plain path must exist. A tree that expands beyond the include budget
+// is reported and left incomplete.
 //
 // Every read goes through an os.Root, so a path that leaves root through ".." or a
-// symlink fails at the read itself; a cycle, a second include of the same file and a
-// depth beyond maxIncludeDepth are reported without reading either. os.Root does not
+// symlink fails at the read itself; a cycle and a depth beyond maxIncludeDepth are
+// reported without a read. os.Root does not
 // follow an absolute symlink, even one pointing back into root, so a tree linked
 // with absolute targets is reported instead of read.
 func ParseConfigTree(root, entry string) *ParsedConfig {
-	l := &includeLoader{parsed: make(map[string]*File)}
+	l := &includeLoader{parsed: make(map[string]*File), nesting: make(map[*File]int), expanded: make(map[*File]includeSize)}
 	if err := l.setRoot(root); err != nil {
 		l.report(Span{File: root}, err.Error())
 		return &ParsedConfig{Diagnostics: l.diagnostics}
@@ -82,9 +85,13 @@ type includeLoader struct {
 	tree         *os.Root
 	dir          fs.FS
 	parsed       map[string]*File
-	files        []*File
-	open         []string
-	diagnostics  []Diagnostic
+	// nesting is the include levels below a file, so reuse at a deeper site is still limited.
+	nesting     map[*File]int
+	expanded    map[*File]includeSize
+	budget      includeBudget
+	files       []*File
+	open        []string
+	diagnostics []Diagnostic
 }
 
 func (l *includeLoader) report(span Span, message string) {
@@ -93,6 +100,9 @@ func (l *includeLoader) report(span Span, message string) {
 
 // at is the directive that pulled the file in, empty for the entry file.
 func (l *includeLoader) load(rel string, depth int, at Span) *File {
+	if l.budget.exhausted {
+		return nil
+	}
 	if depth > maxIncludeDepth {
 		l.reportAt(at, rel, fmt.Sprintf("include error: include depth %d exceeds the limit of %d", depth, maxIncludeDepth))
 		return nil
@@ -102,11 +112,17 @@ func (l *includeLoader) load(rel string, depth int, at Span) *File {
 		return nil
 	}
 	if file, seen := l.parsed[rel]; seen {
-		l.reportAt(at, rel, fmt.Sprintf("include error: %q is included more than once", rel))
+		if !l.charge(l.expanded[file], at, rel) {
+			return nil
+		}
+		if depth+l.nesting[file] > maxIncludeDepth {
+			l.reportAt(at, rel, fmt.Sprintf("include error: include depth %d exceeds the limit of %d", maxIncludeDepth+1, maxIncludeDepth))
+		}
 		return file
 	}
 	data, ok := l.readConfigFile(rel, at)
-	if !ok {
+	before := l.budget.used
+	if !ok || !l.charge(includeSize{reads: 1, bytes: len(data)}, at, rel) {
 		return nil
 	}
 	file, diags := ParseFile(l.displayPath(rel), string(data))
@@ -116,7 +132,59 @@ func (l *includeLoader) load(rel string, depth int, at Span) *File {
 	l.open = append(l.open, rel)
 	l.followIncludes(file.Nodes, rel, depth)
 	l.open = l.open[:len(l.open)-1]
+	l.nesting[file] = l.levelsBelow(file.Nodes)
+	l.expanded[file] = includeSize{reads: l.budget.used.reads - before.reads, bytes: l.budget.used.bytes - before.bytes}
 	return file
+}
+
+func (l *includeLoader) charge(size includeSize, at Span, rel string) bool {
+	if l.budget.take(size) {
+		return true
+	}
+	l.reportAt(at, rel, includeBudgetMessage())
+	return false
+}
+
+func (l *includeLoader) levelsBelow(nodes []*Node) int {
+	levels := 0
+	for _, node := range nodes {
+		levels = max(levels, l.levelsBelow(node.Body))
+		for _, included := range node.Include {
+			levels = max(levels, l.nesting[included]+1)
+		}
+	}
+	return levels
+}
+
+// IncludeUseCounts tells whether BIRD reads each file of a config never, once or
+// more than once: counts saturate at 2. files[0] is the entry; an include that
+// closes a cycle is not counted.
+func IncludeUseCounts(files []*File) map[*File]int {
+	uses := make(map[*File]int, len(files))
+	if len(files) > 0 {
+		countIncludeUses(files[0], uses, make(map[*File]bool))
+	}
+	return uses
+}
+
+func countIncludeUses(file *File, uses map[*File]int, open map[*File]bool) {
+	// A second walk already carried "more than once" to everything below.
+	if open[file] || uses[file] == 2 {
+		return
+	}
+	open[file] = true
+	defer delete(open, file)
+	uses[file]++
+	countNodeIncludeUses(file.Nodes, uses, open)
+}
+
+func countNodeIncludeUses(nodes []*Node, uses map[*File]int, open map[*File]bool) {
+	for _, node := range nodes {
+		for _, included := range node.Include {
+			countIncludeUses(included, uses, open)
+		}
+		countNodeIncludeUses(node.Body, uses, open)
+	}
 }
 
 // BIRD splices an include wherever it stands, so nested blocks are followed too.

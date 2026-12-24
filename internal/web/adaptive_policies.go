@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -478,7 +479,8 @@ func filterTargetFileProblem(v *adaptivePolicyFormView) string {
 }
 
 // adaptivePolicyFiles lists the files a new filter can go into, entry file first,
-// with config-relative labels. Path stays the parser's own, because that is what
+// with config-relative labels. A file BIRD reads more than once is left out, because
+// a block added there would be declared once per use. Path stays the parser's own, because that is what
 // the updater matches against the config it rewrites.
 //
 // The preselected file holds the config's first BGP block: a filter belongs in
@@ -486,6 +488,26 @@ func filterTargetFileProblem(v *adaptivePolicyFormView) string {
 // read before the peers. A body that calls something declared later is refused by
 // the save's bird -p check, so the operator can pick another file then.
 func adaptivePolicyFiles(source adaptiveConfig) ([]adaptivePolicyFile, string) {
+	uses := birdcfg.IncludeUseCounts(source.parsed.Files)
+	repeated := make(map[string]bool)
+	for file, count := range uses {
+		if file.Source != nil && count > 1 {
+			repeated[file.Source.Path] = true
+		}
+	}
+	files := slices.DeleteFunc(adaptiveConfigFiles(source), func(file adaptivePolicyFile) bool { return repeated[file.Path] })
+	entry := ""
+	if len(files) > 0 {
+		entry = files[0].Path
+	}
+	if peerFile := adaptiveFirstBGPFile(source.parsed); peerFile != "" && !repeated[peerFile] {
+		entry = peerFile
+	}
+	return files, entry
+}
+
+// adaptiveConfigFiles labels every file of the config, entry file first.
+func adaptiveConfigFiles(source adaptiveConfig) []adaptivePolicyFile {
 	root := ""
 	if source.parsed.Root != nil && source.parsed.Root.Source != nil {
 		root = filepath.Dir(source.parsed.Root.Source.Path)
@@ -508,14 +530,7 @@ func adaptivePolicyFiles(source adaptiveConfig) ([]adaptivePolicyFile, string) {
 		}
 		files = append(files, adaptivePolicyFile{Path: file.Source.Path, Label: label})
 	}
-	entry := ""
-	if len(files) > 0 {
-		entry = files[0].Path
-	}
-	if peerFile := adaptiveFirstBGPFile(source.parsed); peerFile != "" {
-		entry = peerFile
-	}
-	return files, entry
+	return files
 }
 
 // adaptiveFirstBGPFile names the file of the first protocol bgp or template bgp

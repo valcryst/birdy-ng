@@ -203,11 +203,22 @@ func (u *draftBuilder) filterBodyFor(draft PolicyDraft, object string) (string, 
 }
 
 func (u *draftBuilder) filterTargetFile(path, object string) (*birdcfg.File, bool) {
+	return u.newBlockFile(path, object, reasonFilterFile)
+}
+
+// newBlockFile refuses a file BIRD reads more than once, because a block added
+// there would be declared once per use.
+func (u *draftBuilder) newBlockFile(path, object, missingReason string) (*birdcfg.File, bool) {
 	file, ok := u.fileAt(path)
 	if !ok {
-		u.block(object, "file", reasonFilterFile, birdcfg.Span{})
+		u.block(object, "file", missingReason, birdcfg.Span{})
+		return nil, false
 	}
-	return file, ok
+	if birdcfg.IncludeUseCounts(u.index.files)[file] > 1 {
+		u.block(object, "file", reasonRepeatedFile, birdcfg.Span{})
+		return nil, false
+	}
+	return file, true
 }
 
 // fileAt returns the config file at path, or the entry file for an empty path.

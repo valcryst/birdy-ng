@@ -110,6 +110,7 @@ const (
 	reasonFilterBodyMissing   = "a filter create or update needs the body to write"
 	reasonFilterBodySyntax    = "the body does not parse as filter statements"
 	reasonFilterBodyEscape    = "the body closes the filter block and writes outside it"
+	reasonRepeatedFile        = "the draft adds a block to a file the config includes more than once"
 	reasonFilterFile          = "the draft names a file the config does not read"
 	reasonFunctionInUse       = "another statement of the config still names this function"
 	reasonFunctionBodyMissing = "a function create or update needs the body to write"

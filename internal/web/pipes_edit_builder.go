@@ -170,8 +170,7 @@ func (s *Server) effectivePipeConfig(v *pipePage) (*birdcfg.ParsedConfig, int) {
 }
 
 func (v pipePage) pipeFileLabel(path string) string {
-	files, _ := adaptivePolicyFiles(v.pipeSource)
-	for _, f := range files {
+	for _, f := range adaptiveConfigFiles(v.pipeSource) {
 		if f.Path == path {
 			return f.Label
 		}

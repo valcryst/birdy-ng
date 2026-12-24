@@ -199,6 +199,9 @@ func (p *peerUpdate) applyNeighbor(draft PeerDraft) {
 		p.builder.block(p.object, "neighbor", reasonDuplicateOption, nodes[1].Span)
 		return
 	}
+	if p.refuseLaterInclude(nodes[0], "neighbor", statesKey([]string{"neighbor"})) {
+		return
+	}
 	tokens := statementTokens(nodes[0])
 	if len(tokens) != 4 || tokens[2].Text != "as" {
 		p.builder.block(p.object, "neighbor", reasonNeighborExtra, nodes[0].Span)
@@ -360,6 +363,9 @@ func (p *peerUpdate) setValueOption(option valueOption) {
 			p.builder.block(p.object, option.field, reasonOptionShape, statements[0].Span)
 			return
 		}
+		if p.refuseLaterInclude(statements[0], option.field, statesValueOption(option)) {
+			return
+		}
 		p.rewrite(statements[0], statement, option.field)
 	default:
 		p.builder.block(p.object, option.field, reasonDuplicateOption, statements[1].Span)
@@ -382,11 +388,10 @@ func (o valueOption) statementShape(node *birdcfg.Node) bool {
 // on that statement survives.
 func (p *peerUpdate) setSourceAddress(option valueOption) {
 	var addresses []birdcfg.Token
+	var stated *birdcfg.Node
 	for _, node := range p.localStatements([]string{"local"}) {
-		for _, token := range statementTokens(node)[1:] {
-			if token.Kind == birdcfg.TokenIPv4 || token.Kind == birdcfg.TokenIPv6 {
-				addresses = append(addresses, token)
-			}
+		for _, token := range localAddressTokens(node) {
+			addresses, stated = append(addresses, token), node
 		}
 	}
 	if len(addresses) == 0 {
@@ -401,7 +406,25 @@ func (p *peerUpdate) setSourceAddress(option valueOption) {
 		p.builder.block(p.object, option.field, problem, addresses[0].Span)
 		return
 	}
+	if p.refuseLaterInclude(stated, option.field, statesValueOption(option)) {
+		return
+	}
 	p.builder.edits = append(p.builder.edits, birdcfg.Edit{Span: addresses[0].Span, Text: *option.value})
+}
+
+// localAddressTokens returns the addresses a "local" statement names.
+func localAddressTokens(node *birdcfg.Node) []birdcfg.Token {
+	tokens := statementTokens(node)
+	if len(tokens) == 0 || tokens[0].Text != "local" {
+		return nil
+	}
+	var addresses []birdcfg.Token
+	for _, token := range tokens[1:] {
+		if token.Kind == birdcfg.TokenIPv4 || token.Kind == birdcfg.TokenIPv6 {
+			addresses = append(addresses, token)
+		}
+	}
+	return addresses
 }
 
 // rewrite replaces one statement of the block with the text the draft asks for. The
@@ -449,6 +472,7 @@ func (p *peerUpdate) enableSwitch(field string, kind PeerSwitch, statements []sw
 		return
 	}
 	if statements[0].form.Shape != PeerSwitchValued {
+		p.refuseLaterInclude(statements[0].node, field, statesSwitchValue(kind))
 		return
 	}
 	p.builder.block(p.object, field, reasonSwitchValue, statements[0].form.Span)
@@ -465,6 +489,9 @@ func (p *peerUpdate) disableSwitch(field string, kind PeerSwitch, statements []s
 	}
 	if sets {
 		p.builder.block(p.object, field, reasonTemplateSetsOption, p.ref.node.Span)
+		return
+	}
+	if p.refuseAnyInclude(field, statesKey(kind.Key())) {
 		return
 	}
 	if len(statements) == 0 {

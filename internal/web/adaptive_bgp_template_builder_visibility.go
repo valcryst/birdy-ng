@@ -41,7 +41,9 @@ func newReadOrder(effective []*birdcfg.File) *readOrder {
 
 func (o *readOrder) visit(path string) {
 	file := o.effective[path]
-	if file == nil || o.open[path] {
+	// Only the first use counts, and walking every use can explode on nested reuse.
+	_, done := o.fileEnd[path]
+	if file == nil || o.open[path] || done {
 		return
 	}
 	o.open[path] = true

@@ -164,7 +164,8 @@ type Candidate struct {
 }
 
 // Parse reads no file and resolves no include against the file system, so a
-// candidate is checkable before anything is written.
+// candidate is checkable before anything is written. An expansion beyond the include
+// budget is a diagnostic.
 func (s *FileSet) Parse() *Candidate {
 	candidate := &Candidate{Files: make([]*File, 0, len(s.Files))}
 	expander := candidateExpander{
@@ -195,25 +196,34 @@ type candidateExpander struct {
 	relative    map[*File]string
 	includes    map[includeSite][]string
 	open        []string
+	budget      includeBudget
 	out         strings.Builder
 	diagnostics []Diagnostic
 }
 
-// open holds the chain being expanded: a file reached twice ends in a diagnostic
-// instead of a loop.
-func (e *candidateExpander) expandFile(path string) {
+// open holds the chain being expanded: a file that includes itself through it ends
+// in a diagnostic instead of a loop. It reports whether the file was expanded.
+func (e *candidateExpander) expandFile(path string) bool {
+	if e.budget.exhausted {
+		return false
+	}
 	file, known := e.sources[path]
 	if !known {
 		e.report(Span{File: path}, fmt.Sprintf("include error: the candidate has no file %q", path))
-		return
+		return false
 	}
 	if slices.Contains(e.open, path) {
 		e.report(Span{File: file.Source.Path}, fmt.Sprintf("include error: include cycle: %q is already open", path))
-		return
+		return false
+	}
+	if !e.budget.take(includeSize{reads: 1, bytes: len(file.Source.Text)}) {
+		e.report(Span{File: file.Source.Path}, includeBudgetMessage())
+		return false
 	}
 	e.open = append(e.open, path)
 	e.expandStatements(file, file.Nodes, 0, len(file.Source.Text))
 	e.open = e.open[:len(e.open)-1]
+	return true
 }
 
 func (e *candidateExpander) expandStatements(file *File, nodes []*Node, from, to int) {
@@ -245,11 +255,12 @@ func (e *candidateExpander) expandInclude(file *File, node *Node) {
 		e.out.WriteString(file.Source.Text[node.Span.Start.Offset:node.Span.End.Offset])
 		return
 	}
+	// Assigned, not appended: a reused file is expanded once per use but holds one node.
+	node.Include = make([]*File, 0, len(targets))
 	for _, target := range targets {
-		if included, ok := e.sources[target]; ok {
-			node.Include = append(node.Include, included)
+		if e.expandFile(target) {
+			node.Include = append(node.Include, e.sources[target])
 		}
-		e.expandFile(target)
 	}
 }
 

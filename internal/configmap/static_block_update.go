@@ -1,6 +1,7 @@
 package configmap
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -44,9 +45,8 @@ func (u *draftBuilder) createStaticBlock(draft StaticBlockDraft, object string) 
 	if !u.newNameWritable(object, draft.Name) {
 		return
 	}
-	file, ok := u.fileAt(draft.File)
+	file, ok := u.newBlockFile(draft.File, object, reasonPipeCreateFile)
 	if !ok {
-		u.block(object, "file", reasonPipeCreateFile, birdcfg.Span{})
 		return
 	}
 	restored, err := birdcfg.RestoreConfigSecretMasks("", draft.Block)
@@ -154,13 +154,14 @@ func (u *draftBuilder) staticBlockExisting(draft StaticBlockDraft, object string
 
 func (u *draftBuilder) staticBlockRef(draft StaticBlockDraft, object string) (blockRef, bool) {
 	var refs []blockRef
+	fileUses := birdcfg.IncludeUseCounts(u.index.files)
 	for _, file := range u.index.files {
 		if file.Source == nil || file.Source.Path != draft.File || pipeFileHash(file.Source.Text) != draft.FileHash {
 			continue
 		}
 		for _, node := range file.Nodes {
 			if staticBlockNode(node) && isBlock(file.Source.Text, node) && node.Span.Start.Offset == draft.Offset {
-				refs = append(refs, blockRef{file: file, node: node})
+				refs = append(refs, slices.Repeat([]blockRef{{file: file, node: node}}, max(fileUses[file], 1))...)
 			}
 		}
 	}

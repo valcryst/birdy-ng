@@ -54,7 +54,8 @@ type configIndex struct {
 	uses     map[string]int
 
 	// order numbers the top-level statements in the order BIRD reads them, an
-	// include read where it stands.
+	// include read where it stands. A reused file keeps its first position: an edit
+	// there has to be valid at its earliest use.
 	order map[*birdcfg.Node]int
 
 	// fileEnd is the position behind the last statement of a file, an include
@@ -82,10 +83,11 @@ func newConfigIndex(parsed *birdcfg.ParsedConfig) (*configIndex, error) {
 		fileEnd: make(map[*birdcfg.File]int),
 	}
 	index.numberStatements(parsed.Files[0])
+	fileUses := birdcfg.IncludeUseCounts(parsed.Files)
 	for _, file := range parsed.Files {
 		index.collectNameUses(file)
 		for _, node := range file.Nodes {
-			index.collectDeclaration(file, node)
+			index.collectDeclaration(file, node, max(fileUses[file], 1))
 		}
 	}
 	return index, nil
@@ -113,6 +115,10 @@ func PeerFilterNames(parsed *birdcfg.ParsedConfig, peerName string) []string {
 }
 
 func (i *configIndex) numberStatements(file *birdcfg.File) {
+	// Only the first use counts, and walking every use can explode on nested reuse.
+	if _, done := i.fileEnd[file]; done {
+		return
+	}
 	for _, node := range file.Nodes {
 		if node.Kind != birdcfg.NodeInclude {
 			i.order[node] = len(i.order)
@@ -164,24 +170,29 @@ func (i *configIndex) collectNameUses(file *birdcfg.File) {
 	}
 }
 
-func (i *configIndex) collectDeclaration(file *birdcfg.File, node *birdcfg.Node) {
+// A declaration of a file BIRD reads more than once is added twice, so a lookup
+// never takes it for unique.
+func (i *configIndex) collectDeclaration(file *birdcfg.File, node *birdcfg.Node, fileUses int) {
 	ref := blockRef{file: file, node: node}
 	if node.Kind == birdcfg.NodeRouterID {
 		i.routerID = append(i.routerID, ref)
 		return
 	}
 	if key := configDeclaration(node); key.kind != 0 {
-		i.add(key.kind, key.proto, key.name, ref)
+		for range fileUses {
+			i.add(key.kind, key.proto, key.name, ref)
+		}
 	}
 }
 
 // ConfigDeclarationCounts counts top-level names, including defines not modeled by the projection.
 func ConfigDeclarationCounts(files []*birdcfg.File) map[string]int {
 	counts := make(map[string]int)
+	fileUses := birdcfg.IncludeUseCounts(files)
 	for _, file := range files {
 		for _, node := range file.Nodes {
 			if name := configDeclaration(node).name; name != "" {
-				counts[name]++
+				counts[name] += max(fileUses[file], 1)
 			}
 		}
 	}

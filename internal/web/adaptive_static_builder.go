@@ -217,7 +217,7 @@ func (v staticBlockBuilder) FileLabel() string {
 			return file.Label
 		}
 	}
-	return ""
+	return v.File
 }
 
 func (s *Server) handleAdaptiveStaticRouteForm(w http.ResponseWriter, r *http.Request) {
