@@ -30,6 +30,10 @@ type UnsupportedConstruct struct {
 	Span          birdcfg.Span
 }
 
+// ReasonDirectSession marks a hop count that "direct" sets, which a form names
+// differently from an unreadable multihop.
+const ReasonDirectSession = "the session is direct"
+
 // Reasons name the model gap in the words a form shows beside the construct.
 // Each is one literal so a message read in the UI greps back to its origin.
 const (

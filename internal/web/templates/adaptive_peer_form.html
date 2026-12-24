@@ -108,7 +108,7 @@
 									{{range .Switches}}
 									<div>
 										<div class="field-label">
-											<label class="check"><input type="checkbox" name="{{.Input}}" value="1"{{if .On}} checked{{end}}{{if not .Editable}} disabled{{end}}> {{.Label}}</label>
+											<label class="check"><input type="checkbox" name="{{.Input}}" value="1"{{if .On}} checked{{end}}{{if not .Editable}} disabled{{end}}> {{.Label}}{{if .Unknown}} (unknown){{end}}</label>
 											{{template "config-details" (configDetails .Input .Label .Where .Origin)}}
 										</div>
 										{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}

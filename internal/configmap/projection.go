@@ -21,6 +21,10 @@ const (
 	// OriginUnsupported marks a value the config states and the model has no
 	// field for; Reason says why.
 	OriginUnsupported
+
+	// OriginIncluded marks a value an included fragment states for the block;
+	// Span points into the fragment, so no writer may edit it in place.
+	OriginIncluded
 )
 
 // ModelValue is one model field as the config writes it: the exact source text,

@@ -14,10 +14,7 @@ func projectChannelKeepFiltered(src string, node *birdcfg.Node, channel *Channel
 	default:
 		value.Origin, value.Reason = OriginUnsupported, reasonOptionShape
 	}
-	if channel.ImportKeepFiltered.Origin != 0 {
-		channel.ImportKeepFiltered.Origin, channel.ImportKeepFiltered.Reason = OriginUnsupported, reasonDuplicateOption
-	}
-	takeValue(&channel.ImportKeepFiltered, value, &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeEffectiveValue(&channel.ImportKeepFiltered, value, &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
 // KeepFilteredProblem refuses edits where an include, template or ambiguous

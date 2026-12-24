@@ -10,11 +10,36 @@ func ProjectConfig(parsed *birdcfg.ParsedConfig) *Projection {
 	if parsed == nil {
 		return projection
 	}
+	global := globalFiles(parsed.Files)
 	for _, file := range parsed.Files {
-		projection.projectFile(file)
+		if global[file] {
+			projection.projectFile(file)
+		}
 	}
 	projection.resolvePeerTemplates()
 	return projection
+}
+
+// globalFiles are the entry file and those it includes outside every block; a
+// fragment included only inside one states nothing at top level.
+func globalFiles(files []*birdcfg.File) map[*birdcfg.File]bool {
+	global := make(map[*birdcfg.File]bool, len(files))
+	var visit func(*birdcfg.File)
+	visit = func(file *birdcfg.File) {
+		if file == nil || global[file] {
+			return
+		}
+		global[file] = true
+		for _, node := range file.Nodes {
+			for _, included := range node.Include {
+				visit(included)
+			}
+		}
+	}
+	if len(files) > 0 {
+		visit(files[0])
+	}
+	return global
 }
 
 func (p *Projection) projectFile(file *birdcfg.File) {

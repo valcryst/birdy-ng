@@ -18,6 +18,10 @@ func adaptivePeerSourceAddressValue(v *adaptivePeerFormView, value configmap.Mod
 	case configmap.OriginLocal:
 		v.SourceAddress = value.Value
 		v.SourceAddressWhere = value.Span.String()
+	case configmap.OriginIncluded:
+		v.SourceAddress = value.Value
+		v.SourceAddressOrigin = adaptiveIncludedNote
+		v.SourceAddressWhere = value.Span.String()
 	case configmap.OriginInherited:
 		v.SourceAddress = value.Value
 		v.SourceAddressOrigin = "Comes from template " + value.InheritedFrom + "."

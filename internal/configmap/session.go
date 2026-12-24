@@ -16,6 +16,7 @@ var sessionOptions = map[string]func(string, *birdcfg.Node, *BGPSession){
 	"description":   projectDescription,
 	"disabled":      projectDisabled,
 	"multihop":      projectMultihop,
+	"direct":        projectDirect,
 	"passive":       projectPassive,
 	"password":      projectPassword,
 	"graceful":      projectGracefulRestart,
@@ -45,9 +46,7 @@ func (p *Projection) projectBGPSession(src string, node *birdcfg.Node, isTemplat
 		Span:     node.Span,
 		head:     statementText(src, node),
 	}
-	for _, child := range node.Body {
-		projectSessionOption(src, child, &session)
-	}
+	projectSessionBody(src, node.Body, &session)
 	session.hidePolicies()
 	problem := sessionHeadProblem(statementWords(node))
 	if isTemplate {
@@ -125,9 +124,16 @@ func projectNeighbor(src string, node *birdcfg.Node, session *BGPSession) {
 	words := tokenTexts(tokens)
 	if len(words) < 2 || (tokens[1].Kind != birdcfg.TokenIPv4 && tokens[1].Kind != birdcfg.TokenIPv6) {
 		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
+		// An unread neighbor form still overrides the template in BIRD.
+		if len(words) > 1 && words[1] != "as" {
+			takeUnreadValue(src, node, &session.Neighbor, reasonNotModeled, session)
+		}
+		if slices.Contains(words, "as") {
+			takeUnreadValue(src, node, &session.RemoteAS, reasonRemoteAS, session)
+		}
 		return
 	}
-	takeValue(&session.Neighbor, ModelValue{Value: tokens[1].Text, Origin: OriginLocal, Span: tokens[1].Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeEffectiveValue(&session.Neighbor, ModelValue{Value: tokens[1].Text, Origin: OriginLocal, Span: tokens[1].Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 
 	at := slices.Index(words, "as")
 	if at < 0 || at+1 >= len(words) {
@@ -141,7 +147,7 @@ func projectNeighbor(src string, node *birdcfg.Node, session *BGPSession) {
 		remote.Origin = OriginUnsupported
 		remote.Reason = reasonRemoteAS
 	}
-	takeValue(&session.RemoteAS, remote, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeEffectiveValue(&session.RemoteAS, remote, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 	if at != 2 || len(words) != at+2 {
 		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNeighborExtra))
 	}
@@ -156,9 +162,10 @@ func projectSourceAddress(src string, node *birdcfg.Node, session *BGPSession) {
 	words := tokenTexts(tokens)
 	if len(words) != 3 || words[1] != "address" {
 		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
+		takeUnreadValue(src, node, &session.SourceAddress, reasonNotModeled, session)
 		return
 	}
-	takeValue(&session.SourceAddress, ModelValue{Value: tokens[2].Text, Origin: OriginLocal, Span: tokens[2].Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeEffectiveValue(&session.SourceAddress, ModelValue{Value: tokens[2].Text, Origin: OriginLocal, Span: tokens[2].Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
 func projectLocal(src string, node *birdcfg.Node, session *BGPSession) {
@@ -226,69 +233,117 @@ func projectLocalWord(src string, node *birdcfg.Node, token birdcfg.Token, sessi
 	case token.Text == "port":
 		return reasonLocalPort
 	case token.Kind == birdcfg.TokenIPv4 || token.Kind == birdcfg.TokenIPv6:
-		takeValue(&session.SourceAddress, ModelValue{Value: token.Text, Origin: OriginLocal, Span: token.Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+		takeEffectiveValue(&session.SourceAddress, ModelValue{Value: token.Text, Origin: OriginLocal, Span: token.Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 		return ""
 	}
 	return reasonNotModeled
 }
 
 func projectInterface(src string, node *birdcfg.Node, session *BGPSession) {
-	takeSessionArgument(src, node, &session.Interface, &session.Unsupported)
+	// "interface range" sets the pattern of a dynamic peer, not this field.
+	if words := statementWords(node); len(words) > 1 && words[1] == "range" {
+		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
+		return
+	}
+	takeSessionArgument(src, node, &session.Interface, session)
 }
 
 func projectDescription(src string, node *birdcfg.Node, session *BGPSession) {
-	takeSessionArgument(src, node, &session.Description, &session.Unsupported)
+	takeSessionArgument(src, node, &session.Description, session)
 }
 
 func projectPassword(src string, node *birdcfg.Node, session *BGPSession) {
-	takeSessionArgument(src, node, &session.Password, &session.Unsupported)
+	takeSessionArgument(src, node, &session.Password, session)
 }
 
 // takeSessionArgument projects an option of the form "key value".
-func takeSessionArgument(src string, node *birdcfg.Node, target *ModelValue, unsupported *[]UnsupportedConstruct) {
+func takeSessionArgument(src string, node *birdcfg.Node, target *ModelValue, session *BGPSession) {
 	tokens := statementTokens(node)
 	if len(tokens) != 2 {
-		*unsupported = append(*unsupported, unsupportedOption(src, node, reasonNotModeled))
+		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
+		takeUnreadValue(src, node, target, reasonNotModeled, session)
 		return
 	}
-	takeValue(target, ModelValue{Value: tokens[1].Text, Origin: OriginLocal, Span: tokens[1].Span}, unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeEffectiveValue(target, ModelValue{Value: tokens[1].Text, Origin: OriginLocal, Span: tokens[1].Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+}
+
+// takeUnreadValue claims the field for a statement birdy cannot read, so no
+// template value shows in its place.
+func takeUnreadValue(src string, node *birdcfg.Node, target *ModelValue, reason string, session *BGPSession) {
+	value := ModelValue{Origin: OriginUnsupported, Reason: reason, Span: node.Span}
+	takeEffectiveValue(target, value, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
 func projectPassive(src string, node *birdcfg.Node, session *BGPSession) {
-	takeSessionSwitch(src, node, &session.Passive, &session.Unsupported)
+	takeSessionSwitch(src, node, []string{"passive"}, &session.Passive, session)
 }
 
 func projectBFD(src string, node *birdcfg.Node, session *BGPSession) {
-	takeSessionSwitch(src, node, &session.BFD, &session.Unsupported)
+	takeSessionSwitch(src, node, []string{"bfd"}, &session.BFD, session)
 }
 
-// takeSessionSwitch projects a statement that stands alone, e.g. "passive;".
-func takeSessionSwitch(src string, node *birdcfg.Node, target *ModelValue, unsupported *[]UnsupportedConstruct) {
-	if len(statementTokens(node)) != 1 || isBlock(src, node) {
+// takeSessionSwitch projects a BGP switch: Value is empty for on and "off" for
+// off. Only the bare statement is one birdy rewrites.
+func takeSessionSwitch(src string, node *birdcfg.Node, key []string, target *ModelValue, session *BGPSession) {
+	bare := len(statementTokens(node)) == len(key) && !isBlock(src, node)
+	value := ModelValue{Origin: OriginLocal, Span: node.Span}
+	if !bare {
 		reason := reasonNotModeled
 		if headKey(node) == "bfd" {
 			reason = reasonBFDBlock
 		}
-		*unsupported = append(*unsupported, unsupportedOption(src, node, reason))
-		return
+		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reason))
+		value = valuedSessionSwitch(src, node, key)
 	}
-	takeValue(target, ModelValue{Origin: OriginLocal, Span: node.Span}, unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeEffectiveValue(target, value, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+}
+
+func valuedSessionSwitch(src string, node *birdcfg.Node, key []string) ModelValue {
+	value := ModelValue{Origin: OriginLocal, Span: node.Span}
+	// A bfd block and "bfd graceful" both enable BFD.
+	if key[0] == "bfd" && (isBlock(src, node) || slices.Equal(statementWords(node), []string{"bfd", "graceful"})) {
+		return value
+	}
+	switch word, ok := booleanSwitchValue(src, node, key); {
+	case !ok:
+		value.Origin, value.Reason = OriginUnsupported, reasonSwitchForm
+	case word == "off":
+		value.Value = word
+	}
+	return value
+}
+
+// BIRD stores "direct" and "multihop" in one hop count field.
+func projectDirect(src string, node *birdcfg.Node, session *BGPSession) {
+	session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
+	takeUnreadValue(src, node, &session.Multihop, ReasonDirectSession, session)
 }
 
 func projectMultihop(src string, node *birdcfg.Node, session *BGPSession) {
 	tokens := statementTokens(node)
 	if len(tokens) != 2 || tokens[1].Kind != birdcfg.TokenNumber {
 		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
+		takeUnreadValue(src, node, &session.Multihop, reasonNotModeled, session)
 		return
 	}
-	takeValue(&session.Multihop, ModelValue{Value: tokens[1].Text, Origin: OriginLocal, Span: tokens[1].Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeEffectiveValue(&session.Multihop, ModelValue{Value: tokens[1].Text, Origin: OriginLocal, Span: tokens[1].Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
 func projectGracefulRestart(src string, node *birdcfg.Node, session *BGPSession) {
+	// "graceful restart time" is a separate BIRD setting.
+	if wordsStartWith(statementWords(node), []string{"graceful", "restart", "time"}) {
+		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
+		return
+	}
 	projectSessionSwitch(src, node, []string{"graceful", "restart"}, &session.GracefulRestart, session)
 }
 
 func projectRequireRoles(src string, node *birdcfg.Node, session *BGPSession) {
+	// "require as4" and its siblings are other settings.
+	if !wordsStartWith(statementWords(node), []string{"require", "roles"}) {
+		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
+		return
+	}
 	projectSessionSwitch(src, node, []string{"require", "roles"}, &session.RequireRoles, session)
 }
 
@@ -319,7 +374,7 @@ func projectLocalRole(src string, node *birdcfg.Node, session *BGPSession) {
 	} else {
 		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonRoleForm))
 	}
-	takeValue(&session.Role, value, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeEffectiveValue(&session.Role, value, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
 // The bare key is BIRD's own spelling of on, so it reads as that value instead of being
@@ -328,10 +383,10 @@ func projectSessionSwitch(src string, node *birdcfg.Node, key []string, target *
 	value, ok := SessionSwitchValue(src, node, key)
 	if !ok {
 		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonSwitchForm))
-		takeValue(target, ModelValue{Origin: OriginUnsupported, Reason: reasonSwitchForm}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+		takeEffectiveValue(target, ModelValue{Origin: OriginUnsupported, Reason: reasonSwitchForm}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 		return
 	}
-	takeValue(target, ModelValue{Value: value, Origin: OriginLocal, Span: node.Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeEffectiveValue(target, ModelValue{Value: value, Origin: OriginLocal, Span: node.Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
 // The bare key means on; its other true and false spellings fold into the two words
@@ -365,27 +420,23 @@ func projectSessionTime(src string, node *birdcfg.Node, key []string, target *Mo
 	} else {
 		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonTimeForm))
 	}
-	takeValue(target, value, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeEffectiveValue(target, value, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
 func projectTTLSecurity(src string, node *birdcfg.Node, session *BGPSession) {
-	tokens := statementTokens(node)
-	words := tokenTexts(tokens)
-	if len(words) < 2 || words[1] != "security" {
+	if !wordsStartWith(statementWords(node), []string{"ttl", "security"}) {
 		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
 		return
 	}
-	takeValue(&session.GTSM, argumentValue(src, tokens, 2), &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeSessionSwitch(src, node, []string{"ttl", "security"}, &session.GTSM, session)
 }
 
 func projectRRClient(src string, node *birdcfg.Node, session *BGPSession) {
-	tokens := statementTokens(node)
-	words := tokenTexts(tokens)
-	if len(words) != 2 || words[1] != "client" || isBlock(src, node) {
+	if !wordsStartWith(statementWords(node), []string{"rr", "client"}) {
 		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
 		return
 	}
-	takeValue(&session.RRClient, ModelValue{Origin: OriginLocal, Span: node.Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeSessionSwitch(src, node, []string{"rr", "client"}, &session.RRClient, session)
 }
 
 // hidePolicies applies a session-level include to every channel the session lists.

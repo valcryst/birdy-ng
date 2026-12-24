@@ -59,7 +59,11 @@ func parseHopCount(text string) (int64, bool) {
 // projects no number; a staged value must not suggest otherwise.
 func adaptivePeerMultihopValue(v *adaptivePeerFormView, value configmap.ModelValue, staged *int64, unsupported []configmap.UnsupportedConstruct) bool {
 	if construct, found := adaptiveUnsupportedMultihop(unsupported, value.Origin == configmap.OriginLocal); found {
-		v.MultihopOrigin = adaptiveMultihopRefusal(construct)
+		v.MultihopOrigin = adaptiveMultihopRefusal(construct, value)
+		return false
+	}
+	if value.Origin == configmap.OriginUnsupported {
+		v.MultihopOrigin = "The hop count is unknown: " + value.Reason
 		return false
 	}
 	if staged != nil {
@@ -70,6 +74,10 @@ func adaptivePeerMultihopValue(v *adaptivePeerFormView, value configmap.ModelVal
 	switch value.Origin {
 	case configmap.OriginLocal:
 		v.Multihop = value.Value
+		v.MultihopWhere = value.Span.String()
+	case configmap.OriginIncluded:
+		v.Multihop = value.Value
+		v.MultihopOrigin = adaptiveIncludedNote
 		v.MultihopWhere = value.Span.String()
 	case configmap.OriginInherited:
 		v.Multihop = value.Value
@@ -108,14 +116,18 @@ func adaptiveNewPeerMultihop(v *adaptivePeerNewView) *int64 {
 			"), so birdy cannot tell what a hop count here would override."
 		return nil
 	}
-	if construct, found := adaptiveUnsupportedMultihop(template.Unsupported, false); found {
-		v.Errs["multihop"] = adaptiveMultihopRefusal(construct)
-		return nil
-	}
 	// BIRD accepts an include inside the block, and the included file may state direct
 	// or multihop after the statements birdy read.
 	if slices.ContainsFunc(template.Unsupported, isIncludeConstruct) {
 		v.Errs["multihop"] = "The template includes another file, which may state direct or multihop, so birdy cannot tell what a hop count here would override."
+		return nil
+	}
+	if construct, found := adaptiveUnsupportedMultihop(template.Unsupported, false); found {
+		v.Errs["multihop"] = adaptiveMultihopRefusal(construct, template.Multihop)
+		return nil
+	}
+	if template.Multihop.Origin == configmap.OriginUnsupported {
+		v.Errs["multihop"] = "The template's hop count is unknown: " + template.Multihop.Reason
 		return nil
 	}
 	value, problem := adaptiveMultihopOverride(template.Multihop.Value, v.Multihop)
@@ -141,11 +153,15 @@ func isIncludeConstruct(construct configmap.UnsupportedConstruct) bool {
 	return construct.Keyword == "include"
 }
 
-func adaptiveMultihopRefusal(construct configmap.UnsupportedConstruct) string {
-	if construct.Keyword == "direct" {
+func adaptiveMultihopRefusal(construct configmap.UnsupportedConstruct, value configmap.ModelValue) string {
+	if value.Reason == configmap.ReasonDirectSession {
 		return "The session is direct; birdy does not rewrite that statement, so the hop count stays read-only."
 	}
-	return "The multihop statement is one birdy cannot rewrite: " + construct.Reason
+	reason := construct.Reason
+	if value.Origin == configmap.OriginUnsupported {
+		reason = value.Reason
+	}
+	return "The multihop statement is one birdy cannot rewrite: " + reason
 }
 
 // BIRD folds direct and multihop into one hop count field. A template's statement

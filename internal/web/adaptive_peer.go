@@ -398,6 +398,8 @@ func (s *Server) adaptivePeerWithStagedTemplate(source adaptiveConfig, pending c
 	return peer
 }
 
+const adaptiveIncludedNote = "Comes from an included file."
+
 // adaptivePeerNeighborValue fills the form's edit field from the peer's neighbor
 // statement and names where the shown address comes from. It reports whether the
 // address is the peer's own statement, which is the only one a draft can rewrite.
@@ -407,6 +409,9 @@ func adaptivePeerNeighborValue(v *adaptivePeerFormView, value configmap.ModelVal
 		v.Neighbor = value.Value
 		v.NeighborWhere = value.Span.String()
 		return true
+	case configmap.OriginIncluded:
+		v.NeighborOrigin = adaptiveIncludedNote
+		v.NeighborWhere = value.Span.String()
 	case configmap.OriginInherited:
 		v.NeighborOrigin = "Comes from template " + value.InheritedFrom + "."
 		v.NeighborWhere = value.Span.String()
@@ -424,6 +429,8 @@ func adaptivePeerPasswordOrigin(peer configmap.BGPSession) (note, where string) 
 	switch peer.Password.Origin {
 	case configmap.OriginLocal:
 		return "", peer.Password.Span.String()
+	case configmap.OriginIncluded:
+		return adaptiveIncludedNote, peer.Password.Span.String()
 	case configmap.OriginInherited:
 		return "Comes from template " + peer.Password.InheritedFrom + ".", peer.Password.Span.String()
 	}
@@ -600,7 +607,7 @@ func adaptiveConfigHref(name string) string {
 // A value the model could not read is not shown: the token behind it is no address.
 func adaptiveNeighborValue(peer configmap.BGPSession) (address, note string) {
 	switch peer.Neighbor.Origin {
-	case configmap.OriginLocal, configmap.OriginInherited:
+	case configmap.OriginLocal, configmap.OriginInherited, configmap.OriginIncluded:
 		return peer.Neighbor.Value, ""
 	case configmap.OriginUnsupported:
 		return "", peer.Neighbor.Reason
@@ -614,7 +621,7 @@ func adaptiveNeighborValue(peer configmap.BGPSession) (address, note string) {
 // token "(" behind, which is no AS.
 func adaptiveRemoteASLabel(peer configmap.BGPSession) (label, note string) {
 	switch peer.RemoteAS.Origin {
-	case configmap.OriginLocal, configmap.OriginInherited:
+	case configmap.OriginLocal, configmap.OriginInherited, configmap.OriginIncluded:
 		if birdc.SymbolName(peer.RemoteAS.Value) {
 			return peer.RemoteAS.Value, ""
 		}

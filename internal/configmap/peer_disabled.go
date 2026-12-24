@@ -23,7 +23,7 @@ func AdaptiveDisabledPeerNames(parsed *birdcfg.ParsedConfig) map[string]bool {
 
 func peerDisabledInEffect(peer BGPSession) bool {
 	switch peer.Disabled.Origin {
-	case OriginLocal:
+	case OriginLocal, OriginIncluded:
 		return peer.Disabled.Value == "on"
 	case OriginInherited:
 		return peer.InheritanceProblem == "" && peer.Disabled.Value == "on"
@@ -32,7 +32,7 @@ func peerDisabledInEffect(peer BGPSession) bool {
 }
 
 func projectDisabled(src string, node *birdcfg.Node, session *BGPSession) {
-	word, ok := disabledSwitchValue(src, node)
+	word, ok := booleanSwitchValue(src, node, []string{"disabled"})
 	value := ModelValue{Origin: OriginUnsupported, Reason: reasonSwitchForm, Span: node.Span}
 	if ok {
 		value = ModelValue{Value: word, Origin: OriginLocal, Span: node.Span}
@@ -47,21 +47,21 @@ func projectDisabled(src string, node *birdcfg.Node, session *BGPSession) {
 	session.Disabled = value
 }
 
-// disabledSwitchValue folds BIRD's boolean spellings and plain numbers into on
+// booleanSwitchValue folds BIRD's boolean spellings and plain numbers into on
 // or off; an arbitrary expression stays unknown because evaluating it needs the
 // config's symbol table.
-func disabledSwitchValue(src string, node *birdcfg.Node) (string, bool) {
-	if value, ok := SessionSwitchValue(src, node, []string{"disabled"}); ok {
+func booleanSwitchValue(src string, node *birdcfg.Node, key []string) (string, bool) {
+	if value, ok := SessionSwitchValue(src, node, key); ok {
 		return value, true
 	}
 	if isBlock(src, node) {
 		return "", false
 	}
 	tokens := statementTokens(node)
-	if len(tokens) != 2 || tokens[1].Kind != birdcfg.TokenNumber {
+	if len(tokens) != len(key)+1 || tokens[len(key)].Kind != birdcfg.TokenNumber {
 		return "", false
 	}
-	text, base := tokens[1].Text, 10
+	text, base := tokens[len(key)].Text, 10
 	if strings.HasPrefix(text, "0x") || strings.HasPrefix(text, "0X") {
 		text, base = text[2:], 16
 	}

@@ -15,6 +15,10 @@ func adaptivePeerLocalASValue(v *adaptivePeerFormView, peer configmap.BGPSession
 	case configmap.OriginLocal:
 		v.LocalAS = value.Value
 		v.LocalASWhere = value.Span.String()
+	case configmap.OriginIncluded:
+		v.LocalAS = value.Value
+		v.LocalASOrigin = adaptiveIncludedNote
+		v.LocalASWhere = value.Span.String()
 	case configmap.OriginInherited:
 		v.LocalAS = value.Value
 		v.LocalASOrigin = "Comes from template " + value.InheritedFrom + "."

@@ -124,3 +124,14 @@ func takeValue(dst *ModelValue, value ModelValue, duplicates *[]UnsupportedConst
 	}
 	*dst = value
 }
+
+// takeEffectiveValue reports a setting stated twice as unknown: BIRD keeps the
+// last statement, which the first value would misrepresent.
+func takeEffectiveValue(dst *ModelValue, value ModelValue, duplicates *[]UnsupportedConstruct, entry UnsupportedConstruct) {
+	if dst.Origin != 0 {
+		*dst = ModelValue{Origin: OriginUnsupported, Reason: reasonDuplicateOption, Span: value.Span}
+		*duplicates = append(*duplicates, entry)
+		return
+	}
+	*dst = value
+}

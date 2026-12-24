@@ -12,10 +12,7 @@ func parseChannel(src string, node *birdcfg.Node) (Channel, bool) {
 		return Channel{}, false
 	}
 	channel := Channel{Family: words[0], Span: node.Span}
-	for _, child := range node.Body {
-		channel.notePolicy(src, child)
-		projectChannelOption(src, child, &channel)
-	}
+	projectChannelBody(src, node.Body, &channel)
 	return channel, true
 }
 
@@ -48,7 +45,7 @@ func projectChannelTable(src string, node *birdcfg.Node, channel *Channel) {
 	table := argumentValue(src, statementTokens(node), 1)
 	table.Origin = OriginUnsupported
 	table.Reason = reasonChannelTable
-	takeValue(&channel.Table, table, &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeEffectiveValue(&channel.Table, table, &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
 func projectImport(src string, node *birdcfg.Node, channel *Channel) {
@@ -75,14 +72,17 @@ func projectImport(src string, node *birdcfg.Node, channel *Channel) {
 // projectChannelLimitOption reads a number or "off" with one of four actions. Another
 // tail stays as written, because birdy cannot say what limit BIRD would then apply.
 func projectChannelLimitOption(src string, node *birdcfg.Node, channel *Channel, direction string) {
-	target := &channel.ImportLimit
+	takeLimit(channel.limitRef(direction), ChannelLimitValue(src, node), &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+}
+
+func (c *Channel) limitRef(direction string) *ChannelLimit {
 	switch direction {
 	case "receive":
-		target = &channel.ReceiveLimit
+		return &c.ReceiveLimit
 	case "export":
-		target = &channel.ExportLimit
+		return &c.ExportLimit
 	}
-	takeLimit(target, ChannelLimitValue(src, node), &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	return &c.ImportLimit
 }
 
 // ChannelLimitValue keeps a symbol, a missing value, an unknown action or a tail beside
@@ -114,11 +114,13 @@ func ChannelLimitValue(src string, node *birdcfg.Node) ChannelLimit {
 	return value
 }
 
-// takeLimit reports a duplicate instead of silently replacing the value the AST still
-// carries.
+// takeLimit reports a duplicate as unknown. The unknown value takes the later position,
+// so only an include read after the last restatement can replace it.
 func takeLimit(dst *ChannelLimit, value ChannelLimit, duplicates *[]UnsupportedConstruct, entry UnsupportedConstruct) {
 	if dst.Value.Origin != 0 {
+		dst.Value.Value = ""
 		dst.Value.Origin, dst.Value.Reason = OriginUnsupported, reasonDuplicateOption
+		dst.Value.Span = value.Value.Span
 		dst.Action = ModelValue{}
 		*duplicates = append(*duplicates, entry)
 		return
@@ -171,7 +173,7 @@ func projectNextHop(src string, node *birdcfg.Node, channel *Channel) {
 			value.Origin, value.Reason = OriginUnsupported, reasonOptionShape
 		}
 	}
-	takeValue(&channel.NextHop, value, &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+	takeEffectiveValue(&channel.NextHop, value, &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
 const (
@@ -193,10 +195,11 @@ func nextHopSelfWord(word string) (string, bool) {
 	return "", false
 }
 
+// takeFilter keeps the last statement, the one BIRD applies, so an include read between
+// two restatements cannot pass for the effective filter.
 func takeFilter(dst *ChannelFilter, value ChannelFilter, duplicates *[]UnsupportedConstruct, entry UnsupportedConstruct) {
 	if dst.Mode != FilterUnset {
 		*duplicates = append(*duplicates, entry)
-		return
 	}
 	*dst = value
 }

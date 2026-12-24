@@ -98,12 +98,12 @@ func (c *channelEdit) commit(present bool) {
 }
 
 func (p *peerUpdate) removeChannel(channel channelEdit) {
-	if p.inheritsChannel(channel.family) {
-		p.builder.block(p.object, "channel "+channel.family, "remove the channel from its template to disable it", p.ref.node.Span)
-		return
-	}
 	stated := func(node *birdcfg.Node) bool { return isChannelStatement(node, channel.family) }
 	if p.refuseAnyInclude("channel "+channel.family, stated) {
+		return
+	}
+	if p.inheritsChannel(channel.family) {
+		p.builder.block(p.object, "channel "+channel.family, "remove the channel from its template to disable it", p.ref.node.Span)
 		return
 	}
 	if channel.hasBlock {

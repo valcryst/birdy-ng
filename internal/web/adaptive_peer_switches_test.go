@@ -33,7 +33,7 @@ func TestAdaptivePeerSwitchesEditStagesOnlyWhatMovedAndKeepsInheritance(t *testi
 		{name: "valued statement stays read-only", conf: switchPeerConf("", "  passive off;\n"),
 			checkbox: `name="passive" value="1" disabled>`, post: ""},
 		{name: "bfd block stays read-only", conf: switchPeerConf("", "  bfd { interval 300 ms; };\n"),
-			checkbox: `name="bfd" value="1" disabled>`, post: ""},
+			checkbox: `name="bfd" value="1" checked disabled>`, post: ""},
 		{name: "valued template statement stays read-only", conf: switchPeerConf("  ttl security off;\n", ""),
 			checkbox: `name="gtsm" value="1" disabled>`, post: ""},
 		{name: "include may set the switch", conf: switchPeerConf("  include \"extra.inc\";\n", ""),

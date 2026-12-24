@@ -17,6 +17,10 @@ func adaptivePeerRemoteASValue(v *adaptivePeerFormView, value configmap.ModelVal
 	case value.Origin == configmap.OriginUnsupported:
 		v.RemoteASOrigin = "The remote AS is one birdy cannot rewrite: " + value.Reason
 		return false
+	case value.Origin == configmap.OriginIncluded:
+		v.RemoteASOrigin = adaptiveIncludedNote
+		v.RemoteASWhere = value.Span.String()
+		return false
 	case value.Origin == configmap.OriginInherited:
 		v.RemoteASOrigin = "Comes from template " + value.InheritedFrom + "."
 		v.RemoteASWhere = value.Span.String()

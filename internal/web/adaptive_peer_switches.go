@@ -37,6 +37,7 @@ type adaptivePeerSwitch struct {
 	Input    string
 	Label    string
 	On       bool
+	Unknown  bool
 	Editable bool
 	Origin   string
 	Where    string
@@ -51,12 +52,15 @@ func adaptivePeerSwitchFields(peer configmap.BGPSession, staged configmap.PeerDr
 	for _, spec := range adaptiveSwitchSpecs {
 		value := spec.model(peer)
 		field := adaptivePeerSwitch{Input: spec.input, Label: spec.label, spec: spec,
-			On: value.Origin != 0 && value.Value == ""}
+			Unknown: value.Origin == configmap.OriginUnsupported}
+		field.On = value.Origin != 0 && !field.Unknown && value.Value == ""
 		refusal := adaptiveSwitchRefusal(peer, spec)
 		inherited, templateStates := adaptiveInheritedSwitch(peer, spec.kind)
 		switch {
 		case refusal != "":
 			field.Origin = refusal
+		case field.Unknown:
+			field.Origin = "The effective value is unknown: " + value.Reason
 		case value.Origin == configmap.OriginInherited:
 			field.Origin = "Comes from template " + value.InheritedFrom + "; change it there."
 			field.Where = value.Span.String()

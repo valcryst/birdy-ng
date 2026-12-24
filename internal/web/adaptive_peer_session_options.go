@@ -145,6 +145,10 @@ func adaptivePeerSessionFormOf(peer configmap.BGPSession, staged configmap.PeerD
 		case configmap.OriginLocal:
 			form.Values[option.Input] = value.Value
 			form.Editable[option.Input] = canSave
+		case configmap.OriginIncluded:
+			form.Values[option.Input] = value.Value
+			form.Notes[option.Input] = adaptiveIncludedNote
+			form.Editable[option.Input] = canSave
 		case configmap.OriginInherited:
 			form.Values[option.Input] = value.Value
 			form.Notes[option.Input] = "Comes from template " + value.InheritedFrom + "."
