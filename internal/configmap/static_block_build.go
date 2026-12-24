@@ -115,7 +115,7 @@ func staticRouteProbeProblem(prefix, clause, family string) string {
 	if problem := staticClauseHeadProblem(clause); problem != "" {
 		return problem
 	}
-	text := "protocol static __block_probe {\n  " + family + ";\n  route " + prefix + " " + clause + ";\n}\n"
+	text := "protocol static __block_probe {\n  " + family + ";\n  route " + prefix + " " + clause + staticRouteTerminator(clause) + "\n}\n"
 	file, diagnostics := birdcfg.ParseFile("static block route probe", text)
 	if len(diagnostics) != 0 {
 		return reasonStaticBlockRouteSyntax
@@ -170,7 +170,23 @@ func renderNewStaticBlock(name, family, table, igpTable, checkLink string, route
 }
 
 func renderStaticRoute(route StaticBlockRoute) string {
-	return "route " + route.Prefix + " " + route.Clause + ";"
+	return "route " + route.Prefix + " " + route.Clause + staticRouteTerminator(route.Clause)
+}
+
+// A clause may end in a line comment, which would swallow a semicolon on the
+// same line.
+func staticRouteTerminator(clause string) string {
+	tokens, _ := birdcfg.LexConfigText("static route end", clause+";")
+	for i := len(tokens) - 1; i >= 0; i-- {
+		if tokens[i].Kind == birdcfg.TokenEOF {
+			continue
+		}
+		if tokens[i].Text == ";" {
+			return ";"
+		}
+		break
+	}
+	return "\n;"
 }
 
 func readStaticBlockSource(source string) (*birdcfg.File, *birdcfg.Node, StaticBlock, string) {
@@ -603,7 +619,11 @@ func (e *staticBlockEdit) changeRoute(old staticRouteNode, next StaticBlockRoute
 		e.addEdit(old.prefixToken.Span, next.Prefix)
 	}
 	if old.route.Clause != next.Clause {
-		e.addEdit(editSpan(e.file.Source.Path, old.clauseStart, old.clauseEnd), next.Clause)
+		clause := next.Clause
+		if end := staticRouteTerminator(clause); end != ";" {
+			clause += strings.TrimSuffix(end, ";")
+		}
+		e.addEdit(editSpan(e.file.Source.Path, old.clauseStart, old.clauseEnd), clause)
 	}
 	return nil
 }

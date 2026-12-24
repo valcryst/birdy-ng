@@ -115,6 +115,19 @@
 						</div>
 					</div>
 
+					{{if .Block.Routes}}
+					<details class="card collapse-card" data-static-source-routes{{if .Block.ReadOnly}} open{{end}}>
+						<summary class="card-header"><span class="card-title">Route clauses in source (read-only)</span></summary>
+						<div class="card-body">
+							<div class="hint">BIRD source text, including path and community attributes. birdy does not interpret attribute statements.</div>
+							{{range .Block.Routes}}
+							<div><span class="mono">{{.Prefix}}</span> <span class="text-muted">{{$.RouteOrigin .Line}}</span></div>
+							<pre class="code-block">{{.Clause}}</pre>
+							{{end}}
+						</div>
+					</details>
+					{{end}}
+
 					<div class="form-actions">
 						{{if .CanSave}}<button type="submit" class="btn {{if .IsNew}}btn-success{{else}}btn-primary{{end}}" data-static-save>{{if .IsNew}}Stage new protocol{{else}}Stage changes{{end}}</button>{{end}}
 						<a class="btn" href="/library/static-routes">{{if .CanSave}}Cancel{{else}}Back to static routes{{end}}</a>

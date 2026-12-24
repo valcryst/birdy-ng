@@ -40,7 +40,9 @@ func staticRouteFieldsFor(route configmap.StaticBlockRoute) staticRouteFields {
 			return fields
 		}
 	case "recursive":
-		return fields
+		if fitsStaticTargetInput(value) {
+			return fields
+		}
 	case "blackhole", "unreachable", "prohibit":
 		if value == "" {
 			return fields
@@ -48,6 +50,18 @@ func staticRouteFieldsFor(route configmap.StaticBlockRoute) staticRouteFields {
 	}
 	fields.Kind, fields.Value = "custom", route.Clause
 	return fields
+}
+
+// A text input drops line breaks on submit, and an attribute block or comment
+// flattened that way no longer means the same.
+func fitsStaticTargetInput(value string) bool {
+	if strings.ContainsAny(value, "\r\n") {
+		return false
+	}
+	tokens, diagnostics := birdcfg.LexConfigText("static route target", value)
+	return len(diagnostics) == 0 && !slices.ContainsFunc(tokens, func(token birdcfg.Token) bool {
+		return token.HasComment() || token.Kind == birdcfg.TokenPunctuation && token.Text == "{"
+	})
 }
 
 func staticHopFieldsFor(clause string) []staticHopFields {
@@ -77,6 +91,9 @@ func staticHopFieldsFor(clause string) []staticHopFields {
 		}
 		if start != 0 {
 			target := strings.TrimSpace(clause[start:token.Span.Start.Offset])
+			if !fitsStaticTargetInput(target) {
+				return nil
+			}
 			hops = append(hops, staticHopFields{Target: target})
 		}
 		if token.Kind == birdcfg.TokenEOF {
@@ -210,12 +227,25 @@ func (v *staticBlockBuilder) setFields(block configmap.StaticBlock) {
 }
 
 func (v staticBlockBuilder) FileLabel() string {
+	return v.fileLabel(v.File)
+}
+
+func (v staticBlockBuilder) fileLabel(path string) string {
 	for _, file := range v.Files {
-		if file.Path == v.File {
+		if file.Path == path {
 			return file.Label
 		}
 	}
-	return v.File
+	return path
+}
+
+// RouteOrigin names where a route clause was read from. A pending edit has no
+// config file lines yet, so its lines count from the start of the block.
+func (v staticBlockBuilder) RouteOrigin(line int) string {
+	if v.Block.pendingCode != "" {
+		return fmt.Sprintf("Pending draft, block line %d", line)
+	}
+	return fmt.Sprintf("%s, line %d", v.fileLabel(v.Block.File), line)
 }
 
 func (s *Server) handleAdaptiveStaticRouteForm(w http.ResponseWriter, r *http.Request) {
