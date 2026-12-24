@@ -1,7 +1,9 @@
 package web
 
 import (
+	"cmp"
 	"net/url"
+	"slices"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
 	"github.com/valcryst/birdy-ng/internal/configmap"
@@ -66,40 +68,64 @@ func adaptiveFunctionRows(parsed *birdcfg.ParsedConfig, pending configmap.Draft)
 	return rows
 }
 
+// Callers follow include sites, because a call in a fragment belongs to every
+// block that splices the fragment in.
 func adaptiveFunctionCallers(parsed *birdcfg.ParsedConfig, declared map[string]int) map[string][]adaptiveFunctionUse {
-	users := make(map[string][]adaptiveFunctionUse)
-	seen := make(map[string]bool)
+	scan := adaptiveCallerScan{
+		declared: declared,
+		tokens:   make(map[string][]birdcfg.Token),
+		users:    make(map[string][]adaptiveFunctionUse),
+	}
+	if parsed.Root == nil {
+		return scan.users
+	}
 	for _, file := range parsed.Files {
-		if file.Source == nil || seen[file.Source.Path] {
-			continue
-		}
-		seen[file.Source.Path] = true
 		tokens, diags := birdcfg.LexConfigText(file.Source.Path, file.Source.Text)
-		if len(diags) != 0 {
-			continue
-		}
-		for at := 0; at+1 < len(tokens); at++ {
-			name := tokens[at].Text
-			if declared[name] == 0 || !configmap.FunctionCallAt(tokens, at) {
-				continue
-			}
-			node := adaptiveNodeAt(file, tokens[at].Span.Start.Offset)
-			if node == nil || adaptiveDeclares(node, tokens[at]) {
-				continue
-			}
-			users[name] = appendFunctionUse(users[name], adaptiveFunctionUserOf(node))
+		if len(diags) == 0 {
+			scan.tokens[file.Source.Path] = tokens
 		}
 	}
-	return users
+	for _, owner := range birdcfg.SplicedStatements(parsed.Root.Nodes) {
+		scan.statement(owner, owner, make(map[*birdcfg.File]bool))
+	}
+	return scan.users
 }
 
-func adaptiveNodeAt(file *birdcfg.File, offset int) *birdcfg.Node {
-	for _, node := range file.Nodes {
-		if node.Span.Start.Offset <= offset && offset < node.Span.End.Offset {
-			return node
+type adaptiveCallerScan struct {
+	declared map[string]int
+	tokens   map[string][]birdcfg.Token
+	users    map[string][]adaptiveFunctionUse
+}
+
+// walked is per owner: a shared fragment counts for each owner, but is read once
+// for each, which keeps repeated includes from multiplying the work.
+func (s *adaptiveCallerScan) statement(owner, node *birdcfg.Node, walked map[*birdcfg.File]bool) {
+	tokens := s.tokens[node.Span.File]
+	at, _ := slices.BinarySearchFunc(tokens, node.Span.Start.Offset, func(token birdcfg.Token, offset int) int {
+		return cmp.Compare(token.Span.Start.Offset, offset)
+	})
+	for ; at < len(tokens) && tokens[at].Span.Start.Offset < node.Span.End.Offset; at++ {
+		name := tokens[at].Text
+		if s.declared[name] != 0 && configmap.FunctionCallAt(tokens, at) && !adaptiveDeclares(node, tokens[at]) {
+			s.users[name] = appendFunctionUse(s.users[name], adaptiveFunctionUserOf(owner))
 		}
 	}
-	return nil
+	s.fragments(owner, node, walked)
+}
+
+func (s *adaptiveCallerScan) fragments(owner, node *birdcfg.Node, walked map[*birdcfg.File]bool) {
+	for _, file := range node.Include {
+		if walked[file] {
+			continue
+		}
+		walked[file] = true
+		for _, spliced := range file.Nodes {
+			s.statement(owner, spliced, walked)
+		}
+	}
+	for _, child := range slices.Concat(node.Body, node.Else) {
+		s.fragments(owner, child, walked)
+	}
 }
 
 func adaptiveDeclares(node *birdcfg.Node, name birdcfg.Token) bool {

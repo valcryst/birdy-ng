@@ -5,9 +5,12 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
@@ -333,5 +336,46 @@ func TestAdaptiveFunctionsTabShowsPendingChangesAndAmendsAPendingCreate(t *testi
 	if len(created) != 1 || created[0].Kind != configmap.ChangeCreate || *created[0].Body != "  return a + 1;" ||
 		*created[0].Signature != "(int a) -> int" || created[0].File != peerFile(env) {
 		t.Errorf("staged fresh = %+v, want one create with the new body and the original signature and file", created)
+	}
+}
+
+func TestAdaptiveFunctionCallersFollowIncludeSites(t *testing.T) {
+	root := t.TempDir()
+	writeAdaptiveFile(t, filepath.Join(root, "bird.conf"), `function is_documentation() -> bool {
+  return net ~ [ 192.0.2.0/24+ ];
+}
+filter import_first {
+  include "shared.inc";
+  accept;
+}
+filter import_second {
+  if true then {
+    include "shared.inc";
+  }
+  reject;
+}
+function wrapped_check() -> bool {
+  include "shared.inc";
+  return false;
+}
+`)
+	writeAdaptiveFile(t, filepath.Join(root, "shared.inc"), `include "nested.inc";
+`)
+	writeAdaptiveFile(t, filepath.Join(root, "nested.inc"), `if is_documentation() then print "documentation";
+`)
+	parsed := birdcfg.ParseConfigTree(root, "bird.conf")
+	if len(parsed.Diagnostics) != 0 {
+		t.Fatalf("diagnostics: %v", parsed.Diagnostics)
+	}
+
+	rows := adaptiveFunctionRows(parsed, configmap.Draft{})
+
+	want := []adaptiveFunctionUse{
+		{Label: "filter import_first", Href: "/policies/import_first/edit"},
+		{Label: "filter import_second", Href: "/policies/import_second/edit"},
+		{Label: "function wrapped_check", Href: "/policies/functions/wrapped_check/edit"},
+	}
+	if rows[0].Name != "is_documentation" || !slices.Equal(rows[0].Users, want) {
+		t.Errorf("callers of %s = %v, want %v", rows[0].Name, rows[0].Users, want)
 	}
 }
