@@ -123,6 +123,39 @@ func blackholeForms(peers []store.Peer) map[string]bool {
 	return out
 }
 
+type acceptOnlySetKind int
+
+const (
+	acceptOnlySetNone acceptOnlySetKind = iota
+	acceptOnlySetUsable
+	acceptOnlySetMissing
+	acceptOnlySetDisabled
+	acceptOnlySetEmpty
+	acceptOnlySetOtherFamily
+)
+
+// classifyAcceptOnlySet reports how pol's accept-only set applies to fam. The
+// renderer rejects unconditionally for disabled and other-family sets; missing
+// and empty sets are render errors, not a filter decision.
+func classifyAcceptOnlySet(pol store.Policy, sets map[int64]store.PrefixSet, fam family) (store.PrefixSet, acceptOnlySetKind) {
+	if !pol.AcceptOnlySetID.Valid {
+		return store.PrefixSet{}, acceptOnlySetNone
+	}
+	ps, ok := sets[pol.AcceptOnlySetID.Int64]
+	if !ok {
+		return store.PrefixSet{}, acceptOnlySetMissing
+	}
+	switch {
+	case ps.Disabled:
+		return ps, acceptOnlySetDisabled
+	case len(ps.Entries) == 0:
+		return ps, acceptOnlySetEmpty
+	case familyOf(ps) != fam.suffix:
+		return ps, acceptOnlySetOtherFamily
+	}
+	return ps, acceptOnlySetUsable
+}
+
 // writePolicyBody renders every explicit rule the policy carries, in the same
 // order wherever the policy is assigned. Rejections terminate the filter and
 // run before actions and permit rules so a route is judged on what it arrived
@@ -145,26 +178,23 @@ func writePolicyBody(b *strings.Builder, in Input, pol store.Policy, fam family,
 	// permits nothing, rejecting is the only safe reading. Silently emitting
 	// no rule would turn "accept only my customer's prefixes" into "accept
 	// anything" on the other channel.
-	if pol.AcceptOnlySetID.Valid {
-		ps, ok := sets[pol.AcceptOnlySetID.Int64]
-		if !ok {
-			return fmt.Errorf("accept-only prefix set %d not found", pol.AcceptOnlySetID.Int64)
-		}
-		switch {
-		case ps.Disabled:
-			// The allow-list this policy is built on is switched off. Fail closed,
-			// permit nothing, rather than dropping the check, which would turn
-			// "accept only these prefixes" into "accept anything" and leak the table.
-			fmt.Fprintf(b, "\t# %s is disabled, so this policy permits nothing here.\n", ps.Name)
-			b.WriteString("\treject;\n")
-			return nil
-		case len(ps.Entries) == 0:
-			return fmt.Errorf("accept-only prefix set %q is empty", ps.Name)
-		case familyOf(ps) != fam.suffix:
-			fmt.Fprintf(b, "\t# %s is %s, so this policy permits nothing here.\n", ps.Name, ps.Family)
-			b.WriteString("\treject;\n")
-			return nil
-		}
+	ps, acceptOnlyKind := classifyAcceptOnlySet(pol, sets, fam)
+	switch acceptOnlyKind {
+	case acceptOnlySetMissing:
+		return fmt.Errorf("accept-only prefix set %d not found", pol.AcceptOnlySetID.Int64)
+	case acceptOnlySetDisabled:
+		// The allow-list this policy is built on is switched off. Fail closed,
+		// permit nothing, rather than dropping the check, which would turn
+		// "accept only these prefixes" into "accept anything" and leak the table.
+		fmt.Fprintf(b, "\t# %s is disabled, so this policy permits nothing here.\n", ps.Name)
+		b.WriteString("\treject;\n")
+		return nil
+	case acceptOnlySetEmpty:
+		return fmt.Errorf("accept-only prefix set %q is empty", ps.Name)
+	case acceptOnlySetOtherFamily:
+		fmt.Fprintf(b, "\t# %s is %s, so this policy permits nothing here.\n", ps.Name, ps.Family)
+		b.WriteString("\treject;\n")
+		return nil
 	}
 
 	// Rejects that drop everything not explicitly allowed stay bare, with the
@@ -193,8 +223,7 @@ func writePolicyBody(b *strings.Builder, in Input, pol store.Policy, fam family,
 		attr, expr := communityRefExpr(matchRef, in.communityByName())
 		fmt.Fprintf(b, "\tif %s ~ %s then reject \"matched community %s\";\n", expr, attr, pol.MatchCommunity)
 	}
-	if pol.AcceptOnlySetID.Valid {
-		ps := sets[pol.AcceptOnlySetID.Int64]
+	if acceptOnlyKind == acceptOnlySetUsable {
 		if blackhole {
 			// RFC 7999 §3.3: a blackhole is honoured only for an address inside a
 			// prefix the peer may announce. Coverage is tested against the set's

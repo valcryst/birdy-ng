@@ -247,15 +247,7 @@ func Lint(in Input) []Warning {
 		// policy holding only checks or vetoes permits nothing either, which is
 		// fine beside a permitting policy and fatal in an export chain alone.
 		// An iBGP export chain filters the same way, so it is checked too.
-		if len(p.ExportPolicies) > 0 && !exportChainPermits(p.ExportPolicies, prefixSets, fam) {
-			names := make([]string, 0, len(p.ExportPolicies))
-			for _, pol := range p.ExportPolicies {
-				names = append(names, pol.Name)
-			}
-			add(SeverityDanger, p.Name,
-				"No policy in this export chain permits a route on its %s channel (%s), so this session announces nothing. Attach a permit rule or a prefix set with entries.",
-				fam.channel, strings.Join(names, ", "))
-		}
+		out = append(out, exportChainWarnings(p, prefixSets, fam)...)
 		if p.IsIBGP() {
 			continue
 		}
@@ -387,21 +379,55 @@ func Lint(in Input) []Warning {
 	return foldByTemplate(out, in.Peers)
 }
 
-// exportChainPermits reports whether any policy of an export chain can accept a
-// route. A policy that only rejects or acts permits nothing of its own.
-func exportChainPermits(chain []store.Policy, prefixSets map[int64]store.PrefixSet, fam family) bool {
+func exportChainWarnings(p store.Peer, prefixSets map[int64]store.PrefixSet, fam family) []Warning {
+	if len(p.ExportPolicies) == 0 {
+		return nil
+	}
+	permits, blockedBy := exportChainPermits(p.ExportPolicies, prefixSets, fam)
+	if permits {
+		return nil
+	}
+	if blockedBy != "" {
+		return []Warning{{
+			Severity: SeverityDanger,
+			Peer:     p.Name,
+			Message: fmt.Sprintf(
+				"Export policy %s rejects every route unconditionally on its %s channel, so this session announces nothing. Fix that policy's accept-only prefix set or remove it from this chain.",
+				blockedBy, fam.channel),
+		}}
+	}
+	names := make([]string, 0, len(p.ExportPolicies))
+	for _, pol := range p.ExportPolicies {
+		names = append(names, pol.Name)
+	}
+	return []Warning{{
+		Severity: SeverityDanger,
+		Peer:     p.Name,
+		Message: fmt.Sprintf(
+			"No policy in this export chain permits a route on its %s channel (%s), so this session announces nothing. Attach a permit rule or a prefix set with entries.",
+			fam.channel, strings.Join(names, ", ")),
+	}}
+}
+
+// exportChainPermits reports whether an export chain reaches a permit before an
+// unconditional accept-only veto, which rejects the whole filter.
+func exportChainPermits(chain []store.Policy, prefixSets map[int64]store.PrefixSet, fam family) (permits bool, blockedBy string) {
 	for _, pol := range renderedChain(chain, fam) {
+		_, acceptOnlyKind := classifyAcceptOnlySet(pol, prefixSets, fam)
+		if acceptOnlyKind == acceptOnlySetDisabled || acceptOnlyKind == acceptOnlySetOtherFamily {
+			return false, pol.Name
+		}
 		if pol.HasPermitCondition() {
-			return true
+			return true, ""
 		}
 		for _, id := range pol.SetIDs {
 			ps, ok := prefixSets[id]
 			if ok && !ps.Disabled && len(ps.Entries) > 0 && familyOf(ps) == fam.suffix {
-				return true
+				return true, ""
 			}
 		}
 	}
-	return false
+	return false, ""
 }
 
 // foldByTemplate collapses identical findings about peers linked to the same

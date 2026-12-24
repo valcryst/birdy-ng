@@ -1,6 +1,7 @@
 package render
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
 
@@ -115,4 +116,53 @@ func TestLintExportChainIsCheckedPerFamilyAndForIBGP(t *testing.T) {
 			t.Errorf("an export-assigned set with a modifier must warn: %+v", Lint(in))
 		}
 	})
+}
+
+func TestLintExportChainOrderAroundAcceptOnlyVeto(t *testing.T) {
+	disabled := store.PrefixSet{ID: 3, Name: "CLOSED_V4", Family: store.FamilyV4, Disabled: true, Entries: []store.PrefixEntry{{Prefix: "198.51.100.0/24"}}}
+	permit := store.Policy{ID: 11, Name: "PERMIT_CUSTOMERS", BogonASNs: store.BogonASNsOff, ROV: store.ROVOff, AnnounceFromCustomer: true}
+	acceptOnly := func(id int64, name string, setID int64, alsoPermits bool) store.Policy {
+		return store.Policy{ID: id, Name: name, AcceptOnlySetID: sql.NullInt64{Int64: setID, Valid: true}, AnnounceFromCustomer: alsoPermits, BogonASNs: store.BogonASNsOff, ROV: store.ROVOff}
+	}
+	tests := []struct {
+		name     string
+		prefixes []store.PrefixSet
+		chain    []store.Policy
+		wantText string
+		wantWarn bool
+	}{
+		{
+			name:     "disabled set vetoes its own permit and a later permit",
+			prefixes: []store.PrefixSet{disabled},
+			chain:    []store.Policy{acceptOnly(10, "CLOSED", disabled.ID, true), permit},
+			wantText: "Export policy CLOSED rejects every route unconditionally on its ipv4 channel, so this session announces nothing. Fix that policy's accept-only prefix set or remove it from this chain.", wantWarn: true,
+		},
+		{
+			name:     "other-family set vetoes before a later permit",
+			prefixes: []store.PrefixSet{{ID: 5, Name: "CUSTOMER_V6", Family: store.FamilyV6, Entries: []store.PrefixEntry{{Prefix: "2001:db8::/32"}}}},
+			chain:    []store.Policy{acceptOnly(10, "V6_ONLY_GATE", 5, false), permit},
+			wantText: "Export policy V6_ONLY_GATE rejects every route unconditionally on its ipv4 channel, so this session announces nothing. Fix that policy's accept-only prefix set or remove it from this chain.", wantWarn: true,
+		},
+		{
+			name:     "usable same-family set falls through to a permit before a later veto",
+			prefixes: []store.PrefixSet{{ID: 4, Name: "CUSTOMER_V4", Family: store.FamilyV4, Entries: []store.PrefixEntry{{Prefix: "198.51.100.0/24"}}}, disabled},
+			chain:    []store.Policy{acceptOnly(10, "ALLOW_LIST", 4, false), permit, acceptOnly(12, "LATER_VETO", disabled.ID, false)},
+			wantText: "on its ipv4 channel", wantWarn: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := baseInput()
+			in.PrefixSets = append(bogonSets(), tt.prefixes...)
+			p := ebgpPeer()
+			p.ImportPolicies = []store.Policy{sanityPolicy()}
+			p.ExportPolicies = tt.chain
+			in.Policies = append([]store.Policy{sanityPolicy()}, tt.chain...)
+			in.Peers = []store.Peer{p}
+			ws := Lint(in)
+			if got := hasLintWarning(ws, SeverityDanger, p.Name, tt.wantText); got != tt.wantWarn || hasLintWarning(ws, SeverityDanger, p.Name, "Attach a permit rule") {
+				t.Errorf("warning = %v, want %v: %+v", got, tt.wantWarn, ws)
+			}
+		})
+	}
 }
