@@ -313,7 +313,6 @@ func writePolicyBody(b *strings.Builder, in Input, pol store.Policy, fam family,
 		// a fresh install has somewhere to put its aggregates. It simply permits
 		// nothing until it is filled, and Lint says so.
 		if len(ps.Entries) == 0 {
-			fmt.Fprintf(b, "\t# %s is empty, so it permits nothing yet\n", ps.Name)
 			continue
 		}
 		fmt.Fprintf(b, "\tif net ~ %s then return true;\n", ps.Name)
