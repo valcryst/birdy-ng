@@ -125,7 +125,10 @@ var protocolOptionKeys = map[protocolType][]string{
 		"monitoring", "station", "tx buffer limit", "tx interval",
 	},
 	protocolDevice: {"scan time"},
-	protocolDirect: {"check link", "interface", "range"},
+	protocolDirect: {
+		"check link", "debug", "description", "disabled", "hostname", "interface",
+		"mrtdump", "restart time", "router id", "thread group", "vrf",
+	},
 	protocolKernel: {
 		"graceful restart", "kernel table", "learn", "merge paths", "metric",
 		"netlink rx buffer", "persist", "scan time", "strict bind",
