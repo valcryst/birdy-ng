@@ -37,8 +37,8 @@ type pipePage struct {
 
 type pipeConfigRow struct {
 	configmap.Pipe
-	ID, Pending string
-	pendingName *string
+	ID, Pending, Inherited string
+	pendingName            *string
 }
 
 func (p pipeConfigRow) editName() string {
@@ -183,6 +183,7 @@ func (s *Server) loadPipeConfig(v *pipePage) {
 		row.Body = birdconf.MaskPasswords(row.Body)
 		v.Configured = append(v.Configured, row)
 	}
+	resolvePipeRowTables(source.parsed, v.Configured)
 }
 
 func livePipes(protocols []birdc.ProtocolSummary) []protoRow {

@@ -21,7 +21,7 @@ type pipeEditBuilder struct {
 	Other                        []string
 	Import, Export               pipeDirectionView
 	families                     map[string]string
-	inherited                    configmap.PipeFields
+	tables                       pipeTableResolution
 	reader                       peerChainReader
 }
 
@@ -216,7 +216,10 @@ func (v *pipePage) loadPipeBuilder(parsed *birdcfg.ParsedConfig, offset int) {
 		b.families[table.Name] = table.Family
 	}
 	v.Tables = pipeTableChoices(visible)
-	b.inherited = inheritedPipeTables(order, at, row.Template)
+	// A new pipe has no block yet, and offset 0 would match an unrelated one.
+	if !v.New {
+		b.tables = resolvePipeTables(order, path, offset, row.Template)
+	}
 	v.Edit = b
 	body := strings.ReplaceAll(row.Body, "\r\n", "\n")
 	options, other, err := configmap.ParsePipeOptions(body)
@@ -248,71 +251,12 @@ func (v *pipePage) loadPipeBuilder(parsed *birdcfg.ParsedConfig, offset int) {
 	}
 }
 
-func inheritedPipeTables(order *readOrder, target int, parent string) configmap.PipeFields {
-	var inherited configmap.PipeFields
-	for parent != "" && target > 0 {
-		var found *birdcfg.Node
-		for _, file := range order.effective {
-			for _, node := range file.Nodes {
-				if (node.Kind == birdcfg.NodeTemplate || node.Kind == birdcfg.NodeProtocol) && node.Braced &&
-					len(node.Head) >= 3 && node.Head[1].Text == "pipe" && node.Head[2].Text == parent && order.before(node.Span, target) {
-					found = node
-				}
-			}
-		}
-		if found == nil {
-			break
-		}
-		for _, child := range found.Body {
-			if len(child.Values) == 1 && child.Values[0].Kind == birdcfg.TokenIdentifier {
-				switch {
-				case inherited.Table == "" && len(child.Head) == 1 && child.Head[0].Text == "table":
-					inherited.Table = child.Values[0].Text
-				case inherited.PeerTable == "" && len(child.Head) == 2 && child.Head[0].Text == "peer" && child.Head[1].Text == "table":
-					inherited.PeerTable = child.Values[0].Text
-				}
-			}
-		}
-		parent = ""
-		if len(found.Head) == 5 && found.Head[3].Text == "from" {
-			parent = found.Head[4].Text
-		}
-		target, _ = order.at(found.Span)
-	}
-	return inherited
-}
-
-func (b pipeEditBuilder) effectiveTables(fields configmap.PipeFields) (primary, peer string) {
-	primary, peer = fields.Table, fields.PeerTable
-	if primary == "" {
-		primary = b.inherited.Table
-	}
-	if peer == "" {
-		peer = b.inherited.PeerTable
-	}
-	return primary, peer
-}
-
 func (b pipeEditBuilder) family(fields configmap.PipeFields) string {
 	primary, peer := b.effectiveTables(fields)
 	if family := b.families[primary]; family != "" {
 		return family
 	}
 	return b.families[peer]
-}
-
-func (v pipePage) PipeTableLabel(primary bool) string {
-	if v.New {
-		return "Choose a table"
-	}
-	name := v.Edit.inherited.PeerTable
-	if primary {
-		name = v.Edit.inherited.Table
-	}
-	if name != "" {
-		return "Inherited: " + name
-	}
-	return "Not set locally"
 }
 
 func (v pipePage) pipeDirection(direction string, policy configmap.PipePolicy) pipeDirectionView {
@@ -487,6 +431,9 @@ func (v *pipePage) postPipeBuilder(r *http.Request, partialPreview bool) (string
 		return "", errors.New("Choose the table and the peer table the new pipe connects.")
 	}
 	if err := v.checkPipeTables(fields, stored); err != nil {
+		return "", err
+	}
+	if err := base.checkShadowedTables(fields, stored); err != nil {
 		return "", err
 	}
 	primary, peer := base.effectiveTables(fields)

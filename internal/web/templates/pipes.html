@@ -74,7 +74,7 @@
 					<tbody data-search-target>{{range .Rows}}
 					<tr>
 						<td>{{if .Live}}<a class="mono" href="/policies/pipes/live/{{.Live.Name}}">{{.Live.Name}}</a>{{else}}<a class="mono" href="/policies/pipes/config/{{.Config.ID}}">{{.Config.Label}}</a>{{end}}{{if and .Config .Config.Pending}} <span class="badge badge-warning">{{.Config.Pending}}</span>{{end}}</td>
-						<td class="mono">{{if .Tables}}{{.Tables}}{{else}}-{{end}}</td>
+						<td class="mono">{{if .Tables}}{{.Tables}}{{else}}-{{end}}{{if and .Config .Config.Inherited}}<div class="text-muted">Inherited: {{.Config.Inherited}}</div>{{end}}</td>
 						<td>{{if .Live}}{{sessionBadge .Live.Up .Live.State}}{{else}}<span class="text-muted">No live state</span>{{end}}</td>
 						<td class="mono">{{if .Live}}{{.Live.Since}}{{else}}-{{end}}</td>
 						<td class="row-actions">

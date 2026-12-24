@@ -41,6 +41,7 @@
 								<div class="hint">Choose a different table of the same network type.</div>
 							</div>
 						</div>
+						{{if not .New}}{{with .PipeDirectionNote}}<p class="hint">{{.}}</p>{{end}}{{end}}
 						<div class="field-row">
 							{{template "pipe-option" .Edit.Disabled}}
 							{{template "pipe-option" .Edit.Debug}}
