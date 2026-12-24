@@ -263,6 +263,8 @@ func (w *rpkiCodeWalker) expr(expr birdcfg.Expr) {
 	switch e := expr.(type) {
 	case *birdcfg.ExprCall:
 		w.call(e)
+	case *birdcfg.ExprAssign:
+		w.expr(e.Value)
 	case *birdcfg.ExprBinary:
 		w.expr(e.Left)
 		w.expr(e.Right)

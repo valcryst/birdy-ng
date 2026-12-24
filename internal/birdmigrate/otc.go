@@ -60,6 +60,9 @@ func (p *planner) renameOTCExpr(expr birdcfg.Expr) {
 		}
 	case *birdcfg.ExprUnary:
 		p.renameOTCExpr(e.Operand)
+	case *birdcfg.ExprAssign:
+		p.renameOTCExpr(e.Target)
+		p.renameOTCExpr(e.Value)
 	case *birdcfg.ExprBinary:
 		p.renameOTCExpr(e.Left)
 		p.renameOTCExpr(e.Right)

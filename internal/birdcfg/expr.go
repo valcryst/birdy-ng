@@ -59,14 +59,21 @@ type ExprUnary struct {
 	Operand Expr
 }
 
-// ExprBinary is an infix operator, assignments included: "preference = 100"
-// arrives with Op "=".
 type ExprBinary struct {
 	exprBase
 
 	Op    string
 	Left  Expr
 	Right Expr
+}
+
+// ExprAssign is a filter command such as "preference = 100;". BIRD shares "="
+// with comparison but binds the whole right-hand term to the name here.
+type ExprAssign struct {
+	exprBase
+
+	Target *ExprIdent
+	Value  Expr
 }
 
 // ExprGroup keeps the author's parentheses: they are source, not value.

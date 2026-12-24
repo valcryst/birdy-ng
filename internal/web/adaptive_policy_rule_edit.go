@@ -352,8 +352,8 @@ func (p functionRuleProjector) action(n *birdcfg.Node) (string, *functionRuleFie
 		}
 		return "declare", p.fields("declare", lo, hi, spans...)
 	}
-	if binary, ok := n.Expr.(*birdcfg.ExprBinary); ok && binary.Op == "=" {
-		return "assign", p.fields("assign", lo, hi, binary.Left.ExprSpan(), binary.Right.ExprSpan())
+	if assign, ok := n.Expr.(*birdcfg.ExprAssign); ok {
+		return "assign", p.fields("assign", lo, hi, assign.Target.ExprSpan(), assign.Value.ExprSpan())
 	}
 	if call, ok := n.Expr.(*birdcfg.ExprCall); ok && len(call.Args) == 1 {
 		arg := call.Args[0].ExprSpan()

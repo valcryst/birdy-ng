@@ -35,12 +35,36 @@ func (p *configParser) parseFilterCommand() *Node {
 
 func (p *configParser) parseExpressionCommand() *Node {
 	node := p.newNode(NodeStatement, p.peek())
-	node.Expr = p.parseExpr(0)
+	if p.atAssignment() {
+		node.Expr = p.parseAssignment()
+	} else {
+		node.Expr = p.parseExpr(0)
+	}
 	if node.Expr == nil {
 		p.skipToCommandEnd()
 		return p.finishNode(node)
 	}
 	return p.endCommand(node)
+}
+
+// BIRD assigns only to a bare name; "x.len = 1;" stays an ordinary expression.
+func (p *configParser) atAssignment() bool {
+	kind := p.peek().Kind
+	return (kind == TokenIdentifier || kind == TokenKeyword) && isSymbol(p.peekAt(1), "=")
+}
+
+func (p *configParser) parseAssignment() Expr {
+	name := p.next()
+	p.next()
+	value := p.parseExpr(0)
+	if value == nil {
+		return nil
+	}
+	return &ExprAssign{
+		exprBase: exprBase{Span: p.spanBetween(name.Span, value.ExprSpan())},
+		Target:   &ExprIdent{exprBase: exprBase{Span: name.Span}, Name: name.Text},
+		Value:    value,
+	}
 }
 
 func (p *configParser) filterDeclarationWords() int {

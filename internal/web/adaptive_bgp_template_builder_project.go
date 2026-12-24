@@ -172,6 +172,8 @@ func ungroupTemplateExpression(expr birdcfg.Expr) birdcfg.Expr {
 func templateExpressionText(src string, expr birdcfg.Expr) string {
 	span := expr.ExprSpan()
 	switch e := expr.(type) {
+	case *birdcfg.ExprAssign:
+		return e.Target.Name + " = " + templateExpressionText(src, e.Value)
 	case *birdcfg.ExprBinary:
 		return templateExpressionText(src, e.Left) + " " + e.Op + " " + templateExpressionText(src, e.Right)
 	case *birdcfg.ExprCall:
