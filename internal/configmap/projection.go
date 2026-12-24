@@ -93,6 +93,8 @@ type BGPSession struct {
 	BFD              ModelValue
 	GTSM             ModelValue
 	RRClient         ModelValue
+	// RSClient makes us a route server toward an external neighbor, independent of Role.
+	RSClient ModelValue
 
 	Channels    []Channel
 	Unsupported []UnsupportedConstruct

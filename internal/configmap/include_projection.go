@@ -64,7 +64,7 @@ func (s *BGPSession) modelValues() []*ModelValue {
 	return []*ModelValue{
 		&s.Neighbor, &s.RemoteAS, &s.SourceAddress, &s.Interface, &s.Description, &s.Disabled,
 		&s.Multihop, &s.Passive, &s.Password, &s.Role, &s.RequireRoles, &s.EnforceFirstAS,
-		&s.GracefulRestart, &s.DeterministicMED, &s.HoldTime, &s.KeepaliveTime, &s.BFD, &s.GTSM, &s.RRClient,
+		&s.GracefulRestart, &s.DeterministicMED, &s.HoldTime, &s.KeepaliveTime, &s.BFD, &s.GTSM, &s.RRClient, &s.RSClient,
 	}
 }
 

@@ -28,6 +28,7 @@ var sessionOptions = map[string]func(string, *birdcfg.Node, *BGPSession){
 	"bfd":           projectBFD,
 	"ttl":           projectTTLSecurity,
 	"rr":            projectRRClient,
+	"rs":            projectRSClient,
 }
 
 func (p *Projection) projectBGPSession(src string, node *birdcfg.Node, isTemplate bool) {
@@ -476,6 +477,7 @@ func mergePeerWithTemplate(peer, template BGPSession) BGPSession {
 	merged.BFD = inheritValue(peer.BFD, template.BFD, name)
 	merged.GTSM = inheritValue(peer.GTSM, template.GTSM, name)
 	merged.RRClient = inheritValue(peer.RRClient, template.RRClient, name)
+	merged.RSClient = inheritValue(peer.RSClient, template.RSClient, name)
 	merged.Channels = mergeChannels(peer.Channels, template.Channels, name)
 	merged.SwitchStatements = make([]PeerSwitchStatement, 0, len(peer.SwitchStatements)+len(template.SwitchStatements))
 	merged.SwitchStatements = append(merged.SwitchStatements, peer.SwitchStatements...)

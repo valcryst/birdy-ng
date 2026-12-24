@@ -14,7 +14,7 @@ func adaptiveChannelImportTableFields(peer configmap.BGPSession) []adaptiveChann
 		}
 		value := peer.EffectiveImportTable(channel.Family)
 		field := adaptiveChannelImportTableField{Family: channel.Family, Input: channel.Family + "_import_table"}
-		field.Value, field.Origin = adaptiveImportTableState(value)
+		field.Value, field.Origin = adaptiveReadOnlySwitchState(value)
 		if value.Origin != 0 {
 			field.Where = value.Span.String()
 		}
@@ -23,7 +23,7 @@ func adaptiveChannelImportTableFields(peer configmap.BGPSession) []adaptiveChann
 	return fields
 }
 
-func adaptiveImportTableState(value configmap.ModelValue) (string, string) {
+func adaptiveReadOnlySwitchState(value configmap.ModelValue) (string, string) {
 	switch {
 	case value.Origin == configmap.OriginUnsupported:
 		return "Unknown", value.Reason

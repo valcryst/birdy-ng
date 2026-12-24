@@ -116,6 +116,10 @@
 									{{end}}
 								</div>
 							</fieldset>
+							<div class="field">
+								<div class="field-label"><label for="rs_client">RS client</label>{{template "config-details" (configDetails "rs_client" "RS client" .RSClient.Where .RSClient.Origin)}}</div>
+								<input type="text" id="rs_client" value="{{.RSClient.Value}}" disabled>
+							</div>
 						</div>
 					</details>
 

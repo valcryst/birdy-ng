@@ -184,6 +184,7 @@ type adaptivePeerFormView struct {
 	ChannelLimits       []adaptiveChannelLimitField
 	ChannelKeepFiltered []adaptiveChannelKeepFilteredField
 	ChannelImportTable  []adaptiveChannelImportTableField
+	RSClient            adaptivePeerRSClientField
 	ChannelNextHopSelf  []adaptiveChannelNextHopSelfField
 	DraftView           string
 	policyFamilies      map[string]string
@@ -383,6 +384,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	}
 	v.ChannelKeepFiltered = adaptiveChannelKeepFilteredFields(tablePeer, active.Channels, v.CanSave)
 	v.ChannelImportTable = adaptiveChannelImportTableFields(tablePeer)
+	v.RSClient = adaptivePeerRSClientFieldOf(tablePeer)
 	v.ChannelNextHopSelf = adaptiveChannelNextHopSelfFields(peer, active.Channels, v.CanSave)
 	return v, nil
 }
