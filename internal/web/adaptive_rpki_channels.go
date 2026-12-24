@@ -9,6 +9,13 @@ import (
 	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
+type adaptiveRPKIASPASummary struct {
+	Present bool
+	Table   string
+	Where   string
+	Problem string
+}
+
 type adaptiveRPKIChannelField struct {
 	Family         string
 	Table          string
@@ -34,10 +41,22 @@ func (v *adaptiveRPKIFormView) fillExistingRPKIChannels(parsed *birdcfg.ParsedCo
 			v.ROAChannels[i].Problem = problem
 		}
 	}
-	_, v.HasASPA = rpkiStatementProblem(server.Unsupported, "aspa")
+	v.ASPA = rpkiASPASummary(server)
 }
 
-func rpkiEditChannel(family string, channel configmap.RPKIROAChannel, staged *string, choices []string,
+func rpkiASPASummary(server configmap.RPKIServer) adaptiveRPKIASPASummary {
+	channel := server.ASPA
+	summary := adaptiveRPKIASPASummary{
+		Present: channel.Span.File != "", Table: channel.Table.Value, Where: channel.Span.String(),
+		Problem: channel.Problem,
+	}
+	if inherited := rpkiHeadReason(server.Unsupported); inherited != "" {
+		summary.Problem = inherited
+	}
+	return summary
+}
+
+func rpkiEditChannel(family string, channel configmap.RPKIChannel, staged *string, choices []string,
 	visible []configmap.TableDeclaration) adaptiveRPKIChannelField {
 	field := adaptiveRPKIChannelField{
 		Family: family, Problem: channel.Problem, RemovalProblem: channel.RemovalProblem,
@@ -71,7 +90,7 @@ func rpkiEditChannel(family string, channel configmap.RPKIROAChannel, staged *st
 }
 
 func adaptiveRPKIChannelChanges(r *http.Request, v *adaptiveRPKIFormView, change *configmap.RPKIServerDraft) bool {
-	changed, hasChannel := false, v.HasASPA
+	changed, hasChannel := false, v.ASPA.Present
 	for i := range v.ROAChannels {
 		field := &v.ROAChannels[i]
 		present := field.Present

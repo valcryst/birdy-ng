@@ -270,7 +270,7 @@ type StaticRoute struct {
 	Unsupported []UnsupportedConstruct
 }
 
-type RPKIROAChannel struct {
+type RPKIChannel struct {
 	Span           birdcfg.Span
 	Table          ModelValue
 	Problem        string
@@ -286,8 +286,10 @@ type RPKIServer struct {
 	Retry   ModelValue
 	Refresh ModelValue
 	Expire  ModelValue
-	ROA4    RPKIROAChannel
-	ROA6    RPKIROAChannel
+	ROA4    RPKIChannel
+	ROA6    RPKIChannel
+	// ASPA is projected for display; the updater never writes it.
+	ASPA RPKIChannel
 
 	// StandalonePort marks a Port set outside the remote statement, where the updater
 	// does not rewrite it.

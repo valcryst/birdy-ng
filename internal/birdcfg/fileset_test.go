@@ -217,6 +217,14 @@ func TestBuildFileSetKeepsRPKIPortAcrossARefreshEdit(t *testing.T) {
 	}
 }
 
+func TestParseFileDiagnosesAnUnknownOptionInAnASPAChannel(t *testing.T) {
+	_, diagnostics := birdcfg.ParseFile("/bird.conf", "protocol rpki validator { aspa { tabel providers_local; }; }\n")
+
+	if len(diagnostics) != 1 || diagnostics[0].Message != `option error: "tabel" is not known for a channel` {
+		t.Errorf("ParseFile diagnostics = %v, want the unknown channel option", diagnostics)
+	}
+}
+
 func TestParseFileRejectsAMisspelledRPKIPort(t *testing.T) {
 	_, diags := birdcfg.ParseFile("rpki.conf", "protocol rpki validator {\n\tports 3323;\n}\n")
 

@@ -13,7 +13,6 @@ const (
 
 	kindProtocol
 
-	// kindChannel is an ipv4, ipv6, roa4 or roa6 block.
 	kindChannel
 
 	// The ospf and radv nested blocks take their own option tables, not the protocol's.
@@ -38,8 +37,7 @@ type blockContext struct {
 }
 
 func childContext(parent blockContext, head []Token) blockContext {
-	if parent.kind == kindProtocol && parent.proto == protocolPipe && len(head) == 1 &&
-		(head[0].Text == "debug" || head[0].Text == "mrtdump") {
+	if opensDebugFlagList(parent, head) {
 		return blockContext{kind: kindCommaList}
 	}
 	if opensFilterBody(parent, head) {
@@ -86,7 +84,7 @@ func protocolChildContext(parent blockContext, head []Token) blockContext {
 		}
 	}
 	switch firstTokenText(head) {
-	case "ipv4", "ipv6", "roa4", "roa6":
+	case "ipv4", "ipv6", "roa4", "roa6", "aspa":
 		return blockContext{kind: kindChannel}
 	case "area":
 		if parent.proto == protocolOSPF {
@@ -98,6 +96,12 @@ func protocolChildContext(parent blockContext, head []Token) blockContext {
 		}
 	}
 	return blockContext{kind: kindGeneric}
+}
+
+// "debug { states };" holds comma-separated flags, not statements.
+func opensDebugFlagList(parent blockContext, head []Token) bool {
+	return (parent.kind == kindProtocol || parent.kind == kindChannel) && len(head) == 1 &&
+		(head[0].Text == "debug" || head[0].Text == "mrtdump")
 }
 
 // BIRD's inline "import filter { ... }" and "export filter { ... }" hold commands, not options.

@@ -65,7 +65,7 @@ func BGPChannelNames() []string {
 }
 
 var bgpChannelOptionKeys = []string{
-	"aigp", "cost", "debug", "domain", "export in", "export settle time", "export table", "graceful restart",
+	"aigp", "cost", "domain", "export in", "export settle time", "export table", "graceful restart",
 	"import table", "label policy", "label range", "long lived graceful restart", "long lived stale time", "mandatory",
 	"max long lived stale time", "min long lived stale time", "missing lladdr",
 	"next hop prefer local", "require add paths", "require extended next hop", "validate",
@@ -78,7 +78,7 @@ var bgpCommonProtocolKeys = []string{
 }
 
 var channelOptionKeys = []string{
-	"add paths", "advertise hostname", "base table", "default bgp_local_pref",
+	"add paths", "advertise hostname", "base table", "debug", "default bgp_local_pref",
 	"default bgp_med", "export", "export filter", "export keep filtered",
 	"export limit", "extended next hop", "free bind", "gateway", "igp table",
 	"import", "import filter", "import keep filtered", "import limit",

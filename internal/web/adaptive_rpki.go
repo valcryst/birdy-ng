@@ -120,7 +120,7 @@ type adaptiveRPKIFormView struct {
 
 	ROAChannels      []adaptiveRPKIChannelField
 	ROATableProblems []string
-	HasASPA          bool
+	ASPA             adaptiveRPKIASPASummary
 	Unsupported      []adaptiveConstruct
 	// Err stops the form because the files cannot be read; Why is a refusal that leaves
 	// the page readable.
@@ -496,6 +496,13 @@ func rpkiChannelText(server configmap.RPKIServer) string {
 	}
 	if server.ROA6.Span.File != "" {
 		families = append(families, "roa6")
+	}
+	if server.ASPA.Span.File != "" {
+		aspa := "aspa"
+		if server.ASPA.Problem == "" && server.ASPA.Table.Origin != 0 {
+			aspa += " (" + server.ASPA.Table.Value + ")"
+		}
+		families = append(families, aspa)
 	}
 	return strings.Join(families, ", ")
 }

@@ -81,10 +81,8 @@ func projectRPKIChild(src string, node *birdcfg.Node, server *RPKIServer) {
 		projectRPKITimer(src, node, &server.Refresh, &server.Unsupported)
 	case "expire":
 		projectRPKITimer(src, node, &server.Expire, &server.Unsupported)
-	case "roa4":
-		projectRPKIChannel(src, node, &server.ROA4)
-	case "roa6":
-		projectRPKIChannel(src, node, &server.ROA6)
+	case "roa4", "roa6", "aspa":
+		projectRPKIChannel(src, node, server.channelNamed(key))
 	case "transport":
 		words := statementWords(node)
 		server.sshTransport = len(words) > 1 && words[1] == "ssh"
@@ -94,7 +92,17 @@ func projectRPKIChild(src string, node *birdcfg.Node, server *RPKIServer) {
 	}
 }
 
-func projectRPKIChannel(src string, node *birdcfg.Node, channel *RPKIROAChannel) {
+func (s *RPKIServer) channelNamed(family string) *RPKIChannel {
+	switch family {
+	case "roa4":
+		return &s.ROA4
+	case "roa6":
+		return &s.ROA6
+	}
+	return &s.ASPA
+}
+
+func projectRPKIChannel(src string, node *birdcfg.Node, channel *RPKIChannel) {
 	if channel.Span.File != "" {
 		channel.Problem = reasonDuplicateOption
 		return

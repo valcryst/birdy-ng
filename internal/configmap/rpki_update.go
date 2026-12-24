@@ -29,7 +29,7 @@ func (u *draftBuilder) updateRPKIChannel(ref blockRef, object, family string, ta
 	if table == nil {
 		return
 	}
-	var channel RPKIROAChannel
+	var channel RPKIChannel
 	nodes := childStatements(ref, family)
 	for _, node := range nodes {
 		projectRPKIChannel(ref.source(), node, &channel)

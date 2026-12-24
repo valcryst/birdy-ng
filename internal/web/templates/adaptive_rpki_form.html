@@ -101,7 +101,7 @@
 
 			{{if .ROAChannels}}
 			<div class="card">
-				<div class="card-header"><span class="card-title">ROA channels</span></div>
+				<div class="card-header"><span class="card-title">RPKI channels</span></div>
 				<div class="card-body">
 					<p class="text-muted">
 						{{if .IsNew}}Choose at least one ROA table already declared in the config.
@@ -119,6 +119,15 @@
 						</select>
 						{{if .Problem}}<div class="hint">{{.Problem}}</div>{{else if .RemovalProblem}}<div class="hint">This channel cannot be removed: {{.RemovalProblem}}.</div>{{end}}
 						{{with index $.Errs .Family}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					{{end}}
+					{{if .ASPA.Present}}
+					<div class="field">
+						<div class="field-label">
+							<span>aspa channel</span>{{template "config-details" (configDetails "rtr-aspa" "aspa channel" .ASPA.Where "")}}
+						</div>
+						<div class="mono">{{if .ASPA.Table}}{{.ASPA.Table}}{{else}}no table named{{end}} <span class="badge">read-only</span></div>
+						{{if .ASPA.Problem}}<div class="hint">{{.ASPA.Problem}}</div>{{end}}
 					</div>
 					{{end}}
 					{{if .ROATableProblems}}

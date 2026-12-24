@@ -35,6 +35,7 @@
 						A save rewrites the values the block already states: <span class="mono">remote</span> with its port, and
 						<span class="mono">retry</span>, <span class="mono">refresh</span> and <span class="mono">expire</span>.
 						The <span class="mono">roa4</span>/<span class="mono">roa6</span> channels of a declared block stay read-only.
+						An <span class="mono">aspa</span> channel is shown but never written.
 					</p>
 					<p>
 						A new server binds a table your config already declares and writes no table of its own. Without a
@@ -63,7 +64,7 @@
 				{{if not .Err}}
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Remote</th><th class="num">Retry</th><th class="num">Refresh</th><th class="num">Expire</th><th>ROA channels</th><th>In BIRD</th><th>Data</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Name</th><th>Remote</th><th class="num">Retry</th><th class="num">Refresh</th><th class="num">Expire</th><th>RPKI channels</th><th>In BIRD</th><th>Data</th><th class="num">Actions</th></tr></thead>
 					<tbody data-search-target>
 						{{range .Servers}}
 						<tr>
