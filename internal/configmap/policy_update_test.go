@@ -166,7 +166,7 @@ protocol rpki {
 		},
 		{
 			name:  "behind the last statement of an entry file that holds only includes",
-			files: birdConf(filterWriteConfig),
+			files: map[string]string{"bird.conf": filterWriteConfig, "bgp.d/vodafone.conf": ""},
 			draft: configmap.Draft{Policies: []configmap.PolicyDraft{{
 				Name: "IMPORT_BOGONS", Kind: configmap.ChangeCreate, Structured: true,
 				Body: pointer("  accept;"),

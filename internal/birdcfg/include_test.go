@@ -64,7 +64,57 @@ var includeErrorCases = []struct {
 	{
 		name:  "missing file",
 		files: map[string]string{"bird.conf": "include \"nope.conf\";\n"},
-		want:  `include error: "nope.conf" cannot be resolved`,
+		want:  `include error: include "nope.conf": file not found`,
+	},
+	{
+		name:  "wildcard below a missing directory",
+		files: map[string]string{"bird.conf": "include \"nope/*.conf\";\n"},
+		want:  `include error: include "nope/*.conf": file not found`,
+	},
+	{
+		name: "missing plain include below a directory named like a wildcard",
+		files: map[string]string{
+			"bird.conf":   "include \"a[[]1]/s.conf\";\n",
+			"a[1]/s.conf": "include \"nope.conf\";\n",
+		},
+		want: `include error: include "nope.conf": file not found`,
+	},
+	{
+		name: "character class BIRD does not know",
+		files: map[string]string{
+			"bird.conf": "include \"d/[[:word:]]\";\n",
+			"d/a":       "",
+		},
+		want: `include error: include "d/[[:word:]]": unsupported include pattern`,
+	},
+	{
+		name: "eighth include level",
+		files: map[string]string{
+			"bird.conf": "include \"i1.conf\";\n",
+			"i1.conf":   "include \"i2.conf\";\n",
+			"i2.conf":   "include \"i3.conf\";\n",
+			"i3.conf":   "include \"i4.conf\";\n",
+			"i4.conf":   "include \"i5.conf\";\n",
+			"i5.conf":   "include \"i6.conf\";\n",
+			"i6.conf":   "include \"i7.conf\";\n",
+			"i7.conf":   "include \"i8.conf\";\n",
+			"i8.conf":   "router id 192.0.2.1;\n",
+		},
+		want: "include error: include depth 9 exceeds the limit of 8",
+	},
+	{
+		name: "reused empty wildcard reached beyond the depth limit",
+		files: map[string]string{
+			"bird.conf": "include \"s.conf\";\ninclude \"i1.conf\";\n",
+			"i1.conf":   "include \"i2.conf\";\n",
+			"i2.conf":   "include \"i3.conf\";\n",
+			"i3.conf":   "include \"i4.conf\";\n",
+			"i4.conf":   "include \"i5.conf\";\n",
+			"i5.conf":   "include \"i6.conf\";\n",
+			"i6.conf":   "include \"s.conf\";\n",
+			"s.conf":    "include \"none*\";\n",
+		},
+		want: "include error: include depth 9 exceeds the limit of 8",
 	},
 	{
 		name: "cycle",
@@ -84,8 +134,7 @@ var includeErrorCases = []struct {
 			"i3.conf":   "include \"i4.conf\";\n",
 			"i4.conf":   "include \"i5.conf\";\n",
 			"i5.conf":   "include \"i6.conf\";\n",
-			"i6.conf":   "include \"i7.conf\";\n",
-			"i7.conf":   "include \"s1.conf\";\n",
+			"i6.conf":   "include \"s1.conf\";\n",
 			"s1.conf":   "include \"s2.conf\";\n",
 			"s2.conf":   "router id 192.0.2.1;\n",
 		},

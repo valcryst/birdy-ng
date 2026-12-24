@@ -10,9 +10,9 @@ import (
 
 func TestParseConfigTreeRefusesAnExponentialInclude(t *testing.T) {
 	root := t.TempDir()
-	files := map[string]string{"level8.conf": ""}
+	files := map[string]string{"level7.conf": ""}
 	entry := "bird.conf"
-	for level := 1; level <= 8; level++ {
+	for level := 1; level <= 7; level++ {
 		files[entry] = strings.Repeat(fmt.Sprintf("include \"level%d.conf\";\n", level), 10)
 		entry = fmt.Sprintf("level%d.conf", level)
 	}
