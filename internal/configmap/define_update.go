@@ -1,6 +1,7 @@
 package configmap
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
@@ -115,15 +116,8 @@ func setEntryKind(kind setKind, entry string) bool {
 // either would break the set.
 func setEntryTokens(entry string) ([]birdcfg.Token, bool) {
 	tokens, diagnostics := birdcfg.LexConfigText("draft value", entry)
-	if len(diagnostics) != 0 {
+	if len(diagnostics) != 0 || slices.ContainsFunc(tokens, birdcfg.Token.HasComment) {
 		return nil, false
-	}
-	for _, token := range tokens {
-		for _, trivia := range token.Leading {
-			if trivia.Kind != birdcfg.TriviaWhitespace {
-				return nil, false
-			}
-		}
 	}
 	if len(tokens) != 0 && tokens[len(tokens)-1].Kind == birdcfg.TokenEOF {
 		tokens = tokens[:len(tokens)-1]

@@ -58,10 +58,8 @@ func staticHopFieldsFor(clause string) []staticHopFields {
 	var hops []staticHopFields
 	start, depth := 0, 0
 	for _, token := range tokens {
-		for _, trivia := range token.Leading {
-			if trivia.Kind != birdcfg.TriviaWhitespace {
-				return nil
-			}
+		if token.HasComment() {
+			return nil
 		}
 		if token.Kind == birdcfg.TokenPunctuation && token.Text == "{" {
 			return nil

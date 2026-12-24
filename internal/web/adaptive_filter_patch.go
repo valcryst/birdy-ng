@@ -221,6 +221,9 @@ func filterTokensLike(existing, replacement string) (string, bool) {
 	var out strings.Builder
 	cursor := 0
 	for i, token := range before[:len(before)-1] {
+		if token.HasInnerComment() && token.Text != after[i].Text {
+			return "", false
+		}
 		out.WriteString(existing[cursor:token.Span.Start.Offset])
 		out.WriteString(after[i].Text)
 		cursor = token.Span.End.Offset

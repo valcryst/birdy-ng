@@ -212,7 +212,12 @@ func routeFamily(node *birdcfg.Node) (addressFamily, bool) {
 	default:
 		return afUnknown, false
 	}
-	if strings.Contains(prefix.Text, ":") {
+	// A comment inside a prefix literal may hold a ':' of its own.
+	address := prefix.Text
+	if end := strings.IndexAny(address, "/# \t\n"); end >= 0 {
+		address = address[:end]
+	}
+	if strings.Contains(address, ":") {
 		return afIPv6, true
 	}
 	return afIPv4, true

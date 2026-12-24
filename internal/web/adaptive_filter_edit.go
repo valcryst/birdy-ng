@@ -317,10 +317,5 @@ func filterSource(first, last *birdcfg.Node) filterRuleSource {
 
 func filterContainsComment(text string) bool {
 	tokens, _ := birdcfg.LexConfigText("filter rule", text)
-	for _, token := range tokens {
-		if slices.ContainsFunc(token.Leading, func(t birdcfg.Trivia) bool { return t.Kind != birdcfg.TriviaWhitespace }) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(tokens, birdcfg.Token.HasComment)
 }

@@ -48,7 +48,7 @@ func validateDraftValue(kind valueKind, value string) string {
 }
 
 func singleTokenProblem(tokens []birdcfg.Token, reason string, kinds ...birdcfg.TokenKind) string {
-	if len(tokens) != 1 || !slices.Contains(kinds, tokens[0].Kind) {
+	if len(tokens) != 1 || !slices.Contains(kinds, tokens[0].Kind) || tokens[0].HasInnerComment() {
 		return reason
 	}
 	return ""

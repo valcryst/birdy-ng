@@ -2,7 +2,7 @@ package birdcfg
 
 import (
 	"fmt"
-	"net/netip"
+	"slices"
 	"strings"
 )
 
@@ -30,14 +30,7 @@ func SpanHasComment(src string, span Span) bool {
 		return false
 	}
 	tokens, _ := LexConfigText(span.File, src[start:end])
-	for _, token := range tokens {
-		for _, trivia := range token.Leading {
-			if trivia.Kind != TriviaWhitespace {
-				return true
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(tokens, Token.HasComment)
 }
 
 type configTextLexer struct {
@@ -192,9 +185,13 @@ func (l *configTextLexer) scanValue(start Position) (Token, []Diagnostic) {
 		l.advanceTo(end)
 		return l.token(start, TokenBytestring), nil
 	}
-	if kind, end, ok := scanAddressAt(l.src, l.pos); ok {
-		l.advanceTo(end)
-		return l.token(start, kind), nil
+	if literal, ok := scanAddressAt(l.src, l.pos); ok {
+		l.advanceTo(literal.end)
+		var diags []Diagnostic
+		if literal.problem != "" {
+			diags = []Diagnostic{{Span: l.spanFrom(start), Message: literal.problem}}
+		}
+		return l.token(start, literal.kind), diags
 	}
 	if isDigit(l.peek()) {
 		l.scanNumber()
@@ -345,96 +342,6 @@ func scanHexPairs(src string, pos, minPairs int) int {
 		return pos
 	}
 	return end
-}
-
-const addressBytes = "0123456789abcdefABCDEF:."
-
-// scanAddressAt recognizes the address at pos with its optional prefix length and
-// range; BIRD allows whitespace between address, "/", length and braces. Without a
-// valid address it consumes nothing, which keeps "face" a word and "6/2" a
-// division.
-func scanAddressAt(src string, pos int) (TokenKind, int, bool) {
-	end := pos
-	for end < len(src) && strings.IndexByte(addressBytes, src[end]) >= 0 {
-		end++
-	}
-	addr, err := netip.ParseAddr(src[pos:end])
-	if err != nil {
-		return TokenInvalid, 0, false
-	}
-	kind := TokenIPv6
-	if addr.Is4() {
-		kind = TokenIPv4
-	}
-	lengthEnd, ok := scanPrefixLength(src, end)
-	if !ok {
-		return kind, end, true
-	}
-	rangeEnd, ok := scanPrefixRange(src, lengthEnd)
-	if !ok {
-		return TokenPrefix, lengthEnd, true
-	}
-	return TokenPrefixRange, rangeEnd, true
-}
-
-func scanPrefixLength(src string, from int) (int, bool) {
-	i := skipSpace(src, from)
-	if i >= len(src) || src[i] != '/' {
-		return 0, false
-	}
-	digitsEnd, ok := scanDigits(src, skipSpace(src, i+1))
-	if !ok {
-		return 0, false
-	}
-	return digitsEnd, true
-}
-
-// BIRD requires both numbers, so "{24}" is not a range and its brace opens a block.
-func scanPrefixRange(src string, from int) (int, bool) {
-	i := skipSpace(src, from)
-	if i < len(src) && (src[i] == '+' || src[i] == '-') {
-		after := skipSpace(src, i+1)
-		if after < len(src) && (src[after] == ',' || src[after] == ']') {
-			return i + 1, true
-		}
-	}
-	if i >= len(src) || src[i] != '{' {
-		return 0, false
-	}
-	i = skipSpace(src, i+1)
-	afterLow, ok := scanDigits(src, i)
-	if !ok {
-		return 0, false
-	}
-	i = skipSpace(src, afterLow)
-	if i >= len(src) || src[i] != ',' {
-		return 0, false
-	}
-	afterHigh, ok := scanDigits(src, skipSpace(src, i+1))
-	if !ok {
-		return 0, false
-	}
-	i = skipSpace(src, afterHigh)
-	if i >= len(src) || src[i] != '}' {
-		return 0, false
-	}
-	return i + 1, true
-}
-
-func scanDigits(src string, from int) (int, bool) {
-	i := from
-	for i < len(src) && isDigit(src[i]) {
-		i++
-	}
-	return i, i > from
-}
-
-func skipSpace(src string, from int) int {
-	i := from
-	for i < len(src) && isSpaceByte(src[i]) {
-		i++
-	}
-	return i
 }
 
 func isSpaceByte(b byte) bool { return b == ' ' || b == '\t' || b == '\n' }

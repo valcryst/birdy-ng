@@ -512,10 +512,8 @@ func chainExpressionProblem(expression, subject string) string {
 	}
 	var open []string
 	for _, token := range tokens {
-		for _, trivia := range token.Leading {
-			if trivia.Kind != birdcfg.TriviaWhitespace {
-				return "the " + subject + " must not contain a comment."
-			}
+		if token.HasComment() {
+			return "the " + subject + " must not contain a comment."
 		}
 		if token.Text == ";" {
 			return "the " + subject + " must be one condition, without ;."

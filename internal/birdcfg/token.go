@@ -1,5 +1,10 @@
 package birdcfg
 
+import (
+	"slices"
+	"strings"
+)
+
 type TokenKind uint8
 
 const (
@@ -59,4 +64,18 @@ type Token struct {
 	Text    string
 	Span    Span
 	Leading []Trivia
+}
+
+// HasComment reports a comment in front of the token or inside a prefix literal.
+// Rewriting such a token would drop the comment.
+func (t Token) HasComment() bool {
+	return t.HasInnerComment() ||
+		slices.ContainsFunc(t.Leading, func(trivia Trivia) bool { return trivia.Kind != TriviaWhitespace })
+}
+
+// HasInnerComment reports a comment between the parts of a prefix literal, which
+// is part of Text and not of any token's trivia.
+func (t Token) HasInnerComment() bool {
+	return (t.Kind == TokenPrefix || t.Kind == TokenPrefixRange) &&
+		(strings.Contains(t.Text, "#") || strings.Contains(t.Text, "/*"))
 }
