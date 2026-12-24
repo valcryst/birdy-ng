@@ -466,16 +466,18 @@ func adaptiveRPKIRowOf(server configmap.RPKIServer, staged configmap.RPKIServerD
 	return row
 }
 
-// adaptiveRPKIRemoteText renders the endpoint an operator dials, with the port BIRD
-// assumes when the statement names none.
 func adaptiveRPKIRemoteText(server configmap.RPKIServer) string {
 	if server.Host.Origin == 0 {
 		return ""
 	}
-	if port, err := strconv.Atoi(server.Port.Value); err == nil {
-		return rtrEndpoint(server.Host.Value, port)
+	port, known := server.EndpointPort()
+	switch {
+	case !known:
+		return server.Host.Value + " (port unknown)"
+	case server.Port.Origin == 0:
+		return server.Host.Value + " (port " + strconv.Itoa(port) + ")"
 	}
-	return server.Host.Value + " (port " + strconv.Itoa(defaultRTRPort("")) + ")"
+	return rtrEndpoint(server.Host.Value, port)
 }
 
 // adaptiveRPKITimerText is a timer the block states, or nothing when BIRD's default

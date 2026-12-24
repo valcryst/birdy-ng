@@ -313,6 +313,12 @@ func (u *draftBuilder) updateRemote(ref blockRef, object string, host *string, p
 		u.block(object, "remote", reasonRemoteShape, nodes[0].Span)
 		return
 	}
+	for _, standalone := range childStatements(ref, "port") {
+		if standalone.Span.Start.Offset > nodes[0].Span.Start.Offset {
+			u.block(object, "port", "a later port statement overrides the port of remote", standalone.Span)
+			return
+		}
+	}
 	u.replaceValue(ref, draftTarget{object, "remote"}, numberText(port), valueNumber, server.Port.Span)
 }
 

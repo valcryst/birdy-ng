@@ -287,6 +287,12 @@ type RPKIServer struct {
 	ROA4    RPKIROAChannel
 	ROA6    RPKIROAChannel
 
+	// StandalonePort marks a Port set outside the remote statement, where the updater
+	// does not rewrite it.
+	StandalonePort bool
+	sshTransport   bool
+	inheritsParent bool
+
 	Unsupported []UnsupportedConstruct
 }
 

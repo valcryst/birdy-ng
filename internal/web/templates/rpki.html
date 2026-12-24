@@ -80,7 +80,7 @@
 								</div>
 								{{end}}
 							</td>
-							<td class="mono">{{.Host}}<span class="text-muted">:{{.Port}}</span></td>
+							<td class="mono">{{.Host}}<span class="text-muted">{{if .Port}}:{{.Port}}{{else}} (port unknown){{end}}</span></td>
 							<td class="num mono">{{if .Refresh}}{{.Refresh}}s{{else}}<span class="text-muted">default</span>{{end}}</td>
 							<td class="num mono">{{if .Expire}}{{.Expire}}s{{else}}<span class="text-muted">default</span>{{end}}</td>
 							<td>{{if .Enabled}}<span class="badge badge-success">enabled</span>{{else}}<span class="badge">disabled</span>{{end}}</td>

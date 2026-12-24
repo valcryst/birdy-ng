@@ -45,6 +45,7 @@ func (p *Projection) projectRPKIServer(src string, node *birdcfg.Node) {
 		server.Unsupported = append(server.Unsupported, unsupportedOption(src, node, reasonAnonymous))
 	}
 	if rpkiHeadInherits(node) {
+		server.inheritsParent = true
 		server.Unsupported = append(server.Unsupported, unsupportedWhole(src, node, rpkiInheritedValues))
 	}
 	p.RPKIServers = append(p.RPKIServers, server)
@@ -72,6 +73,8 @@ func projectRPKIChild(src string, node *birdcfg.Node, server *RPKIServer) {
 	switch key := headKey(node); key {
 	case "remote":
 		projectRPKIRemote(src, node, server)
+	case "port":
+		projectRPKIPort(src, node, server)
 	case "retry":
 		projectRPKITimer(src, node, &server.Retry, &server.Unsupported)
 	case "refresh":
@@ -82,6 +85,10 @@ func projectRPKIChild(src string, node *birdcfg.Node, server *RPKIServer) {
 		projectRPKIChannel(src, node, &server.ROA4)
 	case "roa6":
 		projectRPKIChannel(src, node, &server.ROA6)
+	case "transport":
+		words := statementWords(node)
+		server.sshTransport = len(words) > 1 && words[1] == "ssh"
+		server.Unsupported = append(server.Unsupported, unsupportedOption(src, node, reasonNotModeled))
 	default:
 		server.Unsupported = append(server.Unsupported, unsupportedOption(src, node, reasonNotModeled))
 	}
@@ -128,11 +135,12 @@ func projectRPKIRemote(src string, node *birdcfg.Node, server *RPKIServer) {
 	if len(words) == 2 {
 		return
 	}
+	if words[2] == "port" && len(words) > 3 {
+		server.Port, server.StandalonePort = rpkiPortValue(tokens[3:]), false
+	}
 	if len(words) != 4 || words[2] != "port" {
 		server.Unsupported = append(server.Unsupported, unsupportedOption(src, node, reasonNotModeled))
-		return
 	}
-	takeValue(&server.Port, ModelValue{Value: tokens[3].Text, Origin: OriginLocal, Span: tokens[3].Span}, &server.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
 func projectRPKITimer(src string, node *birdcfg.Node, target *ModelValue, unsupported *[]UnsupportedConstruct) {

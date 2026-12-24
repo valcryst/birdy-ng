@@ -67,13 +67,22 @@ func adaptiveRPKIHostValue(v *adaptiveRPKIFormView, server configmap.RPKIServer,
 // adaptiveRPKIPortValue fills the port field and reports whether the updater may rewrite
 // it. It rewrites the port the remote statement states; it adds none.
 func adaptiveRPKIPortValue(v *adaptiveRPKIFormView, server configmap.RPKIServer, staged configmap.RPKIServerDraft) bool {
+	if server.StandalonePort {
+		showStandaloneRPKIPort(v, server)
+		return false
+	}
 	if construct, found := rpkiStatementProblem(server.Unsupported, "remote"); found {
 		v.PortWhere = construct.Span.String()
 		v.PortOrigin = "The remote statement is one birdy cannot rewrite: " + construct.Reason
 		return false
 	}
 	if server.Port.Origin == 0 {
-		v.PortOrigin = "The remote statement carries no port, so BIRD uses " + strconv.Itoa(defaultRTRPort("")) +
+		port, known := server.EndpointPort()
+		if !known {
+			v.PortOrigin = "The block inherits from a parent, so birdy cannot read the port it runs."
+			return false
+		}
+		v.PortOrigin = "The remote statement carries no port, so BIRD uses " + strconv.Itoa(port) +
 			"; birdy does not add the statement."
 		return false
 	}
@@ -85,6 +94,17 @@ func adaptiveRPKIPortValue(v *adaptiveRPKIFormView, server configmap.RPKIServer,
 		v.PortOrigin = "Staged in the pending draft; the files still spell " + server.Port.Value + "."
 	}
 	return true
+}
+
+func showStandaloneRPKIPort(v *adaptiveRPKIFormView, server configmap.RPKIServer) {
+	v.PortWhere = server.Port.Span.String()
+	port, known := server.EndpointPort()
+	if !known {
+		v.PortOrigin = "birdy cannot read the port this statement results in."
+		return
+	}
+	v.Port = strconv.Itoa(port)
+	v.PortOrigin = "Set outside the remote statement; birdy shows it read-only."
 }
 
 // adaptiveRPKITimerFields fills the three timers in the order BIRD's manual reads them.

@@ -506,11 +506,12 @@ func adaptiveRPKIWireServers(servers []configmap.RPKIServer, liveNames map[strin
 		}
 		wire := store.RPKIServer{
 			ID: int64(i + 1), Name: name, Host: server.Host.Value, Enabled: true,
-			Port: adaptiveWireInt(server.Port), Retry: adaptiveWireInt(server.Retry),
+			Retry:   adaptiveWireInt(server.Retry),
 			Refresh: adaptiveWireInt(server.Refresh), Expire: adaptiveWireInt(server.Expire),
 		}
-		if wire.Port == 0 && wire.Host != "" {
-			wire.Port = defaultRTRPort("")
+		// An unproven port stays zero so no default is claimed for it.
+		if wire.Host != "" {
+			wire.Port, _ = server.EndpointPort()
 		}
 		out = append(out, wire)
 	}

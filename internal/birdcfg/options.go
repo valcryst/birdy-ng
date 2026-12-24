@@ -148,7 +148,7 @@ var protocolOptionKeys = map[protocolType][]string{
 	protocolRAdv: radvOptionKeys,
 	protocolRPKI: {
 		"authentication", "bird private key", "expire", "ignore max length",
-		"local address", "max version", "min version", "password", "refresh",
+		"local address", "max version", "min version", "password", "port", "refresh",
 		"remote", "remote public key", "retry", "transport", "user",
 	},
 	protocolStatic: {

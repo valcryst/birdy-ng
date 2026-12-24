@@ -182,6 +182,52 @@ func TestParseReportsAFailingCandidate(t *testing.T) {
 	}
 }
 
+func TestBuildFileSetKeepsRPKIPortAcrossARefreshEdit(t *testing.T) {
+	const rpkiConf = "roa4 table roa_v4;\n" +
+		"protocol rpki validator {\n" +
+		"\troa4 { table roa_v4; };\n" +
+		"\tremote 192.0.2.2;\n" +
+		"\tport 3323;\n" +
+		"\trefresh 600;\n" +
+		"}\n"
+	root := t.TempDir()
+	writeConfigFiles(t, root, map[string]string{
+		"etc/bird/bird.conf": "router id 192.0.2.1;\ninclude \"/etc/bird/rpki.conf\";\n",
+		"etc/bird/rpki.conf": rpkiConf,
+	})
+	parsed := birdcfg.ParseConfigTree(root, "/etc/bird/bird.conf")
+	if len(parsed.Diagnostics) != 0 {
+		t.Fatalf("ParseConfigTree reported %v", parsed.Diagnostics)
+	}
+	refresh := parsed.Files[1].Nodes[1].Body[3]
+
+	set, err := birdcfg.BuildFileSet(parsed, filepath.Join(root, "etc/bird"), []birdcfg.Edit{
+		{Span: refresh.Span, Text: "refresh 900;"},
+	})
+	if err != nil {
+		t.Fatalf("BuildFileSet: %v", err)
+	}
+
+	want := strings.Replace(rpkiConf, "refresh 600;", "refresh 900;", 1)
+	if got := set.Files[1].Content; got != want {
+		t.Errorf("content of %s = %q, want %q", set.Files[1].Path, got, want)
+	}
+	if candidate := set.Parse(); len(candidate.Diagnostics) != 0 {
+		t.Errorf("Parse reported %v", candidate.Diagnostics)
+	}
+}
+
+func TestParseFileRejectsAMisspelledRPKIPort(t *testing.T) {
+	_, diags := birdcfg.ParseFile("rpki.conf", "protocol rpki validator {\n\tports 3323;\n}\n")
+
+	if len(diags) != 1 {
+		t.Fatalf("diagnostics = %v, want one", diags)
+	}
+	if got, want := diags[0].Message, `option error: "ports" is not known for protocol rpki`; got != want {
+		t.Errorf("message = %q, want %q", got, want)
+	}
+}
+
 func newWriterCorpus(t *testing.T) (string, *birdcfg.ParsedConfig) {
 	t.Helper()
 	root := t.TempDir()
