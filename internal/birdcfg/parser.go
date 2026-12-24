@@ -272,6 +272,7 @@ func (p *configParser) finishStatement(node *Node, head []Token, body []*Node, s
 	p.splitOptionKey(node, ctx)
 	p.checkIncludeShape(node)
 	p.checkFilterHasBody(node, ctx)
+	p.parseDefineValue(node, ctx)
 	return node
 }
 

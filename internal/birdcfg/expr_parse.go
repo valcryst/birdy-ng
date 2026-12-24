@@ -104,7 +104,7 @@ func (p *configParser) parsePrimary() Expr {
 	case t.Kind == TokenIdentifier || t.Kind == TokenKeyword:
 		return p.parseName()
 	default:
-		p.report(t.Span, "syntax error: expected an expression, found "+describeToken(t))
+		p.report(t.Span, missingOperandError+describeToken(t))
 		p.skipBrokenToken()
 		return nil
 	}
