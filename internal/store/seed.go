@@ -126,9 +126,11 @@ var seededPolicies = []SeededPolicy{
 		RejectBogonPrefixes: true,
 	}, AnnounceSets: seededAnnounceSetNames()},
 	{LegacyDirection: DirExport, Policy: Policy{
-		Name:               "EXPORT_FULL_TABLE",
-		Description:        "Announce everything we have. For a customer buying full transit.",
-		AnnounceEverything: true, RejectBogonPrefixes: true,
+		Name:        "EXPORT_FULL_TABLE",
+		Description: "Announce everything except the default route. For a customer buying full transit.",
+		// Default-only and full table are alternatives on one channel, so the
+		// full table leaves the default route out.
+		DefaultRoute: DefaultReject, AnnounceEverything: true, RejectBogonPrefixes: true,
 	}},
 	{LegacyDirection: DirExport, Policy: Policy{
 		Name:            "EXPORT_DEFAULT_ONLY",

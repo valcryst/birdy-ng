@@ -332,6 +332,24 @@ func TestPolicySeedsAreUsable(t *testing.T) {
 			t.Errorf("seeded %s does not validate: %v", name, errs)
 		}
 	}
+	for _, want := range []struct {
+		name, defaultRoute                  string
+		announceDefault, announceEverything bool
+	}{
+		{"IMPORT_DEFAULT_ONLY", store.DefaultOnly, false, false},
+		{"EXPORT_FULL_TABLE", store.DefaultReject, false, true},
+		{"EXPORT_DEFAULT_ONLY", "", true, false},
+	} {
+		p, err := env.store.GetPolicyByName(want.name)
+		if err != nil {
+			t.Fatalf("%s not seeded: %v", want.name, err)
+		}
+		if p.DefaultRoute != want.defaultRoute || p.AnnounceDefault != want.announceDefault || p.AnnounceEverything != want.announceEverything {
+			t.Errorf("%s default-route rules = route %q default %v everything %v, want route %q default %v everything %v",
+				want.name, p.DefaultRoute, p.AnnounceDefault, p.AnnounceEverything,
+				want.defaultRoute, want.announceDefault, want.announceEverything)
+		}
+	}
 }
 
 func TestPrefixSetCreateAndDeleteGuard(t *testing.T) {

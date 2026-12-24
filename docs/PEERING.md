@@ -361,7 +361,7 @@ A fresh install seeds these policies. Adjust them or attach your own sets.
 | `IMPORT_SANITY_PRIVATE_AS` | Import | As above, but allows private ASNs. |
 | `IMPORT_DEFAULT_ONLY` | Import | Default route only. Rejects paths containing your own ASN. |
 | `EXPORT_OWN` | Export | Uses the seeded `ANNOUNCE_V4` and `ANNOUNCE_V6` sets. Fill them with your aggregates. |
-| `EXPORT_FULL_TABLE` | Export | Full table except bogon prefixes, for a transit customer. |
+| `EXPORT_FULL_TABLE` | Export | Full table except the default route and bogon prefixes, for a transit customer. |
 | `EXPORT_DEFAULT_ONLY` | Export | Default route only. |
 | `EXPORT_OWN_AND_CUSTOMERS` | Export | Customer routes and your announcement sets. |
 | `EXPORT_DOWNSTREAM` | Export | Default, IX peers and customers, plus any sets. |

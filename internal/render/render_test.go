@@ -41,6 +41,17 @@ func ebgpPeer() store.Peer {
 	}
 }
 
+func seededPolicy(t *testing.T, name string) store.Policy {
+	t.Helper()
+	for _, seeded := range store.SeededPolicies() {
+		if seeded.Name == name {
+			return seeded.Policy
+		}
+	}
+	t.Fatalf("seeded policy %s not found", name)
+	return store.Policy{}
+}
+
 func mustRender(t *testing.T, in Input) string {
 	t.Helper()
 	out, err := Config(in)
@@ -188,10 +199,8 @@ func TestImportChainKeepsLaterVetoesAndDrainAfterPermit(t *testing.T) {
 // after every check, so an export chain can use them and an import chain still
 // runs later vetoes.
 func TestDefaultRoutePermitRunsAfterChecks(t *testing.T) {
-	pol := store.Policy{
-		ID: 9, Name: "DEFAULT_ONLY_POLICY", DefaultRoute: store.DefaultOnly,
-		BogonASNs: store.BogonASNsOff, ROV: store.ROVOff,
-	}
+	pol := seededPolicy(t, "IMPORT_DEFAULT_ONLY")
+	pol.MinLenV4, pol.MaxLenV4, pol.MinLenV6, pol.MaxLenV6 = 8, 24, 12, 48
 	in := baseInput()
 	in.PrefixSets = bogonSets()
 	in.Policies = []store.Policy{pol}
@@ -201,22 +210,84 @@ func TestDefaultRoutePermitRunsAfterChecks(t *testing.T) {
 	in.Peers = []store.Peer{p}
 	cfg := mustRender(t, in)
 
-	fn := block(t, cfg, "function DEFAULT_ONLY_POLICY_v4")
-	rejectAt := strings.Index(fn, "then reject;")
-	permitAt := strings.Index(fn, "if net = 0.0.0.0/0 then return true;")
-	if rejectAt < 0 || permitAt < 0 || permitAt < rejectAt {
-		t.Errorf("default-only check must reject first and permit the default after:\n%s", fn)
-	}
-	if !strings.HasSuffix(strings.TrimSpace(fn), "return false;") {
-		t.Errorf("a policy without a matching permit returns false at the end:\n%s", fn)
+	for _, tc := range []struct {
+		name, fn, reject, permit string
+	}{
+		{
+			name:   "IPv4",
+			fn:     "function IMPORT_DEFAULT_ONLY_v4",
+			reject: "\tif net != 0.0.0.0/0 then reject;",
+			permit: "\tif net = 0.0.0.0/0 then return true;",
+		},
+		{
+			name:   "IPv6",
+			fn:     "function IMPORT_DEFAULT_ONLY_v6",
+			reject: "\tif net != ::/0 then reject;",
+			permit: "\tif net = ::/0 then return true;",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fn := block(t, cfg, tc.fn)
+			rejectAt := strings.Index(fn, tc.reject)
+			checkAt := strings.Index(fn, "\tif bgp_path ~ [65551] then reject \"our own ASN in AS path\";")
+			permitAt := strings.Index(fn, tc.permit)
+			if rejectAt < 0 || checkAt < 0 || permitAt < 0 || rejectAt > checkAt || checkAt > permitAt {
+				t.Errorf("default-only check must reject first, keep other checks and permit the default after:\n%s", fn)
+			}
+			if strings.Contains(fn, "net.len") {
+				t.Errorf("default-only must not apply the prefix length window:\n%s", fn)
+			}
+			if !strings.HasSuffix(strings.TrimSpace(fn), "return false;") {
+				t.Errorf("a policy without a matching permit returns false at the end:\n%s", fn)
+			}
+		})
 	}
 	importFilter := block(t, cfg, "filter ebgp_in_edge_v4")
 	if strings.Contains(importFilter, "then accept;") {
 		t.Errorf("the default permit must not short-circuit the import chain:\n%s", importFilter)
 	}
 	exportFilter := block(t, cfg, "filter ebgp_out_edge_v4")
-	if !strings.Contains(exportFilter, "\tif DEFAULT_ONLY_POLICY_v4() then accept;") {
+	if !strings.Contains(exportFilter, "\tif IMPORT_DEFAULT_ONLY_v4() then accept;") {
 		t.Errorf("the default permit must be able to accept on export:\n%s", exportFilter)
+	}
+}
+
+func TestSeededExportDefaultRouteAlternatives(t *testing.T) {
+	presets := []store.Policy{
+		seededPolicy(t, "EXPORT_FULL_TABLE"),
+		seededPolicy(t, "EXPORT_DEFAULT_ONLY"),
+	}
+	in := baseInput()
+	in.PrefixSets = bogonSets()
+	in.Policies = presets
+	p := ebgpPeer()
+	p.ExportPolicies = presets
+	in.Peers = []store.Peer{p}
+	cfg := mustRender(t, in)
+
+	for _, tc := range []struct{ fn, want string }{
+		{
+			"function EXPORT_FULL_TABLE_v4",
+			"function EXPORT_FULL_TABLE_v4() -> bool\n{\n\tif net = 0.0.0.0/0 then reject \"default route not accepted\";\n\tif net ~ BOGONS_V4 then reject \"bogon prefix\";\n\treturn true;",
+		},
+		{
+			"function EXPORT_FULL_TABLE_v6",
+			"function EXPORT_FULL_TABLE_v6() -> bool\n{\n\tif net = ::/0 then reject \"default route not accepted\";\n\tif net ~ BOGONS_V6 then reject \"bogon prefix\";\n\treturn true;",
+		},
+		{
+			"function EXPORT_DEFAULT_ONLY_v4",
+			"function EXPORT_DEFAULT_ONLY_v4() -> bool\n{\n\tif net ~ BOGONS_V4 then reject \"bogon prefix\";\n\tif net = 0.0.0.0/0 then return true;\n\treturn false;",
+		},
+		{
+			"function EXPORT_DEFAULT_ONLY_v6",
+			"function EXPORT_DEFAULT_ONLY_v6() -> bool\n{\n\tif net ~ BOGONS_V6 then reject \"bogon prefix\";\n\tif net = ::/0 then return true;\n\treturn false;",
+		},
+	} {
+		t.Run(tc.fn, func(t *testing.T) {
+			if got := block(t, cfg, tc.fn); got != tc.want {
+				t.Errorf("%s =\n%s\nwant:\n%s", tc.fn, got, tc.want)
+			}
+		})
 	}
 }
 
