@@ -126,7 +126,10 @@ var protocolOptionKeys = map[protocolType][]string{
 	protocolBMP: {
 		"monitoring", "station", "tx buffer limit", "tx interval",
 	},
-	protocolDevice: {"scan time"},
+	protocolDevice: {
+		"debug", "description", "disabled", "hostname", "interface", "mrtdump", "restart time", "router id", "scan time",
+		"thread group", "vrf",
+	},
 	protocolDirect: {
 		"check link", "debug", "description", "disabled", "hostname", "interface",
 		"mrtdump", "restart time", "router id", "thread group", "vrf",

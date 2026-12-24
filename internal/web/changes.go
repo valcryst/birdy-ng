@@ -95,6 +95,7 @@ type changesView struct {
 
 	// The infrastructure protocols stay off the wire for the same reason as
 	// Structures.
+	DeviceProtocols []infrastructureCard `json:"-"`
 	DirectProtocols []infrastructureCard `json:"-"`
 	KernelProtocols []infrastructureCard `json:"-"`
 

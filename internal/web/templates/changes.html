@@ -369,6 +369,7 @@
 				{{end}}
 			</div>
 
+			{{if and .Adaptive .DeviceProtocols}}{{template "device-protocols" .DeviceProtocols}}{{end}}
 
 			{{if and .Adaptive .DirectProtocols}}{{template "direct-protocols" .DirectProtocols}}{{end}}
 

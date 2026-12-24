@@ -11,6 +11,19 @@
 </details>
 {{end}}
 
+{{define "device-protocols"}}
+<details class="card collapse-card">
+	<summary class="card-header">
+		<span class="card-title">Device protocols <span class="chip">{{len .}}</span></span>
+		<span class="collapse-hint"></span>
+	</summary>
+	<div class="card-body">
+		<p class="text-muted">Read-only, from the config files on disk. A device protocol only reads interface information, it creates no routes; a template alone runs nothing. The first matching interface statement applies, and within it the last preferred address of each class (IPv4, IPv6, link-local) wins. The source stays under Config structure.</p>
+		{{template "infrastructure-cards" .}}
+	</div>
+</details>
+{{end}}
+
 {{define "kernel-protocols"}}
 <details class="card collapse-card">
 	<summary class="card-header">
