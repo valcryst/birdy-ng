@@ -98,7 +98,7 @@ func classifyReturns(nodes []*birdcfg.Node) returnKind {
 }
 
 func collectReturns(nodes []*birdcfg.Node, returns []*birdcfg.Node) []*birdcfg.Node {
-	for _, node := range nodes {
+	for _, node := range birdcfg.SplicedStatements(nodes) {
 		if node.Kind == birdcfg.NodeReturn {
 			returns = append(returns, node)
 		}

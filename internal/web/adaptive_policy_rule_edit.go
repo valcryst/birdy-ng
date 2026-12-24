@@ -99,6 +99,10 @@ func projectPolicyRules(body, head string, kind birdcfg.NodeKind) (functionRuleL
 		return functionRuleList{}, errors.New("expected one policy body")
 	}
 	tokens, _ := birdcfg.LexConfigText("policy body", src)
+	// The rows show one file, so reordering them would move commands the editor cannot see.
+	if birdcfg.ContainsInclude(file.Nodes) {
+		return functionRuleList{}, errors.New("policy body with an include")
+	}
 	p := functionRuleProjector{src, tokens}
 	return p.list(file.Nodes[0].Body, len(head), len(head)+len(body)), nil
 }

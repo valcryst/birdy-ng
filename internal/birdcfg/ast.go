@@ -37,6 +37,7 @@ type Node struct {
 	Braced     bool
 	ElseBraced bool
 	Include    []*File // glob order; populated only on NodeInclude
+	grammar    blockKind
 }
 
 type SourceFile struct {
@@ -45,8 +46,9 @@ type SourceFile struct {
 }
 
 type File struct {
-	Source *SourceFile
-	Nodes  []*Node
+	Source  *SourceFile
+	Nodes   []*Node
+	grammar blockKind
 }
 
 // ParsedConfig lists each file once, entry-first, then depth-first at its first include site.

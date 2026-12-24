@@ -6,7 +6,7 @@ import "github.com/valcryst/birdy-ng/internal/birdcfg"
 // a policy that explicitly checks the current route against both table types.
 func (i *configIndex) roaPolicyFamily(node *birdcfg.Node) string {
 	family := ""
-	for _, stmt := range node.Body {
+	for _, stmt := range birdcfg.SplicedStatements(node.Body) {
 		if stmt.Kind != birdcfg.NodeIf {
 			continue
 		}

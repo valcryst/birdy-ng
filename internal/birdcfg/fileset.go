@@ -1,6 +1,7 @@
 package birdcfg
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -41,6 +42,8 @@ type FileSetFile struct {
 	Source string
 
 	Content string
+
+	grammar blockKind
 }
 
 func (f FileSetFile) Changed() bool {
@@ -103,6 +106,7 @@ func (s *FileSet) addFiles(files []*File, editsByFile map[string][]Edit) (map[*F
 			SourcePath: file.Source.Path,
 			Source:     file.Source.Text,
 			Content:    content,
+			grammar:    file.grammar,
 		})
 	}
 	return paths, nil
@@ -143,7 +147,7 @@ func (s *FileSet) collectFileIncludes(nodes []*Node, owner string, paths map[*Fi
 			s.includes[includeSite{file: owner, pattern: includePattern(node)}] = targets
 			continue
 		}
-		s.collectFileIncludes(node.Body, owner, paths)
+		s.collectFileIncludes(node.nestedNodes(), owner, paths)
 	}
 }
 
@@ -174,7 +178,7 @@ func (s *FileSet) Parse() *Candidate {
 		includes: s.includes,
 	}
 	for _, entry := range s.Files {
-		file, diags := ParseFile(entry.SourcePath, entry.Content)
+		file, diags := parseGrammarFile(entry.SourcePath, entry.Content, cmp.Or(entry.grammar, kindGlobal))
 		candidate.Files = append(candidate.Files, file)
 		candidate.Diagnostics = append(candidate.Diagnostics, diags...)
 		expander.sources[entry.Path] = file
@@ -199,6 +203,7 @@ type candidateExpander struct {
 	budget      includeBudget
 	out         strings.Builder
 	diagnostics []Diagnostic
+	openComment bool
 }
 
 // open holds the chain being expanded: a file that includes itself through it ends
@@ -223,6 +228,7 @@ func (e *candidateExpander) expandFile(path string) bool {
 	e.open = append(e.open, path)
 	e.expandStatements(file, file.Nodes, 0, len(file.Source.Text))
 	e.open = e.open[:len(e.open)-1]
+	e.noteFileEnd(file)
 	return true
 }
 
@@ -241,7 +247,7 @@ func (e *candidateExpander) expandStatement(file *File, node *Node) {
 		e.expandInclude(file, node)
 		return
 	}
-	e.expandStatements(file, node.Body, node.Span.Start.Offset, node.Span.End.Offset)
+	e.expandStatements(file, node.nestedNodes(), node.Span.Start.Offset, node.Span.End.Offset)
 }
 
 // An include the parsed config does not know, because an edit rewrote its path, is
@@ -257,11 +263,21 @@ func (e *candidateExpander) expandInclude(file *File, node *Node) {
 	}
 	// Assigned, not appended: a reused file is expanded once per use but holds one node.
 	node.Include = make([]*File, 0, len(targets))
+	e.openComment = false
 	for _, target := range targets {
+		source := e.sources[target]
+		if source != nil && !includeGrammarFits(source, node.grammar) {
+			e.report(node.Span, fmt.Sprintf(includeGrammarMessage, target))
+			continue
+		}
+		if source != nil {
+			e.joinIncludeBoundary(node.Span, source.Source.Text)
+		}
 		if e.expandFile(target) {
-			node.Include = append(node.Include, e.sources[target])
+			node.Include = append(node.Include, source)
 		}
 	}
+	e.joinIncludeBoundary(node.Span, file.Source.Text[node.Span.End.Offset:])
 }
 
 func (e *candidateExpander) report(span Span, message string) {

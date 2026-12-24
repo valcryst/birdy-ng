@@ -252,6 +252,11 @@ func (w *rpkiCodeWalker) node(node *birdcfg.Node) {
 	for _, child := range node.Else {
 		w.node(child)
 	}
+	for _, file := range node.Include {
+		for _, child := range file.Nodes {
+			w.node(child)
+		}
+	}
 }
 
 func (w *rpkiCodeWalker) expr(expr birdcfg.Expr) {

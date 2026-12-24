@@ -1,6 +1,7 @@
 package birdmigrate_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/valcryst/birdy-ng/internal/birdmigrate"
@@ -191,4 +192,21 @@ protocol pipe {
 	}
 	assertDiagnosticContains(t, result.Report, "global table master4 is implicit")
 	assertDiagnosticContains(t, result.Report, "global table master6 is implicit")
+}
+
+func TestMigrateLeavesAFunctionWhoseIncludedReturnIsNotBool(t *testing.T) {
+	root, parsed := parseConfigTree(t, map[string]string{
+		"bird.conf": "function pick() {\n  include \"pick.conf\";\n  return true;\n}\n",
+		"pick.conf": "if true then return 1;\n",
+	})
+
+	result, err := birdmigrate.Migrate(parsed, root)
+	if err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+
+	if got := result.FileSet.Files[0].Content; strings.Contains(got, "-> bool") {
+		t.Errorf("function was typed bool despite an included int return:\n%s", got)
+	}
+	assertDiagnosticContains(t, result.Report, "not provably bool")
 }

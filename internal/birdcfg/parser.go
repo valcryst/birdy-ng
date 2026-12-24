@@ -9,14 +9,19 @@ import (
 // ParseFile never returns nil: a broken file still yields the statements the parser
 // could read, so one run shows the whole damage instead of only the first error.
 func ParseFile(path, src string) (*File, []Diagnostic) {
+	return parseGrammarFile(path, src, kindGlobal)
+}
+
+func parseGrammarFile(path, src string, grammar blockKind) (*File, []Diagnostic) {
 	tokens, diags := LexConfigText(path, src)
 	p := &configParser{path: path, tokens: tokens}
-	nodes := p.parseStatementList(listToFileEnd, blockContext{kind: kindGlobal})
+	nodes := p.parseStatementList(listToFileEnd, blockContext{kind: grammar})
+	p.checkIncludeDirectives(src, nodes)
 	diags = append(diags, p.diagnostics...)
 	slices.SortStableFunc(diags, func(a, b Diagnostic) int {
 		return cmp.Compare(a.Span.Start.Offset, b.Span.Start.Offset)
 	})
-	return &File{Source: &SourceFile{Path: path, Text: src}, Nodes: nodes}, diags
+	return &File{Source: &SourceFile{Path: path, Text: src}, Nodes: nodes, grammar: grammar}, diags
 }
 
 // tokens always ends with an EOF token and the parser never steps past it, so peek
@@ -196,6 +201,9 @@ func (p *configParser) finishStatement(node *Node, head []Token, body []*Node, s
 	p.finishNode(node)
 	if len(head) == 0 {
 		return node
+	}
+	if node.Kind == NodeInclude {
+		node.grammar = ctx.includeGrammar()
 	}
 	p.splitOptionKey(node, ctx)
 	p.checkIncludeShape(node)

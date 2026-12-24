@@ -12,8 +12,17 @@ func (p *configParser) parseFilterCommand() *Node {
 		return p.parseFilterFor()
 	case "accept", "reject":
 		return p.parseFilterOutput()
+	case "else":
+		// An else from an included file or behind one would otherwise read as a declaration.
+		p.report(p.peek().Span, `syntax error: "else" without an "if" in the same file`)
+		return p.parseWordStatement(blockContext{kind: kindFilter})
 	case "error", "print", "printn":
 		return p.parseWordStatement(blockContext{kind: kindFilter})
+	case "include":
+		// BIRD reserves no such word: without a path it is an ordinary name.
+		if p.peekAt(1).Kind == TokenString {
+			return p.parseWordStatement(blockContext{kind: kindFilter})
+		}
 	}
 	if isSymbol(p.peek(), "{") {
 		return p.parseBracedCommand()
@@ -146,7 +155,9 @@ func (p *configParser) parseBranch() ([]*Node, bool) {
 		p.report(p.peek().Span, `syntax error: expected a command, found `+describeToken(p.peek()))
 		return nil, false
 	}
-	return []*Node{p.parseFilterCommand()}, false
+	nodes := []*Node{p.parseFilterCommand()}
+	p.refuseUnbracedInclude(nodes)
+	return nodes, false
 }
 
 func (p *configParser) parseFilterCase() *Node {
@@ -215,7 +226,9 @@ func (p *configParser) parseCaseArmBody() ([]*Node, bool) {
 		nodes, _ := p.parseBlock(open.Span, blockContext{kind: kindFilter})
 		return nodes, true
 	}
-	return p.parseStatementList(listToCaseLabel, blockContext{kind: kindFilter}), false
+	nodes := p.parseStatementList(listToCaseLabel, blockContext{kind: kindFilter})
+	p.refuseUnbracedInclude(nodes)
+	return nodes, false
 }
 
 // A filter command has no colon of its own outside a nested block, whose ';', '{'

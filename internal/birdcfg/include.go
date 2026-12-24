@@ -51,7 +51,7 @@ func ParseConfigTree(root, entry string) *ParsedConfig {
 		l.report(Span{File: entry}, err.Error())
 		return &ParsedConfig{Diagnostics: l.diagnostics}
 	}
-	rootFile := l.load(rel, 1, includeDirective{})
+	rootFile := l.load(rel, 1, includeDirective{grammar: kindGlobal})
 	return &ParsedConfig{Files: l.files, Root: rootFile, Diagnostics: l.diagnostics}
 }
 
@@ -106,8 +106,9 @@ func (l *includeLoader) report(span Span, message string) {
 
 // includeDirective is what a diagnostic names; it is empty for the entry file.
 type includeDirective struct {
-	path string
-	span Span
+	path    string
+	span    Span
+	grammar blockKind
 }
 
 func (l *includeLoader) load(rel string, depth int, at includeDirective) *File {
@@ -130,7 +131,7 @@ func (l *includeLoader) load(rel string, depth int, at includeDirective) *File {
 	if !ok || !l.charge(includeSize{reads: 1, bytes: len(data)}, at, rel) {
 		return nil
 	}
-	file, diags := ParseFile(l.displayPath(rel), string(data))
+	file, diags := parseGrammarFile(l.displayPath(rel), string(data), at.grammar)
 	l.diagnostics = append(l.diagnostics, diags...)
 	l.parsed[rel] = file
 	l.files = append(l.files, file)
@@ -143,6 +144,10 @@ func (l *includeLoader) load(rel string, depth int, at includeDirective) *File {
 }
 
 func (l *includeLoader) reuse(file *File, rel string, depth int, at includeDirective) *File {
+	if !includeGrammarFits(file, at.grammar) {
+		l.reportAt(at, rel, fmt.Sprintf(includeGrammarMessage, rel))
+		return nil
+	}
 	if !l.charge(l.expanded[file], at, rel) {
 		return nil
 	}
@@ -168,7 +173,7 @@ func (l *includeLoader) charge(size includeSize, at includeDirective, rel string
 func (l *includeLoader) levelsBelow(nodes []*Node) int {
 	levels := 0
 	for _, node := range nodes {
-		levels = max(levels, l.levelsBelow(node.Body))
+		levels = max(levels, l.levelsBelow(node.nestedNodes()))
 		// An include without matches still counts as a level for BIRD.
 		if node.Kind == NodeInclude {
 			levels = max(levels, 1)
@@ -207,7 +212,7 @@ func countNodeIncludeUses(nodes []*Node, uses map[*File]int, open map[*File]bool
 		for _, included := range node.Include {
 			countIncludeUses(included, uses, open)
 		}
-		countNodeIncludeUses(node.Body, uses, open)
+		countNodeIncludeUses(node.nestedNodes(), uses, open)
 	}
 }
 
@@ -215,10 +220,10 @@ func countNodeIncludeUses(nodes []*Node, uses map[*File]int, open map[*File]bool
 func (l *includeLoader) followIncludes(nodes []*Node, from string, depth int) {
 	for _, node := range nodes {
 		if node.Kind == NodeInclude {
-			node.Include = l.expandInclude(from, depth, includeDirective{path: includePattern(node), span: node.Span})
+			node.Include = l.expandInclude(from, depth, includeDirective{path: includePattern(node), span: node.Span, grammar: node.grammar})
 			continue
 		}
-		l.followIncludes(node.Body, from, depth)
+		l.followIncludes(node.nestedNodes(), from, depth)
 	}
 }
 
