@@ -237,12 +237,8 @@ func (u *draftBuilder) fileAt(path string) (*birdcfg.File, bool) {
 	if path == "" {
 		return u.index.entry(), true
 	}
-	for _, file := range u.index.files {
-		if file.Source != nil && file.Source.Path == path {
-			return file, true
-		}
-	}
-	return nil, false
+	file := configFileAt(u.index.files, path)
+	return file, file != nil
 }
 
 // filterBodyProblem parses a body as the block it will become. Exactly one

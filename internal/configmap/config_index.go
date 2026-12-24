@@ -43,6 +43,16 @@ func (r blockRef) source() string {
 	return r.file.Source.Text
 }
 
+// configFileAt is the parsed config file a span's File names, or nil.
+func configFileAt(files []*birdcfg.File, path string) *birdcfg.File {
+	for _, file := range files {
+		if file.Source != nil && file.Source.Path == path {
+			return file
+		}
+	}
+	return nil
+}
+
 // configIndex is where the objects of one parsed config stand: the block of every
 // protocol, template, filter and define, the router id statements, and how often
 // each name appears as a token anywhere in the config, which is what a reference

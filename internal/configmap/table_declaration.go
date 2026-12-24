@@ -1,6 +1,10 @@
 package configmap
 
-import "github.com/valcryst/birdy-ng/internal/birdcfg"
+import (
+	"strings"
+
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
+)
 
 // TableDeclaration is one top-level table declaration: the network type and the
 // name it declares. BIRD keeps every table in one symbol namespace, so two
@@ -50,8 +54,17 @@ func collectTableDeclarations(tables *[]TableDeclaration, file *birdcfg.File, li
 
 func tableDeclaration(node *birdcfg.Node) (family, name string) {
 	words := statementWords(node)
-	if len(words) != 3 || words[1] != "table" {
+	if n := len(words); n > 0 && words[n-1] == "sorted" {
+		words = words[:n-1]
+	}
+	at := len(words) - 2
+	if at < 1 || words[at] != "table" {
 		return "", ""
 	}
-	return words[0], words[2]
+	// "ipv6 sadr" is the only network type spelled with two words.
+	family = strings.Join(words[:at], " ")
+	if at > 1 && family != "ipv6 sadr" {
+		return "", ""
+	}
+	return family, words[at+1]
 }

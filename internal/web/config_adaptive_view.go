@@ -155,6 +155,7 @@ func (s *Server) fillAdaptiveCandidate(r *http.Request, v *changesView, source a
 	findings := unmodeledStructures(source.parsed, s.configDir())
 	linkStructuresToCandidate(findings, source.parsed, s.configDir(), masked)
 	v.Structures = groupStructures(findings)
+	v.DirectProtocols = s.directProtocolCards(source.parsed)
 }
 
 type unmodeledStructure struct {

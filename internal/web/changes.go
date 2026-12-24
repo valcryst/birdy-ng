@@ -93,6 +93,9 @@ type changesView struct {
 	// layout.
 	Structures structureCategories `json:"-"`
 
+	// DirectProtocols stays off the wire for the same reason as Structures.
+	DirectProtocols []infrastructureCard `json:"-"`
+
 	// CandidateHash hashes the config birdy would write with the real passwords,
 	// and RunningHash the file on disk, so a reader on another router can see a
 	// divergence without either text leaving this one.

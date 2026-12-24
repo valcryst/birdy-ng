@@ -369,6 +369,8 @@
 				{{end}}
 			</div>
 
+			{{if and .Adaptive .DirectProtocols}}{{template "direct-protocols" .DirectProtocols}}{{end}}
+
 			{{if and .Adaptive .Structures}}
 			<details class="card collapse-card">
 				<summary class="card-header">
