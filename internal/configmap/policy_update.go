@@ -72,7 +72,9 @@ func (u *draftBuilder) createFilter(draft PolicyDraft, object string) {
 		return
 	}
 	if draft.CloneFrom != "" {
-		u.insertPolicyClone(declaration{kind: declareFilter, name: draft.CloneFrom}, object, tierFilter, FilterBlockText(draft.Name, body))
+		source := declaration{kind: declareFilter, name: draft.CloneFrom}
+		block := FilterDeclarationText(draft.Name, u.declaredFilterHeader(source), body)
+		u.insertPolicyClone(source, object, tierFilter, block)
 		return
 	}
 	file, ok := u.filterTargetFile(draft.File, object)
@@ -84,6 +86,15 @@ func (u *draftBuilder) createFilter(draft PolicyDraft, object string) {
 		return
 	}
 	u.planAt(beforeFirstStatement(file)).addBlock(tierFilter, FilterBlockText(draft.Name, body)+"\n")
+}
+
+// A missing or ambiguous source yields nothing; insertPolicyClone refuses it.
+func (u *draftBuilder) declaredFilterHeader(source declaration) FilterHeader {
+	refs := u.index.blocks(source)
+	if len(refs) != 1 {
+		return FilterHeader{}
+	}
+	return filterHeader(refs[0].source(), refs[0].node)
 }
 
 func (u *draftBuilder) insertPolicyClone(source declaration, object string, tier blockTier, block string) {

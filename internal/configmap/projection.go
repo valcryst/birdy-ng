@@ -209,6 +209,8 @@ type Policy struct {
 	// Text is the body between the braces as the file writes it, so the page that
 	// edits a filter shows the code it will replace rather than a rendering of it.
 	Text string
+	// A block rebuilt from Name and Text alone would lose locals and comments.
+	Header FilterHeader
 }
 
 // Function is one named function block. Signature is everything between the name

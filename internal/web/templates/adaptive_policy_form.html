@@ -93,7 +93,7 @@
 					<div class="card sticky-preview">
 						<div class="card-header"><span class="card-title">BIRD block</span></div>
 						<div class="card-body">
-							<pre class="code-block" data-filter-preview data-name="{{.Name}}">{{.Block}}</pre>
+							<pre class="code-block" data-filter-preview data-name="{{.Name}}" data-before-name="{{.Header.BeforeName}}" data-after-name="{{.Header.AfterName}}">{{.Block}}</pre>
 						</div>
 					</div>
 					{{if .IsNew}}{{template "adaptive-called-functions" .CalledFunctions}}{{end}}

@@ -111,15 +111,17 @@ func (p *Projection) projectRouterID(src string, node *birdcfg.Node) {
 
 func (p *Projection) projectPolicy(src string, node *birdcfg.Node) {
 	words := statementWords(node)
-	if len(words) != 2 || !isBlock(src, node) {
+	declaresLocals := len(words) > 2 && words[len(words)-1] == ";"
+	if len(words) != 2 && !declaresLocals || !isBlock(src, node) {
 		p.Unsupported = append(p.Unsupported, unsupportedWhole(src, node, reasonNotModeled))
 		return
 	}
 	p.Policies = append(p.Policies, Policy{
-		Name: words[1],
-		Span: node.Span,
-		Body: unsupportedConstruct(src, node, UnsupportedBlock, reasonFilterCode),
-		Text: filterBodyText(src, node),
+		Name:   words[1],
+		Span:   node.Span,
+		Body:   unsupportedConstruct(src, node, UnsupportedBlock, reasonFilterCode),
+		Text:   filterBodyText(src, node),
+		Header: filterHeader(src, node),
 	})
 }
 

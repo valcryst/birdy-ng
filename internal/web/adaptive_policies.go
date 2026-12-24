@@ -44,7 +44,8 @@ type adaptivePolicyFormView struct {
 	Files []adaptivePolicyFile
 	File  string
 	// Body is the filter body as the file writes it, or what a refused save posted.
-	Body string
+	Body   string
+	Header configmap.FilterHeader
 	// Block is the block the draft would write, for the page's preview.
 	Block           string
 	functionSources map[string]string
@@ -324,7 +325,7 @@ func (s *Server) adaptivePolicyForm(name, clone string) (adaptivePolicyFormView,
 			name = v.shownFilterName()
 			v.FilterName = name
 		}
-		v.Block = configmap.FilterBlockText(name, v.Body)
+		v.Block = configmap.FilterDeclarationText(name, v.Header, v.Body)
 	}
 	return v, nil
 }
@@ -344,8 +345,10 @@ func fillPolicyFormBody(v *adaptivePolicyFormView, source adaptiveConfig, name s
 			return errAdaptivePolicyMissing
 		}
 		v.Body, v.File = *change.Body, change.File
+		clonedFrom, _, _ := adaptivePolicyIn(source, change.CloneFrom)
+		v.Header = clonedFrom.Header
 	default:
-		v.Body, v.File = policy.Text, policy.Span.File
+		v.Body, v.File, v.Header = policy.Text, policy.Span.File, policy.Header
 	}
 	if change, staged := v.staged[name]; staged {
 		v.PendingRemoval = change.Kind == configmap.ChangeDelete
@@ -369,7 +372,7 @@ func adaptivePolicyChangeFromForm(r *http.Request, v *adaptivePolicyFormView) (c
 		if problem := filterTargetFileProblem(v); problem != "" {
 			v.Errs["file"] = problem
 		}
-		v.Block = configmap.FilterBlockText(v.Name, v.Body)
+		v.Block = configmap.FilterDeclarationText(v.Name, v.Header, v.Body)
 	} else {
 		if !readFilterEditorBlock(r, v) {
 			return change, false, false
@@ -420,7 +423,9 @@ func readFilterEditorBlock(r *http.Request, v *adaptivePolicyFormView) bool {
 	v.Block = normalizePolicyEditorText(r.PostFormValue("block"))
 	text := strings.TrimSpace(v.Block)
 	tokens, _ := birdcfg.LexConfigText("filter block", text)
-	if len(tokens) < 5 || tokens[0].Text != "filter" || tokens[2].Text != "{" || !strings.HasSuffix(text, "}") {
+	open := slices.IndexFunc(tokens, func(t birdcfg.Token) bool { return t.Text == "{" })
+	if len(tokens) < 5 || tokens[0].Text != "filter" || open < 2 || !keepsFilterHeader(text, tokens, open, v.Header) ||
+		!strings.HasSuffix(text, "}") {
 		v.Errs["body"] = "Keep the declaration and outer braces; change the name or statements inside."
 		return false
 	}
@@ -432,8 +437,18 @@ func readFilterEditorBlock(r *http.Request, v *adaptivePolicyFormView) bool {
 		}
 	}
 	v.FilterName = name
-	v.Body = configmap.TrimFilterBody(text[tokens[2].Span.End.Offset : len(text)-1])
+	v.Body = configmap.TrimFilterBody(text[tokens[open].Span.End.Offset : len(text)-1])
 	return true
+}
+
+// Only the name and body are written back, so any other edit, comments included,
+// would be dropped silently. The source is compared because tokens omit comments.
+func keepsFilterHeader(text string, tokens []birdcfg.Token, open int, header configmap.FilterHeader) bool {
+	beforeName := text[tokens[0].Span.End.Offset:tokens[1].Span.Start.Offset]
+	afterName := text[tokens[1].Span.End.Offset:tokens[open].Span.Start.Offset]
+	return tokens[0].Span.Start.Offset == 0 &&
+		strings.TrimSpace(beforeName) == strings.TrimSpace(header.BeforeName) &&
+		strings.TrimSpace(afterName) == strings.TrimSpace(header.AfterName)
 }
 
 func readPolicyEditorBlock(r *http.Request, emptyBlock string, block, body *string, errs map[string]string) bool {

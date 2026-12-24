@@ -9,10 +9,39 @@ import (
 // FilterBlockText renders a named filter the way a create writes it, which is
 // also the block the form previews.
 func FilterBlockText(name, body string) string {
-	if body == "" {
-		return "filter " + name + " {\n}"
+	return FilterDeclarationText(name, FilterHeader{}, body)
+}
+
+// FilterHeader is the source around a filter's name up to the opening brace,
+// locals and comments included. The zero value renders "filter NAME {".
+type FilterHeader struct {
+	BeforeName, AfterName string
+}
+
+// FilterDeclarationText reproduces the header as given, so only the name may differ
+// from the declaring source.
+func FilterDeclarationText(name string, header FilterHeader, body string) string {
+	if header == (FilterHeader{}) {
+		header = FilterHeader{BeforeName: " ", AfterName: " "}
 	}
-	return "filter " + name + " {\n" + body + "\n}"
+	head := "filter" + header.BeforeName + name + header.AfterName + "{"
+	if body == "" {
+		return head + "\n}"
+	}
+	return head + "\n" + body + "\n}"
+}
+
+func filterHeader(src string, node *birdcfg.Node) FilterHeader {
+	open, _, ok := blockBodyOffsets(src, node)
+	if !ok || len(node.Head) < 2 {
+		return FilterHeader{}
+	}
+	// A textarea posts and shows LF only.
+	lines := strings.NewReplacer("\r\n", "\n")
+	return FilterHeader{
+		BeforeName: lines.Replace(src[node.Head[0].Span.End.Offset:node.Head[1].Span.Start.Offset]),
+		AfterName:  lines.Replace(src[node.Head[1].Span.End.Offset:open]),
+	}
 }
 
 // TrimFilterBody removes blank lines around a filter body and keeps the

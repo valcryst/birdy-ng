@@ -13,7 +13,10 @@
       ? nameInput.value.trim()
       : preview.getAttribute("data-name") || "";
     var text = body.value.replace(/^\n+/, "").replace(/\s+$/, "");
-    var head = "filter " + name + " {";
+    // A source header always separates "filter" from the name, so an empty value means none.
+    var before = preview.getAttribute("data-before-name");
+    var after = before ? preview.getAttribute("data-after-name") : " ";
+    var head = "filter" + (before || " ") + name + after + "{";
     return text ? head + "\n" + text + "\n}" : head + "\n}";
   }
 

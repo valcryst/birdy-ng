@@ -160,7 +160,7 @@ func (p *configParser) parseWordStatement(ctx blockContext) *Node {
 			if next := p.peek(); isSymbol(next, ";") {
 				p.next()
 			}
-		case isSymbol(t, ";") && separatesFunctionHead(head, sawBlock):
+		case isSymbol(t, ";") && p.separatesDeclarationHead(head, sawBlock):
 			head = append(head, p.next())
 			continue
 		case isSymbol(t, ";"):
@@ -179,11 +179,75 @@ func (p *configParser) parseWordStatement(ctx blockContext) *Node {
 	}
 }
 
-// BIRD separates the parameters of a function, and the local variables declared
-// between its signature and its body, with ';' in front of the opening brace, so the
-// statement only ends at the block.
-func separatesFunctionHead(head []Token, sawBlock bool) bool {
-	return !sawBlock && len(head) > 0 && head[0].Text == "function"
+// BIRD separates function parameters, and the local variables of functions and
+// filters, with ';' in front of the opening brace.
+func (p *configParser) separatesDeclarationHead(head []Token, sawBlock bool) bool {
+	if sawBlock || len(head) == 0 {
+		return false
+	}
+	return head[0].Text == "function" ||
+		head[0].Text == "filter" && len(head) >= 4 && isLocalDeclaration(lastDeclaration(head[2:])) && p.localsReachBody()
+}
+
+func lastDeclaration(tokens []Token) []Token {
+	for i := len(tokens) - 1; i >= 0; i-- {
+		if isSymbol(tokens[i], ";") {
+			return tokens[i+1:]
+		}
+	}
+	return tokens
+}
+
+// Without a body behind the declarations, joining them would silently swallow the
+// statements that follow a broken filter.
+func (p *configParser) localsReachBody() bool {
+	var declaration []Token
+	for i := 1; ; i++ {
+		t := p.peekAt(i)
+		switch {
+		case t.Kind == TokenIdentifier || t.Kind == TokenKeyword:
+			declaration = append(declaration, t)
+		case isSymbol(t, ";") && isLocalDeclaration(declaration):
+			declaration = declaration[:0]
+		default:
+			return len(declaration) == 0 && isSymbol(t, "{")
+		}
+	}
+}
+
+// Checking the type keeps a following "filter NAME TYPE NAME;" from passing as one
+// more local. Which types may form a set is left to bird -p.
+func isLocalDeclaration(words []Token) bool {
+	if len(words) < 2 {
+		return false
+	}
+	// BIRD lets a local reuse a keyword as its name.
+	if name := words[len(words)-1].Kind; name != TokenIdentifier && name != TokenKeyword {
+		return false
+	}
+	typeWords := words[:len(words)-1]
+	switch typeWords[0].Text {
+	case "int", "bool", "ip", "rd", "mac", "prefix", "pair", "quad", "ec", "lc", "string",
+		"bytestring", "bgpmask", "bgppath", "clist", "eclist", "lclist", "route":
+		typeWords = typeWords[1:]
+	case "enum":
+		if len(typeWords) < 2 {
+			return false
+		}
+		typeWords = typeWords[2:]
+	default:
+		return false
+	}
+	return !slices.ContainsFunc(typeWords, func(t Token) bool { return t.Text != "set" })
+}
+
+// "filter NAME;" stays unreported: it is a protocol mrt option, and an include
+// fragment of such a protocol is read with the global grammar.
+func (p *configParser) checkFilterHasBody(node *Node, ctx blockContext) {
+	if ctx.kind == kindGlobal && node.Kind == NodeFilter && !node.Braced &&
+		len(node.Head) > 2 && isLocalDeclaration(node.Head[2:]) {
+		p.report(node.Span, "syntax error: filter declaration has no body")
+	}
 }
 
 func (p *configParser) finishStatement(node *Node, head []Token, body []*Node, sawBlock bool, ctx blockContext) *Node {
@@ -207,6 +271,7 @@ func (p *configParser) finishStatement(node *Node, head []Token, body []*Node, s
 	}
 	p.splitOptionKey(node, ctx)
 	p.checkIncludeShape(node)
+	p.checkFilterHasBody(node, ctx)
 	return node
 }
 
