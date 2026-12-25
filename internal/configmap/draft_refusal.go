@@ -105,6 +105,7 @@ const (
 	reasonChainBodySyntax     = "the chain body does not parse as the statements of one filter"
 	reasonChainBodyEscape     = "the chain body closes the filter block and writes outside it"
 	reasonChainFunction       = "a chain calls a function without arguments, so it needs a bool result and no parameters"
+	reasonFunctionFamily      = "the function checks the current route only for the other address family"
 	reasonFunctionMissing     = "the config has no function with this name"
 	reasonFunctionForward     = "the function is declared after this protocol, and BIRD resolves a function name only above the statement that calls it"
 	reasonFilterBodyMissing   = "a filter create or update needs the body to write"

@@ -14,26 +14,27 @@ func (i *configIndex) roaPolicyFamily(node *birdcfg.Node) string {
 		if table == "" {
 			continue
 		}
-		refs := i.blocks(declaration{kind: declareTable, name: table})
-		if len(refs) != 1 || !i.readsBefore(refs[0].node, i.statementLimit(node)) {
-			return ""
-		}
-		kind, _ := tableDeclaration(refs[0].node)
-		var next string
-		switch kind {
-		case "roa4":
-			next = "ipv4"
-		case "roa6":
-			next = "ipv6"
-		default:
-			return ""
-		}
-		if family != "" && family != next {
+		next := i.roaTableFamily(table, node)
+		if next == "" || family != "" && family != next {
 			return ""
 		}
 		family = next
 	}
 	return family
+}
+
+func (i *configIndex) roaTableFamily(table string, reader *birdcfg.Node) string {
+	refs := i.blocks(declaration{kind: declareTable, name: table})
+	if len(refs) != 1 || !i.readsBefore(refs[0].node, i.statementLimit(reader)) {
+		return ""
+	}
+	switch kind, _ := tableDeclaration(refs[0].node); kind {
+	case "roa4":
+		return "ipv4"
+	case "roa6":
+		return "ipv6"
+	}
+	return ""
 }
 
 func routeROATable(expr birdcfg.Expr) string {
@@ -45,6 +46,11 @@ func routeROATable(expr birdcfg.Expr) string {
 	if !ok || roaIdentifier(call.Callee) != "roa_check" {
 		return ""
 	}
+	return currentRouteROATable(call)
+}
+
+// currentRouteROATable is empty for a check of an explicit prefix.
+func currentRouteROATable(call *birdcfg.ExprCall) string {
 	switch len(call.Args) {
 	case 1:
 	case 3:

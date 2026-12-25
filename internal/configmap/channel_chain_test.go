@@ -103,7 +103,7 @@ func TestApplyDraftPeerChannelChecksFunctionROAFamilyWithoutMarker(t *testing.T)
 			Body: "if (marked_v4()) then reject;\naccept;", Functions: []string{"marked_v4"},
 		}}},
 	}}}
-	assertRefused(t, parsed, draft, "the policy checks the current route against a ROA table for the other address family")
+	assertRefused(t, parsed, draft, "the function checks the current route only for the other address family")
 }
 
 func TestApplyDraftPeerChannel_WritesAndRemovesInlineFilters(t *testing.T) {

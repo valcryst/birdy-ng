@@ -175,8 +175,8 @@ func (u *draftBuilder) resolveChainFunction(object, field, name, family string, 
 			u.block(object, field, reasonChainFunction, refs[0].node.Span)
 			return false
 		}
-		if reason := roaFamilyRefusal(u.index.roaPolicyFamily(refs[0].node), family); reason != "" {
-			u.block(object, field, reason, refs[0].node.Span)
+		if !PolicyFamilyFits(u.index.functionFamily(refs[0].node), family) {
+			u.block(object, field, reasonFunctionFamily, refs[0].node.Span)
 			return false
 		}
 		return true
@@ -299,8 +299,8 @@ func (u *draftBuilder) resolveFilter(b filterBinding) bool {
 			u.block(b.object, b.field, reasonFilterForward, refs[0].node.Span)
 			return false
 		}
-		if reason := roaFamilyRefusal(u.index.roaPolicyFamily(refs[0].node), b.family); reason != "" {
-			u.block(b.object, b.field, reason, refs[0].node.Span)
+		if !PolicyFamilyFits(u.index.roaPolicyFamily(refs[0].node), b.family) {
+			u.block(b.object, b.field, reasonPolicyROAFamily, refs[0].node.Span)
 			return false
 		}
 		return true
