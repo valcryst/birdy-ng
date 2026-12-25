@@ -59,7 +59,7 @@ func (v adaptivePolicyEditView) NameField() string {
 }
 
 func (v adaptivePolicyEditView) filterRenamed() bool {
-	if v.Callable || v.IsNew || (v.Filter == nil && v.Rule == nil) {
+	if v.IsNew || v.Filter == nil {
 		return false
 	}
 	shown := v.staged[v.BlockName].SetName
@@ -216,7 +216,7 @@ func (v *adaptivePolicyEditView) readPolicyEdit(form url.Values) (string, error)
 	if mode := v.BuilderMode(); mode == "" || form.Get("editMode") != mode {
 		return "", errors.New("The builder no longer matches this block. Reload the page before editing.")
 	}
-	if !v.Callable && !v.IsNew && (v.Filter != nil || v.Rule != nil) {
+	if v.Filter != nil && !v.IsNew {
 		if form.Has("name") {
 			v.FilterName = strings.TrimSpace(form.Get("name"))
 		}
@@ -237,13 +237,9 @@ func (v *adaptivePolicyEditView) readPolicyEdit(form url.Values) (string, error)
 	if v.Rule != nil {
 		if v.IsNew {
 			v.readNewFunction(form)
-			return readPolicyRuleBody(form, "", "function")
+			return readFunctionBody(form, "")
 		}
-		kind := "filter"
-		if v.Callable {
-			kind = "function"
-		}
-		return v.Rule.postedBody(form, v.block.Body, kind)
+		return v.Rule.postedBody(form, v.block.Body)
 	}
 	v.Errs, v.problems = map[string]string{}, nil
 	policy := v.readBuilderPolicy(form)
@@ -291,11 +287,7 @@ func (s *Server) stageAdaptivePolicyEdit(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	if v.Rule != nil && body == birdconf.MaskPasswords(body) {
-		project := projectFunctionRules
-		if !v.Callable {
-			project = projectFilterRules
-		}
-		if projected, err := project(body); err == nil {
+		if projected, err := projectFunctionRules(body); err == nil {
 			v.Rule.Body = projected
 		}
 	}

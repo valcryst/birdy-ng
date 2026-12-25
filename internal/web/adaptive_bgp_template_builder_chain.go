@@ -162,7 +162,10 @@ func expandChainRule(rule chainRulePlan) []string {
 			lines = append(lines, chainRuleIndent+action)
 		}
 	}
-	return append(lines, chainRuleIndent+rule.verdict(), "}")
+	if rule.decision != chainContinue {
+		lines = append(lines, chainRuleIndent+rule.verdict())
+	}
+	return append(lines, "}")
 }
 
 func (p chainRulePlan) verdict() string {
@@ -194,6 +197,13 @@ func (c *chainRulesCodec) renderLogMessage(at, expression string, text *string) 
 func (c *chainRulesCodec) renderRule(number int, rule chainRule) chainRulePlan {
 	at := fmt.Sprintf("Rule %d", number)
 	switch {
+	case rule.Decision == chainContinue && c.namedFilter:
+		if len(rule.Actions) == 0 {
+			c.refuse(at, "add an action, or choose accept or reject.")
+		}
+		if rule.Message != "" || rule.LogText != nil && *rule.LogText != "" {
+			c.refuse(at, "a log message needs accept or reject.")
+		}
 	case rule.Decision != chainAccept && rule.Decision != chainReject:
 		c.refuse(at, "choose accept or reject.")
 	case rule.Decision == chainReject && len(rule.Actions) != 0 && !c.namedFilter:
@@ -353,7 +363,7 @@ func (c *chainRulesCodec) renderActions(at, prefix string, actions []chainAction
 			message = "this action stands at most once in a rule."
 		}
 		if message != "" {
-			if _, community := filterCommunityKind(action.Kind); c.namedFilter && community {
+			if _, community := filterCommunityKind(action.Kind); c.namedFilter && (community || action.Kind == chainActionCall) {
 				c.problems.add(chainActionOperandField(prefix, index), message)
 			} else {
 				c.refuse(fmt.Sprintf("%s, action %d", at, index+1), message)
@@ -420,6 +430,8 @@ func (c *chainRulesCodec) actionStatement(action chainAction) (chainActionStatem
 		statement.line, problem = c.communityActionLine(action)
 	case chainActionPrepend:
 		statement.line, statement.copies, problem = c.prependActionLine(action)
+	case chainActionCall:
+		statement.line, problem = callActionLine(action.Text)
 	default:
 		statement.line, problem = scalarActionLine(action)
 	}
@@ -438,6 +450,27 @@ func chainActionDirectionProblem(kind chainActionKind) string {
 		return "prepending applies to what we announce."
 	}
 	return "choose an action this channel direction takes."
+}
+
+func callActionLine(text string) (string, string) {
+	const problem = "enter one function call like my_function(100), without ;."
+	if builderExpressionProblem(text) != "" {
+		return "", problem
+	}
+	line := text + ";"
+	file, diagnostics := birdcfg.ParseFile("filter call", adaptivePolicyRuleWrapHead+line+adaptivePolicyRuleWrapTail)
+	if len(diagnostics) != 0 || len(file.Nodes) != 1 || len(file.Nodes[0].Body) != 1 {
+		return "", problem
+	}
+	node := file.Nodes[0].Body[0]
+	call, ok := node.Expr.(*birdcfg.ExprCall)
+	if !ok || node.Kind != birdcfg.NodeStatement || len(node.Head) != 0 {
+		return "", problem
+	}
+	if _, named := call.Callee.(*birdcfg.ExprIdent); !named {
+		return "", problem
+	}
+	return line, ""
 }
 
 func scalarActionLine(action chainAction) (string, string) {

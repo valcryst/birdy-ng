@@ -251,20 +251,12 @@ cli "/run/birdy/bird.ctl";
 	}
 }
 
-func TestAdaptiveFilterEditProjectsCaseAndCalls(t *testing.T) {
+func TestAdaptiveFilterEditKeepsUnsupportedControlFlowInBIRDCode(t *testing.T) {
 	env := policyEnv(t)
-	if bin := os.Getenv("BIRDY_TEST_BIRD_BINARY"); bin != "" {
-		env.srv.birdBinary = bin
-	}
 	const conf = `router id 10.99.0.1;
-function tag() { bgp_community.add((64500, 1)); }
 filter edge_in {
-  case /* preserve selector note */ source {
-    RTS_STATIC: {
-      tag(); # keep this call
-      if defined(bgp_med) then bgp_med = bgp_med;
-      accept;
-    }
+  case source {
+    RTS_STATIC: accept;
     else: reject;
   }
 }
@@ -274,44 +266,152 @@ cli "/run/birdy/bird.ctl";
 	writeAdaptiveFile(t, env.confPath, conf)
 	adoptValidAdaptiveConfig(t, env)
 	page := env.do(t, "GET", filterEditPath, nil).Body.String()
-	for _, want := range []string{`data-filter-rules`, `name="editMode" value="rules"`, "Filter rules", "case /* preserve selector note */ source", "tag();"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("filter builder lacks %q", want)
-		}
+	if !strings.Contains(page, "cannot be represented as numbered rules") || !strings.Contains(page, "case source") || strings.Contains(page, `name="policyBuilder"`) {
+		t.Fatal("the builder offered to rewrite a case or hid the original code")
 	}
-	if !strings.Contains(page, `&#34;CasePrefix&#34;:&#34;case /* preserve selector note */ &#34;`) {
-		t.Fatal("the builder did not keep trivia before the selector separately")
+	form := url.Values{"block": {`filter edge_in { reject; }`}, "draftView": {shownDraftView(t, env, filterEditPath+"?mode=code")}}
+	if rec := env.do(t, "POST", filterEditPath, form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("BIRD code edit returned %d", rec.Code)
 	}
-	if code := env.do(t, "GET", filterEditPath+"?mode=code", nil).Body.String(); !strings.Contains(code, `name="block"`) || strings.Contains(code, `data-filter-rules`) {
-		t.Fatal("BIRD code did not open the separate raw editor")
+	if policies := storedDraft(t, env).Changes.Policies; len(policies) != 1 || policies[0].Kind != configmap.ChangeUpdate {
+		t.Fatalf("BIRD code edit did not stage a filter update: %+v", policies)
 	}
-	block := conf[strings.Index(conf, "filter edge_in {"):strings.Index(conf, "\nprotocol device")]
-	body := strings.Trim(block[strings.IndexByte(block, '{')+1:len(block)-1], "\n")
-	form := functionEditFormFromPage(t, env, filterEditPath, body)
-	assertSeeOther(t, postAdaptiveForm(t, env, filterEditPath, cloneAdaptivePolicyEditForm(form)), "unchanged diagram")
+}
+
+func TestAdaptiveFilterEditContinuesAfterARule(t *testing.T) {
+	env := policyEnv(t)
+	if bin := os.Getenv("BIRDY_TEST_BIRD_BINARY"); bin != "" {
+		env.srv.birdBinary = bin
+	}
+	const conf = `router id 192.0.2.1;
+function suspicious() -> bool { return net.len > 24; }
+filter edge_in {
+  if suspicious() then bgp_community.add((64500,  1)); # only marked
+  if net.len < 8 then {
+    bgp_local_pref = 50;
+    bgp_med = 10;
+  }
+  if net.len = 9 then reject;
+  accept;
+}
+protocol device {}
+cli "/run/birdy/bird.ctl";
+`
+	writeAdaptiveFile(t, env.confPath, conf)
+	adoptValidAdaptiveConfig(t, env)
+	page := env.do(t, "GET", filterEditPath, nil).Body.String()
+	if got := strings.Count(page, `<option value="continue" selected>Continue</option>`); got != 2 {
+		t.Fatalf("page shows %d continuing rules, want 2", got)
+	}
+	_, fallback, _ := strings.Cut(page, `name="filter_default_action"`)
+	fallback, _, _ = strings.Cut(fallback, "</select>")
+	if strings.Contains(fallback, `value="continue"`) {
+		t.Error("the default must decide, but it offers Continue")
+	}
+	form := url.Values{
+		"policyBuilder": {"1"}, "editMode": {"chain"}, "draftView": {shownDraftView(t, env, filterEditPath)},
+		"filter_rule_0_action": {"continue"}, "filter_rule_0_cond_0_kind": {"function"}, "filter_rule_0_cond_0_text": {"suspicious"},
+		"filter_rule_0_act_0_kind": {"add-standard-community"}, "filter_rule_0_act_0_text": {"(64500, 1)"},
+		"filter_rule_1_action": {"continue"}, "filter_rule_1_cond_0_kind": {"prefix-length"}, "filter_rule_1_cond_0_op": {"<"}, "filter_rule_1_cond_0_text": {"8"},
+		"filter_rule_1_act_0_kind": {"local-pref"}, "filter_rule_1_act_0_number": {"50"},
+		"filter_rule_1_act_1_kind": {"med"}, "filter_rule_1_act_1_number": {"10"},
+		"filter_rule_2_action": {"reject"}, "filter_rule_2_cond_0_kind": {"prefix-length"}, "filter_rule_2_cond_0_op": {"="}, "filter_rule_2_cond_0_text": {"9"},
+		"filter_default_action": {"accept"},
+	}
+	assertSeeOther(t, postAdaptiveForm(t, env, filterEditPath, cloneAdaptivePolicyEditForm(form)), "unchanged filter")
 	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
 		t.Fatalf("unchanged filter left a draft (found=%v, err=%v)", ok, err)
 	}
-	form.Set("functionBody", strings.Replace(body, "bgp_med = bgp_med", "bgp_med = 200", 1))
-	want := strings.Replace(block, "bgp_med = bgp_med", "bgp_med = 200", 1)
-	if res := policyEditPreview(t, env, filterEditPath, form); res.Err != "" || res.Preview != want {
-		t.Fatalf("preview = %+v, want only a MED change", res)
+	for field, value := range map[string]string{"filter_rule_2_action": "continue", "filter_rule_0_log": "note", "filter_default_action": "continue"} {
+		refused := cloneAdaptivePolicyEditForm(form)
+		refused.Set(field, value)
+		if res := policyEditPreview(t, env, filterEditPath, refused); res.Err == "" || res.Preview != "" {
+			t.Errorf("%s=%s was accepted: %+v", field, value, res)
+		}
 	}
-	stale := cloneAdaptivePolicyEditForm(form)
-	stale.Set("functionDigest", "stale")
-	if res := policyEditPreview(t, env, filterEditPath, stale); !strings.Contains(res.Err, "The filter body changed") {
-		t.Fatalf("stale preview = %+v", res)
+	form.Set("filter_rule_0_act_0_text", "(64500, 2)")
+	form.Set("filter_rule_1_action", "reject")
+	form.Set("filter_rule_2_action", "continue")
+	form.Set("filter_rule_2_act_0_kind", "med")
+	form.Set("filter_rule_2_act_0_number", "20")
+	assertSeeOther(t, postAdaptiveForm(t, env, filterEditPath, form), "stage continuing rules")
+	want := strings.NewReplacer("(64500,  1)", "(64500,  2)",
+		"if net.len < 8 then {\n    bgp_local_pref = 50;\n    bgp_med = 10;\n", "if (net.len < 8) then {\n    bgp_local_pref = 50;\n    bgp_med = 10;\n    reject;\n",
+		"net.len = 9 then reject;", "net.len = 9 then bgp_med = 20;").Replace(conf)
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bird.conf", want)
+}
+
+func TestFilterElseBranchNeedsADecidingThen(t *testing.T) {
+	codec := chainRulesCodec{namedFilter: true}
+	const body = "  if net.len > 24 then reject;\n  else accept;"
+	layout, ok := readFilterChain(body, codec)
+	if !ok {
+		t.Fatal("could not read the filter")
 	}
-	assertSeeOther(t, postAdaptiveForm(t, env, filterEditPath, form), "stage diagram edit")
-	changes := storedDraft(t, env).Changes
-	if len(changes.Policies) != 1 || len(changes.Functions) != 0 || changes.Policies[0].Kind != configmap.ChangeUpdate {
-		t.Fatalf("unexpected draft: %+v", changes)
+	rule := layout.spec.Rules[0]
+	rule.Decision, rule.Actions = chainContinue, []chainAction{{Kind: chainActionMED, Number: 10}}
+	if _, err := layout.patch(body, []chainRulePlan{codec.renderRule(1, rule)}, layout.fallback.plan); err == nil {
+		t.Fatal("a continuing then branch would skip the default in the else branch")
 	}
-	assertAdaptiveCandidateExact(t, env, changes, "bird.conf", strings.Replace(conf, block, want, 1))
-	if got := readAdaptiveFile(t, env.confPath); got != conf {
-		t.Fatal("staging changed the config file")
+	for _, body := range []string{
+		"  if net.len > 24 then bgp_med = 10;\n  else reject;\n  accept;",
+		"  if net.len > 24 then { include \"rest.conf\"; }\n  accept;",
+		"  if net.len > 24 then bgp_med = 10;",
+	} {
+		if _, ok := readFilterChain(body, codec); ok {
+			t.Errorf("numbered rules cannot represent %q", body)
+		}
 	}
-	if reopened := env.do(t, "GET", filterEditPath, nil).Body.String(); !strings.Contains(reopened, "bgp_med = 200") || !strings.Contains(reopened, "data-filter-rules") {
-		t.Fatal("pending diagram edit did not reopen")
+}
+
+func TestAdaptiveFilterEditKeepsFunctionCallsInNumberedRules(t *testing.T) {
+	env := policyEnv(t)
+	if bin := os.Getenv("BIRDY_TEST_BIRD_BINARY"); bin != "" {
+		env.srv.birdBinary = bin
 	}
+	const conf = `router id 192.0.2.1;
+define MARK = (64500, 1, 1);
+function unwanted() -> bool { return net.len > 24; }
+function tag(lc mark; int pref) { bgp_large_community.add(mark); bgp_local_pref = pref; }
+function keep() { bgp_med = 10; }
+filter edge_in {
+  if unwanted() then reject;
+  bgp_large_community.delete([(64500, *, *)]);
+  tag(MARK,  100); # origin
+  keep();
+  accept;
+}
+protocol device {}
+cli "/run/birdy/bird.ctl";
+`
+	writeAdaptiveFile(t, env.confPath, conf)
+	adoptValidAdaptiveConfig(t, env)
+	page := env.do(t, "GET", filterEditPath, nil).Body.String()
+	for _, want := range []string{`name="editMode" value="chain"`, `<option value="call" selected>Call function</option>`, `value="tag(MARK, 100)"`, `value="keep()"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("builder lacks %q", want)
+		}
+	}
+	form := url.Values{
+		"policyBuilder": {"1"}, "editMode": {"chain"}, "draftView": {shownDraftView(t, env, filterEditPath)},
+		"filter_rule_0_action": {"reject"}, "filter_rule_0_cond_0_kind": {"function"}, "filter_rule_0_cond_0_text": {"unwanted"},
+		"filter_default_action":     {"accept"},
+		"filter_default_act_0_kind": {"delete-large-community"}, "filter_default_act_0_text": {"[(64500, *, *)]"},
+		"filter_default_act_1_kind": {"call"}, "filter_default_act_1_text": {"tag(MARK, 100)"},
+		"filter_default_act_2_kind": {"call"}, "filter_default_act_2_text": {"keep()"},
+	}
+	assertSeeOther(t, postAdaptiveForm(t, env, filterEditPath, cloneAdaptivePolicyEditForm(form)), "unchanged filter")
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Fatalf("unchanged filter left a draft (found=%v, err=%v)", ok, err)
+	}
+	for _, text := range []string{"", "tag", "keep();", "keep(); reject", "bgp_path.prepend(64500)", "keep() || keep()", "keep() # note"} {
+		form.Set("filter_default_act_1_text", text)
+		if res := policyEditPreview(t, env, filterEditPath, form); res.Preview != "" || res.Fields["filter_default_act_1_text"] == "" {
+			t.Errorf("call %q was not refused at its field: %+v", text, res)
+		}
+	}
+	form.Set("filter_default_act_1_text", "tag(MARK, 200)")
+	assertSeeOther(t, postAdaptiveForm(t, env, filterEditPath, form), "stage changed call")
+	want := strings.Replace(conf, "tag(MARK,  100)", "tag(MARK,  200)", 1)
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bird.conf", want)
 }

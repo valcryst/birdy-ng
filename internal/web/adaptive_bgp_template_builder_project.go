@@ -71,16 +71,21 @@ func (c chainRulesCodec) templateTerminal(src string, nodes []*birdcfg.Node) (ch
 			return chainDefault{}, false
 		}
 	}
+	actions, ok := c.templateActions(src, nodes[:len(nodes)-1])
+	return chainDefault{Decision: decision, Message: message, Actions: actions}, ok
+}
+
+func (c chainRulesCodec) templateActions(src string, nodes []*birdcfg.Node) ([]chainAction, bool) {
 	var lines []string
-	for _, node := range nodes[:len(nodes)-1] {
+	for _, node := range nodes {
 		if node.Kind != birdcfg.NodeStatement || node.Expr == nil || len(node.Head) != 0 {
-			return chainDefault{}, false
+			return nil, false
 		}
 		lines = append(lines, templateExpressionText(src, node.Expr)+";")
 	}
 	actions, ok := c.readTemplateActions(lines)
 	if !ok {
-		return chainDefault{}, false
+		return nil, false
 	}
 	for i := range actions {
 		if actions[i].Kind.communityMethod() != "" {
@@ -91,22 +96,22 @@ func (c chainRulesCodec) templateTerminal(src string, nodes []*birdcfg.Node) (ch
 	for _, action := range actions {
 		statement, problem := c.actionStatement(action)
 		if problem != "" {
-			return chainDefault{}, false
+			return nil, false
 		}
 		rendered = append(rendered, statement.expand()...)
 	}
 	// A community operand must not change which attribute the original action modified.
 	if len(lines) != len(rendered) {
-		return chainDefault{}, false
+		return nil, false
 	}
 	for i, line := range lines {
 		attribute, _, _ := strings.Cut(line, ".")
 		renderedAttribute, _, _ := strings.Cut(rendered[i], ".")
 		if attribute != renderedAttribute {
-			return chainDefault{}, false
+			return nil, false
 		}
 	}
-	return chainDefault{Decision: decision, Message: message, Actions: actions}, true
+	return actions, true
 }
 
 func (c chainRulesCodec) templateRule(src string, expr birdcfg.Expr, terminal chainDefault) (chainRule, bool) {

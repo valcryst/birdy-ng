@@ -139,6 +139,9 @@ func (c chainRulesCodec) readTemplateActions(lines []string) ([]chainAction, boo
 			action, ok = readActionLine(line)
 		}
 		if !ok {
+			action, ok = readCallAction(line)
+		}
+		if !ok {
 			return nil, false
 		}
 		if action.Kind == chainActionPrepend && len(actions) > 0 {
@@ -169,4 +172,10 @@ func readFilterCommunityAction(line string) (chainAction, bool) {
 		}
 	}
 	return chainAction{}, false
+}
+
+func readCallAction(line string) (chainAction, bool) {
+	text := strings.TrimSuffix(line, ";")
+	_, problem := callActionLine(text)
+	return chainAction{Kind: chainActionCall, Text: text}, problem == ""
 }

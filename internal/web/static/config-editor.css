@@ -55,6 +55,7 @@
 	--filter-condition-leading: calc(2 * (var(--rule-control) + var(--space-1)));
 }
 .filter-builder .rules .rule-row {
+	--rule-decision: 5.5rem;
 	--rule-trailing: calc(6 * (var(--rule-control) + var(--space-1)) + var(--rule-decision) + var(--filter-decision-inset, 0px));
 	--filter-rule-tail: var(--rule-trailing);
 	--filter-condition-cap: var(--filter-rule-width);
@@ -63,6 +64,7 @@
 .filter-builder .rule-row .rule-act, .filter-builder .rule-default .rule-act {
 	grid-template-columns: minmax(0, var(--filter-action-kind)) minmax(0, var(--filter-action-value)) repeat(3, var(--rule-control));
 }
+.filter-builder .rule-act:has(> [data-action-kind="call"]:not([hidden])) { --filter-action-value: 26rem; }
 @container (min-width: 50rem) {
 	.filter-builder .rules .rule-row { --filter-decision-inset: calc(var(--rule-control) + 2 * var(--space-1)); }
 	.filter-builder .rule-row > .rule-row-head > select { margin-inline-start: var(--filter-decision-inset); }

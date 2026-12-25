@@ -64,6 +64,8 @@ type chainRuleDecision string
 const (
 	chainAccept chainRuleDecision = "accept"
 	chainReject chainRuleDecision = "reject"
+	// A continuing rule runs its actions and leaves the decision to the rules after it.
+	chainContinue chainRuleDecision = "continue"
 )
 
 type chainConditionKind string
@@ -94,7 +96,9 @@ const (
 	chainActionLocalPref           chainActionKind = "local-pref"
 	chainActionPreference          chainActionKind = "preference"
 	chainActionMED                 chainActionKind = "med"
+	chainActionIGPMetric           chainActionKind = "igp-metric"
 	chainActionPrepend             chainActionKind = "prepend"
+	chainActionCall                chainActionKind = "call"
 )
 
 type chainCondition struct {
@@ -174,7 +178,7 @@ func chainActionKindChoices(direction string) []chainActionKind {
 	case "pipe":
 		return append(kinds, chainActionPreference, chainActionLocalPref, chainActionMED, chainActionPrepend)
 	case filterRulesPrefix:
-		return []chainActionKind{chainActionPreference, chainActionLocalPref, chainActionMED, chainActionPrepend}
+		return []chainActionKind{chainActionPreference, chainActionLocalPref, chainActionMED, chainActionIGPMetric, chainActionPrepend, chainActionCall}
 	}
 	return kinds
 }
@@ -187,6 +191,8 @@ func (kind chainActionKind) scalarAttribute() string {
 		return "preference"
 	case chainActionMED:
 		return "bgp_med"
+	case chainActionIGPMetric:
+		return "igp_metric"
 	}
 	return ""
 }

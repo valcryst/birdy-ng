@@ -87,8 +87,10 @@
       const field = log.querySelector('input');
       field.id = field.name = `${prefix}_${field.dataset.ruleField}`;
       log.querySelector('label').htmlFor = field.id;
+      const continues = decision.value === 'continue';
+      if (continues) log.hidden = true;
       field.disabled = log.hidden;
-      owner.querySelector('[data-rule-command="add-log"]').hidden = !log.hidden;
+      owner.querySelector('[data-rule-command="add-log"]').hidden = continues || !log.hidden;
     }
     syncRows(list, `${prefix}_act`, 'action-kind');
     [...list.children].forEach((row) => {

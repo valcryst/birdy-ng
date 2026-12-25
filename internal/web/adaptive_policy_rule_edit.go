@@ -60,48 +60,41 @@ func functionBodyDigest(body string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (e functionRules) postedBody(form url.Values, original, kind string) (string, error) {
+func (e functionRules) postedBody(form url.Values, original string) (string, error) {
 	if form.Get("functionDigest") != e.Digest {
-		return "", errors.New("The " + kind + " body changed. Reload the page before editing.")
+		return "", errors.New("The function body changed. Reload the page before editing.")
 	}
-	return readPolicyRuleBody(form, original, kind)
+	return readFunctionBody(form, original)
 }
 
-func readPolicyRuleBody(form url.Values, original, kind string) (string, error) {
+func readFunctionBody(form url.Values, original string) (string, error) {
 	if !form.Has("functionBody") {
-		return "", errors.New("The " + kind + " builder did not submit a body. Reload the page before editing.")
+		return "", errors.New("The function builder did not submit a body. Reload the page before editing.")
 	}
 	body := strings.ReplaceAll(form.Get("functionBody"), "\r\n", "\n")
 	if body == strings.ReplaceAll(original, "\r\n", "\n") {
 		return original, nil
 	}
 	if len(body) > maxRawConfig {
-		return "", errors.New("The generated " + kind + " exceeds the config editor’s size limit.")
+		return "", errors.New("The generated function exceeds the config editor’s size limit.")
 	}
 	return configmap.TrimFilterBody(body), nil
 }
 
 func projectFunctionRules(body string) (functionRuleList, error) {
-	return projectPolicyRules(body, "function builder_body() {\n", birdcfg.NodeFunction)
-}
-
-func projectFilterRules(body string) (functionRuleList, error) {
-	return projectPolicyRules(body, adaptivePolicyRuleWrapHead, birdcfg.NodeFilter)
-}
-
-func projectPolicyRules(body, head string, kind birdcfg.NodeKind) (functionRuleList, error) {
+	const head = "function builder_body() {\n"
 	src := head + body + "\n}"
-	file, diagnostics := birdcfg.ParseFile("policy body", src)
+	file, diagnostics := birdcfg.ParseFile("function body", src)
 	if len(diagnostics) != 0 {
 		return functionRuleList{}, fmt.Errorf("%s", diagnostics[0])
 	}
-	if len(file.Nodes) != 1 || file.Nodes[0].Kind != kind {
-		return functionRuleList{}, errors.New("expected one policy body")
+	if len(file.Nodes) != 1 || file.Nodes[0].Kind != birdcfg.NodeFunction {
+		return functionRuleList{}, errors.New("expected one function body")
 	}
-	tokens, _ := birdcfg.LexConfigText("policy body", src)
+	tokens, _ := birdcfg.LexConfigText("function body", src)
 	// The rows show one file, so reordering them would move commands the editor cannot see.
 	if birdcfg.ContainsInclude(file.Nodes) {
-		return functionRuleList{}, errors.New("policy body with an include")
+		return functionRuleList{}, errors.New("function body with an include")
 	}
 	p := functionRuleProjector{src, tokens}
 	return p.list(file.Nodes[0].Body, len(head), len(head)+len(body)), nil

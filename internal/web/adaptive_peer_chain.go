@@ -456,7 +456,7 @@ func readScalarAction(line string) (chainAction, bool) {
 	if !assigned || !terminated {
 		return chainAction{}, false
 	}
-	for _, kind := range []chainActionKind{chainActionLocalPref, chainActionPreference, chainActionMED} {
+	for _, kind := range []chainActionKind{chainActionLocalPref, chainActionPreference, chainActionMED, chainActionIGPMetric} {
 		if attribute == kind.scalarAttribute() {
 			return chainAction{Kind: kind, Number: chainActionNumber(text)}, true
 		}

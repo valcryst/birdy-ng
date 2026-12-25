@@ -116,15 +116,11 @@ func (s filterRuleSource) patch(body string, plan chainRulePlan, lines []string,
 	if slices.Equal(s.original, lines) {
 		return body[s.start:s.end], nil
 	}
-	var oldStatements, newStatements []string
-	for _, statement := range s.plan.statements {
-		oldStatements = append(oldStatements, statement.expand()...)
+	// Rules after an else only follow it while the then branch ends the filter.
+	if s.boundElse && plan.decision == chainContinue {
+		return "", errFilterRuleStructure
 	}
-	for _, statement := range plan.statements {
-		newStatements = append(newStatements, statement.expand()...)
-	}
-	oldStatements = append(oldStatements, s.plan.verdict())
-	newStatements = append(newStatements, plan.verdict())
+	oldStatements, newStatements := s.plan.commands(), plan.commands()
 	if len(newStatements) != len(oldStatements) || len(s.commands) != len(oldStatements) {
 		if s.comments || s.boundElse {
 			return "", errFilterRuleStructure
@@ -242,4 +238,15 @@ func filterTokensLike(existing, replacement string) (string, bool) {
 func filterIndent(body string, at int) string {
 	line := body[strings.LastIndexByte(body[:at], '\n')+1 : at]
 	return line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+}
+
+func (p chainRulePlan) commands() []string {
+	var lines []string
+	for _, statement := range p.statements {
+		lines = append(lines, statement.expand()...)
+	}
+	if p.decision != chainContinue {
+		lines = append(lines, p.verdict())
+	}
+	return lines
 }

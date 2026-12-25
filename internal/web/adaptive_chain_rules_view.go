@@ -227,7 +227,7 @@ func chainRuleViewOf(prefix string, at int, rule chainRule, choices chainRuleCho
 	view := chainRuleView{
 		Prefix: row, Number: at + 1,
 		Decision: string(rule.Decision), Match: string(rule.Match), Log: filterLogViewOf(rule.Message, rule.LogText),
-		Decisions: chainDecisionChoices(), Matches: chainMatchChoices(), Disabled: disabled, NamedFilter: choices.namedFilter,
+		Decisions: chainRuleDecisionChoices(choices.namedFilter), Matches: chainMatchChoices(), Disabled: disabled, NamedFilter: choices.namedFilter,
 	}
 	for index, condition := range rule.Conditions {
 		view.Conditions = append(view.Conditions, chainConditionViewOf(chainConditionViewRequest{
@@ -335,7 +335,7 @@ func (v chainRulesView) BlankRule() chainRuleView {
 	return chainRuleView{
 		Prefix: chainRulePrefix(v.Prefix, 0), Number: 1,
 		Decision: string(chainReject), Match: string(chainMatchAll), Log: filterLogViewOf("", nil),
-		Decisions: chainDecisionChoices(), Matches: chainMatchChoices(), Disabled: v.Locked, NamedFilter: v.NamedFilter,
+		Decisions: chainRuleDecisionChoices(v.NamedFilter), Matches: chainMatchChoices(), Disabled: v.Locked, NamedFilter: v.NamedFilter,
 	}
 }
 
@@ -362,6 +362,14 @@ func chainDecisionChoices() []builderChoiceView {
 	}
 }
 
+func chainRuleDecisionChoices(namedFilter bool) []builderChoiceView {
+	choices := chainDecisionChoices()
+	if namedFilter {
+		choices = append(choices, builderChoiceView{Value: string(chainContinue), Label: "Continue"})
+	}
+	return choices
+}
+
 func chainMatchChoices() []builderChoiceView {
 	return []builderChoiceView{
 		{Value: string(chainMatchAll), Label: "all"},
@@ -382,6 +390,7 @@ type chainActionChoiceView struct {
 	Value         string
 	Label         string
 	Community     bool
+	Call          bool
 	NumberLabel   string
 	ASPlaceholder string
 	OperandHint   string
@@ -457,8 +466,12 @@ func chainActionChoice(kind chainActionKind) chainActionChoiceView {
 		choice.Label = "Preference"
 	case chainActionMED:
 		choice.Label = "MED"
+	case chainActionIGPMetric:
+		choice.Label = "IGP metric"
 	case chainActionPrepend:
 		choice.Label, choice.NumberLabel = "Prepend the AS path", "Prepend copies"
+	case chainActionCall:
+		choice.Label, choice.Call = "Call function", true
 	}
 	if kind.scalarAttribute() != "" {
 		choice.NumberLabel = choice.Label

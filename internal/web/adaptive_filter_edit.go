@@ -121,16 +121,9 @@ func (s *Server) loadFilterEditor(v *adaptivePolicyEditView, source adaptivePoli
 	}
 	base, ok := readFilterChain(v.block.Body, codec)
 	if !ok {
-		if v.Structured || !v.CanSave {
-			return
+		if !v.Structured && v.CanSave {
+			v.Notice = "This filter cannot be represented as numbered rules without changing its control flow or statements. Use BIRD code to edit it."
 		}
-		body, err := projectFilterRules(v.block.Body)
-		if err != nil {
-			v.Notice = "This filter could not be opened in the builder. Use BIRD code to edit it."
-			return
-		}
-		catalog := newFunctionRuleCatalog(parsed)
-		v.Rule = &functionRules{Digest: functionBodyDigest(v.block.Body), Body: body, functionRuleScope: catalog.before(policy.Span)}
 		return
 	}
 	v.Filter = &adaptiveFilterEdit{body: v.block.Body, reader: reader, codec: codec, base: base, locked: !v.CanSave}
@@ -239,6 +232,10 @@ func readFilterChain(body string, codec chainRulesCodec) (filterChainLayout, boo
 	for len(nodes) > 0 && nodes[0].Kind == birdcfg.NodeIf {
 		node := nodes[0]
 		terminal, ok := codec.templateTerminal(src, node.Body)
+		if !ok && len(node.Else) == 0 {
+			terminal = chainDefault{Decision: chainContinue}
+			terminal.Actions, ok = codec.templateActions(src, filterCommands(node.Body))
+		}
 		if !ok {
 			return filterChainLayout{}, false
 		}

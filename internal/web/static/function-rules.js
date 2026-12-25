@@ -14,9 +14,7 @@
     'add-standard': 'Add community', 'add-extended': 'Add extended community', 'add-large': 'Add large community',
     'delete-standard': 'Delete community', 'delete-extended': 'Delete extended community', 'delete-large': 'Delete large community',
   };
-  const filter = root.hasAttribute('data-filter-rules');
-  const policyKind = filter ? 'Filter' : 'Function';
-  const statements = [...(filter ? [] : ['return']), 'assign', 'add-standard', 'add-extended', 'add-large',
+  const statements = ['return', 'assign', 'add-standard', 'add-extended', 'add-large',
     'delete-standard', 'delete-extended', 'delete-large', 'prepend', 'unset', 'print', 'printn',
     'accept', 'reject', 'error', 'declare', 'if', 'case', 'for', 'block', 'custom'];
   const roaResults = ['ROA_VALID', 'ROA_INVALID', 'ROA_UNKNOWN'];
@@ -79,7 +77,7 @@
       row.Terms = [term()];
       row.Join = '||';
       row.Body = listAt(depth);
-      row.Body.Rows.push(makeRow(filter ? 'reject' : 'return', depth + 1));
+      row.Body.Rows.push(makeRow('return', depth + 1));
     } else if (Kind === 'case') {
       row.Fields = fields('expression', ['case ', ''], ['']);
       row.Body = listAt(depth);
@@ -579,10 +577,9 @@
     });
   }
   function chain() {
-    const ordered = element('ol', { class: 'fn-sequence', 'aria-label': policyKind + ' sequence' });
-    const name = signature || filter ? form.elements.name.value.trim() : root.dataset.functionName;
-    const title = name ? name + (filter ? '' : '()') : 'New ' + policyKind.toLowerCase();
-    const entry = node(title, '', filter ? 'layers' : 'function', null, { class: 'fn-node fn-entry' });
+    const ordered = element('ol', { class: 'fn-sequence', 'aria-label': 'Function sequence' });
+    const name = signature ? form.elements.name.value.trim() : root.dataset.functionName;
+    const entry = node(name ? name + '()' : 'New function', '', 'function', null, { class: 'fn-node fn-entry' });
     ordered.append(element('li', {}, entry));
     model.Body.Rows.forEach((row, i) => {
       const title = ruleTitle(row);
@@ -603,7 +600,7 @@
     const add = button('Add rule', 'add', event => addRule(model.Body.Rows.length, event.currentTarget));
     add.dataset.fnAddRule = '';
     ordered.append(element('li', { class: 'fn-sequence-end' }, add));
-    return band(policyKind, div('fn-sequence-track', ordered));
+    return band('Function', div('fn-sequence-track', ordered));
   }
   function band(title, ...children) {
     const outline = svgElement('svg', { class: 'fn-band-outline', 'aria-hidden': 'true' });
@@ -658,7 +655,7 @@
   function continueTo(rows) {
     const next = nextRule();
     const uncertain = rows.some(r => r.Body || (r.Kind === 'custom' && !commentOnly(r)));
-    return node((uncertain ? 'If no exit: ' : 'Continue: ') + (next ? ruleTitle(next) : filter ? 'End of filter without a verdict' : 'End of body'), '', 'arrow', null,
+    return node((uncertain ? 'If no exit: ' : 'Continue: ') + (next ? ruleTitle(next) : 'End of body'), '', 'arrow', null,
       { class: 'fn-node fn-continuation' });
   }
   function pathSummary(rows) {
@@ -687,7 +684,7 @@
   function paths(heading, branches) {
     const grid = div('fn-path-grid');
     grid.style.setProperty('--fn-branches', branches.length);
-    ['Match', 'Actions', filter ? 'Outcome' : 'Return'].forEach((name, i) => {
+    ['Match', 'Actions', 'Return'].forEach((name, i) => {
       const background = band(i === 0 ? heading : name);
       background.classList.add('fn-grid-band');
       background.style.gridRow = String(i + 1);
@@ -702,7 +699,7 @@
         grid.append(cell);
       });
     });
-    const viewport = element('div', { class: 'fn-path-scroll', 'aria-label': heading + (filter ? ', actions and outcomes' : ', actions and returns') }, grid);
+    const viewport = element('div', { class: 'fn-path-scroll', 'aria-label': heading + ', actions and returns' }, grid);
     viewport.tabIndex = 0;
     const unreachable = branches.reduce((sum, branch) => sum + branch.afterExit, 0);
     if (!unreachable) return viewport;
@@ -741,11 +738,11 @@
     const next = nextRule();
     if (!row.Body.Rows.some(arm => arm.Kind === 'else')) footer.append(
       button('Add else', 'add', event => editArm(event.currentTarget, null, 'else'), { compact: false }),
-      div('hint', next ? 'Unmatched values continue to ' + ruleTitle(next) + '.' : filter ? 'Unmatched values reach the end of the filter without a verdict.' : 'Unmatched values reach the end of the body.'));
+      div('hint', next ? 'Unmatched values continue to ' + ruleTitle(next) + '.' : 'Unmatched values reach the end of the body.'));
     return div('fn-branches', band('Selector', selector), ...(branches.length ? [paths('Match', branches)] : []), footer);
   }
   function statementFlow(row) {
-    if (!row.Body) return band(glyph(row.Kind) === 'return' ? (filter ? 'Outcome' : 'Return') : 'Action',
+    if (!row.Body) return band(glyph(row.Kind) === 'return' ? 'Return' : 'Action',
       node(ruleTitle(row), ruleTitle(row) === displayName(row) ? blockCaption(row) : '', glyph(row.Kind), trigger => editCommand(trigger)));
     const parts = [];
     if (row.Kind === 'for') parts.push(band('Loop', node('For each', blockCaption(row), 'if',
@@ -907,7 +904,7 @@
       (details.matches('.fn-band') ? details : details.querySelector('.fn-band')).append(toolbar);
       content.append(element('section', { class: 'fn-flow-detail', id: 'fn-flow-detail', 'aria-label': labels[selected.Kind] }, details));
     } else {
-      content.append(element('p', { class: 'hint fn-empty' }, 'Add a rule to build the ' + policyKind.toLowerCase() + '.'));
+      content.append(element('p', { class: 'hint fn-empty' }, 'Add a rule to build the function.'));
     }
     if (focus) content.querySelector('[aria-pressed="true"], [data-fn-add-rule]')?.focus();
     scheduleWires();
@@ -952,10 +949,10 @@
   commitBody(false);
   output.disabled = false;
   stage.disabled = Boolean(signature);
-  if (signature || filter) form.elements.name.addEventListener('input', () => {
+  if (signature) form.elements.name.addEventListener('input', () => {
     const entry = content.querySelector('.fn-entry .fn-node-title');
     const name = form.elements.name.value.trim();
-    entry.title = entry.textContent = name ? name + (filter ? '' : '()') : 'New ' + policyKind.toLowerCase();
+    entry.title = entry.textContent = name ? name + '()' : 'New function';
     fittedWidths.delete(content.querySelector('.fn-sequence'));
     scheduleWires();
   });
