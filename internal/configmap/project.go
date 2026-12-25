@@ -16,6 +16,7 @@ func ProjectConfig(parsed *birdcfg.ParsedConfig) *Projection {
 			projection.projectFile(file)
 		}
 	}
+	projection.inferBoolResults(parsed.Files)
 	projection.resolvePeerTemplates()
 	return projection
 }

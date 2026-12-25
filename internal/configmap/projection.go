@@ -231,6 +231,8 @@ type Function struct {
 	Signature string
 	Text      string
 	Body      UnsupportedConstruct
+
+	inferredBool bool
 }
 
 // SetEntry is one element of a prefix or AS set, exactly as written.

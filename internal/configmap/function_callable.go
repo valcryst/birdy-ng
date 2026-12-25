@@ -49,7 +49,7 @@ func (f Function) ParsedSignature() (FunctionSignature, bool) {
 // and use the result as a condition.
 func (f Function) CallableBool() bool {
 	signature, ok := f.ParsedSignature()
-	return ok && signature.Params == 0 && signature.ReturnType == "bool"
+	return ok && signature.Params == 0 && (signature.ReturnType == "bool" || f.inferredBool)
 }
 
 // FunctionCallAt reports a name directly followed by an opening parenthesis and not
