@@ -260,7 +260,9 @@
         update(undefined, rows[i] ? key(rows[i]) : rows[i - 1] ? key(rows[i - 1]) : group);
       }, { focus: `${rowKey}-remove` }));
   }
-  const isExit = row => ['return', 'accept', 'reject', 'error'].includes(row.Kind);
+  const decisions = ['accept', 'reject', 'error'];
+  const isDecision = row => decisions.includes(row.Kind);
+  const isExit = row => row.Kind === 'return' || isDecision(row);
   function addAction(list, depth, group) {
     return choice('Add action…', statements.map(kind => [kind, labels[kind]]), '', kind => {
       if (!kind) return;
@@ -643,10 +645,18 @@
       commands[commands.length - 1]?.querySelector('select, input, textarea, button:not(:disabled)')?.focus();
     }
   }
+  function decisionInput(row) {
+    return select('Decision', decisions.map(kind => [kind, labels[kind]]), row.Kind, kind => {
+      row.Fields.Parts[0] = row.Fields.Parts[0].replace(row.Kind, kind);
+      row.Kind = row.Fields.Kind = kind;
+    });
+  }
   function editCommand(trigger, index) {
-    openEditor(trigger, 'Edit ' + labels[selected.Kind].toLowerCase(), ({ row }) => {
+    const target = index === undefined ? selected : selected.Body.Rows[index];
+    const decides = isDecision(target);
+    openEditor(trigger, decides ? 'Edit decision' : 'Edit ' + labels[target.Kind].toLowerCase(), ({ row }) => {
       const action = index === undefined ? row : row.Body.Rows[index];
-      return () => commandFields(action) || element('p', { class: 'hint' }, 'This statement takes no value.');
+      return () => decides ? div('fn-fields', decisionInput(action), commandFields(action)) : commandFields(action) || element('p', { class: 'hint' }, 'This statement takes no value.');
     });
   }
   function nextRule() {
