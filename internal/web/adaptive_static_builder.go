@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -12,15 +13,32 @@ import (
 	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
+// staticRouteSource marks a route the form cannot represent. Its clause comes from
+// the block and never from the browser.
+const staticRouteSource = "source"
+
 type staticRouteFields struct {
 	Prefix, Kind, Value string
 	Hops                []staticHopFields
+	Actions             []chainAction
+	// Source is the position of the route in the block being edited, empty for a new one.
+	Source string
 }
 
 type staticHopFields struct{ Target string }
 
 func staticRouteFieldsFor(route configmap.StaticBlockRoute) staticRouteFields {
-	kind, value := route.Clause, ""
+	if clause, ok := readStaticRouteClause(route.Clause); ok {
+		if fields, ok := staticTargetFields(clause.head()); ok {
+			fields.Prefix, fields.Actions = route.Prefix, clause.actions
+			return fields
+		}
+	}
+	return staticRouteFields{Prefix: route.Prefix, Kind: staticRouteSource, Value: route.Clause}
+}
+
+func staticTargetFields(head string) (staticRouteFields, bool) {
+	kind, value := head, ""
 	if at := strings.IndexFunc(kind, unicode.IsSpace); at >= 0 {
 		kind, value = kind[:at], strings.TrimSpace(kind[at:])
 	}
@@ -32,24 +50,17 @@ func staticRouteFieldsFor(route configmap.StaticBlockRoute) staticRouteFields {
 			kind = "unreachable"
 		}
 	}
-	fields := staticRouteFields{Prefix: route.Prefix, Kind: kind, Value: value}
+	fields := staticRouteFields{Kind: kind, Value: value}
 	switch kind {
 	case "via":
-		if hops := staticHopFieldsFor(route.Clause); len(hops) != 0 {
-			fields.Hops = hops
-			return fields
-		}
+		fields.Hops = staticHopFieldsFor(head)
+		return fields, len(fields.Hops) != 0
 	case "recursive":
-		if fitsStaticTargetInput(value) {
-			return fields
-		}
+		return fields, fitsStaticTargetInput(value)
 	case "blackhole", "unreachable", "prohibit":
-		if value == "" {
-			return fields
-		}
+		return fields, value == ""
 	}
-	fields.Kind, fields.Value = "custom", route.Clause
-	return fields
+	return fields, false
 }
 
 // A text input drops line breaks on submit, and an attribute block or comment
@@ -115,25 +126,36 @@ func (r staticRouteFields) signature() string {
 	return "via\x00" + strings.Join(parts, "\x00")
 }
 
-type staticRouteKey struct{ prefix, signature string }
-
-func (r staticRouteFields) key() staticRouteKey {
-	return staticRouteKey{prefix: r.Prefix, signature: r.signature()}
-}
-
-func (r staticRouteFields) route() (configmap.StaticBlockRoute, error) {
-	clause := r.Kind
-	switch r.Kind {
-	case "via", "recursive":
-		clause += " " + r.Value
-	case "blackhole", "unreachable", "prohibit":
-	case "custom":
-		clause = r.Value
-	default:
-		return configmap.StaticBlockRoute{}, errors.New("Choose a route type.")
+// clause keeps the spelling of the original route wherever the form changed nothing.
+func (r staticRouteFields) clause(original *configmap.StaticBlockRoute, lines []string) (string, error) {
+	if r.Kind == staticRouteSource {
+		if original == nil {
+			return "", errStaticRouteList
+		}
+		return original.Clause, nil
 	}
-	return configmap.StaticBlockRoute{Prefix: r.Prefix, Clause: clause}, nil
+	head := strings.TrimSpace(r.Kind + " " + r.Value)
+	target, ok := staticTargetFields(head)
+	switch {
+	case !slices.Contains([]string{"via", "recursive", "blackhole", "unreachable", "prohibit"}, r.Kind):
+		return "", errors.New("Choose a route type.")
+	case !ok && strings.TrimSpace(r.Value) != "":
+		return "", errors.New("The target takes no comments or { }. Use actions or the BIRD block.")
+	}
+	if original == nil {
+		return staticRouteClause{}.with(head, lines)
+	}
+	clause, ok := readStaticRouteClause(original.Clause)
+	if !ok {
+		return "", errStaticRouteList
+	}
+	if before, _ := staticTargetFields(clause.head()); before.signature() == target.signature() {
+		head = ""
+	}
+	return clause.with(head, lines)
 }
+
+var errStaticRouteList = errors.New("The submitted route list is incomplete. Reload the builder and try again.")
 
 type staticBlockBuilder struct {
 	staticBlocksPage
@@ -146,6 +168,7 @@ type staticBlockBuilder struct {
 	IGPTable, CheckLink      string
 	File, URL, Code, Preview string
 	CloneFrom                string
+	actionErrors             map[string]string
 }
 
 func (s *Server) staticBlockBuilder(r *http.Request) (staticBlockBuilder, bool) {
@@ -221,31 +244,20 @@ func (v *staticBlockBuilder) setFields(block configmap.StaticBlock) {
 	v.Name, v.Family, v.Table = block.Name, block.Family, block.Table
 	v.IGPTable, v.CheckLink, v.Code = block.IGPTable, block.CheckLink, block.Code
 	v.Routes = nil
-	for _, route := range block.Routes {
-		v.Routes = append(v.Routes, staticRouteFieldsFor(route))
+	for i, route := range block.Routes {
+		fields := staticRouteFieldsFor(route)
+		fields.Source = strconv.Itoa(i)
+		v.Routes = append(v.Routes, fields)
 	}
 }
 
 func (v staticBlockBuilder) FileLabel() string {
-	return v.fileLabel(v.File)
-}
-
-func (v staticBlockBuilder) fileLabel(path string) string {
 	for _, file := range v.Files {
-		if file.Path == path {
+		if file.Path == v.File {
 			return file.Label
 		}
 	}
-	return path
-}
-
-// RouteOrigin names where a route clause was read from. A pending edit has no
-// config file lines yet, so its lines count from the start of the block.
-func (v staticBlockBuilder) RouteOrigin(line int) string {
-	if v.Block.pendingCode != "" {
-		return fmt.Sprintf("Pending draft, block line %d", line)
-	}
-	return fmt.Sprintf("%s, line %d", v.fileLabel(v.Block.File), line)
+	return v.File
 }
 
 func (s *Server) handleAdaptiveStaticRouteForm(w http.ResponseWriter, r *http.Request) {
@@ -320,47 +332,71 @@ func (v *staticBlockBuilder) change(r *http.Request) (configmap.StaticBlockDraft
 func (v *staticBlockBuilder) buildFields(r *http.Request) (string, error) {
 	v.Name, v.Family = r.PostForm.Get("name"), r.PostForm.Get("family")
 	v.Table, v.IGPTable, v.CheckLink = r.PostForm.Get("table"), r.PostForm.Get("igpTable"), r.PostForm.Get("checkLink")
-	prefixes, kinds, values := r.PostForm["prefix"], r.PostForm["routeKind"], r.PostForm["routeValue"]
-	if len(prefixes) != len(kinds) || len(prefixes) != len(values) {
-		return "", errors.New("The submitted route list is incomplete. Reload the builder and try again.")
+	prefixes, kinds, values, sources := r.PostForm["prefix"], r.PostForm["routeKind"], r.PostForm["routeValue"], r.PostForm["routeSource"]
+	if len(prefixes) != len(kinds) || len(prefixes) != len(values) || len(prefixes) != len(sources) {
+		return "", errStaticRouteList
 	}
+	actions := postedStaticActions(r.PostForm)
+	originals := make([]*configmap.StaticBlockRoute, len(prefixes))
 	v.Routes = make([]staticRouteFields, len(prefixes))
 	for i, prefix := range prefixes {
-		route := configmap.StaticBlockRoute{Prefix: prefix, Clause: birdcfg.RedactConfigSecrets(strings.TrimSpace(kinds[i] + " " + values[i]))}
-		if kinds[i] == "custom" {
-			route.Clause = birdcfg.RedactConfigSecrets(values[i])
+		if sources[i] != "" {
+			at, ok := chainFieldIndex(sources[i])
+			if !ok || at >= len(v.Block.Routes) {
+				return "", errStaticRouteList
+			}
+			originals[i] = &v.Block.Routes[at]
 		}
-		v.Routes[i] = staticRouteFieldsFor(route)
-		if kinds[i] == "custom" {
-			v.Routes[i] = staticRouteFields{Prefix: prefix, Kind: "custom", Value: route.Clause}
+		row := staticRouteFields{Prefix: prefix, Kind: kinds[i], Value: birdcfg.RedactConfigSecrets(values[i]), Actions: actions[i], Source: sources[i]}
+		switch {
+		case row.Kind == staticRouteSource && originals[i] != nil:
+			row.Value = originals[i].Clause
+		case row.Kind == "via":
+			if row.Hops = staticHopFieldsFor("via " + row.Value); len(row.Hops) == 0 {
+				row.Hops = []staticHopFields{{Target: row.Value}}
+			}
 		}
-		if kinds[i] == "via" && strings.TrimSpace(values[i]) == "" {
-			v.Routes[i] = staticRouteFields{Prefix: prefix, Kind: "via", Hops: []staticHopFields{{}}}
-		}
+		v.Routes[i] = row
 	}
-	original := make(map[staticRouteKey][]string, len(v.Block.Routes))
-	for _, route := range v.Block.Routes {
-		key := staticRouteFieldsFor(route).key()
-		original[key] = append(original[key], route.Clause)
-	}
+	v.actionErrors = make(map[string]string)
 	routes := make([]configmap.StaticBlockRoute, 0, len(prefixes))
-	for i, prefix := range prefixes {
-		if strings.TrimSpace(prefix) == "" && kinds[i] == "via" && strings.TrimSpace(values[i]) == "" {
+	for i, row := range v.Routes {
+		if strings.TrimSpace(row.Prefix) == "" && row.Kind == "via" && strings.TrimSpace(values[i]) == "" && len(row.Actions) == 0 {
 			continue
 		}
-		row := staticRouteFields{Prefix: prefix, Kind: kinds[i], Value: strings.ReplaceAll(values[i], "\r\n", "\n")}
-		route, err := row.route()
+		lines, err := v.actionLines(i, row.Actions)
+		if err != nil {
+			return "", err
+		}
+		row.Value = values[i]
+		clause, err := row.clause(originals[i], lines)
 		if err != nil {
 			return "", fmt.Errorf("Route %d: %w", i+1, err)
 		}
-		key := staticRouteFieldsFor(route).key()
-		if old := original[key]; len(old) != 0 {
-			route.Clause = old[0]
-			original[key] = old[1:]
-		}
-		routes = append(routes, route)
+		routes = append(routes, configmap.StaticBlockRoute{Prefix: row.Prefix, Clause: clause})
 	}
 	return v.Block.StaticBlock.Build(v.Name, v.Family, v.Table, v.IGPTable, v.CheckLink, routes)
+}
+
+func (v *staticBlockBuilder) actionLines(route int, actions []chainAction) ([]string, error) {
+	codec := chainRulesCodec{namedFilter: true}
+	at := fmt.Sprintf("Route %d", route+1)
+	statements := codec.renderActions(at, chainRulePrefix(staticActionsPrefix, route), actions)
+	if len(codec.problems) == 0 {
+		codec.withinActionLimit(nil, chainRulePlan{statements: statements})
+	}
+	for _, problem := range codec.problems {
+		if problem.Field != "" {
+			v.actionErrors[problem.Field] = problem.Message
+			return nil, errors.New(at + ": " + problem.Message)
+		}
+		return nil, errors.New(problem.Message)
+	}
+	var lines []string
+	for _, statement := range statements {
+		lines = append(lines, statement.expand()...)
+	}
+	return lines, nil
 }
 
 func (s *Server) handleAdaptiveStaticRouteSave(w http.ResponseWriter, r *http.Request) {

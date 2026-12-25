@@ -59,8 +59,6 @@ type StaticBlock struct {
 type StaticBlockRoute struct {
 	Prefix string
 	Clause string
-	// Line is relative to the text the block was parsed from.
-	Line int
 }
 
 type staticChannel struct {
@@ -446,7 +444,7 @@ func projectStaticRouteNode(src string, node *birdcfg.Node) (staticRouteNode, bo
 		clauseEnd = clauseStart
 	}
 	textStart, textEnd := trimStaticClauseBounds(src, clauseStart, clauseEnd)
-	route := StaticBlockRoute{Prefix: prefix.Text, Clause: src[textStart:textEnd], Line: node.Span.Start.Line}
+	route := StaticBlockRoute{Prefix: prefix.Text, Clause: src[textStart:textEnd]}
 	return staticRouteNode{
 		route:       route,
 		node:        node,

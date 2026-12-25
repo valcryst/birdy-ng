@@ -88,8 +88,9 @@ func TestAdaptiveStaticBlockCreatePreviewsAndStagesTheSameBlock(t *testing.T) {
 	form := url.Values{
 		"mode": {"fields"}, "name": {"defaults4"}, "file": {file}, "family": {"ipv4"}, "table": {"transport4"},
 		"igpTable": {"master4"}, "checkLink": {"on"},
-		"prefix": {"0.0.0.0/0", "198.51.100.0/24", "198.51.100.0/24"}, "routeKind": {"via", "via", "custom"},
-		"routeValue": {"192.0.2.1 weight 2 via 192.0.2.2", `"eth0"`, "blackhole { preference = 100; }"},
+		"prefix": {"0.0.0.0/0", "198.51.100.0/24", "198.51.100.0/24"}, "routeSource": {"", "", ""}, "routeKind": {"via", "via", "blackhole"},
+		"routeValue":               {"192.0.2.1 weight 2 via 192.0.2.2", `"eth0"`, ""},
+		"static_rule_2_act_0_kind": {"preference"}, "static_rule_2_act_0_number": {"100"},
 	}
 	preview := staticBlockPreviewFor(t, env, path, form)
 	for _, want := range []string{"protocol static defaults4", "ipv4 { table transport4; };", "igp table master4;", "check link on;", "route 0.0.0.0/0 via 192.0.2.1 weight 2 via 192.0.2.2;", `route 198.51.100.0/24 via "eth0";`, "route 198.51.100.0/24 blackhole { preference = 100; };"} {
@@ -138,7 +139,7 @@ func TestAdaptiveStaticBlockEditPreservesTheExistingBlockAndFoldsChanges(t *test
 	env, _ := staticBlockEnv(t)
 	path := staticBlockPath(t, env, "origins4")
 	page := env.do(t, "GET", path, nil).Body.String()
-	for _, want := range []string{"Edit origins4", "Generated BIRD code", `name="prefix" value="0.0.0.0/0"`, `name="prefix" value="192.0.2.0/24"`, "blackhole { preference = 150; }", `data-static-target aria-label="Next hop" placeholder='Next hop or "interface"' value="198.51.100.1"`} {
+	for _, want := range []string{"Edit origins4", "Generated BIRD code", `name="prefix" value="0.0.0.0/0"`, `name="prefix" value="192.0.2.0/24"`, `<option value="preference" selected>`, `data-static-target aria-label="Next hop" placeholder='Next hop or "interface"' value="198.51.100.1"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("edit missing %q", want)
 		}
@@ -156,8 +157,9 @@ func TestAdaptiveStaticBlockEditPreservesTheExistingBlockAndFoldsChanges(t *test
 	}
 	form := url.Values{
 		"mode": {"fields"}, "name": {"origins4"}, "family": {"ipv4"}, "table": {"transport4"}, "checkLink": {"on"},
-		"prefix": {"192.0.2.0/24", "192.0.2.0/24", "0.0.0.0/0"}, "routeKind": {"unreachable", "custom", "via"},
-		"routeValue": {"", "blackhole { preference = 150; }", "198.51.100.1"},
+		"prefix": {"192.0.2.0/24", "192.0.2.0/24", "0.0.0.0/0"}, "routeSource": {"0", "1", "2"}, "routeKind": {"unreachable", "blackhole", "via"},
+		"routeValue":               {"", "", "198.51.100.1"},
+		"static_rule_1_act_0_kind": {"preference"}, "static_rule_1_act_0_number": {"150"},
 	}
 	if rec := postAdaptiveForm(t, env, path, form); rec.Code != http.StatusSeeOther || !strings.Contains(flashOf(rec), "did not change") {
 		t.Fatalf("unchanged save: %d %s", rec.Code, rec.Body.String())
@@ -167,12 +169,12 @@ func TestAdaptiveStaticBlockEditPreservesTheExistingBlockAndFoldsChanges(t *test
 	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "update")
 	form["routeValue"][2] = "198.51.100.2"
 	preview := staticBlockPreviewFor(t, env, path, form)
-	if preview.Err != "" || !strings.Contains(preview.Preview, "route 192.0.2.0/25 unreachable;") {
+	if preview.Err != "" || !strings.Contains(preview.Preview, "route 192.0.2.0/25 reject;") {
 		t.Fatalf("edit preview = %+v", preview)
 	}
 	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "update again")
 	draft := storedDraft(t, env)
-	want := strings.Replace(staticBlockInclude, "route 192.0.2.0/24 reject;", "route 192.0.2.0/25 unreachable;", 1)
+	want := strings.Replace(staticBlockInclude, "route 192.0.2.0/24 reject;", "route 192.0.2.0/25 reject;", 1)
 	want = strings.Replace(want, "via 198.51.100.1;", "via 198.51.100.2;", 1)
 	assertAdaptiveCandidateExact(t, env, draft.Changes, "routes.conf", want)
 	if len(draft.Changes.StaticBlocks) != 1 || draft.Changes.StaticBlocks[0].Block != preview.Preview {
@@ -188,7 +190,7 @@ func TestAdaptiveStaticBlockRefusesWrongFamilyAndStaleOrNativeWrites(t *testing.
 	const path = adaptiveStaticRoutesPath + "/new"
 	form := url.Values{
 		"file": {file}, "name": {"defaults6"}, "family": {"ipv6"}, "prefix": {"0.0.0.0/0"},
-		"routeKind": {"blackhole"}, "routeValue": {""},
+		"routeSource": {""}, "routeKind": {"blackhole"}, "routeValue": {""},
 	}
 	if preview := staticBlockPreviewFor(t, env, path, form); preview.Err == "" {
 		t.Fatal("wrong-family prefix was accepted")
@@ -222,7 +224,7 @@ func TestAdaptiveStaticBlockPreviewReportsBIRDRefusal(t *testing.T) {
 	env.srv.birdBinary = binary
 	form := url.Values{
 		"file": {file}, "name": {"invalid4"}, "family": {"ipv4"}, "prefix": {"0.0.0.0/0"},
-		"routeKind": {"via"}, "routeValue": {"192.0.2.1 weight 0"},
+		"routeSource": {""}, "routeKind": {"via"}, "routeValue": {"192.0.2.1 weight 0"},
 	}
 	preview := staticBlockPreviewFor(t, env, adaptiveStaticRoutesPath+"/new", form)
 	if !strings.Contains(preview.Err, "Weight must be in range") || !strings.Contains(preview.Preview, "weight 0;") {
@@ -237,8 +239,9 @@ func TestAdaptiveStaticBlockEditPreservesRouteTrivia(t *testing.T) {
 	path := staticBlockPath(t, env, "origins4")
 	form := url.Values{
 		"name": {"origins4"}, "family": {"ipv4"}, "table": {"transport4"}, "checkLink": {"on"},
-		"prefix": {"192.0.2.0/24", "192.0.2.0/24", "0.0.0.0/0"}, "routeKind": {"unreachable", "custom", "via"},
-		"routeValue": {"", "blackhole { preference = 150; }", "198.51.100.1"},
+		"prefix": {"192.0.2.0/24", "192.0.2.0/24", "0.0.0.0/0"}, "routeSource": {"0", "1", "2"}, "routeKind": {"unreachable", "blackhole", "via"},
+		"routeValue":               {"", "", "198.51.100.1"},
+		"static_rule_1_act_0_kind": {"preference"}, "static_rule_1_act_0_number": {"150"},
 	}
 	if rec := postAdaptiveForm(t, env, path, form); rec.Code != http.StatusSeeOther || !strings.Contains(flashOf(rec), "did not change") {
 		t.Fatalf("unchanged save: %d %s", rec.Code, rec.Body.String())
@@ -260,8 +263,8 @@ func TestAdaptiveStaticBlockEditMasksAndPreservesStagedLiterals(t *testing.T) {
 	assertSeeOther(t, postAdaptiveForm(t, env, path, url.Values{"mode": {"source"}, "block": {block}}), "stage source")
 	form := url.Values{
 		"name": {"origins4"}, "family": {"ipv4"}, "table": {"transport4"}, "checkLink": {"off"},
-		"prefix": {"192.0.2.0/24", "192.0.2.0/24", "0.0.0.0/0"}, "routeKind": {"unreachable", "custom", "via"},
-		"routeValue": {"", `blackhole { password "********"; }`, "198.51.100.1"},
+		"prefix": {"192.0.2.0/24", "192.0.2.0/24", "0.0.0.0/0"}, "routeSource": {"0", "1", "2"}, "routeKind": {"unreachable", "source", "via"},
+		"routeValue": {"", "", "198.51.100.1"},
 	}
 	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "update fields")
 	want := strings.Replace(strings.Replace(original, "saved-marker", "pending-marker", 1), "check link;", "check link off;", 1)
@@ -399,9 +402,11 @@ func TestAdaptiveStaticBlockCloneStagesTheCopiedBlockUnderItsNewName(t *testing.
 	form := url.Values{
 		"clone": {cloneID}, "mode": {"fields"}, "name": {"origins4_copy"}, "file": {file}, "family": {"ipv4"},
 		"table": {"transport4"}, "checkLink": {"on"},
-		"prefix":     {"192.0.2.0/24", "192.0.2.0/24", "0.0.0.0/0"},
-		"routeKind":  {"unreachable", "custom", "via"},
-		"routeValue": {"", "blackhole { preference = 150; }", "198.51.100.1"},
+		"prefix":                   {"192.0.2.0/24", "192.0.2.0/24", "0.0.0.0/0"},
+		"routeSource":              {"0", "1", "2"},
+		"routeKind":                {"unreachable", "blackhole", "via"},
+		"routeValue":               {"", "", "198.51.100.1"},
+		"static_rule_1_act_0_kind": {"preference"}, "static_rule_1_act_0_number": {"150"},
 	}
 	preview := staticBlockPreviewFor(t, env, adaptiveStaticRoutesPath+"/new", form)
 	if preview.Err != "" || preview.File != "routes.conf" || preview.Preview != wantBlock {
@@ -450,8 +455,8 @@ func TestAdaptiveStaticBlockClonePreservesMaskedSecrets(t *testing.T) {
 				form := url.Values{
 					"clone": {strings.TrimPrefix(clonePath, adaptiveStaticRoutesPath+"/new?clone=")}, "mode": {mode},
 					"name": {"origins4_copy"}, "file": {file}, "family": {"ipv4"}, "table": {"transport4"}, "checkLink": {checkLink},
-					"prefix": {"192.0.2.0/24", "192.0.2.0/24", "0.0.0.0/0"}, "routeKind": {"unreachable", "custom", "via"},
-					"routeValue": {"", `blackhole { password "********"; }`, "198.51.100.1"},
+					"prefix": {"192.0.2.0/24", "192.0.2.0/24", "0.0.0.0/0"}, "routeSource": {"0", "1", "2"}, "routeKind": {"unreachable", "source", "via"},
+					"routeValue": {"", "", "198.51.100.1"},
 					"block":      {strings.Replace(maskedBlock, "protocol static origins4", "protocol static origins4_copy", 1)},
 				}
 				if preview := staticBlockPreviewFor(t, env, adaptiveStaticRoutesPath+"/new", form); preview.Err != "" ||
@@ -504,7 +509,7 @@ func TestAdaptiveStaticBlockCloneRefusesReadOnlySource(t *testing.T) {
 	form := url.Values{
 		"clone": {id[1]}, "draftView": {shownDraftView(t, env, clonePath)},
 		"mode": {"fields"}, "name": {"validation_copy"}, "file": {file}, "family": {"ipv4"},
-		"prefix": {"192.0.2.0/24"}, "routeKind": {"blackhole"}, "routeValue": {""},
+		"prefix": {"192.0.2.0/24"}, "routeSource": {""}, "routeKind": {"blackhole"}, "routeValue": {""},
 	}
 	rec := env.do(t, "POST", adaptiveStaticRoutesPath+"/new", form)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "shows read-only") {

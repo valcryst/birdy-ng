@@ -72,7 +72,7 @@
 							<summary class="card-header"><span class="card-title">Routes</span></summary>
 							<div class="card-body">
 								<fieldset class="rules static-rules" aria-label="Routes"{{if not .CanSave}} disabled{{end}}>
-									<div data-static-routes>{{range .Routes}}{{template "static-builder-route" .}}{{end}}</div>
+									<div data-static-routes>{{range .RouteRows}}{{template "static-builder-route" .}}{{end}}</div>
 									{{if .CanSave}}<div class="rule-footer"><button type="button" class="btn btn-sm" data-static-add>{{template "icon-plus"}}Add route</button></div>{{end}}
 								</fieldset>
 							</div>
@@ -115,19 +115,6 @@
 						</div>
 					</div>
 
-					{{if .Block.Routes}}
-					<details class="card collapse-card" data-static-source-routes{{if .Block.ReadOnly}} open{{end}}>
-						<summary class="card-header"><span class="card-title">Route clauses in source (read-only)</span></summary>
-						<div class="card-body">
-							<div class="hint">BIRD source text, including path and community attributes. birdy does not interpret attribute statements.</div>
-							{{range .Block.Routes}}
-							<div><span class="mono">{{.Prefix}}</span> <span class="text-muted">{{$.RouteOrigin .Line}}</span></div>
-							<pre class="code-block">{{.Clause}}</pre>
-							{{end}}
-						</div>
-					</details>
-					{{end}}
-
 					<div class="form-actions">
 						{{if .CanSave}}<button type="submit" class="btn {{if .IsNew}}btn-success{{else}}btn-primary{{end}}" data-static-save>{{if .IsNew}}Stage new protocol{{else}}Stage changes{{end}}</button>{{end}}
 						<a class="btn" href="/library/static-routes">{{if .CanSave}}Cancel{{else}}Back to static routes{{end}}</a>
@@ -147,13 +134,14 @@
 			</div>
 			</form>
 			{{if .CanSave}}
-			<template data-static-route-template>{{template "static-builder-route" ""}}</template>
+			<template data-static-route-template>{{template "static-builder-route" .BlankRoute}}</template>
+			<template data-static-action-template>{{template "chain-action" .BlankAction}}</template>
 			<template data-static-hop-template>{{template "static-builder-hop" ""}}</template>
 			{{end}}
 		</div>
 	</div>
 </div>
-<script src="/static/static-block-builder.js"></script>
+<script src="/static/static-block-builder.js?v=2"></script>
 <script src="/static/live-preview.js?v=peer-channels2"></script>
 </body>
 </html>
@@ -161,34 +149,44 @@
 {{define "static-builder-route"}}
 <div class="rule-row static-rule-row" data-static-route>
 	<span class="rule-number"><span class="sr-only">Route </span><span data-static-number></span></span>
-	<input type="text" class="mono" name="prefix" value="{{with .}}{{.Prefix}}{{end}}" aria-label="Destination prefix" placeholder="Destination prefix" autocomplete="off" spellcheck="false">
+	<input type="hidden" name="routeSource" value="{{.Source}}">
+	<input type="text" class="mono" name="prefix" value="{{.Prefix}}" aria-label="Destination prefix" placeholder="Destination prefix" autocomplete="off" spellcheck="false">
+	{{if eq .Kind "source"}}
+	<input type="hidden" name="routeKind" value="source">
+	<input type="hidden" name="routeValue" value="">
+	<span class="static-route-source text-muted">Edit in BIRD block</span>
+	<pre class="code-block static-route-clause">{{.Value}}</pre>
+	{{else}}
 	<select name="routeKind" aria-label="Route type">
-		<option value="via"{{with .}}{{if eq .Kind "via"}} selected{{end}}{{end}}>Via</option>
-		<option value="recursive"{{with .}}{{if eq .Kind "recursive"}} selected{{end}}{{end}}>Recursive</option>
-		<option value="blackhole"{{with .}}{{if eq .Kind "blackhole"}} selected{{end}}{{end}}>Blackhole</option>
-		<option value="unreachable"{{with .}}{{if eq .Kind "unreachable"}} selected{{end}}{{end}}>Unreachable</option>
-		<option value="prohibit"{{with .}}{{if eq .Kind "prohibit"}} selected{{end}}{{end}}>Prohibit</option>
-		<option value="custom"{{with .}}{{if eq .Kind "custom"}} selected{{end}}{{end}}>BIRD clause</option>
+		<option value="via"{{if eq .Kind "via"}} selected{{end}}>Via</option>
+		<option value="recursive"{{if eq .Kind "recursive"}} selected{{end}}>Recursive</option>
+		<option value="blackhole"{{if eq .Kind "blackhole"}} selected{{end}}>Blackhole</option>
+		<option value="unreachable"{{if eq .Kind "unreachable"}} selected{{end}}>Unreachable</option>
+		<option value="prohibit"{{if eq .Kind "prohibit"}} selected{{end}}>Prohibit</option>
 	</select>
 	<div class="static-route-actions" data-static-actions>
-		<div data-static-hops>{{with .}}{{range .Hops}}{{template "static-builder-hop" .}}{{end}}{{end}}</div>
+		<div data-static-hops>{{range .Hops}}{{template "static-builder-hop" .}}{{end}}</div>
 		<div data-static-recursive hidden>
-			<input type="text" class="mono" data-static-recursive-target aria-label="Recursive next hop" placeholder="Recursive next hop" value="{{with .}}{{if eq .Kind "recursive"}}{{.Value}}{{end}}{{end}}" autocomplete="off" spellcheck="false">
-		</div>
-		<div data-static-custom hidden>
-			<textarea class="mono" data-static-clause rows="2" aria-label="BIRD route clause" placeholder="blackhole { igp_metric = 10; }" spellcheck="false">{{with .}}{{if eq .Kind "custom"}}{{.Value}}{{end}}{{end}}</textarea>
+			<input type="text" class="mono" data-static-recursive-target aria-label="Recursive next hop" placeholder="Recursive next hop" value="{{if eq .Kind "recursive"}}{{.Value}}{{end}}" autocomplete="off" spellcheck="false">
 		</div>
 	</div>
+	<div class="static-action-list" data-action-list>{{range .Actions}}{{template "chain-action" .}}{{end}}</div>
+	<textarea name="routeValue" hidden>{{.Value}}</textarea>
+	{{end}}
 	<div class="rule-row-head">
-		<button type="button" class="icon-action" data-static-command="add-hop" title="Add next hop" aria-label="Add next hop">{{template "chain-add-action"}}</button>
-		<button type="button" class="icon-action" data-static-command="insert-route" title="Insert route below" aria-label="Insert route below">{{template "icon-plus"}}</button>
+		{{if ne .Kind "source"}}
+		<button type="button" class="icon-action" data-static-command="add-hop" title="Add next hop" aria-label="Add next hop">{{template "icon-plus"}}</button>
+		<button type="button" class="icon-action" data-static-command="add-action" title="Add action" aria-label="Add action">{{template "chain-add-action"}}</button>
+		{{end}}
+		<button type="button" class="icon-action" data-static-command="insert-route" title="Insert route below" aria-label="Insert route below">{{template "static-insert-route"}}</button>
 		<button type="button" class="icon-action" data-static-command="up" title="Move route up" aria-label="Move route up">{{template "chain-arrow-up"}}</button>
 		<button type="button" class="icon-action" data-static-command="down" title="Move route down" aria-label="Move route down">{{template "chain-arrow-down"}}</button>
 		<button type="button" class="icon-action a-danger" data-static-command="remove" title="Remove route" aria-label="Remove route">{{template "chain-remove"}}</button>
 	</div>
-	<textarea name="routeValue" hidden>{{with .}}{{.Value}}{{end}}</textarea>
 </div>
 {{end}}
+
+{{define "static-insert-route"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M12 10v10m-5-5h10"/></svg>{{end}}
 
 {{define "static-builder-hop"}}
 <div class="rule-act static-hop" data-static-hop>

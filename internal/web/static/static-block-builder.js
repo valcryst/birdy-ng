@@ -4,6 +4,7 @@
 	const routes = form.querySelector('[data-static-routes]');
 	const routeTemplate = document.querySelector('[data-static-route-template]');
 	const hopTemplate = document.querySelector('[data-static-hop-template]');
+	const actionTemplate = document.querySelector('[data-static-action-template]');
 	const table = form.querySelector('[data-static-table]');
 	const source = form.elements.namedItem('block');
 	const note = form.querySelector('[data-static-source-note]');
@@ -39,25 +40,40 @@
 		}
 	}
 
+	function syncActions(list, at) {
+		Array.from(list.children).forEach((action, index) => {
+			const kind = action.querySelector('[data-rule-field="kind"]').value;
+			for (const operand of action.querySelectorAll('[data-action-kind]')) {
+				operand.hidden = operand.dataset.actionKind !== kind;
+				for (const field of operand.querySelectorAll('[data-rule-field]')) field.disabled = operand.hidden;
+			}
+			for (const field of action.querySelectorAll('[data-rule-field]')) {
+				field.name = `static_rule_${at}_act_${index}_${field.dataset.ruleField}`;
+			}
+			action.querySelector('[data-rule-command="up-action"]').disabled = !action.previousElementSibling;
+			action.querySelector('[data-rule-command="down-action"]').disabled = !action.nextElementSibling;
+		});
+	}
+
 	function syncRoute(row, at) {
 		const kind = row.querySelector('[name="routeKind"]').value;
+		row.querySelector('[data-static-number]').textContent = at + 1;
+		setOrder(row);
+		if (kind === 'source') return;
 		const hops = row.querySelector('[data-static-hops]');
 		const recursive = row.querySelector('[data-static-recursive-target]');
-		const raw = row.querySelector('[data-static-clause]');
-		row.querySelector('[data-static-number]').textContent = at + 1;
 		row.querySelector('[data-static-command="add-hop"]').hidden = kind !== 'via';
 		hops.hidden = kind !== 'via';
 		row.querySelector('[data-static-recursive]').hidden = kind !== 'recursive';
-		row.querySelector('[data-static-custom]').hidden = kind !== 'custom';
-		row.querySelector('[data-static-actions]').hidden = !['via', 'recursive', 'custom'].includes(kind);
-		setOrder(row);
+		row.querySelector('[data-static-actions]').hidden = !['via', 'recursive'].includes(kind);
+		syncActions(row.querySelector('[data-action-list]'), at);
 		if (save && kind === 'via' && !hops.children.length) appendHop(hops);
 		const targets = Array.from(hops.children, (hop) => {
 			setOrder(hop);
 			return hop.querySelector('[data-static-target]').value.trim();
 		});
 		row.querySelector('[name="routeValue"]').value =
-			kind === 'via' ? targets.join(' via ') : kind === 'recursive' ? recursive.value : kind === 'custom' ? raw.value : '';
+			kind === 'via' ? targets.join(' via ') : kind === 'recursive' ? recursive.value : '';
 	}
 
 	function syncRoutes() {
@@ -100,6 +116,20 @@
 		row.querySelector('input').focus();
 	}
 
+	function runAction(button) {
+		const action = button.closest('.rule-act');
+		switch (button.dataset.ruleCommand) {
+		case 'up-action': action.previousElementSibling?.before(action); break;
+		case 'down-action': action.nextElementSibling?.after(action); break;
+		case 'remove-action': {
+			const route = action.closest('[data-static-route]');
+			action.remove();
+			route.querySelector('[data-static-command="add-action"]').focus();
+		}
+		}
+		changed();
+	}
+
 	function changed() {
 		routes.dispatchEvent(new Event('input', { bubbles: true }));
 	}
@@ -124,6 +154,8 @@
 			changed();
 		});
 		routes.addEventListener('click', (e) => {
+			const command = e.target.closest('[data-rule-command]');
+			if (command) runAction(command);
 			const button = e.target.closest('[data-static-command]');
 			if (!button) return;
 			const route = button.closest('[data-static-route]');
@@ -132,6 +164,12 @@
 			case 'insert-route':
 				addRoute(route);
 				break;
+			case 'add-action': {
+				const action = actionTemplate.content.firstElementChild.cloneNode(true);
+				route.querySelector('[data-action-list]').append(action);
+				action.querySelector('select').focus();
+				break;
+			}
 			case 'add-hop':
 				appendHop(route.querySelector('[data-static-hops]')).querySelector('input').focus();
 				break;

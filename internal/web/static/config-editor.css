@@ -191,17 +191,27 @@
 	.rules .rule-row { --rule-trailing: 8.75rem; }
 }
 .static-rules .static-rule-row {
-	--static-route-controls: calc(5 * var(--rule-control) + 4 * var(--space-1));
+	--static-route-controls: calc(6 * var(--rule-control) + 5 * var(--space-1));
 	grid-template-columns: var(--rule-gutter) minmax(0, 1fr) minmax(0, 8rem) minmax(0, 1fr) var(--static-route-controls);
 }
 .static-rule-row > input { grid-column: 2; grid-row: 1; }
 .static-rule-row > select { grid-column: 3; grid-row: 1; width: 100%; }
 .static-rule-row > .rule-row-head { grid-column: 5; grid-row: 1; flex-wrap: nowrap; justify-content: end; }
-.static-rule-row [data-static-command="add-hop"] { color: var(--info-deep); }
+.static-rule-row [data-static-command="add-action"] { color: var(--info-deep); }
 .static-route-actions:not([hidden]) { display: contents; }
 .static-route-actions > div { grid-column: 4; grid-row: 1; min-width: 0; }
-.static-route-actions > [data-static-custom] { grid-column: 2 / -1; grid-row: 2; }
-.static-rules [hidden] { display: none; }
+.static-route-actions > [data-static-hops]:has(.static-hop + .static-hop) { grid-column: 2 / -1; grid-row: 2; }
+.static-route-source { grid-column: 3 / 5; grid-row: 1; align-self: center; font-size: var(--fs-xs); }
+.static-route-clause { grid-column: 2 / -1; margin: 0; }
+.static-action-list { grid-column: 2 / -1; }
+.static-action-list .rule-act {
+	margin-inline-start: 0;
+	grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) repeat(3, var(--rule-control));
+}
+.static-action-list [data-action-kind="prepend"] {
+	display: grid; grid-template-columns: minmax(0, 1fr) 4rem; gap: var(--space-1);
+}
+.static-rules .static-rule-row [hidden] { display: none; }
 .static-rules .static-hop {
 	margin-inline-start: 0;
 	grid-template-columns: minmax(0, 1fr) repeat(3, var(--rule-control));
@@ -214,7 +224,6 @@
 		grid-template-columns: var(--rule-gutter) minmax(0, 1fr) minmax(0, 5rem) minmax(0, 1fr);
 	}
 	.static-rule-row > .rule-row-head { grid-column: 2 / -1; grid-row: auto; }
-	.static-route-actions > [data-static-hops]:has(.static-hop + .static-hop) { grid-column: 2 / -1; grid-row: 2; }
 }
 .chain-condition-options, .rule-source-menu[popover] {
 	position: fixed; inset: auto; margin: 0; padding: var(--space-1);
