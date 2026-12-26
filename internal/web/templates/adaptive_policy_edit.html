@@ -21,7 +21,7 @@
 			<div class="editor-bar">
 				<nav class="page-tabs" role="tablist" aria-label="Sections" data-section-tabs>
 					<a href="#general" data-section-tab="general" role="tab">General</a>
-					{{if .Structured}}
+					{{if and .Structured (not .Filter)}}
 					<a href="#prefixes" data-section-tab="prefixes" role="tab">Prefixes</a>
 					<a href="#rpki" data-section-tab="rpki" role="tab">RPKI</a>
 					<a href="#as-path" data-section-tab="as-path" role="tab">AS path</a>

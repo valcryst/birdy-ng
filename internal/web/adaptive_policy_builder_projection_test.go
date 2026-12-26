@@ -203,3 +203,35 @@ func TestAdaptivePolicyProjectionRefusesWhatItCannotRegenerate(t *testing.T) {
 		})
 	}
 }
+
+func TestGeneratedFilterOpensWithTheTabsOfItsEditor(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode, tab, gone string
+		form                  url.Values
+	}{
+		{"fits numbered rules", "chain", "rules", "prefixes", url.Values{"direction": {"import"}, "defaultRoute": {"reject"}, "maxLenV6": {"48"}}},
+		{"needs the form", "structured", "prefixes", "rules", url.Values{"direction": {"import"}, "maxLenV6": {"48"}, "acceptOnlyV6": {"ALLOW_V6"},
+			"acceptBlackhole": {"on"}, "rov": {"reject"}, "roa6": {"rpki6"}, "maxAsPathLen": {"50"}, "originASSet": {"CUSTOMER_AS"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := policyEnv(t)
+			writeAdaptiveFile(t, env.confPath, adaptivePolicyBuilderConf)
+			source, err := env.srv.readAdaptiveConfig()
+			if err != nil {
+				t.Fatal(err)
+			}
+			v := adaptivePolicyBuilderView{}
+			populateAdaptivePolicyBuilder(&v, source, configmap.Draft{})
+			tc.form.Set("name", "LAB_RT")
+			tc.form.Set("familyV6", "on")
+			block := renderedProjectionBlocks(t, v, tc.form, false)[0]
+			writeAdaptiveFile(t, env.confPath, adaptivePolicyBuilderConf+"filter "+block.Name+" {\n"+block.Body+"\n}\n")
+			path := "/policies/" + block.Name + "/edit"
+			page := env.do(t, "GET", path, nil).Body.String()
+			if !strings.Contains(page, `name="editMode" value="`+tc.mode+`"`) || !strings.Contains(page, `data-section-tab="`+tc.tab+`"`) ||
+				strings.Contains(page, `data-section-tab="`+tc.gone+`"`) {
+				t.Fatalf("the %s editor does not offer the %s tab alone:\n%s", tc.mode, tc.tab, page)
+			}
+		})
+	}
+}
