@@ -256,14 +256,14 @@ func TestAdaptivePeerCreateStagesAStandaloneBlock(t *testing.T) {
 	}
 	form := url.Values{
 		"name": {"AS64496_TEST"}, "localAS": {"65547"}, "neighbor": {"192.0.2.2"},
-		"remoteAS": {"64496"}, "multihop": {"2"}, "passive": {"1"},
+		"remoteAS": {"64496"}, "multihop": {"2"}, "passive": {"on"},
 		"ipv4_import": {"none"}, "ipv4_export": {"none"},
 	}
 	const block = `protocol bgp AS64496_TEST {
   neighbor 192.0.2.2 as 64496;
   local as 65547;
+  passive on;
   multihop 2;
-  passive;
   ipv4 {
     import none;
     export none;

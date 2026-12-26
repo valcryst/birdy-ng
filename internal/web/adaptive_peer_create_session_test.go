@@ -63,7 +63,7 @@ func TestAdaptivePeerCreateRefusesSessionOptionsBirdRejects(t *testing.T) {
 		{
 			name:    "role on an iBGP session",
 			form:    url.Values{"role": {"customer"}, "localAS": {"64500"}, "remoteAS": {"64500"}},
-			refused: "A local role is valid on an eBGP session only, and this block states the same local and remote AS.",
+			refused: "BGP role (RFC 9234) is valid on an eBGP session only, and this peer has the same local and remote AS.",
 		},
 		{
 			name:    "keepalive time above the hold time",

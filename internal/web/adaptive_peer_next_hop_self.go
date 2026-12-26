@@ -19,15 +19,10 @@ type adaptiveChannelNextHopSelfField struct {
 	Family     string
 	Input      string
 	Value      string
+	Base       string
 	Origin     string
-	Where      string
 	Editable   bool
 	ChannelOff bool
-
-	// Removable and Removed work as on adaptiveChannelFilterField.
-	Removable   bool
-	RemoveInput string
-	Removed     bool
 }
 
 // The switch stays read-only when a rewrite could not say which statement it replaces.
@@ -40,16 +35,12 @@ func adaptiveChannelNextHopSelfFields(peer configmap.BGPSession, staged []config
 		draft := stagedChannelDraft(staged, channel.Family)
 		field := adaptiveChannelNextHopSelfField{
 			Family: channel.Family, Input: adaptiveNewPeerNextHopSelfInput(channel.Family),
-			Value:       channel.NextHop.Value,
-			ChannelOff:  !adaptiveChannelPresent(peer.Channels, channel.Family, draft),
-			RemoveInput: adaptiveNewPeerNextHopSelfInput(channel.Family) + "_remove",
-			Removed:     draft.RemoveNextHopSelf,
-		}
-		if channel.NextHop.Origin != 0 {
-			field.Where = channel.NextHop.Span.String()
+			ChannelOff: !adaptiveChannelPresent(peer.Channels, channel.Family, draft),
 		}
 		if channel.NextHop.InheritedFrom != "" {
-			field.Origin = "Comes from template " + channel.NextHop.InheritedFrom + "."
+			field.Base = channel.NextHop.Value
+		} else {
+			field.Value = channel.NextHop.Value
 		}
 		if reason, _ := peer.NextHopSelfProblem(channel.Family); reason != "" {
 			field.Origin = "The next hop self statement stays read-only: " + reason
@@ -58,12 +49,11 @@ func adaptiveChannelNextHopSelfFields(peer configmap.BGPSession, staged []config
 		}
 		field.Editable = canSave
 		switch {
-		case field.Removed:
-			field.Origin = "The pending draft removes the statement; the template's switch or BIRD's default, off, then applies."
+		case draft.RemoveNextHopSelf:
+			field.Value, field.Origin = "", adaptiveStagedNote
 		case draft.NextHopSelf != nil:
-			field.Value, field.Origin = *draft.NextHopSelf, "Pending change."
+			field.Value, field.Origin = *draft.NextHopSelf, adaptiveStagedNote
 		}
-		field.Removable = field.Editable && channel.NextHop.Origin == configmap.OriginLocal
 		fields = append(fields, field)
 	}
 	return fields
@@ -84,13 +74,8 @@ func adaptiveNextHopSelfChanges(r *http.Request, v *adaptivePeerFormView, change
 			continue
 		}
 		set := posted != "" && posted != field.Value
-		remove := field.Removable && r.FormValue(field.RemoveInput) != ""
-		switch {
-		case remove && set:
-			v.Errs[field.Input] = removeOverrideConflict
-			valid = false
-			continue
-		case !remove && !set:
+		remove := clearsOption(r, field.Input, field.Value)
+		if !remove && !set {
 			continue
 		}
 		var draft *configmap.ChannelDraft

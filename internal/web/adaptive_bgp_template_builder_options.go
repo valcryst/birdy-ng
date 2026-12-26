@@ -9,6 +9,7 @@ const (
 	builderASReference
 	builderSymbol
 	builderAddress
+	builderText
 )
 
 const (

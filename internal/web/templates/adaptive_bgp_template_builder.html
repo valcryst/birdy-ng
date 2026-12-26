@@ -234,3 +234,19 @@
 	</div>
 </div>
 {{end}}
+
+{{define "bgp-session-option-rows"}}
+<div class="field-row peer-session-row">
+	{{with .role}}{{template "builder-control" .}}{{end}}
+	{{with .requireRoles}}{{template "builder-control" .}}{{end}}
+</div>
+<div class="field-row peer-session-options">
+	{{with .enforceFirstAS}}{{template "builder-control" .}}{{end}}
+	{{with .deterministicMed}}{{template "builder-control" .}}{{end}}
+	{{with .gracefulRestart}}{{template "builder-control" .}}{{end}}
+</div>
+<div class="field-row peer-session-row">
+	{{with .holdTime}}{{template "builder-control" .}}{{end}}
+	{{with .keepaliveTime}}{{template "builder-control" .}}{{end}}
+</div>
+{{end}}

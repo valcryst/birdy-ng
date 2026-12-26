@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -8,7 +9,27 @@ import (
 	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
-const multihopRangeProblem = "A multihop value must be a whole number between 1 and 255."
+const (
+	// multihopField is both the form input and the name configmap clears the option by.
+	multihopField        = "multihop"
+	multihopRangeProblem = "A multihop value must be a whole number between 1 and 255."
+)
+
+// postedMultihop reads the hop count through the choice above it: Default leaves a
+// number behind in the hidden field, and that number must not be written.
+func postedMultihop(r *http.Request) (typed, problem string) {
+	typed = strings.TrimSpace(r.PostFormValue(multihopField))
+	if !r.PostForm.Has("multihopMode") {
+		return typed, ""
+	}
+	if r.PostFormValue("multihopMode") == "" {
+		return "", ""
+	}
+	if typed == "" {
+		return "", "Enter the hop count."
+	}
+	return typed, ""
+}
 
 // Blank and the displayed text yield no change on edit: a hex hop count shown as 0x2
 // must survive an untouched save.
@@ -57,34 +78,30 @@ func parseHopCount(text string) (int64, bool) {
 // Birdy rewrites only the numeric statement. Direct and the other unsupported shapes
 // set the same hop count field, so the input stays read-only even when the model
 // projects no number; a staged value must not suggest otherwise.
-func adaptivePeerMultihopValue(v *adaptivePeerFormView, value configmap.ModelValue, staged *int64, unsupported []configmap.UnsupportedConstruct) bool {
-	if construct, found := adaptiveUnsupportedMultihop(unsupported, value.Origin == configmap.OriginLocal); found {
-		v.MultihopOrigin = adaptiveMultihopRefusal(construct, value)
+func adaptivePeerMultihopValue(v *adaptivePeerFormView, peer configmap.BGPSession, staged configmap.PeerDraft) bool {
+	value := peer.Multihop
+	if construct, found := adaptiveUnsupportedMultihop(peer.Unsupported, value.Origin == configmap.OriginLocal); found {
+		v.MultihopNote = adaptiveMultihopRefusal(construct, value)
 		return false
 	}
 	if value.Origin == configmap.OriginUnsupported {
-		v.MultihopOrigin = "The hop count is unknown: " + value.Reason
+		v.MultihopNote = "The hop count is unknown: " + value.Reason
 		return false
 	}
-	if staged != nil {
-		v.Multihop = strconv.FormatInt(*staged, 10)
-		v.MultihopOrigin = "Staged in the pending draft; the same number or an empty field changes nothing."
-		return true
-	}
+	v.MultihopBase = v.SessionContext.Templates[peer.Template].Values[multihopField]
 	switch value.Origin {
 	case configmap.OriginLocal:
 		v.Multihop = value.Value
-		v.MultihopWhere = value.Span.String()
 	case configmap.OriginIncluded:
-		v.Multihop = value.Value
-		v.MultihopOrigin = adaptiveIncludedNote
-		v.MultihopWhere = value.Span.String()
-	case configmap.OriginInherited:
-		v.Multihop = value.Value
-		v.MultihopInherited = value.InheritedFrom
-		v.MultihopWhere = value.Span.String()
-	default:
-		v.MultihopOrigin = "The block states no multihop of its own; a number typed here adds one."
+		v.MultihopBase = value.Value
+		v.multihopIncluded = true
+		v.MultihopNote = "An included file sets " + value.Value + "."
+	}
+	switch {
+	case staged.Multihop != nil:
+		v.Multihop, v.MultihopNote = strconv.FormatInt(*staged.Multihop, 10), adaptiveStagedNote
+	case slices.Contains(staged.ClearOptions, multihopField):
+		v.Multihop, v.MultihopNote = "", adaptiveStagedNote
 	}
 	return true
 }

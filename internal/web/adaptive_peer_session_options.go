@@ -9,61 +9,183 @@ import (
 	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
-// Use the builder's order for validation and statement generation.
-var adaptivePeerSessionInputs = []string{
-	"role", "requireRoles", "enforceFirstAS", "gracefulRestart", "deterministicMed", "holdTime", "keepaliveTime",
+const (
+	peerSessionInternal = "ibgp"
+	peerSessionExternal = "ebgp"
+)
+
+// peerSessionSpec ties one BIRD option to its form input, the model value behind it and
+// the draft slot it is written to. Exactly one of flag, text and number is set.
+type peerSessionSpec struct {
+	option builderOption
+	// field is the name configmap reports and clears the option by.
+	field string
+	group string
+	hint  string
+	// applies names the only kind of session BIRD accepts the option on.
+	applies string
+	// needs is the input that has to carry a value before this option makes sense.
+	needs string
+
+	model  func(configmap.BGPSession) configmap.ModelValue
+	flag   func(*configmap.PeerDraft) **bool
+	text   func(*configmap.PeerDraft) **string
+	number func(*configmap.PeerDraft) **int64
 }
 
-// Both forms offer the statement, bounds and hint the template builder defines for one
-// BIRD option.
-func adaptivePeerSessionOptions() []builderOption {
-	var options []builderOption
-	for _, option := range bgpTemplateSessionOptions {
-		if slices.Contains(adaptivePeerSessionInputs, option.Input) {
-			options = append(options, option)
+// The order is the one validation and the audit row report the options in.
+var peerSessionSpecs = []peerSessionSpec{
+	{option: templateSessionOption("role"), field: "role", group: "relationship", applies: peerSessionExternal,
+		hint:  "Our side of the relationship: customer toward a transit provider, peer at an exchange. eBGP only.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return s.Role },
+		text:  func(d *configmap.PeerDraft) **string { return &d.Role }},
+	{option: templateSessionOption("requireRoles"), field: "require roles", group: "relationship", applies: peerSessionExternal, needs: "role",
+		hint:  "Refuse the session when the neighbor sends no role.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return s.RequireRoles },
+		flag:  func(d *configmap.PeerDraft) **bool { return &d.RequireRoles }},
+	{option: templateSessionOption("enforceFirstAS"), field: "enforce first as", group: "handling", applies: peerSessionExternal,
+		hint:  "Reject routes whose first AS is not the neighbor's. Route servers need this off. eBGP only.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return s.EnforceFirstAS },
+		flag:  func(d *configmap.PeerDraft) **bool { return &d.EnforceFirstAS }},
+	{option: templateSessionOption("deterministicMed"), field: "deterministic med", group: "handling",
+		hint:  "Compare MED independently of the order in which routes arrive. Slower than BIRD's default.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return s.DeterministicMED },
+		flag:  func(d *configmap.PeerDraft) **bool { return &d.DeterministicMED }},
+	{option: templateSessionOption("holdTime"), field: "hold time", group: "timers",
+		hint:   "Seconds without a message before the session counts as down. BIRD's default is 240.",
+		model:  func(s configmap.BGPSession) configmap.ModelValue { return s.HoldTime },
+		number: func(d *configmap.PeerDraft) **int64 { return &d.HoldTime }},
+	{option: templateSessionOption("keepaliveTime"), field: "keepalive time", group: "timers",
+		hint:   "Seconds between two keepalives. BIRD's default is a third of the hold time.",
+		model:  func(s configmap.BGPSession) configmap.ModelValue { return s.KeepaliveTime },
+		number: func(d *configmap.PeerDraft) **int64 { return &d.KeepaliveTime }},
+	{option: templateSessionOption("gracefulRestart"), field: "graceful restart", group: "timers",
+		hint:  "Keep forwarding while one side restarts. BIRD's default is aware, which only supports a restarting neighbor.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return s.GracefulRestart },
+		text:  func(d *configmap.PeerDraft) **string { return &d.GracefulRestart }},
+	{option: templateSessionOption("passive"), field: "passive", group: "reachability",
+		hint:  "Wait for the neighbor to connect instead of connecting ourselves.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return s.Passive },
+		flag:  func(d *configmap.PeerDraft) **bool { return &d.Passive }},
+	{option: templateSessionOption("bfd"), field: "bfd", group: "reachability",
+		hint:  "Detect a dead neighbor faster. Needs a protocol bfd in the config. Multihop and iBGP sessions also need a source address.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return s.BFD },
+		flag:  func(d *configmap.PeerDraft) **bool { return &d.BFD }},
+	{option: templateSessionOption("ttlSecurity"), field: "ttl security", group: "security",
+		hint:  "Drop packets that come from farther away than expected. Both ends must turn it on. With multihop, set the exact hop count.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return s.GTSM },
+		flag:  func(d *configmap.PeerDraft) **bool { return &d.TTLSecurity }},
+	{option: templateSessionOption("rrClient"), field: "rr client", group: "relationship", applies: peerSessionInternal,
+		hint:  "Act as a route reflector and treat this neighbor as a client. iBGP only.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return s.RRClient },
+		flag:  func(d *configmap.PeerDraft) **bool { return &d.RRClient }},
+	{option: builderOption{Input: "rsClient", Statement: "rs client", Label: "RS client", Kind: builderSwitch},
+		field: "rs client", group: "relationship", applies: peerSessionExternal,
+		hint:  "Act as a route server for this neighbor: our AS stays out of the path. eBGP only.",
+		model: configmap.BGPSession.EffectiveRSClient,
+		flag:  func(d *configmap.PeerDraft) **bool { return &d.RSClient }},
+	{option: builderOption{Input: "description", Statement: "description", Label: "Description", Kind: builderText},
+		field: "description", group: "general",
+		model: func(s configmap.BGPSession) configmap.ModelValue {
+			value := s.Description
+			value.Value = strings.Trim(value.Value, `"`)
+			return value
+		},
+		text: func(d *configmap.PeerDraft) **string { return &d.Description }},
+}
+
+func templateSessionOption(input string) builderOption {
+	at := slices.IndexFunc(bgpTemplateSessionOptions, func(option builderOption) bool { return option.Input == input })
+	return bgpTemplateSessionOptions[at]
+}
+
+func (s peerSessionSpec) staged(draft *configmap.PeerDraft) (string, bool) {
+	switch {
+	case s.flag != nil:
+		if held := *s.flag(draft); held != nil {
+			return adaptiveOnOffText(*held), true
+		}
+	case s.number != nil:
+		if held := *s.number(draft); held != nil {
+			return strconv.FormatInt(*held, 10), true
+		}
+	default:
+		if held := *s.text(draft); held != nil {
+			return *held, true
 		}
 	}
-	return options
+	return "", false
 }
 
-func adaptivePeerSessionValues(r *http.Request) map[string]string {
-	values := make(map[string]string, len(adaptivePeerSessionInputs))
-	for _, input := range adaptivePeerSessionInputs {
-		values[input] = strings.TrimSpace(r.FormValue(input))
-	}
-	return values
-}
-
-func adaptivePeerSessionField(change *configmap.PeerDraft, input, value string) string {
-	switch input {
-	case "role":
-		change.Role = &value
-	case "gracefulRestart":
-		change.GracefulRestart = &value
-	case "requireRoles":
-		change.RequireRoles = adaptiveOnOffSwitch(value)
-	case "enforceFirstAS":
-		change.EnforceFirstAS = adaptiveOnOffSwitch(value)
-	case "deterministicMed":
-		change.DeterministicMED = adaptiveOnOffSwitch(value)
-	case "holdTime", "keepaliveTime":
-		seconds, err := strconv.ParseInt(value, 10, 64)
+func (s peerSessionSpec) set(draft *configmap.PeerDraft, value string) string {
+	switch {
+	case s.flag != nil:
+		on := value == "on"
+		*s.flag(draft) = &on
+	case s.number != nil:
+		number, err := strconv.ParseInt(value, 10, 64)
 		if err != nil {
 			return "Enter a whole number."
 		}
-		if input == "holdTime" {
-			change.HoldTime = &seconds
-		} else {
-			change.KeepaliveTime = &seconds
-		}
+		*s.number(draft) = &number
+	default:
+		*s.text(draft) = &value
 	}
 	return ""
 }
 
-// The option's own check refused every other value.
-func adaptiveOnOffSwitch(value string) *bool {
-	on := value == "on"
-	return &on
+func (s peerSessionSpec) keepStaged(merged *configmap.PeerDraft, staged configmap.PeerDraft) {
+	switch {
+	case s.flag != nil:
+		*s.flag(merged) = keepStagedValue(*s.flag(&staged), *s.flag(merged))
+	case s.number != nil:
+		*s.number(merged) = keepStagedValue(*s.number(&staged), *s.number(merged))
+	default:
+		*s.text(merged) = keepStagedValue(*s.text(&staged), *s.text(merged))
+	}
+}
+
+// mergePeerSessionOptions keeps a clear and a value for one option from standing side by
+// side: whichever the newer change carries replaces what the draft held.
+func mergePeerSessionOptions(merged *configmap.PeerDraft, staged configmap.PeerDraft) {
+	cleared := slices.Clone(merged.ClearOptions)
+	keep := func(field string, stated bool) {
+		if !stated && slices.Contains(staged.ClearOptions, field) && !slices.Contains(cleared, field) {
+			cleared = append(cleared, field)
+		}
+	}
+	for _, spec := range peerSessionSpecs {
+		_, stated := spec.staged(merged)
+		keep(spec.field, stated)
+		if !slices.Contains(cleared, spec.field) {
+			spec.keepStaged(merged, staged)
+		}
+	}
+	keep(multihopField, merged.Multihop != nil)
+	if !slices.Contains(cleared, multihopField) {
+		merged.Multihop = keepStagedValue(staged.Multihop, merged.Multihop)
+	}
+	merged.ClearOptions = cleared
+}
+
+func adaptivePeerSessionUnchanged(change configmap.PeerDraft) bool {
+	return len(change.ClearOptions) == 0 && !slices.ContainsFunc(peerSessionSpecs, func(spec peerSessionSpec) bool {
+		_, stated := spec.staged(&change)
+		return stated
+	})
+}
+
+func adaptivePeerSessionAudit(change configmap.PeerDraft) string {
+	message := ""
+	for _, spec := range peerSessionSpecs {
+		if value, stated := spec.staged(&change); stated {
+			message += " " + spec.field + " " + value
+		}
+	}
+	for _, field := range change.ClearOptions {
+		message += " " + field + " removed"
+	}
+	return message
 }
 
 func adaptiveOnOffText(value bool) string {
@@ -73,147 +195,112 @@ func adaptiveOnOffText(value bool) string {
 	return "off"
 }
 
-// adaptivePeerSessionForm is the session part of the edit page: the value each control
-// shows, whether a draft may state it, and the note that names where it comes from.
+// The query is ignored, so a link cannot turn a session option on.
+func adaptivePeerSessionValues(r *http.Request) map[string]string {
+	values := make(map[string]string, len(peerSessionSpecs))
+	for _, spec := range peerSessionSpecs {
+		values[spec.option.Input] = strings.TrimSpace(r.PostFormValue(spec.option.Input))
+	}
+	return values
+}
+
+// adaptivePeerSessionForm is the session part of the edit page. Values holds what the
+// block itself states, Base what applies without that statement.
 type adaptivePeerSessionForm struct {
 	Values   map[string]string
+	Base     map[string]string
 	Notes    map[string]string
 	Editable map[string]bool
+	// Included marks a Base that an included file states, which no template changes.
+	Included map[string]bool
 }
 
-// An empty control leaves the statement to the template, or to BIRD's default.
-func (v adaptivePeerNewView) SessionHint() string {
-	return "Empty leaves the statement to the template, or to BIRD's default."
-}
-
-// An empty control writes no statement, so a statement the block already carries stays
-// as written.
-func (v adaptivePeerFormView) SessionHint() string {
-	return "An empty control writes no statement. A value different from the one shown states the option in this block; to remove a statement, edit the BIRD block."
-}
-
-// SessionControls shows the value in force and where it comes from.
-func (v adaptivePeerFormView) SessionControls() map[string]builderControl {
-	controls := make(map[string]builderControl, len(adaptivePeerSessionInputs))
-	for _, option := range adaptivePeerSessionOptions() {
-		control := builderControlFor(option, option.Input, v.Session.Values[option.Input],
-			v.Errs[option.Input], !v.Session.Editable[option.Input])
-		control.EmptyLabel = "Keep as it is"
-		control.Hint = adaptivePeerSessionHint(option.Hint, v.Session.Notes[option.Input])
-		controls[option.Input] = control
+func (f adaptivePeerSessionForm) effective(input string) string {
+	if f.Values[input] != "" {
+		return f.Values[input]
 	}
-	return controls
+	return f.Base[input]
 }
 
-func adaptivePeerSessionHint(hint, note string) string {
-	switch {
-	case hint == "":
-		return note
-	case note == "":
-		return hint
-	}
-	return hint + " " + note
-}
+const adaptiveStagedNote = "Staged in the pending draft."
 
-// A staged value wins over the effective one, so the page shows what the next save
-// keeps.
-func adaptivePeerSessionFormOf(peer configmap.BGPSession, staged configmap.PeerDraft, canSave bool) adaptivePeerSessionForm {
+func adaptivePeerSessionFormOf(peer configmap.BGPSession, templates []configmap.BGPSession, staged configmap.PeerDraft, canSave bool) adaptivePeerSessionForm {
 	form := adaptivePeerSessionForm{
 		Values:   map[string]string{},
+		Base:     peerTemplateValues(templates, peer.Template),
 		Notes:    map[string]string{},
 		Editable: map[string]bool{},
+		Included: map[string]bool{},
 	}
-	effective := map[string]configmap.ModelValue{
-		"role":             peer.Role,
-		"requireRoles":     peer.RequireRoles,
-		"enforceFirstAS":   peer.EnforceFirstAS,
-		"gracefulRestart":  peer.GracefulRestart,
-		"deterministicMed": peer.DeterministicMED,
-		"holdTime":         peer.HoldTime,
-		"keepaliveTime":    peer.KeepaliveTime,
-	}
-	stagedValues := adaptivePeerSessionStagedValues(staged)
-	for _, option := range adaptivePeerSessionOptions() {
-		if value, ok := stagedValues[option.Input]; ok {
-			form.Values[option.Input] = value
-			form.Notes[option.Input] = "Staged in the pending draft; the same value or an empty control changes nothing."
-			form.Editable[option.Input] = canSave
-			continue
-		}
-		value := effective[option.Input]
+	for _, spec := range peerSessionSpecs {
+		input := spec.option.Input
+		form.Editable[input] = canSave
+		value := spec.model(peer)
 		switch value.Origin {
 		case configmap.OriginLocal:
-			form.Values[option.Input] = value.Value
-			form.Editable[option.Input] = canSave
+			form.Values[input] = value.Value
 		case configmap.OriginIncluded:
-			form.Values[option.Input] = value.Value
-			form.Notes[option.Input] = adaptiveIncludedNote
-			form.Editable[option.Input] = canSave
-		case configmap.OriginInherited:
-			form.Values[option.Input] = value.Value
-			form.Notes[option.Input] = "Comes from template " + value.InheritedFrom + "."
-			form.Editable[option.Input] = canSave
+			form.Base[input] = value.Value
+			form.Included[input] = true
+			form.Notes[input] = "An included file sets " + value.Value + "."
 		case configmap.OriginUnsupported:
-			form.Notes[option.Input] = "Read-only: " + value.Reason
-		default:
-			form.Editable[option.Input] = canSave
+			form.Values[input] = value.Value
+			form.Notes[input] = "Read-only: " + value.Reason + "."
+			form.Editable[input] = false
+			continue
+		}
+		if held, stated := spec.staged(&staged); stated {
+			form.Values[input], form.Notes[input] = held, adaptiveStagedNote
+		} else if slices.Contains(staged.ClearOptions, spec.field) {
+			form.Values[input], form.Notes[input] = "", adaptiveStagedNote
 		}
 	}
 	return form
 }
 
-// Only a stated pointer enters the map, so an option the draft leaves alone keeps the
-// value the files carry.
-func adaptivePeerSessionStagedValues(staged configmap.PeerDraft) map[string]string {
+// peerTemplateValues are the options one template supplies, keyed by form input. A
+// template the config declares twice or whose chain is unresolved supplies none, because
+// the value BIRD would use is unknown.
+func peerTemplateValues(templates []configmap.BGPSession, name string) map[string]string {
 	values := map[string]string{}
-	if staged.Role != nil {
-		values["role"] = *staged.Role
+	matches := adaptiveNewPeerTemplates(templates, name)
+	if name == "" || len(matches) != 1 || matches[0].InheritanceProblem != "" {
+		return values
 	}
-	if staged.RequireRoles != nil {
-		values["requireRoles"] = adaptiveOnOffText(*staged.RequireRoles)
+	for _, spec := range peerSessionSpecs {
+		if value := spec.model(matches[0]); value.Origin != configmap.OriginUnsupported && value.Value != "" {
+			values[spec.option.Input] = value.Value
+		}
 	}
-	if staged.EnforceFirstAS != nil {
-		values["enforceFirstAS"] = adaptiveOnOffText(*staged.EnforceFirstAS)
+	if hops := matches[0].Multihop; hops.Origin != configmap.OriginUnsupported && hops.Value != "" {
+		values[multihopField] = hops.Value
 	}
-	if staged.GracefulRestart != nil {
-		values["gracefulRestart"] = *staged.GracefulRestart
-	}
-	if staged.DeterministicMED != nil {
-		values["deterministicMed"] = adaptiveOnOffText(*staged.DeterministicMED)
-	}
-	if staged.HoldTime != nil {
-		values["holdTime"] = strconv.FormatInt(*staged.HoldTime, 10)
-	}
-	if staged.KeepaliveTime != nil {
-		values["keepaliveTime"] = strconv.FormatInt(*staged.KeepaliveTime, 10)
-	}
+	templateChannelValues(matches[0], values)
 	return values
 }
 
-// A control that still shows the value the page read writes nothing, so an untouched
-// form never copies a template's value into the peer.
 func adaptivePeerSessionChanges(r *http.Request, v *adaptivePeerFormView, change *configmap.PeerDraft) bool {
 	posted := adaptivePeerSessionValues(r)
 	valid := true
-	for _, option := range adaptivePeerSessionOptions() {
-		if !v.Session.Editable[option.Input] {
+	for _, spec := range peerSessionSpecs {
+		input := spec.option.Input
+		value, shown := posted[input], v.Session.Values[input]
+		if !v.Session.Editable[input] || !r.PostForm.Has(input) || adaptivePeerSessionSame(spec.option, value, shown) {
 			continue
 		}
-		value := posted[option.Input]
-		if value == "" || adaptivePeerSessionSame(option, value, v.Session.Values[option.Input]) {
+		v.Session.Values[input] = value
+		if value == "" {
+			change.ClearOptions = append(change.ClearOptions, spec.field)
 			continue
 		}
-		if problem := option.problem(value); problem != "" {
-			v.Errs[option.Input] = problem
+		problem := spec.option.problem(value)
+		if problem == "" {
+			problem = spec.set(change, value)
+		}
+		if problem != "" {
+			v.Errs[input] = problem
 			valid = false
-			continue
 		}
-		if problem := adaptivePeerSessionField(change, option.Input, value); problem != "" {
-			v.Errs[option.Input] = problem
-			valid = false
-			continue
-		}
-		v.Session.Values[option.Input] = value
 	}
 	for input, problem := range adaptivePeerSessionProblems(adaptiveEditSessionFacts(v, *change)) {
 		if v.Errs[input] == "" {
@@ -241,138 +328,83 @@ func adaptivePeerSessionSame(option builderOption, posted, shown string) bool {
 	return err == nil && postedNumber == shownNumber
 }
 
-// An empty string is a value the form cannot see, so that check stays with the candidate
-// BIRD parses.
 type adaptivePeerSessionFacts struct {
-	LocalAS, RemoteAS, Role, HoldTime, KeepaliveTime string
-	RequireRoles, EnforceFirstAS                     bool
+	// Kind is empty when the AS pair does not settle whether the session is internal.
+	Kind string
+	// Value is the value in force for one input: the block's own, or the template's.
+	Value func(input string) string
 	// RoleKnown is false when a template may supply a role the form does not read.
 	RoleKnown bool
 }
 
-// BIRD validates a local role, require roles and enforce first as on eBGP only, needs a
-// role for require roles, and refuses a keepalive time above the hold time.
+// adaptivePeerSessionProblems refuses what BIRD rejects for a combination of options.
 func adaptivePeerSessionProblems(facts adaptivePeerSessionFacts) map[string]string {
 	problems := map[string]string{}
-	if facts.RequireRoles && facts.RoleKnown && facts.Role == "" {
+	if facts.Value("requireRoles") == "on" && facts.RoleKnown && facts.Value("role") == "" {
 		problems["requireRoles"] = "Require roles needs a BGP role."
 	}
 	if keep, hold, ok := adaptiveSessionTimers(facts); ok && keep > hold {
 		problems["keepaliveTime"] = "A keepalive time cannot exceed the hold time."
 	}
-	if !adaptiveSameAS(facts.LocalAS, facts.RemoteAS) {
-		return problems
-	}
-	if facts.Role != "" {
-		problems["role"] = "A local role is valid on an eBGP session only, and this block states the same local and remote AS."
-	}
-	if facts.RequireRoles {
-		problems["requireRoles"] = "Require roles is valid on an eBGP session only, and this block states the same local and remote AS."
-	}
-	if facts.EnforceFirstAS {
-		problems["enforceFirstAS"] = "Enforce first AS is valid on an eBGP session only, and this block states the same local and remote AS."
+	for _, spec := range peerSessionSpecs {
+		value := facts.Value(spec.option.Input)
+		if spec.applies == "" || facts.Kind == "" || facts.Kind == spec.applies || value == "" || value == "off" {
+			continue
+		}
+		if spec.applies == peerSessionExternal {
+			problems[spec.option.Input] = spec.option.Label + " is valid on an eBGP session only, and this peer has the same local and remote AS."
+		} else {
+			problems[spec.option.Input] = spec.option.Label + " is valid on an iBGP session only, and this peer has different local and remote AS numbers."
+		}
 	}
 	return problems
 }
 
-// The draft's own value wins where it states one, the effective value the page read
-// otherwise.
 func adaptiveEditSessionFacts(v *adaptivePeerFormView, change configmap.PeerDraft) adaptivePeerSessionFacts {
-	facts := adaptivePeerSessionFacts{
-		LocalAS:        v.LocalAS,
-		RemoteAS:       v.RemoteAS,
-		Role:           v.Session.Values["role"],
-		RoleKnown:      v.Template == "" || v.Session.Values["role"] != "",
-		RequireRoles:   v.Session.Values["requireRoles"] == "on",
-		EnforceFirstAS: v.Session.Values["enforceFirstAS"] == "on",
-		HoldTime:       v.Session.Values["holdTime"],
-		KeepaliveTime:  v.Session.Values["keepaliveTime"],
-	}
+	remote := v.RemoteAS
 	if change.RemoteAS != nil {
-		facts.RemoteAS = strconv.FormatInt(*change.RemoteAS, 10)
+		remote = strconv.FormatInt(*change.RemoteAS, 10)
 	}
-	if change.Role != nil {
-		facts.Role = *change.Role
+	return adaptivePeerSessionFacts{
+		Kind:      peerSessionKind(v.LocalAS, remote, v.SessionContext.ASN),
+		Value:     v.Session.effective,
+		RoleKnown: v.Template == "" || v.Session.effective("role") != "",
 	}
-	if change.RequireRoles != nil {
-		facts.RequireRoles = *change.RequireRoles
-	}
-	if change.EnforceFirstAS != nil {
-		facts.EnforceFirstAS = *change.EnforceFirstAS
-	}
-	if change.HoldTime != nil {
-		facts.HoldTime = strconv.FormatInt(*change.HoldTime, 10)
-	}
-	if change.KeepaliveTime != nil {
-		facts.KeepaliveTime = strconv.FormatInt(*change.KeepaliveTime, 10)
-	}
-	return facts
 }
 
-// A symbol or a define leaves the pair unknown, so the iBGP checks stay with BIRD.
-func adaptiveSameAS(local, remote string) bool {
-	left, err := strconv.ParseInt(local, 10, 64)
-	if err != nil {
-		return false
+// peerSessionKind reads the AS pair through the config's defines. Two equal names are
+// the same AS even when the config does not say which.
+func peerSessionKind(local, remote string, defines map[string]int64) string {
+	if local == "" || remote == "" {
+		return ""
 	}
-	right, err := strconv.ParseInt(remote, 10, 64)
-	return err == nil && left == right
+	if local == remote {
+		return peerSessionInternal
+	}
+	left, leftKnown := peerASNumber(local, defines)
+	right, rightKnown := peerASNumber(remote, defines)
+	switch {
+	case !leftKnown || !rightKnown:
+		return ""
+	case left == right:
+		return peerSessionInternal
+	}
+	return peerSessionExternal
+}
+
+func peerASNumber(text string, defines map[string]int64) (int64, bool) {
+	if number, err := strconv.ParseInt(text, 10, 64); err == nil {
+		return number, true
+	}
+	number, known := defines[text]
+	return number, known
 }
 
 func adaptiveSessionTimers(facts adaptivePeerSessionFacts) (keep, hold int64, ok bool) {
-	if facts.HoldTime == "" || facts.KeepaliveTime == "" {
-		return 0, 0, false
-	}
-	hold, err := strconv.ParseInt(facts.HoldTime, 10, 64)
+	hold, err := strconv.ParseInt(facts.Value("holdTime"), 10, 64)
 	if err != nil {
 		return 0, 0, false
 	}
-	keep, err = strconv.ParseInt(facts.KeepaliveTime, 10, 64)
-	if err != nil {
-		return 0, 0, false
-	}
-	return keep, hold, true
-}
-
-func adaptiveSessionNumber(value *int64) string {
-	if value == nil {
-		return ""
-	}
-	return strconv.FormatInt(*value, 10)
-}
-
-func adaptiveSessionWord(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
-}
-
-func adaptivePeerSessionAudit(change configmap.PeerDraft) string {
-	var parts []string
-	if change.Role != nil {
-		parts = append(parts, "role "+*change.Role)
-	}
-	if change.RequireRoles != nil {
-		parts = append(parts, "require roles "+adaptiveOnOffText(*change.RequireRoles))
-	}
-	if change.EnforceFirstAS != nil {
-		parts = append(parts, "enforce first as "+adaptiveOnOffText(*change.EnforceFirstAS))
-	}
-	if change.GracefulRestart != nil {
-		parts = append(parts, "graceful restart "+*change.GracefulRestart)
-	}
-	if change.DeterministicMED != nil {
-		parts = append(parts, "deterministic med "+adaptiveOnOffText(*change.DeterministicMED))
-	}
-	if change.HoldTime != nil {
-		parts = append(parts, "hold time "+strconv.FormatInt(*change.HoldTime, 10))
-	}
-	if change.KeepaliveTime != nil {
-		parts = append(parts, "keepalive time "+strconv.FormatInt(*change.KeepaliveTime, 10))
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return " " + strings.Join(parts, " ")
+	keep, err = strconv.ParseInt(facts.Value("keepaliveTime"), 10, 64)
+	return keep, hold, err == nil
 }

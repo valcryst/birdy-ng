@@ -37,19 +37,12 @@ func TestAdaptivePeerRemoveOverrideDeletesOnlyTheOwnStatements(t *testing.T) {
 	adoptValidAdaptiveConfig(t, env)
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-	for _, want := range []string{`name="ipv4_import_remove"`, `name="ipv4_export_remove"`, `name="ipv4_import_limit_remove"`} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the form should offer %q for a statement the channel states itself", want)
-		}
-	}
-	for _, unwanted := range []string{`name="ipv6_import_remove"`, `name="ipv6_export_remove"`} {
-		if strings.Contains(page, unwanted) {
-			t.Errorf("the form offers %q for a value only the template states", unwanted)
-		}
+	if !strings.Contains(page, `<option value="all" selected>`) {
+		t.Error("the form should show the statement the channel makes itself")
 	}
 
 	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor": {"10.77.3.3"}, "ipv4_import": {"all"}, "ipv4_import_remove": {"1"}, "ipv4_import_limit_remove": {"1"},
+		"neighbor": {"10.77.3.3"}, "ipv4_import": {""}, "ipv4_import_limit": {""},
 	})
 	assertSeeOther(t, rec, "save")
 	draft := storedDraft(t, env)
@@ -65,26 +58,18 @@ func TestAdaptivePeerRemoveOverrideDeletesOnlyTheOwnStatements(t *testing.T) {
 	}
 }
 
-func TestAdaptivePeerRemoveOverrideRefusesWhatLeavesNoPolicyOrAmbiguousIntent(t *testing.T) {
+func TestAdaptivePeerRemoveOverrideRefusesWhatLeavesNoPolicy(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), strings.Replace(adaptivePeerConfRemovableOverrides, "    export none;\n    import limit 100;", "    import limit 100;", 1))
 	adoptValidAdaptiveConfig(t, env)
 
 	body := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor": {"10.77.3.3"}, "ipv4_export_remove": {"1"},
+		"neighbor": {"10.77.3.3"}, "ipv4_export": {""},
 	}).Body.String()
 	if want := "removing this statement leaves an eBGP channel without an explicit policy"; !strings.Contains(body, want) {
 		t.Errorf("the form should show the updater's refusal %q", want)
 	}
 	assertNoPeerDraft(t, env, "a removal that leaves an eBGP channel without an export policy")
-
-	body = postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor": {"10.77.3.3"}, "ipv4_import": {"none"}, "ipv4_import_remove": {"1"},
-	}).Body.String()
-	if !strings.Contains(body, removeOverrideConflict) {
-		t.Errorf("the form should refuse a removal together with a value with %q", removeOverrideConflict)
-	}
-	assertNoPeerDraft(t, env, "a removal together with a new value")
 }
 
 func TestAdaptivePeerRemoveOverrideSurvivesALaterSaveUntilAValueReplacesIt(t *testing.T) {
@@ -97,7 +82,7 @@ func TestAdaptivePeerRemoveOverrideSurvivesALaterSaveUntilAValueReplacesIt(t *te
 		assertSeeOther(t, postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", form), "save")
 	}
 
-	save(url.Values{"ipv4_import_remove": {"1"}})
+	save(url.Values{"ipv4_import": {""}})
 	save(url.Values{"ipv4_export": {"none"}})
 	if got := onlyPeerChange(t, storedDraft(t, env)).Channels[0]; !got.RemoveImport || got.Export == nil || got.Export.CanonicalText() != "none" {
 		t.Errorf("channel after the second save = %+v, want the removal kept beside the export", got)

@@ -10,61 +10,10 @@ import (
 
 var adaptiveNewPeerFamilies = []string{"ipv4", "ipv6"}
 
-type adaptiveNewPeerFilterInput struct {
-	Input   string
-	Label   string
-	Value   string
-	Err     string
-	Choices []adaptivePolicyChoice
-	// Chain is the rows behind this option, hidden until the option names a chain.
-	Chain chainRulesView
-	// EmptyLabel says what the empty choice does, which the selected template decides.
-	EmptyLabel string
-	// Custom keeps a posted value selectable that the config no longer offers.
-	Custom bool
-	// Inherited is set when the selected template supplies this direction and birdy can
-	// override it; Locked when it supplies one birdy cannot rewrite.
-	Inherited bool
-	Locked    bool
-	Template  string
-}
-
-type adaptiveNewPeerOptionInput struct {
-	Input   string
-	Label   string
-	Value   string
-	Choices []string
-	// EmptyLabel says what an untouched control writes: nothing, so the template's
-	// value or BIRD's default stays in force.
-	EmptyLabel string
-	Err        string
-	Disabled   bool
-}
-
-type adaptiveNewPeerLimitInput struct {
-	Input       string
-	ActionInput string
-	Label       string
-	Value       string
-	Action      string
-	Actions     []builderChoiceView
-	Err         string
-	Disabled    bool
-}
-
-type adaptiveNewPeerChannelInput struct {
-	Family       string
-	Filters      []adaptiveNewPeerFilterInput
-	KeepFiltered adaptiveNewPeerOptionInput
-	NextHopSelf  adaptiveNewPeerOptionInput
-	Limits       []adaptiveNewPeerLimitInput
-}
-
 // adaptiveNewPeerTemplateState is what one template supplies per channel field, for
 // the script that follows the template select.
 type adaptiveNewPeerTemplateState struct {
-	Inherit []string `json:"inherit"`
-	Locked  []string `json:"locked"`
+	Locked []string `json:"locked"`
 }
 
 func adaptiveNewPeerKeepFilteredInput(family string) string {
@@ -86,92 +35,6 @@ func adaptiveLimitInputName(family, direction string) string {
 
 func adaptiveLimitActionInputName(family, direction string) string {
 	return adaptiveLimitInputName(family, direction) + "_action"
-}
-
-func (v adaptivePeerNewView) ChannelRows() []adaptiveNewPeerChannelInput {
-	var rows []adaptiveNewPeerChannelInput
-	templates := adaptiveNewPeerTemplates(v.templateSessions, v.Template)
-	for _, family := range adaptiveNewPeerFamilies {
-		row := adaptiveNewPeerChannelInput{
-			Family:       family,
-			KeepFiltered: v.keepFilteredInput(family),
-			NextHopSelf:  v.nextHopSelfInput(family),
-		}
-		for _, direction := range adaptiveFilterDirections {
-			row.Filters = append(row.Filters, v.filterInput(templates, family, direction))
-		}
-		for _, direction := range adaptiveLimitDirections {
-			row.Limits = append(row.Limits, v.limitInput(family, direction))
-		}
-		rows = append(rows, row)
-	}
-	return rows
-}
-
-// keepFilteredInput offers off as well, so a peer can turn off what its template keeps.
-func (v adaptivePeerNewView) keepFilteredInput(family string) adaptiveNewPeerOptionInput {
-	input := adaptiveNewPeerKeepFilteredInput(family)
-	return adaptiveNewPeerOptionInput{
-		Input: input, Label: "Keep filtered " + family + " routes", Value: v.ChannelOptions[input],
-		Choices: builderSwitchChoices, EmptyLabel: "Not set",
-		Err: v.Errs[input], Disabled: !v.CanSave,
-	}
-}
-
-func (v adaptivePeerNewView) nextHopSelfInput(family string) adaptiveNewPeerOptionInput {
-	input := adaptiveNewPeerNextHopSelfInput(family)
-	return adaptiveNewPeerOptionInput{
-		Input: input, Label: family + " next hop self", Value: v.ChannelOptions[input],
-		Choices:    nextHopSelfChoices,
-		EmptyLabel: "Leave it to the template",
-		Err:        v.Errs[input],
-	}
-}
-
-// limitInput leaves the action empty when the operator names none, so the statement
-// keeps the action the template applies.
-func (v adaptivePeerNewView) limitInput(family, direction string) adaptiveNewPeerLimitInput {
-	input := adaptiveLimitInputName(family, direction)
-	return adaptiveNewPeerLimitInput{
-		Input: input, ActionInput: adaptiveLimitActionInputName(family, direction), Label: family + " " + direction + " limit",
-		Value: v.Limits[input], Action: v.Limits[adaptiveLimitActionInputName(family, direction)],
-		Actions: choiceViews(configmap.LimitActions()), Err: v.Errs[input], Disabled: !v.CanSave,
-	}
-}
-
-// filterInput is one channel direction of the create form. The select offers what the
-// config declares; a posted value nobody offers stays selectable, so a hand-built
-// request is shown back instead of silently dropped by the next render.
-func (v adaptivePeerNewView) filterInput(templates []configmap.BGPSession, family, direction string) adaptiveNewPeerFilterInput {
-	input := family + "_" + direction
-	value := v.Filters[input]
-	choices := adaptivePolicyChoicesFor(v.PolicyChoices, family)
-	field := adaptiveNewPeerFilterInput{
-		Input: input, Label: family + " " + direction, Value: value, Err: v.Errs[input],
-		Choices:    choices,
-		EmptyLabel: "BIRD's default",
-		Custom: value != "" && !slices.ContainsFunc(choices, func(choice adaptivePolicyChoice) bool {
-			return choice.Value == value
-		}),
-		Template: v.Template,
-		Chain:    v.chainCard(family, direction),
-	}
-	if len(templates) != 1 {
-		return field
-	}
-	inherited, ok := adaptiveNewPeerTemplateField(templates[0], family, direction)
-	if !ok {
-		return field
-	}
-	switch {
-	case !inherited.Editable:
-		field.Locked = true
-		field.EmptyLabel = "Set by the template"
-	case inherited.Value != "" || inherited.Inline:
-		field.Inherited = true
-		field.EmptyLabel = "Use template " + v.Template
-	}
-	return field
 }
 
 // chainCard is the chain panel behind one direction's select. The rows are the ones the
@@ -198,12 +61,8 @@ func adaptiveNewPeerTemplateStates(templates []configmap.BGPSession) map[string]
 			for _, direction := range adaptiveFilterDirections {
 				field, ok := adaptiveNewPeerTemplateField(template, family, direction)
 				input := family + "_" + direction
-				switch {
-				case !ok:
-				case !field.Editable:
+				if ok && !field.Editable {
 					state.Locked = append(state.Locked, input)
-				case field.Value != "" || field.Inline:
-					state.Inherit = append(state.Inherit, input)
 				}
 			}
 		}
@@ -227,6 +86,9 @@ func adaptiveNewPeerTemplateField(template configmap.BGPSession, family, directi
 	}
 	field := adaptiveChannelFilterField{Family: family, Direction: direction}
 	adaptiveChannelFilterValue(&field, channel, filter, nil, nil, template.InheritanceProblem)
+	if field.Value == "" {
+		field.Value = field.Base
+	}
 	return field, true
 }
 

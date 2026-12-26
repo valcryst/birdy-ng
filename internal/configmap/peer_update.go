@@ -22,20 +22,6 @@ type valueOption struct {
 	bare    string
 }
 
-// switchOption is one peer option birdy writes as "key;" and turns off by removing
-// the statement.
-type switchOption struct {
-	kind  PeerSwitch
-	value *bool
-}
-
-// switchStatement pairs one switch statement of the block with its parsed form,
-// so the updater edits the node and reads the same shape the peer form does.
-type switchStatement struct {
-	node *birdcfg.Node
-	form PeerSwitchStatement
-}
-
 // peerUpdate is one peer or template block a draft changes.
 type peerUpdate struct {
 	builder  *draftBuilder
@@ -144,32 +130,24 @@ func peerTemplate(ref blockRef) string {
 // nothing is refused as empty.
 func peerDraftHasFields(draft PeerDraft) bool {
 	return draft.RawBody != nil || draft.SetName != nil || draft.CloneSource != nil || draft.SetTemplate != nil || draft.Neighbor != nil || draft.LocalAS != nil || draft.RemoteAS != nil ||
-		draft.SourceAddress != nil || draft.Password != nil || draft.Multihop != nil ||
-		draft.Passive != nil || draft.BFD != nil || draft.RRClient != nil ||
-		draft.TTLSecurity != nil || peerSessionStated(draft) || len(draft.Channels) != 0
+		draft.SourceAddress != nil || draft.Password != nil || draft.Multihop != nil || draft.Description != nil ||
+		len(draft.ClearOptions) != 0 || peerSessionStated(draft) || len(draft.Channels) != 0
 }
 
 func (p *peerUpdate) applyOptions(draft PeerDraft) {
 	if draft.Password != nil && !p.passwordWritable() {
 		return
 	}
-	for _, option := range peerSessionOptions(draft) {
-		if option.value != nil {
-			p.setValueOption(option)
-		}
-	}
-	for _, option := range peerValueOptions(draft) {
+	for _, option := range slices.Concat(peerSessionOptions(draft), peerValueOptions(draft)) {
 		switch {
 		case option.value == nil:
+			if slices.Contains(draft.ClearOptions, option.field) {
+				p.clearOption(option)
+			}
 		case option.field == sourceAddressField:
 			p.setSourceAddress(option)
 		default:
 			p.setValueOption(option)
-		}
-	}
-	for _, option := range peerSwitchOptions(draft) {
-		if option.value != nil {
-			p.setSwitch(option)
 		}
 	}
 }
@@ -303,17 +281,7 @@ func peerValueOptions(draft PeerDraft) []valueOption {
 		{field: sourceAddressField, key: []string{"source", "address"}, kind: valueAddress, value: draft.SourceAddress},
 		{field: "password", key: []string{"password"}, kind: valueQuoted, value: draft.Password},
 		{field: "multihop", key: []string{"multihop"}, kind: valueNumber, value: numberText(draft.Multihop)},
-	}
-}
-
-// peerSwitchOptions lists the peer switches birdy writes as a bare statement. Each
-// is off by default in BIRD, so removing the statement turns it off.
-func peerSwitchOptions(draft PeerDraft) []switchOption {
-	return []switchOption{
-		{kind: PeerSwitchPassive, value: draft.Passive},
-		{kind: PeerSwitchBFD, value: draft.BFD},
-		{kind: PeerSwitchRRClient, value: draft.RRClient},
-		{kind: PeerSwitchTTLSecurity, value: draft.TTLSecurity},
+		{field: "description", key: []string{"description"}, kind: valueQuoted, value: draft.Description},
 	}
 }
 
@@ -384,10 +352,33 @@ func (p *peerUpdate) setValueOption(option valueOption) {
 	}
 }
 
+// clearOption removes the block's own statement of an option. A shape birdy does not
+// write stays, because it may carry more than the option the draft names.
+func (p *peerUpdate) clearOption(option valueOption) {
+	statements := p.localStatements(option.key)
+	switch {
+	case len(statements) == 0:
+		return
+	case len(statements) > 1:
+		p.builder.block(p.object, option.field, reasonDuplicateOption, statements[1].Span)
+		return
+	case !option.statementShape(statements[0]):
+		p.builder.block(p.object, option.field, reasonOptionShape, statements[0].Span)
+		return
+	}
+	if p.refuseAnyInclude(option.field, statesValueOption(option)) {
+		return
+	}
+	p.builder.edits = append(p.builder.edits, deleteStatement(blockRef{file: p.ref.file, node: statements[0]}))
+}
+
 // statementShape accepts the statement birdy writes back, and for a switch the bare key
 // BIRD reads as on, so changing it rewrites that one statement instead of adding a
 // second one beside it.
 func (o valueOption) statementShape(node *birdcfg.Node) bool {
+	if node.Braced {
+		return false
+	}
 	if statementHasShape(node, len(o.key)+1) {
 		return true
 	}
@@ -445,96 +436,6 @@ func localAddressTokens(node *birdcfg.Node) []birdcfg.Token {
 func (p *peerUpdate) rewrite(node *birdcfg.Node, statement, field string) {
 	ref := blockRef{file: p.ref.file, node: node}
 	p.builder.replaceSpan(ref, node.Span, statement, p.object, field)
-}
-
-func (p *peerUpdate) setSwitch(option switchOption) {
-	field := option.kind.Field()
-	statements := p.switchStatements(option.kind)
-	if len(statements) > 1 {
-		p.builder.block(p.object, field, reasonDuplicateOption, statements[1].form.Span)
-		return
-	}
-	if *option.value {
-		p.enableSwitch(field, option.kind, statements)
-		return
-	}
-	p.disableSwitch(field, option.kind, statements)
-}
-
-// switchStatements returns the block's own statements that set one switch, in
-// source order. The classification is the one the form reads, so the statement a
-// page shows as the switch is the one the draft edits.
-func (p *peerUpdate) switchStatements(kind PeerSwitch) []switchStatement {
-	var statements []switchStatement
-	for _, child := range p.ref.node.Body {
-		form, ok := classifyPeerSwitch(p.ref.source(), child)
-		if ok && form.Switch == kind {
-			statements = append(statements, switchStatement{node: child, form: form})
-		}
-	}
-	return statements
-}
-
-// enableSwitch adds the bare statement unless the block already carries the
-// switch in a shape that turns it on: the bare form or a block such as
-// "bfd { ... }".
-func (p *peerUpdate) enableSwitch(field string, kind PeerSwitch, statements []switchStatement) {
-	if len(statements) == 0 {
-		p.builder.insertStatement(p.ref, statementFromWords(kind.Key()...)+";", p.object, field)
-		return
-	}
-	if statements[0].form.Shape != PeerSwitchValued {
-		p.refuseLaterInclude(statements[0].node, field, statesSwitchValue(kind))
-		return
-	}
-	p.builder.block(p.object, field, reasonSwitchValue, statements[0].form.Span)
-}
-
-// disableSwitch removes the statement that turns the switch on. A switch the
-// template sets cannot be turned off from the peer: removing the local statement
-// would inherit the template's value instead of disabling the option.
-func (p *peerUpdate) disableSwitch(field string, kind PeerSwitch, statements []switchStatement) {
-	sets, found := p.templateSwitch(kind)
-	if !found {
-		p.builder.block(p.object, field, reasonTemplateMissing, birdcfg.Span{})
-		return
-	}
-	if sets {
-		p.builder.block(p.object, field, reasonTemplateSetsOption, p.ref.node.Span)
-		return
-	}
-	if p.refuseAnyInclude(field, statesKey(kind.Key())) {
-		return
-	}
-	if len(statements) == 0 {
-		return
-	}
-	ref := blockRef{file: p.ref.file, node: statements[0].node}
-	p.builder.edits = append(p.builder.edits, deleteStatement(ref))
-}
-
-// templateSwitch reports whether the template the block declares from states one
-// of these switches in any shape, and whether the template is in the config at
-// all. A declared but missing template leaves the inherited value unknown, so a
-// change that depends on it is refused instead of guessed.
-func (p *peerUpdate) templateSwitch(kind PeerSwitch) (sets, found bool) {
-	if p.template == "" {
-		return false, true
-	}
-	refs := p.builder.index.blocks(declaration{kind: declareTemplate, proto: "bgp", name: p.template})
-	if len(refs) != 1 {
-		return false, false
-	}
-	session, ok := p.builder.projectedSession(refs[0].node)
-	if !ok || session.InheritanceProblem != "" {
-		return false, false
-	}
-	for _, statement := range session.SwitchStatements {
-		if statement.Switch == kind {
-			return true, true
-		}
-	}
-	return false, true
 }
 
 // localStatements returns the block's own statements that set one option, in source

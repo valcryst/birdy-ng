@@ -90,9 +90,6 @@ func projectSessionOption(src string, node *birdcfg.Node, session *BGPSession) {
 		construct := unsupportedOption(src, node, reasonPolicyInclude)
 		session.policyHidden = &construct
 	}
-	if statement, ok := classifyPeerSwitch(src, node); ok {
-		session.SwitchStatements = append(session.SwitchStatements, statement)
-	}
 	key := headKey(node)
 	if key == "ipv4" || key == "ipv6" {
 		projectPeerChannel(src, node, session)
@@ -276,42 +273,18 @@ func takeUnreadValue(src string, node *birdcfg.Node, target *ModelValue, reason 
 }
 
 func projectPassive(src string, node *birdcfg.Node, session *BGPSession) {
-	takeSessionSwitch(src, node, []string{"passive"}, &session.Passive, session)
+	projectSessionSwitch(src, node, []string{"passive"}, &session.Passive, session)
 }
 
 func projectBFD(src string, node *birdcfg.Node, session *BGPSession) {
-	takeSessionSwitch(src, node, []string{"bfd"}, &session.BFD, session)
-}
-
-// takeSessionSwitch projects a BGP switch: Value is empty for on and "off" for
-// off. Only the bare statement is one birdy rewrites.
-func takeSessionSwitch(src string, node *birdcfg.Node, key []string, target *ModelValue, session *BGPSession) {
-	bare := len(statementTokens(node)) == len(key) && !isBlock(src, node)
-	value := ModelValue{Origin: OriginLocal, Span: node.Span}
-	if !bare {
-		reason := reasonNotModeled
-		if headKey(node) == "bfd" {
-			reason = reasonBFDBlock
-		}
-		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reason))
-		value = valuedSessionSwitch(src, node, key)
+	// Both forms turn BFD on but say more than the switch can carry.
+	if isBlock(src, node) || slices.Equal(statementWords(node), []string{"bfd", "graceful"}) {
+		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonBFDBlock))
+		value := ModelValue{Value: "on", Origin: OriginUnsupported, Reason: reasonBFDBlock, Span: node.Span}
+		takeEffectiveValue(&session.BFD, value, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+		return
 	}
-	takeEffectiveValue(target, value, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
-}
-
-func valuedSessionSwitch(src string, node *birdcfg.Node, key []string) ModelValue {
-	value := ModelValue{Origin: OriginLocal, Span: node.Span}
-	// A bfd block and "bfd graceful" both enable BFD.
-	if key[0] == "bfd" && (isBlock(src, node) || slices.Equal(statementWords(node), []string{"bfd", "graceful"})) {
-		return value
-	}
-	switch word, ok := booleanSwitchValue(src, node, key); {
-	case !ok:
-		value.Origin, value.Reason = OriginUnsupported, reasonSwitchForm
-	case word == "off":
-		value.Value = word
-	}
-	return value
+	projectSessionSwitch(src, node, []string{"bfd"}, &session.BFD, session)
 }
 
 // BIRD stores "direct" and "multihop" in one hop count field.
@@ -429,7 +402,7 @@ func projectTTLSecurity(src string, node *birdcfg.Node, session *BGPSession) {
 		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
 		return
 	}
-	takeSessionSwitch(src, node, []string{"ttl", "security"}, &session.GTSM, session)
+	projectSessionSwitch(src, node, []string{"ttl", "security"}, &session.GTSM, session)
 }
 
 func projectRRClient(src string, node *birdcfg.Node, session *BGPSession) {
@@ -437,7 +410,7 @@ func projectRRClient(src string, node *birdcfg.Node, session *BGPSession) {
 		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
 		return
 	}
-	takeSessionSwitch(src, node, []string{"rr", "client"}, &session.RRClient, session)
+	projectSessionSwitch(src, node, []string{"rr", "client"}, &session.RRClient, session)
 }
 
 // hidePolicies applies a session-level include to every channel the session lists.
@@ -479,9 +452,6 @@ func mergePeerWithTemplate(peer, template BGPSession) BGPSession {
 	merged.RRClient = inheritValue(peer.RRClient, template.RRClient, name)
 	merged.RSClient = inheritValue(peer.RSClient, template.RSClient, name)
 	merged.Channels = mergeChannels(peer.Channels, template.Channels, name)
-	merged.SwitchStatements = make([]PeerSwitchStatement, 0, len(peer.SwitchStatements)+len(template.SwitchStatements))
-	merged.SwitchStatements = append(merged.SwitchStatements, peer.SwitchStatements...)
-	merged.SwitchStatements = append(merged.SwitchStatements, inheritedSwitchStatements(template.SwitchStatements, name)...)
 	if merged.policyHidden == nil && template.policyHidden != nil {
 		inherited := *template.policyHidden
 		inherited.Origin = OriginInherited

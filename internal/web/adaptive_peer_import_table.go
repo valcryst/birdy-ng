@@ -3,7 +3,7 @@ package web
 import "github.com/valcryst/birdy-ng/internal/configmap"
 
 type adaptiveChannelImportTableField struct {
-	Family, Input, Origin, Where, Value string
+	Family, Origin, Value string
 }
 
 func adaptiveChannelImportTableFields(peer configmap.BGPSession) []adaptiveChannelImportTableField {
@@ -13,11 +13,8 @@ func adaptiveChannelImportTableFields(peer configmap.BGPSession) []adaptiveChann
 			continue
 		}
 		value := peer.EffectiveImportTable(channel.Family)
-		field := adaptiveChannelImportTableField{Family: channel.Family, Input: channel.Family + "_import_table"}
+		field := adaptiveChannelImportTableField{Family: channel.Family}
 		field.Value, field.Origin = adaptiveReadOnlySwitchState(value)
-		if value.Origin != 0 {
-			field.Where = value.Span.String()
-		}
 		fields = append(fields, field)
 	}
 	return fields

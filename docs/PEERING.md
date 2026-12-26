@@ -26,10 +26,21 @@ Check each channel separately.
 
 | Section | Examples |
 | :--- | :--- |
-| Session | Neighbor address, remote AS, source address, timers |
-| Session switches | Passive, BFD, route reflector client, TTL security |
+| General | Name, template, description, source and neighbor address, local and remote AS |
+| Connection | Multihop, passive, BFD, TTL security, password, timers, graceful restart |
+| Routing | BGP role, route reflector client, route server client, enforce first AS, deterministic MED |
 | IPv4 or IPv6 channel | Import and export filters, limits, next hop self, keep filtered |
-| Transport | Multihop, password |
+
+**Default** means the peer block doesn’t state the option. The template’s
+value applies, or BIRD’s own default if the template states none. Choosing
+**Default** for an option the block states removes that statement.
+
+In a channel tab, the **Import** and **Export** tiles name the policy in
+each direction. Select a tile to edit that policy below it.
+
+The form hides options BIRD rejects for the session, such as a BGP role on
+iBGP or a route reflector client on eBGP. If birdy can’t tell the two apart
+from the AS numbers, it shows them all.
 
 The fields available depend on the block. The form shows the local AS on
 an existing peer but won’t rewrite it. On a new peer, specify the local AS

@@ -128,19 +128,9 @@ func TestAdaptivePeerFormSplitsItsSectionsIntoTabs(t *testing.T) {
 
 	for _, path := range []string{"/peers/new", "/peers/AS702_SR3_V4/edit"} {
 		page := env.do(t, "GET", path, nil).Body.String()
-		sections := []string{"Peer", "Session", "ipv4 channel", "ipv6 channel", "Transport"}
-		if strings.Contains(page, "Session switches</span></div>") {
-			t.Errorf("%s: session switches still have a separate section", path)
-		}
-		_, session, _ := strings.Cut(page, "Session</span></div>")
-		session, _, _ = strings.Cut(session, "</section>")
-		for _, input := range []string{"passive", "bfd", "rrClient", "gtsm"} {
-			if !strings.Contains(session, `name="`+input+`"`) {
-				t.Errorf("%s: %s is missing from Session", path, input)
-			}
-		}
+		sections := []string{"Peer", "Addresses", "Reachability", "Security", "Timers", "Relationship", "Route handling", "ipv4 channel", "ipv6 channel"}
 		for _, name := range sections {
-			_, rest, found := strings.Cut(page, name+"</span></div>")
+			_, rest, found := strings.Cut(page, `<span class="card-title">`+name+"</span>")
 			if !found {
 				t.Fatalf("%s: missing section %q in order %v", path, name, sections)
 			}

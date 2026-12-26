@@ -99,11 +99,6 @@ type BGPSession struct {
 	Channels    []Channel
 	Unsupported []UnsupportedConstruct
 
-	// SwitchStatements are the statements of this block, and once merged of its
-	// template, that set a switch birdy writes. The peer's own come first, so a
-	// form can tell a local switch from one the template also states.
-	SwitchStatements []PeerSwitchStatement
-
 	// InheritanceProblem is empty when the values above are the ones BIRD uses:
 	// the session names no template, or its template chain resolves to one
 	// unique template per step. Otherwise it says why they may be incomplete

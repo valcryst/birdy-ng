@@ -38,9 +38,6 @@ type adaptivePeerNewView struct {
 	// input the edit form names them, so a refused save shows the same choice again.
 	// A channel option states the family even when the box is unticked.
 	ChannelOptions map[string]string
-	// Switched holds the switch inputs the body posted; the decoder refuses any
-	// value other than the checkbox's own "1".
-	Switched map[string]bool
 	// Channels are the address families the new block declares itself, in form order.
 	Channels []string
 	// Filters are the typed filter fields keyed family_direction, as the edit form names them.
@@ -56,6 +53,7 @@ type adaptivePeerNewView struct {
 	// TemplateStates says what each template supplies per channel field, so the form
 	// script can follow the template select without a round trip.
 	TemplateStates map[string]adaptiveNewPeerTemplateState
+	SessionContext peerSessionContext
 	Errs           map[string]string
 	// Blockers are the updater's refusals, one literal each.
 	Blockers []string
@@ -117,6 +115,7 @@ func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
 		return v
 	}
 	v.templateSessions = configmap.ProjectConfig(source.parsed).PeerTemplates
+	v.SessionContext = newPeerSessionContext(configmap.ASDefines(source.parsed), v.templateSessions)
 	v.policyFamilies = configmap.FilterFamilies(source.parsed)
 	for _, template := range v.templateSessions {
 		v.Templates = append(v.Templates, template.Name)
@@ -184,9 +183,11 @@ func adaptiveNewPeerChangeFromForm(v *adaptivePeerNewView, r *http.Request) (con
 	v.LocalAS = strings.TrimSpace(r.FormValue("localAS"))
 	v.RemoteAS = strings.TrimSpace(r.FormValue("remoteAS"))
 	v.SourceAddress = strings.TrimSpace(r.FormValue("sourceAddress"))
-	v.Multihop = strings.TrimSpace(r.FormValue("multihop"))
-	switched, switchesValid := adaptiveSwitchValues(r, v.Errs)
-	v.Switched = switched
+	multihop, problem := postedMultihop(r)
+	v.Multihop = multihop
+	if problem != "" {
+		v.Errs[multihopField] = problem
+	}
 	v.Session = adaptivePeerSessionValues(r)
 	v.Channels = adaptiveChannelsFromForm(r)
 	v.Filters = adaptiveNewPeerFilterInputs(r)
@@ -203,7 +204,7 @@ func adaptiveNewPeerChangeFromForm(v *adaptivePeerNewView, r *http.Request) (con
 		return change, valid
 	}
 	change, valid := adaptivePeerCreateFromForm(v, r.FormValue("password"))
-	return change, valid && switchesValid
+	return change, valid
 }
 
 // chainLocalAS is the AS a prepend would name: the one the form posts, or the one the
@@ -223,12 +224,9 @@ func (v adaptivePeerNewView) chainLocalAS() string {
 // adaptiveNewPeerFirstFieldError names the refusal of the field the form asks first.
 // The pane shows one sentence, so the order here has to be the form's, not a map's.
 func adaptiveNewPeerFirstFieldError(v adaptivePeerNewView) string {
-	fields := []string{"block", "name", "template", "sourceAddress", "localAS", "neighbor", "remoteAS"}
-	for _, option := range adaptivePeerSessionOptions() {
-		fields = append(fields, option.Input)
-	}
-	for _, spec := range adaptiveSwitchSpecs {
-		fields = append(fields, spec.input)
+	fields := []string{"block", "name", "template", "description", "sourceAddress", "localAS", "neighbor", "remoteAS", multihopField}
+	for _, spec := range peerSessionSpecs {
+		fields = append(fields, spec.option.Input)
 	}
 	for _, family := range adaptiveNewPeerFamilies {
 		for _, direction := range adaptiveFilterDirections {
@@ -236,7 +234,6 @@ func adaptiveNewPeerFirstFieldError(v adaptivePeerNewView) string {
 			fields = append(fields, input, input+"_chain_box")
 		}
 	}
-	fields = append(fields, "multihop")
 	for _, family := range adaptiveNewPeerFamilies {
 		fields = append(fields, adaptiveNewPeerOptionInputs(family)...)
 		for _, direction := range adaptiveLimitDirections {
@@ -271,11 +268,8 @@ func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password string) (config
 	}
 	change.SourceAddress = source
 	change.Multihop = adaptiveNewPeerMultihop(v)
-	for _, spec := range adaptiveSwitchSpecs {
-		*spec.draft(&change) = adaptiveNewPeerSwitch(v, spec)
-	}
 	adaptiveNewPeerSessionDraft(v, &change)
-	adaptiveNewPeerSessionContext(v, change)
+	adaptiveNewPeerSessionContext(v)
 	if password != "" {
 		change.Password = &password
 	}
@@ -344,48 +338,36 @@ func adaptiveChannelsFromForm(r *http.Request) []string {
 	return families
 }
 
-func (v adaptivePeerNewView) SessionControls() map[string]builderControl {
-	controls := make(map[string]builderControl, len(adaptivePeerSessionInputs))
-	for _, option := range adaptivePeerSessionOptions() {
-		controls[option.Input] = builderControlFor(option, option.Input, v.Session[option.Input],
-			v.Errs[option.Input], !v.CanSave)
-	}
-	return controls
-}
-
 // adaptiveNewPeerSessionDraft stages the session options a new block states. An empty
 // control writes no statement, so the template's value or BIRD's default stays in force.
 func adaptiveNewPeerSessionDraft(v *adaptivePeerNewView, change *configmap.PeerDraft) {
-	for _, option := range adaptivePeerSessionOptions() {
-		value := v.Session[option.Input]
+	for _, spec := range peerSessionSpecs {
+		value := v.Session[spec.option.Input]
 		if value == "" {
 			continue
 		}
-		if problem := option.problem(value); problem != "" {
-			v.Errs[option.Input] = problem
-			continue
+		problem := spec.option.problem(value)
+		if problem == "" {
+			problem = spec.set(change, value)
 		}
-		if problem := adaptivePeerSessionField(change, option.Input, value); problem != "" {
-			v.Errs[option.Input] = problem
+		if problem != "" {
+			v.Errs[spec.option.Input] = problem
 		}
 	}
 }
 
-// adaptiveNewPeerSessionContext refuses what BIRD rejects for the AS pair this block
-// states. A value the template supplies is not read, so a pair birdy cannot see is left
-// to the check BIRD runs on the candidate.
-func adaptiveNewPeerSessionContext(v *adaptivePeerNewView, change configmap.PeerDraft) {
+// adaptiveNewPeerSessionContext refuses what BIRD rejects for the options and the AS pair
+// of this block and its template.
+func adaptiveNewPeerSessionContext(v *adaptivePeerNewView) {
+	form := adaptivePeerSessionForm{Values: v.Session, Base: peerTemplateValues(v.templateSessions, v.Template)}
 	facts := adaptivePeerSessionFacts{
-		LocalAS:        adaptiveSessionNumber(change.LocalAS),
-		RemoteAS:       adaptiveSessionNumber(change.RemoteAS),
-		Role:           adaptiveSessionWord(change.Role),
-		RoleKnown:      v.Template == "",
-		RequireRoles:   change.RequireRoles != nil && *change.RequireRoles,
-		EnforceFirstAS: change.EnforceFirstAS != nil && *change.EnforceFirstAS,
-		HoldTime:       adaptiveSessionNumber(change.HoldTime),
-		KeepaliveTime:  adaptiveSessionNumber(change.KeepaliveTime),
+		Kind:      peerSessionKind(v.chainLocalAS(), v.RemoteAS, v.SessionContext.ASN),
+		Value:     form.effective,
+		RoleKnown: v.Template == "",
 	}
 	for input, problem := range adaptivePeerSessionProblems(facts) {
-		v.Errs[input] = problem
+		if v.Errs[input] == "" {
+			v.Errs[input] = problem
+		}
 	}
 }

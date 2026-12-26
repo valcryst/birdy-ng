@@ -374,7 +374,7 @@ func TestAdaptivePeerCreateClassifiesWhatEachTemplateSupplies(t *testing.T) {
 
 	states := env.srv.adaptivePeerNewForm().TemplateStates
 	want := map[string]adaptiveNewPeerTemplateState{
-		"verizon": {Inherit: []string{"ipv4_import", "ipv4_export"}},
+		"verizon": {},
 	}
 	if !reflect.DeepEqual(states, want) {
 		t.Errorf("template states = %+v, want %+v", states, want)
@@ -418,7 +418,7 @@ func TestAdaptivePeerCreateKeepFilteredDeclaresItsChannel(t *testing.T) {
 	rec := postNewPeerFilters(t, env, url.Values{"neighbor": {"10.77.9"}, "ipv6_keep_filtered": {"1"}})
 
 	page := rec.Body.String()
-	if !strings.Contains(page, `<input type="checkbox" name="channel" value="ipv6" checked>`) {
+	if !strings.Contains(page, `<input type="checkbox" name="channel" value="ipv6" checked data-channel-toggle>`) {
 		t.Error("keep filtered should declare the ipv6 channel")
 	}
 	if strings.Contains(page, `<input type="checkbox" name="channel" value="ipv4" checked>`) {
@@ -490,10 +490,10 @@ func TestAdaptivePeerCreateStagesChannelOptionsAndLimits(t *testing.T) {
 	env := localPeerEnv(t)
 	page := env.do(t, "GET", "/peers/new", nil).Body.String()
 	for _, want := range []string{
-		`<select id="ipv4_next_hop_self" name="ipv4_next_hop_self" class="mono" data-channel-option>`,
-		`<select id="ipv4_keep_filtered" name="ipv4_keep_filtered" class="mono" data-channel-option>`,
-		`<input type="text" id="ipv4_receive_limit" name="ipv4_receive_limit" class="mono" value="" autocomplete="off" placeholder="routes, or off" data-channel-limit>`,
-		`<select id="ipv6_export_limit_action" name="ipv6_export_limit_action" data-channel-action>`,
+		`<input type="radio" name="ipv4_next_hop_self" value="ibgp">`,
+		`<input type="radio" name="ipv4_keep_filtered" value="off">`,
+		`name="ipv4_receive_limit" class="mono control-number" value="" placeholder="No limit"`,
+		`<select id="ipv6_export_limit_action" name="ipv6_export_limit_action"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the create form should contain %q", want)

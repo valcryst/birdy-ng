@@ -12,13 +12,8 @@ import (
 func adaptivePeerFormChangesNothing(change configmap.PeerDraft) bool {
 	return change.RawBody == nil && change.SetName == nil && change.SetTemplate == nil && change.Neighbor == nil &&
 		change.RemoteAS == nil && change.SourceAddress == nil && change.Multihop == nil &&
-		adaptivePeerSwitchesUnchanged(change) && adaptivePeerSessionUnchanged(change) &&
+		adaptivePeerSessionUnchanged(change) &&
 		change.Password == nil && len(change.Channels) == 0
-}
-
-func adaptivePeerSessionUnchanged(change configmap.PeerDraft) bool {
-	return change.Role == nil && change.RequireRoles == nil && change.EnforceFirstAS == nil &&
-		change.GracefulRestart == nil && change.DeterministicMED == nil && change.HoldTime == nil && change.KeepaliveTime == nil
 }
 
 func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (configmap.PeerDraft, bool) {
@@ -57,6 +52,7 @@ func adaptivePeerHeadValues(r *http.Request, v *adaptivePeerFormView, change *co
 		if name != v.Template {
 			change.SetTemplate = &name
 			v.Template = name
+			v.followTemplate()
 		}
 	}
 	return true
@@ -93,13 +89,18 @@ func adaptivePeerTransportValues(r *http.Request, v *adaptivePeerFormView, chang
 		}
 		change.SourceAddress = address
 	}
-	if v.MultihopEditable {
-		multihop, problem := adaptiveMultihopDraft(v.Multihop, r.FormValue("multihop"))
+	if v.MultihopEditable && r.PostForm.Has(multihopField) {
+		typed, problem := postedMultihop(r)
+		if problem == "" && typed == "" && v.Multihop != "" {
+			change.ClearOptions = append(change.ClearOptions, multihopField)
+		} else if problem == "" {
+			change.Multihop, problem = adaptiveMultihopDraft(v.Multihop, typed)
+		}
+		v.Multihop = typed
 		if problem != "" {
-			v.Errs["multihop"] = problem
+			v.Errs[multihopField] = problem
 			return false
 		}
-		change.Multihop = multihop
 	}
 	if password := r.FormValue("password"); password != "" {
 		change.Password = &password
@@ -108,11 +109,6 @@ func adaptivePeerTransportValues(r *http.Request, v *adaptivePeerFormView, chang
 }
 
 func adaptivePeerChannelValues(r *http.Request, v *adaptivePeerFormView, change *configmap.PeerDraft) bool {
-	switched, switchesValid := adaptiveSwitchValues(r, v.Errs)
-	if !switchesValid {
-		return false
-	}
-	adaptivePeerSwitchChanges(switched, v.Switches, change)
 	channels, valid := adaptiveChannelFilterChanges(r, v)
 	if !valid {
 		return false
@@ -186,7 +182,6 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 	if change.RawBody != nil {
 		message += " block as typed"
 	}
-	message += adaptiveSwitchAudit(change)
 	message += adaptivePeerSessionAudit(change)
 	message += adaptiveChannelAudit(change.Channels)
 	if change.CloneSource != nil {

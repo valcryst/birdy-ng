@@ -183,6 +183,16 @@ func collectIdentityDefines(parsed *birdcfg.ParsedConfig) map[string]identityDef
 	return defines
 }
 
+func ASDefines(parsed *birdcfg.ParsedConfig) map[string]int64 {
+	numbers := make(map[string]int64)
+	for name, define := range collectIdentityDefines(parsed) {
+		if define.usable {
+			numbers[name] = define.number
+		}
+	}
+	return numbers
+}
+
 func identityDefineNumber(tokens []birdcfg.Token) (int64, bool) {
 	if len(tokens) != 1 || tokens[0].Kind != birdcfg.TokenNumber {
 		return 0, false

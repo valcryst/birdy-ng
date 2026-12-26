@@ -40,16 +40,30 @@ func (c *channelEdit) setKeepFiltered(value *bool) bool {
 	if *value {
 		text = keepFilteredField + " on;"
 	}
-	if c.hasBlock {
-		for _, node := range c.block.node.Body {
-			if wordsStartWith(statementWords(node), []string{"import", "keep", "filtered"}) {
-				c.replaceStatement(node, text, field)
-				return true
-			}
-		}
+	if node := c.keepFilteredStatement(); node != nil {
+		c.replaceStatement(node, text, field)
+		return true
 	}
 	c.added = append(c.added, text)
 	return true
+}
+
+func (c *channelEdit) removeKeepFiltered() bool {
+	field := c.family + " " + keepFilteredField
+	node := c.keepFilteredStatement()
+	return node == nil || c.keepFilteredWritable(field) && c.removeStatement(node, field)
+}
+
+func (c *channelEdit) keepFilteredStatement() *birdcfg.Node {
+	if !c.hasBlock {
+		return nil
+	}
+	for _, node := range c.block.node.Body {
+		if wordsStartWith(statementWords(node), []string{"import", "keep", "filtered"}) {
+			return node
+		}
+	}
+	return nil
 }
 
 func (c *channelEdit) keepFilteredWritable(field string) bool {

@@ -92,12 +92,7 @@ func peerStatementsStated(draft PeerDraft) bool {
 			return true
 		}
 	}
-	for _, option := range peerSwitchOptions(draft) {
-		if option.value != nil {
-			return true
-		}
-	}
-	return false
+	return len(draft.ClearOptions) != 0
 }
 
 func (u *draftBuilder) peerBodyWritable(draft PeerDraft, head, original, object string) (string, bool) {

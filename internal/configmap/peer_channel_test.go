@@ -441,11 +441,6 @@ func TestApplyDraftPeerChannel_RefusesARemovalBIRDWouldRejectOrCannotMean(t *tes
 			reason: "removing this statement leaves an eBGP channel without an explicit policy, which BIRD 3 rejects, and the template states none",
 		},
 		{
-			name: "an option the channel does not state itself", files: files,
-			draft:  channelDraftFor("INTERNAL", configmap.ChannelDraft{Family: "ipv4", RemoveImport: true}),
-			reason: "the channel states no such option itself, so there is nothing to remove",
-		},
-		{
 			name: "removing and setting one option", files: files,
 			draft:  channelDraftFor("EXTERNAL", configmap.ChannelDraft{Family: "ipv4", RemoveImport: true, Import: filterNone}),
 			reason: "the draft removes and sets the same channel option",

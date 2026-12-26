@@ -1,14 +1,6 @@
-// The channels of a new peer. Two things the form must not blur:
-//
-// A template already supplies policies. An empty select would make "inherit the
-// template" and "accept everything" look the same, so an inherited direction is a
-// read-only line until it is clicked; the select then offers the filters and "Use
-// template" to put the override back.
-//
-// A channel option only exists inside its channel. Choosing a filter or any other
-// channel option therefore declares the family, and unticking "Declare" clears that
-// family's options instead of leaving values the server would write into the channel
-// the operator just removed.
+// The channels of a new peer. A policy the template states in a form birdy cannot rewrite
+// stays locked, and turning a channel off clears its options, so the server never writes
+// values into the channel the operator just removed.
 (function () {
 	var form = document.querySelector("form[data-peer-create]");
 	if (!form) return;
@@ -20,47 +12,29 @@
 	if (data) {
 		try { states = JSON.parse(data.textContent) || {}; } catch (e) { states = {}; }
 	}
-	var opened = {};
-
-	function state(input) {
-		var chosen = template ? states[template.value] : null;
-		if (!chosen) return "";
-		if ((chosen.locked || []).indexOf(input) >= 0) return "locked";
-		if ((chosen.inherit || []).indexOf(input) >= 0) return "inherit";
-		return "";
-	}
 
 	function apply(input) {
 		var select = form.elements.namedItem(input);
 		if (!select) return;
-		var current = state(input);
-		var name = template ? template.value : "";
-		var collapsed = current === "inherit" && select.value === "" && !opened[input];
-		select.hidden = collapsed || current === "locked";
-		select.disabled = readOnly || current === "locked";
-		var button = form.querySelector('[data-inherited-for="' + input + '"]');
-		if (button) {
-			button.hidden = !collapsed;
-			button.textContent = "Inherited by template " + name + " (click to override)";
-		}
-		var note = form.querySelector('[data-locked-for="' + input + '"]');
-		if (note) {
-			note.hidden = current !== "locked";
-			note.textContent = "Set by template " + name + ", whose filter birdy cannot rewrite.";
-		}
-		var empty = select.querySelector('option[value=""]');
-		if (empty) empty.textContent = current === "inherit" ? "Use template " + name : "BIRD's default";
+		var chosen = template ? states[template.value] : null;
+		var locked = !!chosen && (chosen.locked || []).indexOf(input) >= 0;
+		select.disabled = readOnly || locked;
+		if (locked) select.value = "";
+	}
+
+	// A channel the template brings needs no declaration of its own.
+	function followChannels() {
+		const context = JSON.parse(document.getElementById("peer-session-context").textContent);
+		const channels = context.templates[template.value]?.channels || [];
+		form.querySelectorAll("[data-channel-panel]").forEach((panel) => {
+			panel.toggleAttribute("data-inherited", channels.includes(panel.dataset.channelPanel));
+		});
 	}
 
 	function applyAll() {
 		form.querySelectorAll("select[data-channel-filter]").forEach(function (select) {
 			apply(select.name);
 		});
-	}
-
-	function declare(family) {
-		var box = form.querySelector('input[name="channel"][value="' + family + '"]');
-		if (box && !box.disabled) box.checked = true;
 	}
 
 	function clearFamily(family) {
@@ -79,48 +53,11 @@
 			var select = form.elements.namedItem(input);
 			if (!select) return;
 			select.value = "";
-			opened[input] = false;
 			apply(input);
 			const rules = form.querySelector(`[data-rules-prefix="${input}"]`);
 			if (rules) rules.dispatchEvent(new Event("rules:clear"));
 		});
 	}
-
-	form.querySelectorAll("select[data-channel-filter]").forEach(function (select) {
-		var family = select.name.split("_")[0];
-		select.addEventListener("change", function () {
-			opened[select.name] = false;
-			if (select.value) declare(family);
-			apply(select.name);
-		});
-	});
-
-	form.querySelectorAll("select[data-channel-option]").forEach(function (select) {
-		var family = select.name.split("_")[0];
-		select.addEventListener("change", function () {
-			if (select.value) declare(family);
-		});
-	});
-
-	form.querySelectorAll("input[data-channel-limit], select[data-channel-action]").forEach(function (control) {
-		var family = control.name.split("_")[0];
-		control.addEventListener("input", function () {
-			if (control.value.trim()) declare(family);
-		});
-		control.addEventListener("change", function () {
-			if (control.value.trim()) declare(family);
-		});
-	});
-
-	form.querySelectorAll("[data-inherited-for]").forEach(function (button) {
-		button.addEventListener("click", function () {
-			var input = button.getAttribute("data-inherited-for");
-			opened[input] = true;
-			apply(input);
-			var select = form.elements.namedItem(input);
-			if (select) select.focus();
-		});
-	});
 
 	["ipv4", "ipv6"].forEach(function (family) {
 		var box = form.querySelector('input[name="channel"][value="' + family + '"]');
@@ -132,8 +69,8 @@
 
 	if (template) {
 		template.addEventListener("change", function () {
-			opened = {};
 			applyAll();
+			followChannels();
 		});
 	}
 	applyAll();

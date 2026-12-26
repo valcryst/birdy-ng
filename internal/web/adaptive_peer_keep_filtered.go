@@ -7,8 +7,8 @@ import (
 )
 
 type adaptiveChannelKeepFilteredField struct {
-	Family, Input, Origin, Where, Value string
-	On, Editable, ChannelOff            bool
+	Family, Input, Origin, Value, Base string
+	Editable, ChannelOff               bool
 }
 
 func adaptiveChannelKeepFilteredFields(peer configmap.BGPSession, staged []configmap.ChannelDraft, canSave bool) []adaptiveChannelKeepFilteredField {
@@ -20,26 +20,26 @@ func adaptiveChannelKeepFilteredFields(peer configmap.BGPSession, staged []confi
 		value := channel.ImportKeepFiltered
 		draft := stagedChannelDraft(staged, channel.Family)
 		field := adaptiveChannelKeepFilteredField{
-			Family: channel.Family, Input: channel.Family + "_keep_filtered", Value: value.Value,
-			On: value.Value == "on", Editable: canSave,
+			Family: channel.Family, Input: channel.Family + "_keep_filtered", Editable: canSave,
 			ChannelOff: !adaptiveChannelPresent(peer.Channels, channel.Family, draft),
 		}
-		if value.Origin != 0 {
-			field.Where = value.Span.String()
-		}
 		if value.InheritedFrom != "" {
-			field.Origin = "Comes from template " + value.InheritedFrom + "."
+			field.Base = value.Value
+		} else {
+			field.Value = value.Value
 		}
 		table := peer.EffectiveImportTable(channel.Family)
 		reason, _ := peer.KeepFilteredProblem(channel.Family)
 		switch {
 		case table.Value == "on":
-			field.Value, field.On, field.Editable = "On", true, false
+			field.Value, field.Editable = "on", false
 			field.Origin = "The import table is on, so BIRD always keeps filtered routes."
 		case reason != "":
 			field.Editable, field.Origin = false, reason
 		case draft.SetImportKeepFiltered != nil:
-			field.On, field.Origin = *draft.SetImportKeepFiltered, "Pending change."
+			field.Value, field.Origin = adaptiveOnOffText(*draft.SetImportKeepFiltered), adaptiveStagedNote
+		case draft.RemoveKeepFiltered:
+			field.Value, field.Origin = "", adaptiveStagedNote
 		}
 		fields = append(fields, field)
 	}
@@ -52,13 +52,17 @@ func adaptiveKeepFilteredChanges(r *http.Request, v *adaptivePeerFormView, chang
 			continue
 		}
 		value := r.PostFormValue(field.Input)
-		on := value == "on"
-		if (value != "on" && value != "off") || on == field.On {
+		remove := clearsOption(r, field.Input, field.Value)
+		if !remove && ((value != "on" && value != "off") || value == field.Value) {
 			continue
 		}
 		var draft *configmap.ChannelDraft
 		changes, draft = channelDraftFor(changes, field.Family)
-		draft.SetImportKeepFiltered = &on
+		draft.RemoveKeepFiltered = remove
+		if !remove {
+			on := value == "on"
+			draft.SetImportKeepFiltered = &on
+		}
 	}
 	return changes
 }

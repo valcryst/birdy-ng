@@ -34,9 +34,9 @@ func TestAdaptivePeerImportTableIsReadOnlyAndSurvivesOtherEdits(t *testing.T) {
 
 	page := env.do(t, "GET", "/peers/AS64497_V4/edit", nil).Body.String()
 	for _, want := range []string{
-		`<input type="text" id="ipv4_import_table" value="On" disabled>`,
+		`<span class="read-value" data-import-table>On</span>`,
 		"Comes from template edge. BIRD keeps the import table a template switched on",
-		`<input type="text" id="ipv4_keep_filtered" value="On" disabled>`,
+		`name="ipv4_keep_filtered" value="on" checked disabled>`,
 		"The import table is on, so BIRD always keeps filtered routes.",
 	} {
 		if !strings.Contains(page, want) {
@@ -54,7 +54,7 @@ func TestAdaptivePeerImportTableIsReadOnlyAndSurvivesOtherEdits(t *testing.T) {
 	}
 
 	reopened := env.do(t, "GET", "/peers/AS64497_V4/edit", nil).Body.String()
-	if !strings.Contains(reopened, `<input type="text" id="ipv4_import_table" value="On" disabled>`) {
+	if !strings.Contains(reopened, `<span class="read-value" data-import-table>On</span>`) {
 		t.Error("the reopened form should still show the import table on")
 	}
 }

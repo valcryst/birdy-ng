@@ -41,12 +41,12 @@ func TestAdaptivePeerRouteLimitsStageTheActionBesideTheNumber(t *testing.T) {
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 	for _, want := range []string{
-		`id="ipv4_import_limit" name="ipv4_import_limit" class="mono" value="100"`,
+		`id="ipv4_import_limit" name="ipv4_import_limit" class="mono control-number" value="" placeholder="100"`,
 		`<option value="restart" selected>restart</option>`,
-		`id="ipv6_import_limit" name="ipv6_import_limit" class="mono" value="300"`,
-		`id="ipv6_export_limit" name="ipv6_export_limit" class="mono" value="50"`,
+		`id="ipv6_import_limit" name="ipv6_import_limit" class="mono control-number" value="300"`,
+		`id="ipv6_export_limit" name="ipv6_export_limit" class="mono control-number" value="50"`,
 		`<option value="block" selected>block</option>`,
-		"Hitting it applies restart.",
+		"Template verizon sets 100, action restart.",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the form should contain %q", want)
@@ -55,8 +55,8 @@ func TestAdaptivePeerRouteLimitsStageTheActionBesideTheNumber(t *testing.T) {
 
 	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
 		"neighbor":          {"10.77.3.3"},
-		"ipv4_import_limit": {"0100"}, "ipv4_import_limit_action": {"restart"},
-		"ipv6_import_limit": {"300"}, "ipv6_import_limit_action": {"disable"},
+		"ipv4_import_limit": {""}, "ipv4_import_limit_action": {"restart"},
+		"ipv6_import_limit": {"0300"}, "ipv6_import_limit_action": {"disable"},
 		"ipv6_export_limit": {"50"}, "ipv6_export_limit_action": {"block"},
 	})
 	assertNothingSaved(t, env, rec, "the unchanged limits")
@@ -116,7 +116,7 @@ func TestAdaptivePeerRouteLimitStaysReadOnlyWhereBirdyCannotWriteIt(t *testing.T
 	adoptValidAdaptiveConfig(t, env)
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-	if want := `name="ipv4_import_limit" class="mono" value="CAP"`; !strings.Contains(page, want) {
+	if want := `name="ipv4_import_limit" class="mono control-number" value="CAP"`; !strings.Contains(page, want) {
 		t.Errorf("the form should hold %q", want)
 	}
 	postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.3"}, "ipv4_import_limit": {"5000"}})

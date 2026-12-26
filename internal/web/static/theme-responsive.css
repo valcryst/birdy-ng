@@ -49,6 +49,8 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 	.spark-label, .spark-lg { flex-basis: 100%; }
 	.spark-label small { display: inline; margin-left: var(--space-2); }
 	.field-row { grid-template-columns: 1fr; }
+	.option-row { grid-template-columns: minmax(0, 1fr); }
+	.option-control { justify-content: flex-start; }
 	.setup-assistant, .readiness-strip { align-items: stretch; flex-direction: column; }
 	.preset-control { flex: none; width: 100%; }
 	.readiness-strip ul { justify-content: flex-start; }

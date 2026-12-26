@@ -46,26 +46,6 @@ label { display: block; font-size: var(--fs-sm); color: var(--text); margin-bott
 /* A control the form does not write has to look like it: the help says why. */
 input:disabled, select:disabled, textarea:disabled { opacity: 0.55; cursor: not-allowed; }
 .field { margin-bottom: 18px; }
-/* A channel policy the template supplies is not an input until the operator asks to
-   override it: an empty select would make "inherit" and "accept everything" look alike. */
-.inherited-policy {
-	width: 100%;
-	min-height: var(--control-height);
-	padding: 8px 10px;
-	border-radius: var(--radius-control);
-	border: 1px dashed var(--border);
-	background: transparent;
-	color: var(--text-muted);
-	font-size: var(--fs-sm);
-	font-family: var(--font-sans);
-	text-align: left;
-	cursor: pointer;
-}
-.inherited-policy:hover { border-color: var(--primary); color: var(--text); }
-summary.inherited-policy { display: block; list-style: none; font-weight: 400; }
-summary.inherited-policy::-webkit-details-marker { display: none; }
-.inherited-policy-details > select { margin-top: 6px; }
-
 /* ---------- forms ---------- */
 /* Not scoped to .field: some hints sit beside a checkbox, outside any field. */
 .hint { font-size: var(--fs-xs); line-height: 1.45; color: var(--text-muted); margin-top: 5px; font-weight: 400; max-width: 68ch; }
@@ -81,7 +61,6 @@ summary.inherited-policy::-webkit-details-marker { display: none; }
 .field-error { font-size: var(--fs-xs); color: var(--danger-deep); margin-top: 4px; font-weight: 500; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 .peer-channel-policies, .peer-session-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.peer-session-hint { margin: 0 0 var(--space-3); }
 .peer-session-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
 :is(.peer-session-row, .peer-session-options, .peer-session-switches) { overflow-wrap: anywhere; }
 .peer-session-switches { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -89,6 +68,67 @@ summary.inherited-policy::-webkit-details-marker { display: none; }
 .peer-session-switches .checks { flex-direction: row; flex-wrap: wrap; column-gap: var(--space-5); align-items: flex-start; }
 .peer-session-switches .check { min-height: 24px; }
 [data-session-switch] { margin-bottom: 0; }
+/* Control widths follow what a field can hold: a written-out IPv6 address is 39
+   characters, an AS number 10 digits. The rest is room for define names. */
+.identity-row { grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); }
+.identity-row select { max-width: 18rem; }
+.endpoint-row { grid-template-columns: minmax(0, 24rem) minmax(0, 11rem); }
+/* A label with a help button must not push its field below the neighbouring one. */
+.endpoint-row > .field > :is(label:not(.check), .field-label) { display: flex; align-items: center; min-height: 24px; margin: 0 0 4px; }
+.control-text { max-width: 43rem; }
+input.control-number { width: 7rem; }
+input.control-secret { width: 18rem; }
+select.control-choice { width: 11rem; }
+.read-value { min-height: var(--control-height); display: flex; align-items: center; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.option-label { font-size: var(--fs-sm); font-weight: 500; }
+/* One option per row: name and explanation on the left, its control on the right. */
+.option-list { padding-block: 0; }
+.option-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--space-5); align-items: center; margin: 0; padding: 12px 0; }
+.option-row[hidden] { display: none; }
+.option-row:not([hidden]) ~ .option-row { border-top: 1px solid var(--line-soft); }
+.option-row label { margin: 0; }
+.option-row .hint { margin-top: 2px; }
+.option-row > .field-error { grid-column: 1 / -1; margin: 0; }
+.option-note:not([hidden]) { color: var(--text); }
+.limit-option:has(.control-number:placeholder-shown) select { display: none; }
+.channel-panel:not([data-inherited]):has([data-channel-toggle]:not(:checked)) [data-channel-settings],
+.channel-panel:is([data-inherited], :has([data-channel-toggle]:checked)) .channel-off-note,
+.channel-panel[data-inherited] .card-header-actions .check,
+.channel-panel:not([data-inherited]) .channel-inherited-note { display: none; }
+.channel-panel .card-header-actions .hint { margin: 0; }
+.card-fold {
+	flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-3); padding: 0;
+	border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer;
+}
+.card-fold .card-title { flex: none; }
+.card-fold .card-title::before {
+	content: ""; width: 6px; height: 6px; border: solid var(--text-muted); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg);
+}
+.is-folded .card-fold .card-title::before { transform: rotate(-45deg); }
+.fold-summary { font-size: var(--fs-xs); font-weight: 400; color: var(--text-muted); overflow-wrap: anywhere; }
+.card:not(.is-folded) .fold-summary, .card.is-folded [data-channel-settings], .card.is-folded > .option-list { display: none; }
+.channel-panel:not([data-inherited]):has([data-channel-toggle]:not(:checked)) .card-fold { pointer-events: none; }
+.channel-panel:not([data-inherited]):has([data-channel-toggle]:not(:checked)) .fold-summary,
+.channel-panel:not([data-inherited]):has([data-channel-toggle]:not(:checked)) .card-title::before { display: none; }
+.card-fold:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* The tile on screen joins the editor below it, so it reads as that editor's title. */
+.policy-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-bottom: var(--space-4); }
+.policy-tile {
+	display: grid; gap: 4px; padding: 12px 14px; text-align: left; cursor: pointer;
+	border: 1px solid var(--border); border-radius: var(--radius-control);
+	background: var(--well); color: var(--text-muted); font: var(--fs-sm) var(--font-sans);
+}
+.policy-tile:hover { color: var(--text); }
+.policy-tile[aria-selected="true"] { border-color: var(--primary); box-shadow: inset 0 2px 0 var(--primary); color: var(--text); }
+.policy-tile.has-error { border-color: var(--danger-deep); }
+.policy-tile-name { font-weight: 500; }
+.policy-tile-summary { font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.policy-panel { margin-bottom: 0; }
+.policy-panel.is-inactive { display: none; }
+.policy-panel > select { max-width: 24rem; }
+.option-control { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); }
+.option-control .mode-switch { background: var(--well); box-shadow: inset 0 0 0 1px var(--border); }
+[data-multihop-control]:has([name=multihopMode][value=""]:checked) .control-number { display: none; }
 .rtr-form { max-width: 54rem; }
 .rtr-form input[inputmode=numeric], .rtr-form input[type=number] { max-width: 12rem; }
 .rtr-form .rtr-timers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }

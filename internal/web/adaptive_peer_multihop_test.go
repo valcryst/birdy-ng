@@ -47,8 +47,9 @@ func TestAdaptivePeerMultihopSaveOfTheInheritedValueStagesNoOverride(t *testing.
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 	for _, want := range []string{
-		`id="multihop" name="multihop" class="mono" value="2" autocomplete="off" aria-describedby="multihop-origin">`,
-		`<div id="multihop-origin" class="hint">Inherited by template verizon</div>`,
+		`id="multihop" name="multihop" class="mono control-number" value="" `,
+		`name="multihopMode" value="" checked>`,
+		`Template verizon sets 2.`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the form should contain %q", want)
@@ -56,10 +57,10 @@ func TestAdaptivePeerMultihopSaveOfTheInheritedValueStagesNoOverride(t *testing.
 	}
 
 	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor": {"10.77.3.3"},
-		"multihop": {"2"},
+		"neighbor":     {"10.77.3.3"},
+		"multihopMode": {""}, "multihop": {"7"},
 	})
-	assertNothingSaved(t, env, rec, "an unchanged inherited multihop")
+	assertNothingSaved(t, env, rec, "a hop count left behind the Default choice")
 	assertPeerFileUnchanged(t, env, adaptivePeerConf)
 }
 
@@ -101,7 +102,7 @@ func TestAdaptivePeerMultihopShowsThePendingDraftValue(t *testing.T) {
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 	for _, want := range []string{
-		`id="multihop" name="multihop" class="mono" value="5" autocomplete="off">`,
+		`id="multihop" name="multihop" class="mono control-number" value="5" `,
 		"Staged in the pending draft",
 	} {
 		if !strings.Contains(page, want) {
@@ -129,7 +130,7 @@ func TestAdaptivePeerMultihopSaveOfTheHexValueStagesNoOverride(t *testing.T) {
 			adoptValidAdaptiveConfig(t, env)
 
 			page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-			if want := `id="multihop" name="multihop" class="mono" value="0x2" autocomplete="off">`; !strings.Contains(page, want) {
+			if want := `id="multihop" name="multihop" class="mono control-number" value="0x2" `; !strings.Contains(page, want) {
 				t.Errorf("the form should contain %q", want)
 			}
 
@@ -161,7 +162,7 @@ func TestAdaptivePeerMultihopStaysReadOnlyWhenUnsupported(t *testing.T) {
 			page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 			for _, want := range []string{
 				tc.hint,
-				`id="multihop" name="multihop" class="mono" value="" autocomplete="off" disabled>`,
+				`id="multihop" name="multihop" class="mono control-number" value="" autocomplete="off" placeholder="Hops" aria-label="Hop count" disabled>`,
 			} {
 				if !strings.Contains(page, want) {
 					t.Errorf("the form should contain %q", want)
@@ -291,7 +292,7 @@ func TestAdaptivePeerCreateRefusesAMultihopTheTemplateLocks(t *testing.T) {
 				t.Fatalf("create: code=%d, want the form again", rec.Code)
 			}
 			page := rec.Body.String()
-			for _, want := range []string{tc.want, `name="multihop" class="mono" value="` + strings.ReplaceAll(html.EscapeString(tc.typed), "+", "&#43;") + `"`} {
+			for _, want := range []string{tc.want, `name="multihop" class="mono control-number" value="` + strings.ReplaceAll(html.EscapeString(tc.typed), "+", "&#43;") + `"`} {
 				if !strings.Contains(page, want) {
 					t.Errorf("the refused create should contain %q", want)
 				}

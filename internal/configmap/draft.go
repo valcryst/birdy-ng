@@ -65,10 +65,7 @@ type PeerDraft struct {
 	SourceAddress *string
 	Password      *string
 	Multihop      *int64
-	Passive       *bool
-	BFD           *bool
-	RRClient      *bool
-	TTLSecurity   *bool
+	Description   *string `json:",omitempty"`
 
 	// The bool pointers distinguish explicit off from leaving a switch to the template or BIRD default.
 	Role             *string
@@ -78,6 +75,16 @@ type PeerDraft struct {
 	DeterministicMED *bool
 	HoldTime         *int64
 	KeepaliveTime    *int64
+	Passive          *bool
+	BFD              *bool
+	RRClient         *bool
+	TTLSecurity      *bool
+	RSClient         *bool `json:",omitempty"`
+
+	// ClearOptions names the options whose own statement an update removes, so the
+	// template's value, or BIRD's default, applies again. The names are the ones a
+	// refusal reports. A value the same draft states for an option wins.
+	ClearOptions []string `json:",omitempty"`
 
 	Channels []ChannelDraft
 }
@@ -161,6 +168,7 @@ type ChannelDraft struct {
 	RemoveReceiveLimit bool
 	RemoveExportLimit  bool
 	RemoveNextHopSelf  bool
+	RemoveKeepFiltered bool `json:",omitempty"`
 }
 
 type ChannelFilterRef struct {

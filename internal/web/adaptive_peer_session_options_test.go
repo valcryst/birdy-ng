@@ -33,14 +33,13 @@ func TestAdaptivePeerEditOverridesInheritedDeterministicMED(t *testing.T) {
 	const path = "/peers/AS702_SR3_V4/edit"
 
 	page := env.do(t, "GET", path, nil).Body.String()
-	const control = `<select id="deterministicMed" name="deterministicMed" class="mono">`
-	for _, want := range []string{control, `<option value="on" selected>on</option>`, "Comes from template verizon."} {
+	for _, want := range []string{`<input type="radio" name="deterministicMed" value="" checked>`, "Template verizon sets on."} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the edit form should contain %q", want)
 		}
 	}
 
-	form := url.Values{"neighbor": {"10.77.3.3"}, "deterministicMed": {"on"}}
+	form := url.Values{"neighbor": {"10.77.3.3"}, "deterministicMed": {""}}
 	assertNothingSaved(t, env, postAdaptiveForm(t, env, path, form), "an unchanged inherited deterministic MED")
 	form.Set("deterministicMed", "off")
 	form.Set("draftView", shownDraftView(t, env, path))
@@ -65,11 +64,10 @@ func TestAdaptivePeerEditShowsAndStagesSessionOptions(t *testing.T) {
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 	for _, want := range []string{
-		`<select id="role" name="role" class="mono">`,
-		`<option value="customer" selected>customer</option>`,
-		`Comes from template verizon.`,
-		`<input type="text" id="holdTime" name="holdTime" class="mono" inputmode="numeric" value="90"`,
-		`<option value="off" selected>off</option>`,
+		`<option value="" selected>Default</option>`,
+		`Template verizon sets customer.`,
+		`<input type="text" id="holdTime" name="holdTime" class="mono control-number" inputmode="numeric" value="" placeholder="90"`,
+		`<input type="radio" name="gracefulRestart" value="off" checked>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the edit form should contain %q", want)
@@ -77,8 +75,8 @@ func TestAdaptivePeerEditShowsAndStagesSessionOptions(t *testing.T) {
 	}
 
 	assertSeeOther(t, postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor": {"10.77.3.3"}, "role": {"customer"}, "requireRoles": {"on"},
-		"enforceFirstAS": {"off"}, "gracefulRestart": {"aware"}, "holdTime": {"90"},
+		"neighbor": {"10.77.3.3"}, "role": {""}, "requireRoles": {"on"},
+		"enforceFirstAS": {"off"}, "gracefulRestart": {"aware"}, "holdTime": {""},
 		"keepaliveTime": {"30"},
 	}), "stage the session options")
 	draft := storedDraft(t, env)
@@ -108,7 +106,7 @@ func TestAdaptivePeerEditShowsAndStagesSessionOptions(t *testing.T) {
 	if strings.Count(content, "local role customer;") != 1 || strings.Count(content, "hold time 90;") != 1 {
 		t.Errorf("the candidate must keep the template's role and hold time once, not copy them into the peer:\n%s", content)
 	}
-	wantAudit := "saved pending config draft revision 1: peer AS702_SR3_V4 require roles on enforce first as off graceful restart aware keepalive time 30"
+	wantAudit := "saved pending config draft revision 1: peer AS702_SR3_V4 require roles on enforce first as off keepalive time 30 graceful restart aware"
 	if event := newestEvent(t, env); event.Message != wantAudit {
 		t.Errorf("audit = %q, want %q", event.Message, wantAudit)
 	}

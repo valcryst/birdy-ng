@@ -118,6 +118,10 @@ func (o builderOption) problem(value string) string {
 		if ip, err := netip.ParseAddr(value); err != nil || ip.Zone() != "" {
 			return "Enter an IPv4 or IPv6 address."
 		}
+	case builderText:
+		if strings.ContainsAny(value, "\"\r\n") {
+			return "Quotes and line breaks are not allowed here."
+		}
 	}
 	return ""
 }

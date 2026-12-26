@@ -218,9 +218,8 @@ func TestAdaptivePeerChannelFilterSaveOfTheInheritedValueStagesNoOverride(t *tes
 	for _, want := range []string{
 		`<select id="ipv4_import" name="ipv4_import"`,
 		`<select id="ipv4_export" name="ipv4_export"`,
-		`<summary class="inherited-policy">Inherited by template verizon</summary>`,
-		`<option value="" selected>Use template verizon</option>`,
-		"Comes from template verizon",
+		`<option value="" selected>Default</option>`,
+		"Template verizon sets filter verizon_in.",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the form should contain %q", want)
@@ -474,14 +473,12 @@ func TestAdaptivePeerEditResolvesTemplateChainFields(t *testing.T) {
 
 	page := env.do(t, "GET", "/peers/EDGE_V4/edit", nil).Body.String()
 	for _, want := range []string{
-		`<input type="text" id="localAS" class="mono" value="OWNAS" disabled>`,
+		`data-inherited-local-as>OWNAS`,
 		`Comes from template chain_base.`,
-		`Comes from template chain_peer.`,
-		`<input type="checkbox" name="passive" value="1">`,
-		`<summary class="inherited-policy">Inherited by template chain_peer_v4</summary>`,
-		`<select id="ipv4_import" name="ipv4_import" class="mono" data-peer-channel="ipv4">`,
-		`<input type="checkbox" id="channel_ipv4" value="on" checked disabled>`,
-		`<input type="checkbox" id="channel_ipv6" name="channel_ipv6" value="on">`,
+		`<input type="radio" name="passive" value="" checked>`,
+		`<select id="ipv4_import" name="ipv4_import" class="mono" data-channel-filter data-peer-channel="ipv4">`,
+		`<input type="checkbox" id="channel_ipv4" value="on" checked disabled data-channel-toggle`,
+		`<input type="checkbox" id="channel_ipv6" name="channel_ipv6" value="on" data-channel-toggle`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the edit form should contain %q", want)
@@ -493,7 +490,7 @@ func TestAdaptivePeerEditResolvesTemplateChainFields(t *testing.T) {
 
 	rec := postAdaptiveForm(t, env, "/peers/EDGE_V4/edit", url.Values{
 		"neighbor":    {"10.77.8.4"},
-		"passive":     {"1"},
+		"passive":     {"on"},
 		"ipv4_import": {"none"},
 	})
 	assertSeeOther(t, rec, "save through a template chain")
@@ -508,7 +505,7 @@ func TestAdaptivePeerEditResolvesTemplateChainFields(t *testing.T) {
 	}
 	assertPeerFileUnchanged(t, env, adaptivePeerConfNestedTemplateChain)
 	assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf",
-		"protocol bgp EDGE_V4 from chain_peer_v4 {\n  neighbor 10.77.8.4 as 701;\n  passive;\n  ipv4 {\n    import none;\n  };\n}")
+		"protocol bgp EDGE_V4 from chain_peer_v4 {\n  neighbor 10.77.8.4 as 701;\n  passive on;\n  ipv4 {\n    import none;\n  };\n}")
 }
 
 func TestAdaptivePeerChannelFilterEditsTheIPv6ChannelAndLeavesIPv4Alone(t *testing.T) {
@@ -554,11 +551,11 @@ func TestAdaptivePeerChannelFilterGreysOutTheOptionsOfADisabledChannel(t *testin
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 	for _, want := range []string{
-		`<select id="ipv4_import" name="ipv4_import" class="mono" data-peer-channel="ipv4">`,
-		`<select id="ipv4_export" name="ipv4_export" class="mono" data-peer-channel="ipv4">`,
-		`<select id="ipv6_import" name="ipv6_import" class="mono" data-peer-channel="ipv6" disabled>`,
-		`<select id="ipv6_export" name="ipv6_export" class="mono" data-peer-channel="ipv6" disabled>`,
-		"The ipv6 channel is disabled",
+		`<select id="ipv4_import" name="ipv4_import" class="mono" data-channel-filter data-peer-channel="ipv4">`,
+		`<select id="ipv4_export" name="ipv4_export" class="mono" data-channel-filter data-peer-channel="ipv4">`,
+		`<select id="ipv6_import" name="ipv6_import" class="mono" data-channel-filter data-peer-channel="ipv6" disabled>`,
+		`<select id="ipv6_export" name="ipv6_export" class="mono" data-channel-filter data-peer-channel="ipv6" disabled>`,
+		"This peer does not use ipv6.",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the form should contain %q", want)
@@ -591,8 +588,8 @@ func TestAdaptivePeerChannelFilterGreysOutAChannelTheDraftDisables(t *testing.T)
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V6/edit", nil).Body.String()
 	for _, want := range []string{
-		`<select id="ipv4_import" name="ipv4_import" class="mono" data-peer-channel="ipv4">`,
-		`<select id="ipv6_import" name="ipv6_import" class="mono" data-peer-channel="ipv6" disabled>`,
+		`<select id="ipv4_import" name="ipv4_import" class="mono" data-channel-filter data-peer-channel="ipv4">`,
+		`<select id="ipv6_import" name="ipv6_import" class="mono" data-channel-filter data-peer-channel="ipv6" disabled>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the form should contain %q", want)
@@ -639,8 +636,8 @@ func TestAdaptivePeerChannelFilterIgnoresAStaleDraft(t *testing.T) {
 	}
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-	block := regexp.MustCompile(`(?s)<label for="ipv4_export">.*?<select id="ipv4_export"`).FindString(page)
-	if !strings.Contains(block, `<summary class="inherited-policy">Inherited by template verizon</summary>`) {
+	block := regexp.MustCompile(`(?s)<select id="ipv4_export".*?</select>`).FindString(page)
+	if !strings.Contains(block, `<option value="" selected>Default</option>`) {
 		t.Errorf("the form should show the files' export as inherited, got %q", block)
 	}
 	if strings.Contains(page, `<option value="filter verizon_out" selected>`) {

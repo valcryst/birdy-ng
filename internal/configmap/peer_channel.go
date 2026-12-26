@@ -128,7 +128,8 @@ func (p *peerUpdate) inheritsChannel(family string) bool {
 func (d ChannelDraft) conflictsWithRemoval() bool {
 	if (d.RemoveImport && (d.Import != nil || d.ImportChain != nil)) ||
 		(d.RemoveExport && (d.Export != nil || d.ExportChain != nil)) ||
-		(d.RemoveNextHopSelf && d.NextHopSelf != nil) {
+		(d.RemoveNextHopSelf && d.NextHopSelf != nil) ||
+		(d.RemoveKeepFiltered && d.SetImportKeepFiltered != nil) {
 		return true
 	}
 	if (d.Import != nil && d.ImportChain != nil) || (d.Export != nil && d.ExportChain != nil) {
@@ -157,7 +158,10 @@ func (c *channelEdit) removeOptions(draft ChannelDraft) bool {
 			return false
 		}
 	}
-	return !draft.RemoveNextHopSelf || c.removeNextHopSelf()
+	if draft.RemoveNextHopSelf && !c.removeNextHopSelf() {
+		return false
+	}
+	return !draft.RemoveKeepFiltered || c.removeKeepFiltered()
 }
 
 // Only a head that is the family word alone counts: "ipv4 multicast" and the other
@@ -465,8 +469,7 @@ func (c *channelEdit) removeFilter(direction string) bool {
 	field := c.family + " " + direction
 	nodes := c.policyStatements(direction)
 	if len(nodes) == 0 {
-		c.peer.builder.block(c.peer.object, field, reasonRemoveNothing, birdcfg.Span{})
-		return false
+		return true
 	}
 	if !c.ebgpPolicyRemains(direction) {
 		return false

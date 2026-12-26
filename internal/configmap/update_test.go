@@ -115,19 +115,6 @@ func peerRefusalCases() []refusalCase {
 			reason: "birdy's peer model takes a neighbor address and an AS, not further neighbor sub-options",
 		},
 		{
-			name: "switch the template sets",
-			files: map[string]string{"bird.conf": `template bgp T {
-  passive;
-}
-
-protocol bgp P from T {
-  neighbor 10.0.0.2 as 65000;
-}
-`},
-			draft:  configmap.Draft{Peers: []configmap.PeerDraft{{Name: "P", Kind: configmap.ChangeUpdate, Passive: pointer(false)}}},
-			reason: "the template this peer declares from sets the same option",
-		},
-		{
 			name: "password beside local TCP-AO keys",
 			files: map[string]string{"bird.conf": `protocol bgp P {
   neighbor 10.0.0.2 as 65000;

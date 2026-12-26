@@ -253,8 +253,7 @@ func (c *channelEdit) limitStatements(direction string) []*birdcfg.Node {
 func (c *channelEdit) removeLimit(direction string) bool {
 	nodes := c.limitStatements(direction)
 	if len(nodes) == 0 {
-		c.peer.builder.block(c.peer.object, c.family+" "+direction+" limit", reasonRemoveNothing, birdcfg.Span{})
-		return false
+		return true
 	}
 	return c.removeStatement(nodes[0], c.family+" "+direction+" limit")
 }

@@ -31,14 +31,12 @@ type adaptiveChannelLimitField struct {
 	Action      string
 	Actions     []builderChoiceView
 	Origin      string
-	Where       string
 	Editable    bool
 	ChannelOff  bool
 
-	// Removable and Removed work as on adaptiveChannelFilterField.
-	Removable   bool
-	RemoveInput string
-	Removed     bool
+	// Base and Removed work as on adaptiveChannelFilterField.
+	Base    string
+	Removed bool
 }
 
 // A limit stays read-only when a rewrite could change a number or an action the page
@@ -57,12 +55,10 @@ func adaptiveChannelLimitFields(peer configmap.BGPSession, staged []configmap.Ch
 				Input:       adaptiveLimitInputName(channel.Family, direction),
 				ActionInput: adaptiveLimitActionInputName(channel.Family, direction),
 				ChannelOff:  !adaptiveChannelPresent(peer.Channels, channel.Family, stagedChannel),
-				RemoveInput: adaptiveLimitInputName(channel.Family, direction) + "_remove",
 				Removed:     stagedChannel.LimitRemoved(direction),
 			}
 			adaptiveChannelLimitValue(&field, peer, channel, stagedChannel.LimitDraft(direction))
 			field.Editable = field.Editable && canSave
-			field.Removable = field.Editable && channel.LimitFor(direction).Value.Origin == configmap.OriginLocal
 			fields = append(fields, field)
 		}
 	}
@@ -80,21 +76,14 @@ func adaptiveChannelLimitValue(field *adaptiveChannelLimitField, peer configmap.
 	field.Editable = true
 	switch {
 	case field.Removed:
-		field.Value = limit.Value.Value
-		field.Origin = "The pending draft removes the " + field.Direction + " limit statement of this channel; the template's limit or BIRD's default, no limit, then applies."
+		field.Origin = adaptiveStagedNote
 	case !staged.Empty():
 		field.Value, field.Action = stagedLimitText(staged)
-		field.Origin = "Staged in the pending draft; the same value or an empty field keeps it."
+		field.Origin = adaptiveStagedNote
 	case limit.Value.Origin == configmap.OriginLocal:
 		field.Value = limit.Value.Value
-		field.Origin = adaptiveLimitHitText(limit)
-		field.Where = limit.Value.Span.String()
 	case limit.Value.Origin == configmap.OriginInherited:
-		field.Value = limit.Value.Value
-		field.Origin = "Comes from template " + limit.Value.InheritedFrom + ". " + adaptiveLimitHitText(limit)
-		field.Where = limit.Value.Span.String()
-	default:
-		field.Origin = "The channel states no " + field.Direction + " limit; a number typed here adds one, and off states that the template's limit does not apply."
+		field.Base = limit.Value.Value
 	}
 }
 
@@ -120,19 +109,17 @@ func adaptiveLimitAction(limit configmap.ChannelLimit) string {
 	return limit.Action.Value
 }
 
-func adaptiveLimitHitText(limit configmap.ChannelLimit) string {
-	return "Hitting it applies " + adaptiveLimitAction(limit) + "."
-}
-
 // shownValue and shownAction are what the controls displayed, so a resubmitted form
 // yields no draft; an action changed on its own keeps the number it belongs to.
 func adaptiveLimitDraft(shownValue, shownAction, typedValue, typedAction string) (configmap.ChannelLimitDraft, string) {
 	typedValue, typedAction = strings.TrimSpace(typedValue), strings.TrimSpace(typedAction)
 	draft := configmap.ChannelLimitDraft{}
-	switch {
-	case typedValue == limitOff:
-		draft.Off = true
-	case typedValue != "" && typedValue != shownValue:
+	// The action control is hidden without a number, so what it still holds is no intent.
+	if typedValue == "" || typedValue == limitOff {
+		draft.Off = typedValue == limitOff && shownValue != limitOff
+		return draft, ""
+	}
+	if typedValue != shownValue {
 		value, problem := adaptiveLimitNumber(typedValue)
 		if problem != "" {
 			return configmap.ChannelLimitDraft{}, problem
@@ -149,13 +136,10 @@ func adaptiveLimitDraft(shownValue, shownAction, typedValue, typedAction string)
 		}
 		draft.Action = &typedAction
 	}
-	switch {
-	case draft.Off && draft.Action != nil:
-		return configmap.ChannelLimitDraft{}, "A limit that is off takes no action."
-	case draft.Action != nil && draft.Value == nil && !draft.Off:
+	if draft.Action != nil && draft.Value == nil {
 		value, problem := adaptiveLimitNumber(shownValue)
 		if problem != "" {
-			return configmap.ChannelLimitDraft{}, "Enter the limit this action belongs to, or clear the action."
+			return configmap.ChannelLimitDraft{}, problem
 		}
 		draft.Value = &value
 	}
@@ -189,10 +173,7 @@ func adaptiveChannelLimitChanges(r *http.Request, v *adaptivePeerFormView, chang
 			continue
 		}
 		limit, problem := adaptiveLimitDraft(field.Value, field.Action, r.FormValue(field.Input), r.PostFormValue(field.ActionInput))
-		remove := field.Removable && r.FormValue(field.RemoveInput) != ""
-		if remove && !limit.Empty() {
-			problem = removeOverrideConflict
-		}
+		remove := clearsOption(r, field.Input, field.Value)
 		if problem != "" {
 			v.Errs[field.Input] = problem
 			valid = false

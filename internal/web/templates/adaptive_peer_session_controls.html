@@ -1,20 +1,96 @@
-{{define "peer-session-controls"}}
-<div class="hint peer-session-hint">{{.SessionHint}}</div>
-{{template "bgp-session-option-rows" .SessionControls}}
+{{define "peer-option-text"}}
+<div class="option-text">
+	{{if .Segmented}}<span class="option-label" id="{{.Input}}-label">{{.Label}}</span>{{else}}<label for="{{.Input}}">{{.Label}}</label>{{end}}
+	{{with .Hint}}<div class="hint" id="{{$.Input}}-hint">{{.}}</div>{{end}}
+	<div class="hint option-note" data-option-note{{if .NoteFixed}} data-note-fixed{{end}}{{if not .Note}} hidden{{end}}>{{.Note}}</div>
+</div>
 {{end}}
 
-{{define "bgp-session-option-rows"}}
-<div class="field-row peer-session-row">
-	{{with .role}}{{template "builder-control" .}}{{end}}
-	{{with .requireRoles}}{{template "builder-control" .}}{{end}}
+{{define "peer-option-row"}}
+<div class="field option-row" data-option-row="{{.Input}}" data-base="{{.Base}}"{{with .Applies}} data-applies="{{.}}"{{end}}{{with .Needs}} data-needs="{{.}}"{{end}}>
+	{{template "peer-option-text" .}}
+	<div class="option-control">
+		{{if .Segmented}}
+		<div class="mode-switch" role="radiogroup" aria-labelledby="{{.Input}}-label" aria-describedby="{{.Input}}-hint">
+			<label><input type="radio" name="{{.Input}}" value=""{{if not .Value}} checked{{end}}{{with .Channel}} data-peer-channel="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}> Default</label>
+			{{range .Choices}}<label><input type="radio" name="{{$.Input}}" value="{{.Value}}"{{if eq .Value $.Value}} checked{{end}}{{with $.Channel}} data-peer-channel="{{.}}"{{end}}{{if $.Disabled}} disabled{{end}}> {{.Label}}</label>{{end}}
+		</div>
+		{{else if .Choices}}
+		<select id="{{.Input}}" name="{{.Input}}" class="control-choice" aria-describedby="{{.Input}}-hint"{{if .Disabled}} disabled{{end}}>
+			<option value=""{{if not .Value}} selected{{end}}>Default</option>
+			{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
+		</select>
+		{{else}}
+		<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono {{.Width}}"{{if eq .Width "control-number"}} inputmode="numeric"{{end}} value="{{.Value}}" placeholder="{{.Placeholder}}" autocomplete="off" aria-describedby="{{.Input}}-hint"{{if .Disabled}} disabled{{end}}>
+		{{end}}
+	</div>
+	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
 </div>
-<div class="field-row peer-session-options">
-	{{with .enforceFirstAS}}{{template "builder-control" .}}{{end}}
-	{{with .deterministicMed}}{{template "builder-control" .}}{{end}}
-	{{with .gracefulRestart}}{{template "builder-control" .}}{{end}}
+{{end}}
+
+{{define "peer-multihop-row"}}
+{{$on := or .Value .Err}}
+<div class="field option-row" data-option-row="multihop" data-base="{{.Base}}">
+	<div class="option-text">
+		<span class="option-label" id="multihop-label">{{.Label}}</span>
+		<div class="hint" id="multihop-hint">{{.Hint}}</div>
+		<div class="hint option-note" data-option-note{{if .NoteFixed}} data-note-fixed{{end}}{{if not .Note}} hidden{{end}}>{{.Note}}</div>
+	</div>
+	<div class="option-control" data-multihop-control>
+		<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono control-number" value="{{.Value}}" autocomplete="off" placeholder="Hops" aria-label="Hop count"{{if .Disabled}} disabled{{end}}>
+		<div class="mode-switch" role="radiogroup" aria-labelledby="multihop-label" aria-describedby="multihop-hint">
+			<label><input type="radio" name="multihopMode" value=""{{if not $on}} checked{{end}}{{if .Disabled}} disabled{{end}}> Default</label>
+			<label><input type="radio" name="multihopMode" value="on"{{if $on}} checked{{end}}{{if .Disabled}} disabled{{end}}> On</label>
+		</div>
+	</div>
+	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
 </div>
-<div class="field-row peer-session-row">
-	{{with .holdTime}}{{template "builder-control" .}}{{end}}
-	{{with .keepaliveTime}}{{template "builder-control" .}}{{end}}
+{{end}}
+
+{{define "peer-description"}}
+{{range .OptionRows "general"}}
+<div class="field" data-option-row="{{.Input}}" data-base="{{.Base}}">
+	<label for="{{.Input}}">{{.Label}}</label>
+	<input type="text" id="{{.Input}}" name="{{.Input}}" class="control-text" value="{{.Value}}" autocomplete="off"{{if .Disabled}} disabled{{end}}>
+	<div class="hint option-note" data-option-note{{if .NoteFixed}} data-note-fixed{{end}}{{if not .Note}} hidden{{end}}>{{.Note}}</div>
+	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
 </div>
+{{end}}
+{{end}}
+
+{{define "peer-session-sections"}}
+<section class="card" data-section="connection">
+	<div class="card-header"><span class="card-title">Reachability</span></div>
+	<div class="card-body option-list">
+		{{template "peer-multihop-row" .MultihopRow}}
+		{{range .OptionRows "reachability"}}{{template "peer-option-row" .}}{{end}}
+	</div>
+</section>
+<section class="card" data-section="connection">
+	<div class="card-header"><span class="card-title">Security</span></div>
+	<div class="card-body option-list">
+		{{range .OptionRows "security"}}{{template "peer-option-row" .}}{{end}}
+		{{with .PasswordRow}}
+		<div class="field option-row">
+			<div class="option-text">
+				<label for="password">Password</label>
+				<div class="hint" id="password-hint">{{.Hint}}</div>
+			</div>
+			<div class="option-control"><input type="password" id="password" name="password" class="control-secret" value="" autocomplete="new-password" aria-describedby="password-hint"{{if .Disabled}} disabled{{end}}></div>
+		</div>
+		{{end}}
+	</div>
+</section>
+<section class="card" data-section="connection">
+	<div class="card-header"><span class="card-title">Timers</span></div>
+	<div class="card-body option-list">{{range .OptionRows "timers"}}{{template "peer-option-row" .}}{{end}}</div>
+</section>
+<section class="card" data-section="routing">
+	<div class="card-header"><span class="card-title">Relationship</span></div>
+	<div class="card-body option-list">{{range .OptionRows "relationship"}}{{template "peer-option-row" .}}{{end}}</div>
+</section>
+<section class="card" data-section="routing">
+	<div class="card-header"><span class="card-title">Route handling</span></div>
+	<div class="card-body option-list">{{range .OptionRows "handling"}}{{template "peer-option-row" .}}{{end}}</div>
+</section>
 {{end}}

@@ -1,37 +1,82 @@
-{{define "peer-channel-options"}}
-<div class="field-row">
-	{{template "peer-channel-choice" .KeepFiltered}}
-	{{template "peer-channel-choice" .NextHopSelf}}
+{{define "peer-channel-panel"}}
+<div class="channel-panel" data-section="channel-{{.Family}}" data-channel-panel="{{.Family}}" data-channel-card="{{.Family}}"{{if .Toggle.Inherited}} data-inherited{{end}}>
+	<section class="card" data-fold-card>
+		<div class="card-header">
+			<button type="button" class="card-fold" aria-expanded="true" data-fold-toggle><span class="card-title">{{.Family}} channel</span><span class="fold-summary" data-fold-summary></span></button>
+			{{with .Toggle}}
+			<div class="card-header-actions">
+				<span class="hint channel-inherited-note">From the template</span>
+				<label class="check"><input type="checkbox"{{with .ID}} id="{{.}}"{{end}}{{with .Name}} name="{{.}}"{{end}} value="{{.Value}}"{{if .Checked}} checked{{end}}{{if .Disabled}} disabled{{end}} data-channel-toggle{{with .FollowName}} data-follow-name="{{.}}"{{if $.Toggle.Own}} data-own{{end}}{{end}}> Enabled</label>
+				{{if .Companion}}<input type="hidden" name="{{.Name}}" value="off">{{end}}
+			</div>
+			{{end}}
+		</div>
+		<div class="card-body channel-off-note"><p class="hint">{{.OffNote}}</p></div>
+		<div class="card-body option-list" data-channel-settings>
+			{{range .Options}}{{template "peer-option-row" .}}{{end}}
+			{{with .ImportTable}}
+			<div class="field option-row">
+				<div class="option-text">
+					<span class="option-label">Import table</span>
+					<div class="hint">Keeps every received route in a table of its own. Change it in the BIRD block.</div>
+					{{with .Origin}}<div class="hint option-note">{{.}}</div>{{end}}
+				</div>
+				<div class="option-control"><span class="read-value" data-import-table>{{.Value}}</span></div>
+			</div>
+			{{end}}
+		</div>
+	</section>
+	<section class="card" data-channel-settings data-fold-card>
+		<div class="card-header"><button type="button" class="card-fold" aria-expanded="true" data-fold-toggle><span class="card-title">Route limits</span><span class="fold-summary" data-fold-summary></span></button></div>
+		<div class="card-body option-list">{{range .Limits}}{{template "peer-limit-row" .}}{{end}}</div>
+	</section>
+	<section class="card" data-channel-settings data-policy-card>
+		<div class="card-header"><span class="card-title">Policy</span></div>
+		<div class="card-body">
+			<div class="policy-tiles" role="tablist" aria-label="Policy direction">
+				{{range .Policies}}
+				<button type="button" class="policy-tile" role="tab" id="{{.Input}}-tab" data-policy-tab="{{.Input}}" aria-controls="{{.Input}}-panel">
+					<span class="policy-tile-name">{{.Label}}</span>
+					<span class="policy-tile-summary mono" data-policy-summary>{{or .Value .Base "Not set"}}</span>
+				</button>
+				{{end}}
+			</div>
+			{{range .Policies}}{{template "peer-policy-panel" .}}{{end}}
+		</div>
+	</section>
 </div>
-{{range .Limits}}{{template "peer-channel-limit" .}}{{end}}
 {{end}}
 
-{{define "peer-channel-choice"}}
-<div class="field">
-	<label for="{{.Input}}">{{.Label}}</label>
-	{{$option := .}}
-	<select id="{{.Input}}" name="{{.Input}}" class="mono" data-channel-option{{if .Disabled}} disabled{{end}}>
-		<option value=""{{if not .Value}} selected{{end}}>{{.EmptyLabel}}</option>
-		{{range .Choices}}<option value="{{.}}"{{if eq . $option.Value}} selected{{end}}>{{.}}</option>{{end}}
-	</select>
-	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
-</div>
-{{end}}
-
-{{define "peer-channel-limit"}}
-<div class="field-row">
-	<div class="field">
-		<label for="{{.Input}}">{{.Label}}</label>
-		<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off" placeholder="routes, or off" data-channel-limit{{if .Disabled}} disabled{{end}}>
-		{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
-	</div>
-	<div class="field">
-		<label for="{{.ActionInput}}">When exceeded</label>
-		{{$limit := .}}
-		<select id="{{.ActionInput}}" name="{{.ActionInput}}" data-channel-action{{if .Disabled}} disabled{{end}}>
-			<option value=""{{if not .Action}} selected{{end}}>Not set</option>
-			{{range .Actions}}<option value="{{.Value}}"{{if eq .Value $limit.Action}} selected{{end}}>{{.Label}}</option>{{end}}
+{{define "peer-limit-row"}}
+<div class="field option-row limit-option" data-option-row="{{.Input}}" data-base="{{.Base}}">
+	{{template "peer-option-text" .}}
+	<div class="option-control">
+		<select id="{{.ActionInput}}" name="{{.ActionInput}}" class="control-choice" aria-label="When the {{.Label}} limit is exceeded"{{with .Channel}} data-peer-channel="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}>
+			{{if not .Action}}<option value="" selected>{{.ActionEmpty}}</option>{{end}}
+			{{range .Actions}}<option value="{{.Value}}"{{if eq .Value $.Action}} selected{{end}}>{{.Label}}</option>{{end}}
 		</select>
+		<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono control-number" value="{{.Value}}" placeholder="{{.Placeholder}}" data-empty="{{.Empty}}" autocomplete="off" aria-describedby="{{.Input}}-hint"{{with .Channel}} data-peer-channel="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}>
 	</div>
+	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
+	{{with .ActionErr}}<div class="field-error">{{.}}</div>{{end}}
+</div>
+{{end}}
+
+{{define "peer-policy-panel"}}
+<div class="field policy-panel" id="{{.Input}}-panel" role="tabpanel" aria-labelledby="{{.Input}}-tab" data-policy-panel="{{.Input}}" data-option-row="{{.Input}}" data-base="{{.Base}}">
+	<label for="{{.Input}}">{{.Label}} policy</label>
+	{{if .ReadOnly}}
+	<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" disabled>
+	{{else}}
+	<select id="{{.Input}}" name="{{.Input}}" class="mono" data-channel-filter{{with .Channel}} data-peer-channel="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}>
+		<option value=""{{if not .Value}} selected{{end}}>Default</option>
+		{{if .Custom}}<option value="{{.Value}}" selected>{{.Value}}</option>{{end}}
+		{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
+	</select>
+	{{end}}
+	<div class="hint option-note" data-option-note{{if .NoteFixed}} data-note-fixed{{end}}{{if not .Note}} hidden{{end}}>{{.Note}}</div>
+	{{template "peer-chain" .Chain}}
+	{{with .ChainErr}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
+	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
 </div>
 {{end}}

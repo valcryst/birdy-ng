@@ -3,6 +3,7 @@ package configmap
 import (
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
@@ -79,11 +80,6 @@ func (u *draftBuilder) newPeerStatements(draft PeerDraft) ([]string, bool) {
 		}
 		statements = append(statements, text)
 	}
-	for _, option := range peerSwitchOptions(draft) {
-		if option.value != nil && *option.value {
-			statements = append(statements, statementFromWords(option.kind.Key()...)+";")
-		}
-	}
 	return statements, true
 }
 
@@ -109,13 +105,22 @@ func (u *draftBuilder) newPeerSessionStatements(draft PeerDraft) ([]string, bool
 func peerSessionOptions(draft PeerDraft) []valueOption {
 	return []valueOption{
 		{field: "role", key: []string{"local", "role"}, kind: valueWord, value: draft.Role, allowed: peerSessionRoles},
-		{field: "require roles", key: []string{"require", "roles"}, kind: valueWord, value: sessionSwitchText(draft.RequireRoles), allowed: peerSessionOnOff, bare: "on"},
-		{field: "enforce first as", key: []string{"enforce", "first", "as"}, kind: valueWord, value: sessionSwitchText(draft.EnforceFirstAS), allowed: peerSessionOnOff, bare: "on"},
+		sessionSwitchOption("require roles", draft.RequireRoles),
+		sessionSwitchOption("enforce first as", draft.EnforceFirstAS),
 		{field: "graceful restart", key: []string{"graceful", "restart"}, kind: valueWord, value: draft.GracefulRestart, allowed: peerSessionGracefulRestart, bare: "on"},
-		{field: "deterministic med", key: []string{"deterministic", "med"}, kind: valueWord, value: sessionSwitchText(draft.DeterministicMED), allowed: peerSessionOnOff, bare: "on"},
+		sessionSwitchOption("deterministic med", draft.DeterministicMED),
 		{field: "hold time", key: []string{"hold", "time"}, kind: valueNumber, value: numberText(draft.HoldTime)},
 		{field: "keepalive time", key: []string{"keepalive", "time"}, kind: valueNumber, value: numberText(draft.KeepaliveTime)},
+		sessionSwitchOption("passive", draft.Passive),
+		sessionSwitchOption("bfd", draft.BFD),
+		sessionSwitchOption("ttl security", draft.TTLSecurity),
+		sessionSwitchOption("rr client", draft.RRClient),
+		sessionSwitchOption("rs client", draft.RSClient),
 	}
+}
+
+func sessionSwitchOption(statement string, value *bool) valueOption {
+	return valueOption{field: statement, key: strings.Fields(statement), kind: valueWord, value: sessionSwitchText(value), allowed: peerSessionOnOff, bare: "on"}
 }
 
 // peerSessionRoles are the BGP roles RFC 9234 defines, peerSessionGracefulRestart the
@@ -130,8 +135,7 @@ var (
 // peerSessionStated reports a draft that carries a session option, so a delete or a raw
 // body that also states one is refused instead of dropping it.
 func peerSessionStated(draft PeerDraft) bool {
-	return draft.Role != nil || draft.RequireRoles != nil || draft.EnforceFirstAS != nil ||
-		draft.GracefulRestart != nil || draft.DeterministicMED != nil || draft.HoldTime != nil || draft.KeepaliveTime != nil
+	return slices.ContainsFunc(peerSessionOptions(draft), func(option valueOption) bool { return option.value != nil })
 }
 
 // sessionSwitchText spells a switch as the valued form, so the one a block turns off

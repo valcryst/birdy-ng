@@ -55,7 +55,7 @@ const (
 	reasonTimeForm          = "birdy rewrites a hold or keepalive time as a single number of seconds"
 	reasonChannelTable      = "birdy does not model a per-channel table"
 	reasonLimitForm         = "birdy rewrites a limit only as a number or off, with one of BIRD's four actions; another form stays as written"
-	reasonBFDBlock          = "birdy models BFD timers as peer fields, not as a bfd block"
+	reasonBFDBlock          = "this statement turns BFD on with more than a plain switch, so it stays as written"
 	reasonRPKIReload        = "birdy does not model the rpki reload option"
 	reasonNextHopForm       = "birdy rewrites only next hop self, with on, off, ibgp or ebgp; another next hop option stays as written"
 	reasonStaticRouteShape  = "birdy's static route model needs a prefix and an action"

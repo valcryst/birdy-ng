@@ -1,0 +1,112 @@
+// The session options of a peer. BIRD refuses some of them depending on whether the
+// session is internal, so an option that cannot apply is hidden until it can. An option
+// that already carries a value stays visible: hiding it would hide the reason BIRD
+// refuses the block. The server checks the same rules on save.
+(function () {
+	const form = document.querySelector("form[data-peer-raw-body]");
+	const data = document.getElementById("peer-session-context");
+	if (!form || !data) return;
+	const context = JSON.parse(data.textContent);
+	const rows = [...form.querySelectorAll("[data-option-row]")];
+
+	const field = (name) => form.elements.namedItem(name);
+	const text = (name) => (field(name)?.value || "").trim();
+	const template = () => context.templates[text("template")];
+
+	function asNumber(value) {
+		return /^\d+$/.test(value) ? Number(value) : context.asn?.[value];
+	}
+
+	function sessionKind() {
+		const local = text("localAS") || form.dataset.localAs || template()?.localAS || "";
+		const remote = text("remoteAS") || form.dataset.remoteAs || "";
+		if (!local || !remote) return "";
+		if (local === remote) return "ibgp";
+		const left = asNumber(local);
+		const right = asNumber(remote);
+		if (left === undefined || right === undefined) return "";
+		return left === right ? "ibgp" : "ebgp";
+	}
+
+	// The AS on the page has to be the one of the selected template, not of the saved one.
+	function followLocalAS() {
+		const { localAS = "", localASFrom = "" } = template() || {};
+		const number = context.asn?.[localAS];
+		const label = number === undefined ? localAS : `${localAS} (${number})`;
+		const shown = form.querySelector("[data-inherited-local-as]");
+		if (shown) {
+			shown.textContent = label || "Not set";
+			form.querySelector("[data-local-as-note]").textContent = label
+				? `Comes from template ${localASFrom}.`
+				: "Neither the block nor its template states a local AS.";
+		}
+		const input = field("localAS");
+		if (input) input.placeholder = label;
+	}
+
+	// A channel the template brings cannot be turned off here; without it the peer decides.
+	function followChannels() {
+		const channels = template()?.channels || [];
+		form.querySelectorAll("[data-follow-name]").forEach((toggle) => {
+			const panel = toggle.closest("[data-channel-panel]");
+			const inherited = channels.includes(panel.dataset.channelPanel);
+			if (inherited === panel.hasAttribute("data-inherited")) return;
+			panel.toggleAttribute("data-inherited", inherited);
+			toggle.disabled = inherited;
+			toggle.checked = inherited || toggle.hasAttribute("data-own");
+			if (inherited) {
+				toggle.removeAttribute("name");
+				panel.querySelector(`input[type=hidden][name="${toggle.dataset.followName}"]`)?.remove();
+				return;
+			}
+			toggle.name = toggle.dataset.followName;
+			const off = document.createElement("input");
+			off.type = "hidden";
+			off.name = toggle.name;
+			off.value = "off";
+			toggle.closest("label").after(off);
+		});
+	}
+
+	const stated = (row) => text(row.dataset.optionRow) || row.dataset.base;
+
+	function sync() {
+		const kind = sessionKind();
+		for (const row of rows) {
+			const { applies, needs } = row.dataset;
+			const other = applies && kind && applies !== kind;
+			const missing = needs && !stated(rows.find((candidate) => candidate.dataset.optionRow === needs));
+			const hide = !!(other || missing) && !stated(row) && !row.querySelector(".field-error");
+			if (row.hidden !== hide) row.hidden = hide;
+		}
+	}
+
+	function followTemplate() {
+		const values = template()?.values || {};
+		for (const row of rows) {
+			const note = row.querySelector("[data-option-note]");
+			if (!note) continue;
+			if (note.hasAttribute("data-note-fixed")) continue;
+			const value = values[row.dataset.optionRow] || "";
+			row.dataset.base = value;
+			note.hidden = !value;
+			const action = values[`${row.dataset.optionRow}_action`];
+			note.textContent = value ? `Template ${text("template")} sets ${value}${action ? `, action ${action}` : ""}.` : "";
+			const number = row.querySelector(".control-number:not([name=multihop])");
+			if (number) number.placeholder = value || number.dataset.empty || "Default";
+		}
+	}
+
+	form.addEventListener("change", (event) => {
+		if (event.target.name === "template") {
+			followTemplate();
+			followLocalAS();
+			followChannels();
+		}
+		if (event.target.name === "multihopMode" && event.target.value === "on") field("multihop").focus();
+		sync();
+	});
+	form.addEventListener("input", sync);
+	if (field("template") && field("localAS")) followLocalAS();
+	sync();
+})();

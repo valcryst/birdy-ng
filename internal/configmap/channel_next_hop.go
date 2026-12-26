@@ -93,8 +93,7 @@ func (c *channelEdit) nextHopSelfStatement() *birdcfg.Node {
 func (c *channelEdit) removeNextHopSelf() bool {
 	node := c.nextHopSelfStatement()
 	if node == nil {
-		c.peer.builder.block(c.peer.object, c.family+" "+nextHopSelfField, reasonRemoveNothing, birdcfg.Span{})
-		return false
+		return true
 	}
 	return c.removeStatement(node, c.family+" "+nextHopSelfField)
 }

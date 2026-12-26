@@ -33,9 +33,7 @@ func TestAdaptivePeerEditRewritesAndRemovesNextHopSelf(t *testing.T) {
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 	for _, want := range []string{
-		`<select id="ipv4_next_hop_self" name="ipv4_next_hop_self" class="mono" data-peer-channel="ipv4">`,
-		`<option value="on" selected>On</option>`,
-		`<input type="checkbox" name="ipv4_next_hop_self_remove" value="1" data-peer-channel="ipv4">`,
+		`<input type="radio" name="ipv4_next_hop_self" value="on" checked data-peer-channel="ipv4">`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the form should contain %q", want)
@@ -54,7 +52,7 @@ func TestAdaptivePeerEditRewritesAndRemovesNextHopSelf(t *testing.T) {
 	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfNextHopSelf)
 	adoptValidAdaptiveConfig(t, env)
 	assertSeeOther(t, postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor": {"10.77.3.3"}, "ipv4_next_hop_self": {"on"}, "ipv4_next_hop_self_remove": {"1"},
+		"neighbor": {"10.77.3.3"}, "ipv4_next_hop_self": {""},
 	}), "remove next hop self")
 	content = writtenCandidateContent(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf")
 	if strings.Contains(content, "next hop self") {

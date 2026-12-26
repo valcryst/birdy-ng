@@ -556,7 +556,7 @@ func (p *peerChainPage) chainField(field *adaptiveChannelFilterField, filter con
 		}
 		if !ok && field.Editable {
 			field.Origin = peerChainReadOnly
-			field.Editable, field.Removable = false, false
+			field.Editable = false
 		}
 	}
 	hidden := field.Value != directionModeChain

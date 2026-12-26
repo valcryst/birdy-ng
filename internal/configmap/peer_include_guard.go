@@ -84,12 +84,3 @@ func statesValueOption(option valueOption) func(*birdcfg.Node) bool {
 	}
 	return stated
 }
-
-// A later bare statement or block cannot undo enabling a switch, only a valued
-// form such as "passive off" can.
-func statesSwitchValue(kind PeerSwitch) func(*birdcfg.Node) bool {
-	stated := statesKey(kind.Key())
-	return func(node *birdcfg.Node) bool {
-		return stated(node) && len(statementTokens(node)) > len(kind.Key())
-	}
-}

@@ -166,25 +166,24 @@ type adaptivePeerFormView struct {
 
 	// LocalAS is read-only: the updater refuses a local AS, so the form shows the
 	// statement the block or its template carries.
-	LocalAS       string
-	LocalASOrigin string
-	LocalASWhere  string
+	LocalAS     string
+	LocalASNote string
+	// LocalASFollows is set when the AS comes from whichever template is selected.
+	LocalASFollows bool
 
-	Multihop          string
-	MultihopOrigin    string
-	MultihopInherited string
-	MultihopWhere     string
-	MultihopEditable  bool
-	Switches          []adaptivePeerSwitch
-	// Session is the role and timer part of the form: the value each control shows and
-	// where that value stands.
+	// Multihop is the block's own hop count, MultihopBase the one that applies without it.
+	Multihop            string
+	MultihopBase        string
+	MultihopNote        string
+	MultihopEditable    bool
+	multihopIncluded    bool
 	Session             adaptivePeerSessionForm
+	SessionContext      peerSessionContext
 	ChannelFilters      []adaptiveChannelFilterField
 	PolicyChoices       []adaptivePolicyChoice
 	ChannelLimits       []adaptiveChannelLimitField
 	ChannelKeepFiltered []adaptiveChannelKeepFilteredField
 	ChannelImportTable  []adaptiveChannelImportTableField
-	RSClient            adaptivePeerRSClientField
 	ChannelNextHopSelf  []adaptiveChannelNextHopSelfField
 	DraftView           string
 	policyFamilies      map[string]string
@@ -197,7 +196,6 @@ type adaptivePeerFormView struct {
 	// PasswordOrigin says where the block's password comes from. Its value never
 	// enters the page: it is the session secret and the page goes to a browser.
 	PasswordOrigin string
-	PasswordWhere  string
 	// CanSave reports whether the files allow a draft at all. A field flag may still
 	// be false, and a save then carries only the fields it can.
 	CanSave  bool
@@ -326,7 +324,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	}
 	v.Where = peer.Span.String()
 	v.Template = peer.Template
-	v.PasswordOrigin, v.PasswordWhere = adaptivePeerPasswordOrigin(peer)
+	v.PasswordOrigin = adaptivePeerPasswordOrigin(peer)
 	held, err := s.readAdaptiveObjectDraft(source)
 	if err != nil {
 		v.Why = "The pending config draft cannot be read: " + err.Error()
@@ -354,7 +352,8 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	remoteAS := adaptivePeerRemoteASValue(&v, peer.RemoteAS, active.RemoteAS, peer.Unsupported)
 	sourceAddress := adaptivePeerSourceAddressValue(&v, peer.SourceAddress, active.SourceAddress)
 	adaptivePeerLocalASValue(&v, peer)
-	multihop := adaptivePeerMultihopValue(&v, peer.Multihop, active.Multihop, peer.Unsupported)
+	v.SessionContext = newPeerSessionContext(configmap.ASDefines(source.parsed), projection.PeerTemplates)
+	multihop := adaptivePeerMultihopValue(&v, peer, active)
 	if head, body, ok := s.adaptivePeerBlockForEdit(source, held.Pending, active, name); ok {
 		v.Raw = newPeerRawBody(head, body)
 		if active.Password != nil || active.RawBody != nil {
@@ -369,8 +368,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.RemoteASEditable = v.CanSave && remoteAS
 	v.SourceAddressEditable = v.CanSave && sourceAddress
 	v.MultihopEditable = v.CanSave && multihop
-	v.Switches = adaptivePeerSwitchFields(peer, active, v.CanSave)
-	v.Session = adaptivePeerSessionFormOf(peer, active, v.CanSave)
+	v.Session = adaptivePeerSessionFormOf(peer, projection.PeerTemplates, active, v.CanSave)
 	v.chains = s.peerEditChainPage(source.parsed, held.Pending, peer.Span.File, v.SetName, v.LocalAS)
 	v.chains.reader.peerAS = peer.RemoteAS.Value
 	v.ChannelFilters = adaptiveChannelFilterFields(peer, active.Channels, v.CanSave, &v.chains)
@@ -384,7 +382,6 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	}
 	v.ChannelKeepFiltered = adaptiveChannelKeepFilteredFields(tablePeer, active.Channels, v.CanSave)
 	v.ChannelImportTable = adaptiveChannelImportTableFields(tablePeer)
-	v.RSClient = adaptivePeerRSClientFieldOf(tablePeer)
 	v.ChannelNextHopSelf = adaptiveChannelNextHopSelfFields(peer, active.Channels, v.CanSave)
 	return v, nil
 }
@@ -436,18 +433,16 @@ func adaptivePeerNeighborValue(v *adaptivePeerFormView, value configmap.ModelVal
 	return false
 }
 
-// Reads the statement's position and origin, never its value: the secret stays in
+// Reads the statement's origin, never its value: the secret stays in
 // the file.
-func adaptivePeerPasswordOrigin(peer configmap.BGPSession) (note, where string) {
+func adaptivePeerPasswordOrigin(peer configmap.BGPSession) string {
 	switch peer.Password.Origin {
-	case configmap.OriginLocal:
-		return "", peer.Password.Span.String()
 	case configmap.OriginIncluded:
-		return adaptiveIncludedNote, peer.Password.Span.String()
+		return adaptiveIncludedNote
 	case configmap.OriginInherited:
-		return "Comes from template " + peer.Password.InheritedFrom + ".", peer.Password.Span.String()
+		return "Comes from template " + peer.Password.InheritedFrom + "."
 	}
-	return "", ""
+	return ""
 }
 
 // mergePeerChange folds two updates of one peer into the one to store: a field the
@@ -482,18 +477,7 @@ func mergePeerChange(staged, change configmap.PeerDraft) configmap.PeerDraft {
 	merged.RemoteAS = keepStagedValue(staged.RemoteAS, change.RemoteAS)
 	merged.SourceAddress = keepStagedValue(staged.SourceAddress, change.SourceAddress)
 	merged.Password = keepStagedValue(staged.Password, change.Password)
-	merged.Multihop = keepStagedValue(staged.Multihop, change.Multihop)
-	merged.Role = keepStagedValue(staged.Role, change.Role)
-	merged.RequireRoles = keepStagedValue(staged.RequireRoles, change.RequireRoles)
-	merged.EnforceFirstAS = keepStagedValue(staged.EnforceFirstAS, change.EnforceFirstAS)
-	merged.DeterministicMED = keepStagedValue(staged.DeterministicMED, change.DeterministicMED)
-	merged.GracefulRestart = keepStagedValue(staged.GracefulRestart, change.GracefulRestart)
-	merged.HoldTime = keepStagedValue(staged.HoldTime, change.HoldTime)
-	merged.KeepaliveTime = keepStagedValue(staged.KeepaliveTime, change.KeepaliveTime)
-	merged.Passive = keepStagedValue(staged.Passive, change.Passive)
-	merged.BFD = keepStagedValue(staged.BFD, change.BFD)
-	merged.RRClient = keepStagedValue(staged.RRClient, change.RRClient)
-	merged.TTLSecurity = keepStagedValue(staged.TTLSecurity, change.TTLSecurity)
+	mergePeerSessionOptions(&merged, staged)
 	merged.Channels = mergeChannelDrafts(staged.Channels, change.Channels)
 	return merged
 }
@@ -527,7 +511,7 @@ func mergeChannelDrafts(staged, change []configmap.ChannelDraft) []configmap.Cha
 			}
 		}
 		held.NextHopSelf, held.RemoveNextHopSelf = keepStagedOption(held.NextHopSelf, held.RemoveNextHopSelf, draft.NextHopSelf, draft.RemoveNextHopSelf)
-		held.SetImportKeepFiltered = keepStagedValue(held.SetImportKeepFiltered, draft.SetImportKeepFiltered)
+		held.SetImportKeepFiltered, held.RemoveKeepFiltered = keepStagedOption(held.SetImportKeepFiltered, held.RemoveKeepFiltered, draft.SetImportKeepFiltered, draft.RemoveKeepFiltered)
 	}
 	return merged
 }

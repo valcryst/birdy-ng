@@ -10,8 +10,8 @@ import (
 func TestApplyDraftRefusesOnlyWhatAnIncludeRestates(t *testing.T) {
 	const entry = "protocol bgp a {\n  local 192.0.2.5 as 64496;\n  neighbor 192.0.2.2 as 64497;\n  multihop 3;\n  bfd;\n  ipv4;\n  include \"options.conf\";\n}\n"
 	multihop := configmap.PeerDraft{Multihop: pointer(int64(4))}
+	noBFD := configmap.PeerDraft{ClearOptions: []string{"bfd"}}
 	bfdOff := configmap.PeerDraft{BFD: pointer(false)}
-	bfdOn := configmap.PeerDraft{BFD: pointer(true)}
 	noIPv4 := configmap.PeerDraft{Channels: []configmap.ChannelDraft{{Family: "ipv4", Present: pointer(false)}}}
 	neighbor := configmap.PeerDraft{Neighbor: pointer("192.0.2.9")}
 	source := configmap.PeerDraft{SourceAddress: pointer("192.0.2.1")}
@@ -28,10 +28,9 @@ func TestApplyDraftRefusesOnlyWhatAnIncludeRestates(t *testing.T) {
 		{name: "nested alias of the rewritten option", options: "include \"nested.conf\";\n", nested: "direct;\n", draft: multihop, refused: true},
 		{name: "comment and channel option only", options: "# multihop 2;\nipv6 {\n  multihop 2;\n};\n", draft: multihop, old: "multihop 3;", new: "multihop 4;"},
 		{name: "wildcard matching nothing", options: "include \"none*.conf\";\n", draft: multihop, old: "multihop 3;", new: "multihop 4;"},
-		{name: "switch block behind a removal", options: "bfd {\n  multiplier 3;\n};\n", draft: bfdOff, refused: true},
-		{name: "commented switch behind a removal", options: "# bfd;\n", draft: bfdOff, old: "  bfd;\n", new: ""},
-		{name: "switch turned off behind an enabled one", options: "bfd off;\n", draft: bfdOn, refused: true},
-		{name: "switch repeated behind an enabled one", options: "bfd;\n", draft: bfdOn},
+		{name: "switch block behind a removal", options: "bfd {\n  multiplier 3;\n};\n", draft: noBFD, refused: true},
+		{name: "commented switch behind a removal", options: "# bfd;\n", draft: noBFD, old: "  bfd;\n", new: ""},
+		{name: "switch restated behind the rewritten one", options: "bfd;\n", draft: bfdOff, refused: true},
 		{name: "removed channel restated", options: "ipv4 {\n  import all;\n};\n", draft: noIPv4, refused: true},
 		{name: "other channel family", options: "ipv6;\n", draft: noIPv4, old: "  ipv4;\n", new: ""},
 		{name: "neighbor restated", options: "neighbor 192.0.2.3 as 64497;\n", draft: neighbor, refused: true},
@@ -100,7 +99,7 @@ func TestApplyDraftRefusesOnlyAnAppendBIRDRejectsBesideAnInclude(t *testing.T) {
 		{name: "password beside included keys", entry: plain, options: "keys {\n};\n", draft: password, refusal: "keys"},
 		{name: "password beside a template's included AO", entry: derived, options: "authentication ao;\n", draft: password, refusal: "authentication"},
 		{name: "later option wins over the include", entry: plain, options: "multihop 3;\n", draft: configmap.PeerDraft{Multihop: pointer(int64(4))}, added: "multihop 4;"},
-		{name: "later switch wins over the include", entry: plain, options: "passive off;\n", draft: configmap.PeerDraft{Passive: pointer(true)}, added: "passive;"},
+		{name: "later switch wins over the include", entry: plain, options: "passive off;\n", draft: configmap.PeerDraft{Passive: pointer(true)}, added: "passive on;"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

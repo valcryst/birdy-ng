@@ -15,19 +15,16 @@ type adaptiveChannelFilterField struct {
 	Input     string
 	Value     string
 	Origin    string
-	Where     string
-	Inherited string
-	Editable  bool
+	// Base is what applies while the channel states nothing itself.
+	Base     string
+	Editable bool
 
 	// ChannelOff is the initial state; an editable option can become active
 	// when the form enables its family.
 	ChannelOff bool
 
-	// Removable is set for an option the channel states itself, the only kind a
-	// draft can delete; Removed shows a deletion the pending draft already holds.
-	Removable   bool
-	RemoveInput string
-	Removed     bool
+	// Removed shows a deletion the pending draft already holds.
+	Removed bool
 
 	// Chain is the rows behind this direction's option, and ChainBody the inline body
 	// they stand for: the rows a form stages are compared with it, so an untouched
@@ -89,7 +86,11 @@ func adaptiveFilterChannelProblem(policyFamily, family string) string {
 	return "The filter checks the current route against an " + policyFamily + " ROA table."
 }
 
-const removeOverrideConflict = "Remove the statement or enter a new value, not both."
+// clearsOption reports a control the form emptied. A control the page never posted is
+// not one the operator emptied.
+func clearsOption(r *http.Request, input, shown string) bool {
+	return shown != "" && r.PostForm.Has(input) && strings.TrimSpace(r.PostFormValue(input)) == ""
+}
 
 var adaptiveFilterDirections = []string{"import", "export"}
 
@@ -112,20 +113,10 @@ func adaptiveChannelFilterFields(peer configmap.BGPSession, staged []configmap.C
 			}
 			field := adaptiveChannelFilterField{
 				Family: channel.Family, Direction: direction, Input: channel.Family + "_" + direction,
-				RemoveInput: channel.Family + "_" + direction + "_remove", Removed: stagedRemoved, ChannelOff: off,
+				Removed: stagedRemoved, ChannelOff: off,
 			}
 			adaptiveChannelFilterValue(&field, channel, filter, stagedRef, stagedChain, peer.InheritanceProblem)
-			if off {
-				field.Origin = "The " + channel.Family + " channel is disabled, so this option applies nowhere. Enable the channel to set it."
-			}
-			if stagedRef == nil && !stagedRemoved {
-				field.Inherited = filter.InheritedFrom
-				if field.Inherited == "" {
-					field.Inherited = channel.PolicyBlockFor(direction).Construct.InheritedFrom
-				}
-			}
 			field.Editable = field.Editable && canSave
-			field.Removable = field.Editable && filter.Origin == configmap.OriginLocal
 			chains.chainField(&field, filter, stagedChain)
 			fields = append(fields, field)
 		}
@@ -163,40 +154,31 @@ func adaptiveChannelFilterValue(field *adaptiveChannelFilterField, channel confi
 	case policy.Issue != configmap.PolicyIssueNone:
 		field.Value = policy.Construct.Text
 		field.Origin = policy.Construct.Reason
-		field.Where = policy.Construct.Span.String()
 		return
 	}
 	if field.Removed {
-		field.Value = filesText
-		field.Origin = "Pending removal. The template or BIRD default will apply."
+		field.Origin = adaptiveStagedNote
 		field.Editable = true
 		return
 	}
 	if stagedChain != nil {
 		field.Value = directionModeChain
 		field.ChainBody = stagedChain.Body
-		field.Origin = "Pending change."
+		field.Origin = adaptiveStagedNote
 		field.Editable = true
 		return
 	}
 	if staged != nil {
 		field.Value = staged.CanonicalText()
-		field.Origin = "Pending change."
+		field.Origin = adaptiveStagedNote
 		field.Editable = true
 		return
 	}
 	switch filter.Origin {
 	case configmap.OriginLocal:
 		field.Value = filesText
-		field.Where = filter.Span.String()
 	case configmap.OriginInherited:
-		// The peer states nothing of its own here, so an inherited chain reads as the
-		// empty option: its rows belong to the template, which this form never writes.
-		if filter.Mode != configmap.FilterInline {
-			field.Value = filesText
-		}
-		field.Origin = "Comes from template " + filter.InheritedFrom + "."
-		field.Where = filter.Span.String()
+		field.Base = filesText
 	}
 	field.Editable = true
 }
@@ -236,17 +218,14 @@ func adaptiveChannelFilterChanges(r *http.Request, v *adaptivePeerFormView) ([]c
 		if !field.Editable || !adaptiveChannelFormActive(r, v.ChannelToggles, field.Family) {
 			continue
 		}
-		remove := field.Removable && r.FormValue(field.RemoveInput) != ""
+		remove := clearsOption(r, field.Input, field.Value)
 		if r.FormValue(field.Input) == directionModeChain {
 			var ok bool
-			changes, ok = adaptiveChannelChainChanges(r, v, changes, field, remove)
+			changes, ok = adaptiveChannelChainChanges(r, v, changes, field)
 			valid = valid && ok
 			continue
 		}
 		ref, problem := adaptiveChannelFilterDraft(field.Value, r.FormValue(field.Input))
-		if remove && ref != nil {
-			problem = removeOverrideConflict
-		}
 		if problem == "" && ref != nil && ref.Mode == configmap.FilterNamed {
 			problem = adaptiveFilterChannelProblem(v.policyFamilies[ref.Name], field.Family)
 		}
@@ -261,16 +240,11 @@ func adaptiveChannelFilterChanges(r *http.Request, v *adaptivePeerFormView) ([]c
 	return changes, valid
 }
 
-func adaptiveChannelChainChanges(r *http.Request, v *adaptivePeerFormView, changes []configmap.ChannelDraft, field adaptiveChannelFilterField, remove bool) ([]configmap.ChannelDraft, bool) {
+func adaptiveChannelChainChanges(r *http.Request, v *adaptivePeerFormView, changes []configmap.ChannelDraft, field adaptiveChannelFilterField) ([]configmap.ChannelDraft, bool) {
 	draft, ok := v.chains.reader.chainDraft(r.Form, field.Family, field.Direction, field.ChainBody, v.Errs)
 	switch {
 	case !ok:
 		return changes, false
-	case remove && draft != nil:
-		v.Errs[field.Input] = removeOverrideConflict
-		return changes, false
-	case remove:
-		return addChannelFilterDraft(changes, field, nil, true), true
 	case draft != nil:
 		return addChannelChainDraft(changes, field, draft), true
 	default:
@@ -323,11 +297,6 @@ func adaptiveChannelPostedFields(r *http.Request, v *adaptivePeerFormView) {
 			continue
 		}
 		field.Value = strings.TrimSpace(r.FormValue(field.Input))
-		// An option of the operator's own decides the select, not the statement the
-		// template still supplies beside it.
-		if field.Value != "" {
-			field.Inherited = ""
-		}
 		spec := parseChainFields(r.Form, field.Input)
 		field.Chain = v.chains.reader.chainRules(chainRulesRequest{
 			Prefix: field.Input, Family: field.Family, Direction: field.Direction,
@@ -386,6 +355,9 @@ func adaptiveChannelAudit(drafts []configmap.ChannelDraft) string {
 		}
 		if draft.SetImportKeepFiltered != nil {
 			message += fmt.Sprintf(" %s keep filtered %t", draft.Family, *draft.SetImportKeepFiltered)
+		}
+		if draft.RemoveKeepFiltered {
+			message += " " + draft.Family + " keep filtered removed"
 		}
 	}
 	return message
