@@ -66,6 +66,7 @@ type draftBuilder struct {
 	edits            []birdcfg.Edit
 
 	deletedFunctions []string
+	defineRenames    []defineRename
 	blocked          []DraftBlocker
 
 	appends map[*birdcfg.File]*insertPlan
@@ -220,6 +221,7 @@ func (u *draftBuilder) finish() []birdcfg.Edit {
 	for file, plan := range u.appends {
 		edits = append(edits, appendAtEnd(file, plan.ordered()))
 	}
+	edits = u.followDefineRenames(edits)
 	slices.SortStableFunc(edits, func(a, b birdcfg.Edit) int {
 		if byFile := cmp.Compare(a.Span.File, b.Span.File); byFile != 0 {
 			return byFile

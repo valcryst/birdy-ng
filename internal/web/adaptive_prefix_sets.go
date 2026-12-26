@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -47,7 +48,9 @@ type adaptivePrefixSetFormView struct {
 	Flash    string
 	IsNew    bool
 	Name     string
-	Where    string
+	// SetName is the name in the edit field; Name stays the one the files declare.
+	SetName string
+	Where   string
 	// Entries is the textarea: what the form showed, or what the refused save posted.
 	Entries        string
 	PendingRemoval bool
@@ -211,7 +214,7 @@ func (s *Server) handleAdaptivePrefixSetToggle(w http.ResponseWriter, r *http.Re
 // adaptivePrefixSetForm reads the files once and builds the page of one set; an
 // empty name is the create form.
 func (s *Server) adaptivePrefixSetForm(name string) (adaptivePrefixSetFormView, error) {
-	v := adaptivePrefixSetFormView{Active: "library/prefix-sets", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Errs: map[string]string{}}
+	v := adaptivePrefixSetFormView{Active: "library/prefix-sets", ReadOnly: s.readOnly, IsNew: name == "", Name: name, SetName: name, Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
@@ -241,6 +244,7 @@ func (s *Server) adaptivePrefixSetForm(name string) (adaptivePrefixSetFormView, 
 			v.PendingRemoval = change.Kind == configmap.ChangeDelete
 			if change.Kind == configmap.ChangeUpdate {
 				v.Entries = joinEntryLines(change.Entries)
+				v.SetName = cmp.Or(change.SetName, name)
 			}
 		}
 	}
@@ -260,8 +264,14 @@ func adaptivePrefixSetChangeFromForm(r *http.Request, v *adaptivePrefixSetFormVi
 	shownEntries := entryLines(v.Entries)
 	v.Entries = r.FormValue("entries")
 	entries := entryLines(v.Entries)
+	shownName := v.SetName
+	if v.IsNew || r.Form.Has("name") {
+		v.SetName = strings.TrimSpace(r.FormValue("name"))
+	}
 	if v.IsNew {
-		v.Name = strings.TrimSpace(r.FormValue("name"))
+		v.Name = v.SetName
+	}
+	if v.IsNew || (v.SetName != shownName && v.SetName != v.Name) {
 		if problem := newPrefixSetNameProblem(v); problem != "" {
 			v.Errs["name"] = problem
 		}
@@ -272,7 +282,7 @@ func adaptivePrefixSetChangeFromForm(r *http.Request, v *adaptivePrefixSetFormVi
 	if len(v.Errs) != 0 {
 		return change, false, false
 	}
-	change, unchanged = setDraftFromForm(v.Name, v.IsNew, entries, shownEntries)
+	change, unchanged = setDraftFromForm(v.Name, v.IsNew, entries, shownEntries, v.SetName, shownName)
 	return change, unchanged, true
 }
 
@@ -281,17 +291,17 @@ func adaptivePrefixSetChangeFromForm(r *http.Request, v *adaptivePrefixSetFormVi
 // the files declare are the updater's to refuse.
 func newPrefixSetNameProblem(v *adaptivePrefixSetFormView) string {
 	switch {
-	case v.Name == "":
+	case v.SetName == "":
 		return "A prefix set needs a name."
-	case !birdc.SymbolName(v.Name):
+	case !birdc.SymbolName(v.SetName):
 		return "A name is letters, digits and underscores, and does not start with a digit."
-	case len(v.Name) > store.MaxPrefixSetNameLen:
+	case len(v.SetName) > store.MaxPrefixSetNameLen:
 		return fmt.Sprintf("A name is at most %d characters.", store.MaxPrefixSetNameLen)
 	}
-	if _, staged := v.staged[v.Name]; staged {
+	if _, staged := v.staged[v.SetName]; staged {
 		return "A pending draft already changes a prefix set with this name."
 	}
-	return store.ControlKeywordError(v.Name)
+	return store.ControlKeywordError(v.SetName)
 }
 
 // adaptivePrefixSetByName finds one set in the projection. A name the config
@@ -322,6 +332,9 @@ func adaptivePrefixSetAudit(revision int64, change configmap.SetDraft) string {
 		return message + " removed"
 	case configmap.ChangeCreate:
 		message += " created"
+	}
+	if change.SetName != "" {
+		message += " renamed to " + change.SetName
 	}
 	return fmt.Sprintf("%s (%d entries)", message, len(change.Entries))
 }

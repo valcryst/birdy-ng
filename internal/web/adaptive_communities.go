@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -39,11 +40,13 @@ type adaptiveCommunitiesView struct {
 }
 
 type adaptiveCommunityFormView struct {
-	Active         string
-	ReadOnly       bool
-	Flash          string
-	IsNew          bool
-	Name           string
+	Active   string
+	ReadOnly bool
+	Flash    string
+	IsNew    bool
+	Name     string
+	// SetName is the name in the edit field; Name stays the one the files declare.
+	SetName        string
 	Where          string
 	Value          string
 	PendingRemoval bool
@@ -194,7 +197,7 @@ func (s *Server) handleAdaptiveCommunityDelete(w http.ResponseWriter, r *http.Re
 }
 
 func (s *Server) adaptiveCommunityForm(name string) (adaptiveCommunityFormView, error) {
-	v := adaptiveCommunityFormView{Active: "library/communities", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Errs: map[string]string{}}
+	v := adaptiveCommunityFormView{Active: "library/communities", ReadOnly: s.readOnly, IsNew: name == "", Name: name, SetName: name, Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
@@ -224,6 +227,7 @@ func (s *Server) adaptiveCommunityForm(name string) (adaptiveCommunityFormView, 
 			v.PendingRemoval = change.Kind == configmap.ChangeDelete
 			if change.Kind == configmap.ChangeUpdate {
 				v.Value = change.Value
+				v.SetName = cmp.Or(change.SetName, name)
 			}
 		}
 	}
@@ -237,12 +241,18 @@ func (s *Server) adaptiveCommunityForm(name string) (adaptiveCommunityFormView, 
 	return v, nil
 }
 
-// unchanged reports an edit that posts the tuple the form showed.
+// unchanged reports an edit that posts the tuple and the name the form showed.
 func adaptiveCommunityChangeFromForm(r *http.Request, v *adaptiveCommunityFormView) (change configmap.CommunityDraft, unchanged, valid bool) {
 	shownValue := v.Value
 	v.Value = strings.TrimSpace(r.FormValue("value"))
+	shownName := v.SetName
+	if v.IsNew || r.Form.Has("name") {
+		v.SetName = strings.TrimSpace(r.FormValue("name"))
+	}
 	if v.IsNew {
-		v.Name = strings.TrimSpace(r.FormValue("name"))
+		v.Name = v.SetName
+	}
+	if v.IsNew || (v.SetName != shownName && v.SetName != v.Name) {
 		if problem := newCommunityNameProblem(v); problem != "" {
 			v.Errs["name"] = problem
 		}
@@ -256,10 +266,14 @@ func adaptiveCommunityChangeFromForm(r *http.Request, v *adaptiveCommunityFormVi
 	if v.IsNew {
 		return configmap.CommunityDraft{Name: v.Name, Kind: configmap.ChangeCreate, Value: v.Value}, false, true
 	}
-	if v.Value == shownValue {
+	if v.Value == shownValue && v.SetName == shownName {
 		return change, true, true
 	}
-	return configmap.CommunityDraft{Name: v.Name, Kind: configmap.ChangeUpdate, Value: v.Value}, false, true
+	change = configmap.CommunityDraft{Name: v.Name, Kind: configmap.ChangeUpdate, Value: v.Value}
+	if v.SetName != v.Name {
+		change.SetName = v.SetName
+	}
+	return change, false, true
 }
 
 // newCommunityNameProblem covers what the updater does not: the shape of the
@@ -267,15 +281,15 @@ func adaptiveCommunityChangeFromForm(r *http.Request, v *adaptiveCommunityFormVi
 // changes. Names the files declare are the updater's to refuse.
 func newCommunityNameProblem(v *adaptiveCommunityFormView) string {
 	switch {
-	case v.Name == "":
+	case v.SetName == "":
 		return "A community needs a name."
-	case !birdc.SymbolName(v.Name):
+	case !birdc.SymbolName(v.SetName):
 		return "A name is letters, digits and underscores, and does not start with a digit."
 	}
-	if _, staged := v.staged[v.Name]; staged {
+	if _, staged := v.staged[v.SetName]; staged {
 		return "A pending draft already changes a community with this name."
 	}
-	return store.ControlKeywordError(v.Name)
+	return store.ControlKeywordError(v.SetName)
 }
 
 // adaptiveCommunityByName finds one community in the projection. A name the
@@ -329,6 +343,9 @@ func adaptiveCommunityAudit(revision int64, change configmap.CommunityDraft) str
 		return message + " removed"
 	case configmap.ChangeCreate:
 		message += " created"
+	}
+	if change.SetName != "" {
+		message += " renamed to " + change.SetName
 	}
 	return fmt.Sprintf("%s %s", message, change.Value)
 }

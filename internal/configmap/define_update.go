@@ -59,6 +59,17 @@ func (u *draftBuilder) updateSet(draft SetDraft, kind setKind, object string) {
 		u.block(object, "", problem, birdcfg.Span{})
 		return
 	}
+	if draft.SetName != "" && draft.SetName != draft.Name {
+		if !u.renameDefine(draft.Name, draft.SetName, object) {
+			return
+		}
+		// A list the form left alone keeps its layout and comments.
+		entries, _ := bracketedEntries(value)
+		declared := setEntries(ref.source(), entries)
+		if slices.EqualFunc(declared, draft.Entries, func(e SetEntry, entry string) bool { return e.Value == entry }) {
+			return
+		}
+	}
 	u.replaceSpan(ref, tokenSpan(value), text, object, "")
 }
 
@@ -161,6 +172,14 @@ func (u *draftBuilder) updateCommunity(draft CommunityDraft, object string) {
 	if problem := validateDraftValue(valueCommunity, draft.Value); problem != "" {
 		u.block(object, "", problem, birdcfg.Span{})
 		return
+	}
+	if draft.SetName != "" && draft.SetName != draft.Name {
+		if !u.renameDefine(draft.Name, draft.SetName, object) {
+			return
+		}
+		if sourceText(ref.source(), value) == draft.Value {
+			return
+		}
 	}
 	u.replaceSpan(ref, tokenSpan(value), draft.Value, object, "")
 }

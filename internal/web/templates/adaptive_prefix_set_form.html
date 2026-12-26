@@ -51,13 +51,11 @@
 			<div class="card library-card">
 				<div class="card-header"><span class="card-title">Prefix set</span></div>
 				<div class="card-body">
-					{{if .IsNew}}
 					<div class="field">
-						<div class="field-label"><label for="name">Name</label>{{template "config-details" (configDetails "name" "Name" "" "The name of the define. Birdy writes it before the first statement of the entry file, so everything below can use it.")}}</div>
-						<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+						<div class="field-label"><label for="name">Name</label>{{if .IsNew}}{{template "config-details" (configDetails "name" "Name" "" "The name of the define. Birdy writes it before the first statement of the entry file, so everything below can use it.")}}{{else}}{{template "config-details" (configDetails "name" "Name" "" "Filters, functions and peers that use this name are changed along with it.")}}{{end}}</div>
+						<input type="text" id="name" name="name" class="mono" value="{{.SetName}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
 						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
-					{{end}}
 					<div class="field">
 						<div class="field-label"><label for="entries">Prefixes</label>{{template "config-details" (configDetails "entries" "Prefixes" "" "+ includes all more-specifics, - all less-specifics, {24,28} only these prefix lengths. A set cannot mix IPv4 and IPv6. Blank lines and # lines are dropped. A list that has comments in the config file cannot be saved here.")}}</div>
 						<textarea id="entries" name="entries" aria-describedby="entries-hint" rows="14" class="mono" spellcheck="false"{{if not .CanSave}} disabled{{end}}>{{.Entries}}</textarea>

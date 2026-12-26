@@ -453,6 +453,9 @@ features below do not apply.
 | Disable | Not offered. A define has no disabled state in a config file. |
 | Seeded communities | Only what your files define. |
 
+Renaming a prefix set, an AS set or a community also changes every place in
+your files that uses the name. Birdy refuses a new name that is already taken.
+
 The [Adaptive builder](CONFIGURATION.md#builders) uses the sets and ROA
 tables declared in your files. For role-based exports, enter the community
 that your import filter adds to those routes.

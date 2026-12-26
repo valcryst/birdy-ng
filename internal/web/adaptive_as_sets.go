@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -47,7 +48,9 @@ type adaptiveASSetFormView struct {
 	Flash    string
 	IsNew    bool
 	Name     string
-	Where    string
+	// SetName is the name in the edit field; Name stays the one the files declare.
+	SetName string
+	Where   string
 	// Entries is the textarea: what the form showed, or what the refused save posted.
 	Entries        string
 	PendingRemoval bool
@@ -219,7 +222,7 @@ func (s *Server) handleAdaptiveASSetRefresh(w http.ResponseWriter, r *http.Reque
 // adaptiveASSetForm reads the files once and builds the page of one set; an empty
 // name is the create form.
 func (s *Server) adaptiveASSetForm(name string) (adaptiveASSetFormView, error) {
-	v := adaptiveASSetFormView{Active: "library/as-sets", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Errs: map[string]string{}}
+	v := adaptiveASSetFormView{Active: "library/as-sets", ReadOnly: s.readOnly, IsNew: name == "", Name: name, SetName: name, Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
@@ -268,6 +271,7 @@ func fillASSetFormSet(v *adaptiveASSetFormView, source adaptiveConfig) error {
 		v.PendingRemoval = change.Kind == configmap.ChangeDelete
 		if change.Kind == configmap.ChangeUpdate {
 			v.Entries = joinEntryLines(change.Entries)
+			v.SetName = cmp.Or(change.SetName, v.Name)
 		}
 	}
 	return nil
@@ -279,8 +283,14 @@ func adaptiveASSetChangeFromForm(r *http.Request, v *adaptiveASSetFormView) (cha
 	shownEntries := entryLines(v.Entries)
 	v.Entries = r.FormValue("entries")
 	entries := entryLines(v.Entries)
+	shownName := v.SetName
+	if v.IsNew || r.Form.Has("name") {
+		v.SetName = strings.TrimSpace(r.FormValue("name"))
+	}
 	if v.IsNew {
-		v.Name = strings.TrimSpace(r.FormValue("name"))
+		v.Name = v.SetName
+	}
+	if v.IsNew || (v.SetName != shownName && v.SetName != v.Name) {
 		if problem := newASSetNameProblem(v); problem != "" {
 			v.Errs["name"] = problem
 		}
@@ -291,7 +301,7 @@ func adaptiveASSetChangeFromForm(r *http.Request, v *adaptiveASSetFormView) (cha
 	if len(v.Errs) != 0 {
 		return change, false, false
 	}
-	change, unchanged = setDraftFromForm(v.Name, v.IsNew, entries, shownEntries)
+	change, unchanged = setDraftFromForm(v.Name, v.IsNew, entries, shownEntries, v.SetName, shownName)
 	return change, unchanged, true
 }
 
@@ -301,15 +311,15 @@ func adaptiveASSetChangeFromForm(r *http.Request, v *adaptiveASSetFormView) (cha
 // `bird -p`'s at apply: an AS set derives no longer name birdy would have to fit.
 func newASSetNameProblem(v *adaptiveASSetFormView) string {
 	switch {
-	case v.Name == "":
+	case v.SetName == "":
 		return "An AS set needs a name."
-	case !birdc.SymbolName(v.Name):
+	case !birdc.SymbolName(v.SetName):
 		return "A name is letters, digits and underscores, and does not start with a digit."
 	}
-	if _, staged := v.staged[v.Name]; staged {
+	if _, staged := v.staged[v.SetName]; staged {
 		return "A pending draft already changes an AS set with this name."
 	}
-	return store.ControlKeywordError(v.Name)
+	return store.ControlKeywordError(v.SetName)
 }
 
 // adaptiveASSetByName finds one set in the projection. A name the config declares
@@ -340,6 +350,9 @@ func adaptiveASSetAudit(revision int64, change configmap.SetDraft) string {
 		return message + " removed"
 	case configmap.ChangeCreate:
 		message += " created"
+	}
+	if change.SetName != "" {
+		message += " renamed to " + change.SetName
 	}
 	return fmt.Sprintf("%s (%d members)", message, len(change.Entries))
 }

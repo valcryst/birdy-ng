@@ -52,13 +52,11 @@
 				<div class="card-header"><span class="card-title">Community</span></div>
 				<div class="card-body">
 					<div class="field-row table-row">
-						{{if .IsNew}}
 						<div class="field">
-							<div class="field-label"><label for="name">Name</label>{{template "config-details" (configDetails "name" "Name" "" "The name of the define. Birdy writes it before the first statement of the entry file, so everything below can use it.")}}</div>
-							<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+							<div class="field-label"><label for="name">Name</label>{{if .IsNew}}{{template "config-details" (configDetails "name" "Name" "" "The name of the define. Birdy writes it before the first statement of the entry file, so everything below can use it.")}}{{else}}{{template "config-details" (configDetails "name" "Name" "" "Filters, functions and peers that use this name are changed along with it.")}}{{end}}</div>
+							<input type="text" id="name" name="name" class="mono" value="{{.SetName}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
 							{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
-						{{end}}
 						<div class="field">
 							<div class="field-label"><label for="value">Community</label>{{template "config-details" (configDetails "value" "Community" "" "One community per define. A define with a list of communities can only be changed in the config file.")}}</div>
 							<input type="text" id="value" name="value" aria-describedby="value-hint" class="mono" value="{{.Value}}" placeholder="(65000, 666) or (65000, 1, 2)" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>

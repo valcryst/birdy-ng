@@ -124,6 +124,7 @@ const (
 	reasonStaticFamily        = "the route's address family is not the one the protocol declares"
 	reasonSetKind             = "the entries do not classify as the set the name already declares"
 	reasonNameInUse           = "another statement of the config uses this name"
+	reasonDefineShadowed      = "a filter or function declares a local variable with this name, so the uses cannot be told apart"
 	reasonRemoteShape         = "the remote statement carries options birdy does not write"
 	reasonTimerShape          = "the timer statement does not carry a single number"
 	reasonStationShape        = "the station statement is not an address with an optional port"

@@ -3,9 +3,8 @@ package configmap
 type ChangeKind uint8
 
 const (
-	// ChangeUpdate edits a block in place. A rename is an update: the updater
-	// rewrites the head and refuses a name another statement of the config still
-	// uses, instead of following references.
+	// ChangeUpdate edits a block in place. A rename is an update; the draft type
+	// says whether it follows references or refuses a name still in use.
 	ChangeUpdate ChangeKind = iota + 1
 	ChangeCreate
 	ChangeDelete
@@ -199,12 +198,16 @@ type SetDraft struct {
 	Name    string
 	Kind    ChangeKind
 	Entries []string
+	// SetName renames the define and every reference to it.
+	SetName string `json:",omitempty"`
 }
 
 type CommunityDraft struct {
 	Name  string
 	Kind  ChangeKind
 	Value string
+	// SetName renames the define and every reference to it.
+	SetName string `json:",omitempty"`
 }
 
 // PolicyDraft writes one named BIRD filter. Body is the statements between the

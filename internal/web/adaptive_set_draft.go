@@ -38,14 +38,18 @@ func combineSetDrafts(_, change configmap.SetDraft) configmap.SetDraft {
 }
 
 // setDraftFromForm turns a validated set form into the change to stage: a create for
-// a new name, an update otherwise, and unchanged when an edit posts the entries the
-// form showed.
-func setDraftFromForm(name string, isNew bool, entries, shownEntries []string) (change configmap.SetDraft, unchanged bool) {
+// a new name, an update otherwise, and unchanged when an edit posts the entries and
+// the name the form showed.
+func setDraftFromForm(name string, isNew bool, entries, shownEntries []string, setName, shownName string) (change configmap.SetDraft, unchanged bool) {
 	if isNew {
 		return configmap.SetDraft{Name: name, Kind: configmap.ChangeCreate, Entries: entries}, false
 	}
-	if slices.Equal(entries, shownEntries) {
+	if slices.Equal(entries, shownEntries) && setName == shownName {
 		return change, true
 	}
-	return configmap.SetDraft{Name: name, Kind: configmap.ChangeUpdate, Entries: entries}, false
+	change = configmap.SetDraft{Name: name, Kind: configmap.ChangeUpdate, Entries: entries}
+	if setName != name {
+		change.SetName = setName
+	}
+	return change, false
 }
