@@ -11,7 +11,7 @@
 		{{template "topbar" .}}
 		<div class="page">
 			<div class="page-top">
-				<div class="breadcrumb"><a href="/peers">Peers</a><span class="sep">/</span><a href="/peers/templates">Templates</a><span class="sep">/</span><span class="current">{{if .IsNew}}New template{{else}}{{.Name}}{{end}}</span></div>
+				<div class="breadcrumb">{{template "breadcrumb-parents" .}}<span class="current">{{if .IsNew}}New template{{else}}{{.Name}}{{end}}</span></div>
 			</div>
 			<div class="page-header"><h1>{{if .Clone}}Clone {{.Clone}}{{else if .IsNew}}New BGP template{{else}}Edit {{.Name}}{{end}}</h1></div>
 			{{if .Err}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}

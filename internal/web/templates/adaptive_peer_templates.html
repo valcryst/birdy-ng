@@ -11,7 +11,7 @@
 		{{template "topbar" .}}
 		<div class="page">
 			<div class="page-top">
-				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/peers">Peers</a><span class="sep">/</span><span class="current">Templates</span></div>
+				<div class="breadcrumb">{{template "breadcrumb" .}}</div>
 			</div>
 			<div class="page-header"><h1>BGP templates</h1>{{if and (not .ReadOnly) (not .Err)}}<a class="btn btn-success" href="/peers/templates/new">{{template "icon-plus"}}Add template</a>{{end}}</div>
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}

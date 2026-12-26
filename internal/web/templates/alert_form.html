@@ -12,7 +12,7 @@
 		<div class="page">
 			<div class="page-top">
 				<span class="page-eyebrow">{{if .IsNew}}New destination{{else}}Edit destination{{end}}</span>
-				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/settings?tab=alerts">Alerts</a><span class="sep">/</span><span class="current mono">{{if .IsNew}}new{{else}}{{.Dest.Name}}{{end}}</span></div>
+				<div class="breadcrumb">{{template "breadcrumb-parents" .}}<a href="/settings?tab=alerts">Alerts</a><span class="sep">/</span><span class="current mono">{{if .IsNew}}new{{else}}{{.Dest.Name}}{{end}}</span></div>
 			</div>
 			<div class="page-header">
 				<div><h1>{{if .IsNew}}Add destination{{else}}Edit {{.Dest.Name}}{{end}}</h1></div>

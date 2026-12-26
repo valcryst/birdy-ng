@@ -16,7 +16,7 @@
 		<div class="page">
 			<div class="page-top">
 				<span class="page-eyebrow">{{if .IsTemplate}}{{if .IsNew}}New peer template{{else}}Edit peer template{{end}}{{else if .IsNew}}New peer{{else}}Edit peer{{end}}</span>
-				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/peers">Peers</a><span class="sep">/</span>{{if .IsTemplate}}<a href="/peers/templates">Templates</a><span class="sep">/</span>{{end}}<span class="current mono">{{if .IsNew}}new{{else}}{{.Peer.Name}}{{end}}</span></div>
+				<div class="breadcrumb">{{template "breadcrumb-parents" .}}<span class="current mono">{{if .IsNew}}new{{else}}{{.Peer.Name}}{{end}}</span></div>
 			</div>
 			<div class="page-header">
 				<div>

@@ -21,6 +21,12 @@
 <script src="/static/command-palette.js?v=dev-ui12" defer></script>
 {{end}}
 
+{{define "breadcrumb"}}{{range breadcrumb . .Active}}{{if .Last}}<span class="current">{{.Label}}</span>{{else}}{{template "breadcrumb-step" .}}{{end}}{{end}}{{end}}
+
+{{define "breadcrumb-parents"}}{{range breadcrumb . .Active}}{{template "breadcrumb-step" .}}{{end}}{{end}}
+
+{{define "breadcrumb-step"}}{{if .Path}}<a href="{{.Path}}">{{.Label}}</a>{{else}}<span>{{.Label}}</span>{{end}}<span class="sep">/</span>{{end}}
+
 {{define "help-button"}}<button type="button" class="help-button" popovertarget="{{.}}" aria-label="Help"><span aria-hidden="true">?</span></button>{{end}}
 
 {{define "help-close"}}<button type="button" class="help-close" popovertarget="{{.}}" popovertargetaction="hide" aria-label="Close help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>{{end}}

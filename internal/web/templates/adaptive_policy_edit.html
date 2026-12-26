@@ -11,7 +11,7 @@
 		{{template "topbar" .}}
 		<div class="page">
 			<div class="page-top">
-				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="{{.ListPath}}">{{if .Callable}}Functions{{else}}Filters{{end}}</a><span class="sep">/</span><span class="current mono">{{.BlockName}}</span></div>
+				<div class="breadcrumb">{{template "breadcrumb-parents" .}}<span class="current mono">{{.BlockName}}</span></div>
 			</div>
 			<div class="page-header"><div><h1>{{.Title}}</h1>{{if .PendingCreate}}<div class="page-sub"><span class="badge badge-info">pending new {{if .Callable}}function{{else}}filter{{end}}</span> Saving updates the pending draft.</div>{{end}}</div></div>
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}

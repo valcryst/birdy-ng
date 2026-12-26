@@ -12,7 +12,7 @@
 		<div class="page">
 			<div class="page-top">
 				{{if .IsNew}}<span class="page-eyebrow">New function</span>{{end}}
-				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/policies?tab=functions">Functions</a><span class="sep">/</span><span class="current mono">{{if .IsNew}}new function{{else}}{{.Name}}{{end}}</span></div>
+				<div class="breadcrumb">{{template "breadcrumb-parents" .}}<span class="current mono">{{if .IsNew}}new function{{else}}{{.Name}}{{end}}</span></div>
 			</div>
 			<div class="page-header">
 				<div>

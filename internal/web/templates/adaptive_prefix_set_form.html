@@ -12,7 +12,7 @@
 		<div class="page">
 			<div class="page-top">
 				<span class="page-eyebrow">{{if .IsNew}}New prefix set{{else}}Edit prefix set{{end}}</span>
-				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/library/prefix-sets">Library</a><span class="sep">/</span><span class="current mono">{{if .IsNew}}new{{else}}{{.Name}}{{end}}</span></div>
+				<div class="breadcrumb">{{template "breadcrumb-parents" .}}<span class="current mono">{{if .IsNew}}new{{else}}{{.Name}}{{end}}</span></div>
 			</div>
 			<div class="page-header">
 				<div>

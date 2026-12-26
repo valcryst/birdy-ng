@@ -11,7 +11,7 @@
 		{{template "topbar" .}}
 		<div class="page">
 			<div class="page-top">
-				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/peers">Peers</a><span class="sep">/</span><span class="current">New peer</span></div>
+				<div class="breadcrumb">{{template "breadcrumb-parents" .}}<span class="current">New peer</span></div>
 			</div>
 			<div class="page-header">
 				<h1>New peer</h1>

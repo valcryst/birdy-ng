@@ -10,7 +10,7 @@
 	<div class="main">
 		{{template "topbar" .}}
 		<div class="page">
-			<div class="page-top"><div class="breadcrumb"><a href="/policies">Policies</a><span class="sep">/</span>{{if or .Detail .Config .New}}<a href="/policies/pipes">Pipes</a>{{else}}<span class="current">Pipes</span>{{end}}</div></div>
+			<div class="page-top"><div class="breadcrumb">{{if .Detail}}{{template "breadcrumb-parents" .}}<span class="current mono">{{.Detail.Name}}</span>{{else if .New}}{{template "breadcrumb-parents" .}}<span class="current mono">new</span>{{else if .Config}}{{template "breadcrumb-parents" .}}<span class="current">{{.EditLabel}}</span>{{else}}{{template "breadcrumb" .}}{{end}}</div></div>
 			{{if .Flash}}<div class="flash">{{.Flash}} Review the draft under <a href="/changes">Changes</a>.</div>{{end}}
 			{{if .Err}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}
 			{{if .Why}}<div class="card panel-warning"><div class="card-body">{{.Why}}</div></div>{{end}}
@@ -65,7 +65,7 @@
 			{{end}}
 			{{else if not .New}}
 			<div class="page-header">
-				<div><h1>Pipes</h1><div class="page-sub">Exchange routes between BIRD routing tables.</div></div>
+				<div><h1>Pipes</h1></div>
 				{{if .CanWrite}}<div class="page-header-actions"><a class="btn btn-success" href="/policies/pipes/new">{{template "icon-plus"}}Add pipe</a></div>{{end}}
 			</div>
 			<div class="card">

@@ -11,7 +11,7 @@
 		{{template "topbar" .}}
 		<div class="page">
 			<div class="page-top">
-				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span>{{if .Detail}}<a href="/internal/{{.Kind.Key}}">{{.Kind.Title}}</a><span class="sep">/</span><span class="current mono">{{.Detail.Label}}</span>{{else}}<span class="current">{{.Kind.Title}}</span>{{end}}</div>
+				<div class="breadcrumb">{{if .Detail}}{{template "breadcrumb-parents" .}}<span class="current mono">{{.Detail.Label}}</span>{{else}}{{template "breadcrumb" .}}{{end}}</div>
 			</div>
 			{{if .Err}}
 			<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>

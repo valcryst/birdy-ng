@@ -11,7 +11,7 @@
 		{{template "topbar" .}}
 		<div class="page">
 			<div class="page-top">
-				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><span class="current">{{if eq .Active "policies/functions"}}Functions{{else}}Filters{{end}}</span></div>
+				<div class="breadcrumb">{{template "breadcrumb" .}}</div>
 			</div>
 
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}

@@ -11,7 +11,7 @@
 		{{template "topbar" .}}
 		<div class="page">
 			<div class="page-top">
-				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/library/static-routes">Static routes</a><span class="sep">/</span><span class="current mono">{{if .IsNew}}new{{else}}{{.Block.Label}}{{end}}</span></div>
+				<div class="breadcrumb">{{template "breadcrumb-parents" .}}<span class="current mono">{{if .IsNew}}new{{else}}{{.Block.Label}}{{end}}</span></div>
 			</div>
 			<div class="page-header"><h1>{{if .CloneFrom}}Clone {{.Block.Label}}{{else if .IsNew}}New static protocol{{else}}Edit {{.Block.Label}}{{end}}</h1></div>
 			{{if .Err}}<div class="card card-danger"><div class="card-body error-text" role="alert">{{.Err}}</div></div>{{end}}
