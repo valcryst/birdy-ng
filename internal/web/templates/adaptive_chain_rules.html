@@ -19,6 +19,9 @@
 	<datalist id="{{.Prefix}}-community-names">
 		{{range .Communities}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}></option>{{end}}
 	</datalist>
+	<datalist data-rule-calls>
+		{{range .Calls}}<option value="{{.Value}}" label="{{.Label}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Family}} data-nettype="{{.Family}}"{{end}}{{if .Hidden}} hidden disabled{{end}}></option>{{end}}
+	</datalist>
 	<datalist id="{{.Prefix}}-asn-defines">
 		{{range .ASNDefines}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}></option>{{end}}
 	</datalist>

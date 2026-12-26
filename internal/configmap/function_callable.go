@@ -1,12 +1,17 @@
 package configmap
 
-import "github.com/valcryst/birdy-ng/internal/birdcfg"
+import (
+	"strings"
+
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
+)
 
 // FunctionSignature is the part of a function head a chain needs: how many
 // parameters it takes and the type it returns. BIRD 3.3.4 has no default parameter
 // values, so a function is only callable without arguments when it takes none.
 type FunctionSignature struct {
 	Params     int
+	ParamText  string
 	ReturnType string
 }
 
@@ -38,6 +43,8 @@ func (f Function) ParsedSignature() (FunctionSignature, bool) {
 	}
 	if closed > 1 {
 		signature.Params++
+		inner := f.Signature[tokens[0].Span.End.Offset:tokens[closed].Span.Start.Offset]
+		signature.ParamText = strings.Join(strings.Fields(inner), " ")
 	}
 	if closed+2 < len(tokens) && tokens[closed+1].Text == "->" {
 		signature.ReturnType = tokens[closed+2].Text
@@ -48,8 +55,14 @@ func (f Function) ParsedSignature() (FunctionSignature, bool) {
 // CallableBool reports whether a filter can call the function with no arguments
 // and use the result as a condition.
 func (f Function) CallableBool() bool {
+	signature, ok := f.BoolSignature()
+	return ok && signature.Params == 0
+}
+
+// BoolSignature is ok only for a function whose result can stand as a condition.
+func (f Function) BoolSignature() (FunctionSignature, bool) {
 	signature, ok := f.ParsedSignature()
-	return ok && signature.Params == 0 && (signature.ReturnType == "bool" || f.inferredBool)
+	return signature, ok && (signature.ReturnType == "bool" || f.inferredBool)
 }
 
 // FunctionCallAt reports a name directly followed by an opening parenthesis and not

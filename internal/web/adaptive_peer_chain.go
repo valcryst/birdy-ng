@@ -50,6 +50,11 @@ func (r peerChainReader) chainRules(req chainRulesRequest) chainRulesView {
 			req.Functions = append(req.Functions, builderChoiceView{Value: function.Name, Label: function.Name + "()"})
 		}
 	}
+	if req.Calls == nil {
+		for _, function := range functionsFitting(r.catalog.Calls, req.Family) {
+			req.Calls = append(req.Calls, builderChoiceView{Value: function.Name, Label: function.choice().Label})
+		}
+	}
 	req.Communities = make([]builderChoiceView, 0, len(r.catalog.Communities))
 	for _, community := range r.catalog.Communities {
 		req.Communities = append(req.Communities, builderChoiceView{Value: community.Name, Label: community.Name})

@@ -31,17 +31,19 @@
     return !field.hidden;
   }
 
+  function peerAS(root) {
+    const form = root.closest('form[data-peer-create]');
+    const value = (form ? form.elements.namedItem('remoteAS').value : root.dataset.peerAs).trim();
+    return /^[0-9]+$/.test(value) && Number(value) >= 1 && Number(value) <= 4294967295 ? value : '';
+  }
+
   function seedPeerAS(root, control) {
     if (root.dataset.direction !== 'import') return;
     const condition = control.closest('.rule-cond');
     if (!condition || condition.querySelector('[data-rule-field="kind"]').value !== 'as-position') return;
     const asn = condition.querySelector('[data-as-mode="asn"]');
     if (asn.disabled || asn.value.trim()) return;
-    const form = root.closest('form[data-peer-create]');
-    const peerAS = (form ? form.elements.namedItem('remoteAS').value : root.dataset.peerAs).trim();
-    if (/^[0-9]+$/.test(peerAS) && Number(peerAS) >= 1 && Number(peerAS) <= 4294967295) {
-      asn.value = peerAS;
-    }
+    asn.value = root.peerAS();
   }
 
   function syncRouteSourcePicker(condition, name) {
@@ -265,6 +267,7 @@
 
   document.querySelectorAll('.rules[data-rules-prefix]').forEach((root) => {
     if (root.hasAttribute('data-chain-locked')) return;
+    root.peerAS = () => peerAS(root);
     root.addEventListener('click', (event) => {
       const button = event.target.closest('[data-rule-command]');
       if (button && !button.matches(':disabled')) runCommand(root, button);

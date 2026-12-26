@@ -351,6 +351,45 @@ func TestAdaptivePeerWherePolicyOpensAsRules(t *testing.T) {
 		"    import where net.len < 24;")
 }
 
+func TestAdaptivePeerSearchOffersFunctionsWithTheirParameters(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, env.confPath, `router id 192.0.2.1;
+define LOCAL6 = [ 2001:db8::/32+ ];
+function from_peer(int  asn) { return bgp_path.first = asn; }
+function ranked(int asn; bool strict) -> bool { return strict || asn ~ bgp_path; }
+function local6(int asn) -> bool { return net ~ LOCAL6 && asn ~ bgp_path; }
+function twice(int n) -> int { return n * 2; }
+function tag(int asn) { bgp_community.add((64496, asn)); }
+protocol device {}
+protocol bgp P1 {
+  local as 64496;
+  neighbor 192.0.2.2 as 64501;
+  ipv4 {
+    import where from_peer(64501);
+    export none;
+  };
+}
+cli "/run/birdy/bird.ctl";
+`)
+	adoptValidAdaptiveConfig(t, env)
+	page := env.do(t, "GET", "/peers/P1/edit", nil).Body.String()
+	_, calls, _ := strings.Cut(page, "<datalist data-rule-calls>")
+	calls, _, _ = strings.Cut(calls, "</datalist>")
+	for _, want := range []string{`value="from_peer" label="from_peer(int asn)"`, `value="ranked" label="ranked(int asn; bool strict)"`} {
+		if !strings.Contains(calls, want) {
+			t.Errorf("the search lacks %s in %s", want, calls)
+		}
+	}
+	for _, unwanted := range []string{"local6", "twice", "tag"} {
+		if strings.Contains(calls, unwanted) {
+			t.Errorf("an ipv4 condition offers %s", unwanted)
+		}
+	}
+	if !strings.Contains(page, `data-peer-as="64501"`) {
+		t.Error("the rules do not carry the peer AS")
+	}
+}
+
 func TestAdaptivePeerChannelRulesSurviveARefusedSave(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfPlainFilters)

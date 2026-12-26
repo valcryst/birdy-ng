@@ -29,14 +29,14 @@ func TestBGPTemplateBuilderPageOffersConfigObjectsAndSeedsNothing(t *testing.T) 
 	env := builderEnv(t)
 	page := env.do(t, "GET", "/peers/templates/new", nil).Body.String()
 	for _, want := range []string{
-		`data-bgp-template-builder`, `value="ok_v4"`, `value="filter verizon_in"`, `>EDGE_TAG</span>`,
+		`data-bgp-template-builder`, `value="ok_v4"`, `value="filter verizon_in"`, `>EDGE_TAG</span>`, `label="takes_asn(int asn)"`,
 		`name="mode" value="builder" data-mode-radio checked`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("new template page lacks %q", want)
 		}
 	}
-	for _, unwanted := range []string{`value="takes_asn"`, `value="terminal_v4"`} {
+	for _, unwanted := range []string{`>takes_asn()</option>`, `value="terminal_v4"`} {
 		if strings.Contains(page, unwanted) {
 			t.Errorf("new template page offers %q, which is not callable as a condition", unwanted)
 		}

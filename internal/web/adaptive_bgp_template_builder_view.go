@@ -280,7 +280,7 @@ func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direct
 		ChainErr: v.Errs[prefix+"_chain_box"],
 		Chain: newChainRulesView(chainRulesRequest{
 			Prefix: prefix, Family: channel.Family, Direction: direction, Spec: d.Rules,
-			Functions: v.functionChoices(channel.Family), Communities: v.communityChoices(),
+			Functions: v.functionChoices(channel.Family), Calls: v.callChoices(channel.Family), Communities: v.communityChoices(),
 			PrefixSets: v.prefixSetChoices(channel.Family),
 			ASSets:     v.chainSymbolChoices(v.Catalog.ASSets),
 			ASNDefines: v.chainSymbolChoices(v.Catalog.ASNDefines),
@@ -308,6 +308,14 @@ func (v bgpTemplateBuilderView) functionChoices(family string) []builderChoiceVi
 	var choices []builderChoiceView
 	for _, function := range v.Catalog.functionsFor(family) {
 		choices = append(choices, v.choice(function.Name, function.Name, function.Name+"()", ""))
+	}
+	return choices
+}
+
+func (v bgpTemplateBuilderView) callChoices(family string) []builderChoiceView {
+	var choices []builderChoiceView
+	for _, function := range functionsFitting(v.Catalog.Calls, family) {
+		choices = append(choices, v.choice(function.Name, function.Name, function.choice().Label, ""))
 	}
 	return choices
 }

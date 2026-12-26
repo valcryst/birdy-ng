@@ -53,12 +53,26 @@
     return !target || option.dataset.visibleIn.includes(`,${target.selectedIndex},`);
   }
 
-  function findConditionSymbols(row, query) {
-    return symbolKinds.flatMap((kind) => [...conditionField(row, kind).options]
+  // The name of a call that is the whole condition so far, with or without its ")".
+  function typedCall(text) {
+    return /^\s*(\w+)\s*\([^()]*\)?\s*$/.exec(text)?.[1];
+  }
+
+  function findCalls(row, text, query) {
+    const typed = typedCall(text);
+    return [...row.closest('.rules').querySelectorAll('[data-rule-calls] option')]
+      .filter(visibleConditionOption)
+      .filter((option) => typed ? option.value === typed : query.every((term) => option.label.toLowerCase().includes(term)))
+      .map((option) => ({ kind: 'expression', value: option.value, expression: option.label, call: true }));
+  }
+
+  function findConditionSymbols(row, text) {
+    const query = text.toLowerCase().trim().split(/\s+/);
+    const symbols = symbolKinds.flatMap((kind) => [...conditionField(row, kind).options]
       .filter(visibleConditionOption)
       .map((option) => ({ kind, value: option.value, expression: symbolExpression(kind, option) })))
-      .filter(({ expression }) => query.every((term) => expression.toLowerCase().includes(term)))
-      .slice(0, 12);
+      .filter(({ expression }) => query.every((term) => expression.toLowerCase().includes(term)));
+    return [...findCalls(row, text, query), ...symbols].slice(0, 12);
   }
 
   function closeConditionOptions() {
@@ -78,14 +92,13 @@
     const expression = document.createElement('code');
     expression.textContent = match.expression;
     const kind = document.createElement('span');
-    kind.textContent = match.kind === 'function' ? 'Function' : 'Prefix set';
+    kind.textContent = match.kind === 'prefix-set' ? 'Prefix set' : 'Function';
     option.append(expression, kind);
     return option;
   }
 
   function showConditionOptions(input) {
-    const query = input.value.toLowerCase().trim().split(/\s+/);
-    matches = findConditionSymbols(input.closest('.rule-cond'), query);
+    matches = findConditionSymbols(input.closest('.rule-cond'), input.value);
     if (!matches.length) {
       closeConditionOptions();
       return;
@@ -116,10 +129,25 @@
     field.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
+  function insertCall(input, match) {
+    // The option also shows the signature while arguments are typed; keep those.
+    if (typedCall(input.value) === match.value) return;
+    const args = /\(int \w+\)$/.test(match.expression) ? input.closest('.rules').peerAS() : '';
+    const text = `${match.value}(${args})`;
+    setConditionValue(input, 'expression', text);
+    input.value = text;
+    input.setSelectionRange(match.value.length + 1, text.length - 1);
+    if (!args) showConditionOptions(input);
+  }
+
   function chooseConditionSymbol(index) {
     const input = activeInput;
     const match = matches[index];
     closeConditionOptions();
+    if (match.call) {
+      insertCall(input, match);
+      return;
+    }
     setConditionValue(input, match.kind, match.value);
     input.value = match.expression;
   }
@@ -158,7 +186,8 @@
   });
   window.addEventListener('resize', closeConditionOptions);
   document.addEventListener('scroll', (event) => {
-    if (event.target !== popup) closeConditionOptions();
+    // Text wider than the input scrolls the input itself.
+    if (event.target !== popup && event.target !== activeInput) closeConditionOptions();
   }, true);
 
   roots.forEach((root) => {

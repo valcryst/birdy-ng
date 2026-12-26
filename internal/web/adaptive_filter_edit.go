@@ -109,7 +109,7 @@ func (s *Server) loadFilterEditor(v *adaptivePolicyEditView, source adaptivePoli
 	}
 	names := declaredBeforePosition(projection, order, position)
 	catalog := newBGPTemplateCatalog(parsed.Files)
-	catalog.Functions = slices.DeleteFunc(catalog.Functions, func(f bgpTemplateFunction) bool { return !names[f.Name] })
+	catalog.keepFunctions(names)
 	catalog.Communities = slices.DeleteFunc(catalog.Communities, func(c bgpTemplateCommunity) bool { return !names[c.Name] })
 	reader := peerChainReader{catalog: catalog, symbols: catalog.chainSymbolsBefore(order, position), file: v.File}
 	codec := reader.codec("", "")
@@ -150,7 +150,7 @@ func filterCodeAt(parsed *birdcfg.ParsedConfig, span birdcfg.Span) string {
 func (e *adaptiveFilterEdit) show(spec chainSpec) {
 	req := chainRulesRequest{
 		Prefix: filterRulesPrefix, ActionContext: filterRulesPrefix, Spec: spec, Locked: e.locked,
-		Functions: []builderChoiceView{}, PrefixSets: []builderChoiceView{},
+		Functions: []builderChoiceView{}, Calls: []builderChoiceView{}, PrefixSets: []builderChoiceView{},
 		Kinds: chainConditionKindChoicesView(), ValidationTables: e.codec.validationTables,
 	}
 	for _, kind := range []chainConditionKind{chainConditionPrefix, chainConditionROA, chainConditionASPA} {
@@ -158,6 +158,9 @@ func (e *adaptiveFilterEdit) show(spec chainSpec) {
 	}
 	for _, f := range e.reader.catalog.Functions {
 		req.Functions = append(req.Functions, builderChoiceView{Value: f.Name, Label: f.Name + "()"})
+	}
+	for _, f := range e.reader.catalog.Calls {
+		req.Calls = append(req.Calls, f.choice())
 	}
 	for _, set := range e.reader.catalog.PrefixSets {
 		if e.reader.symbols[set.Name] {

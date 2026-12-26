@@ -195,7 +195,7 @@ func (v *pipePage) loadPipeBuilder(parsed *birdcfg.ParsedConfig, offset int) {
 	if ok {
 		projection := configmap.ProjectConfig(parsed)
 		names := declaredBeforePosition(projection, order, at)
-		catalog.Functions = slices.DeleteFunc(catalog.Functions, func(f bgpTemplateFunction) bool { return !names[f.Name] })
+		catalog.keepFunctions(names)
 		catalog.Communities = slices.DeleteFunc(catalog.Communities, func(c bgpTemplateCommunity) bool { return !names[c.Name] })
 		v.Filters = slices.DeleteFunc(slices.Clone(v.Filters), func(name string) bool { return !names[name] })
 	}
@@ -314,6 +314,12 @@ func (d *pipeDirectionView) rules(reader peerChainReader, family string, create 
 				Value: function.Name, Label: function.Name + "()",
 				Family: function.Family, Hidden: !configmap.PolicyFamilyFits(function.Family, family),
 			})
+		}
+		req.Calls = []builderChoiceView{}
+		for _, function := range reader.catalog.Calls {
+			choice := function.choice()
+			choice.Hidden = !configmap.PolicyFamilyFits(function.Family, family)
+			req.Calls = append(req.Calls, choice)
 		}
 	}
 	d.Rules = reader.chainRules(req)

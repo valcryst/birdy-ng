@@ -12,7 +12,9 @@ import (
 // destination file, the names BIRD has read by the place the template lands; BIRD
 // refuses a symbol used above its declaration.
 type bgpTemplateCatalog struct {
-	Functions   []bgpTemplateFunction
+	Functions []bgpTemplateFunction
+	// Calls are the bool functions a condition can only use with arguments.
+	Calls       []bgpTemplateFunction
 	Filters     []bgpTemplateFilter
 	Communities []bgpTemplateCommunity
 	PrefixSets  []bgpTemplatePrefixSet
@@ -25,6 +27,11 @@ type bgpTemplateCatalog struct {
 type bgpTemplateFunction struct {
 	Name   string
 	Family string
+	Params string
+}
+
+func (f bgpTemplateFunction) choice() builderChoiceView {
+	return builderChoiceView{Value: f.Name, Label: f.Name + "(" + f.Params + ")", Family: f.Family}
 }
 
 type bgpTemplateFilter struct {
@@ -54,8 +61,8 @@ const (
 )
 
 // newBGPTemplateCatalog offers an object only when its name is declared once across
-// every kind of symbol. A function also needs no parameters and a bool result: BIRD
-// 3.3.4 has no default parameter values, so anything else needs the raw expression.
+// every kind of symbol. A function also needs a bool result, and one with parameters
+// is a call to complete: BIRD 3.3.4 has no default parameter values.
 func newBGPTemplateCatalog(files []*birdcfg.File) bgpTemplateCatalog {
 	parsed := &birdcfg.ParsedConfig{Files: files}
 	projection := configmap.ProjectConfig(parsed)
@@ -63,8 +70,15 @@ func newBGPTemplateCatalog(files []*birdcfg.File) bgpTemplateCatalog {
 	var catalog bgpTemplateCatalog
 	functionFamilies := configmap.FunctionFamilies(parsed)
 	for _, function := range projection.Functions {
-		if declared[function.Name] == 1 && function.CallableBool() {
-			catalog.Functions = append(catalog.Functions, bgpTemplateFunction{Name: function.Name, Family: functionFamilies[function.Name]})
+		signature, ok := function.BoolSignature()
+		if !ok || declared[function.Name] != 1 {
+			continue
+		}
+		entry := bgpTemplateFunction{Name: function.Name, Family: functionFamilies[function.Name], Params: signature.ParamText}
+		if signature.Params == 0 {
+			catalog.Functions = append(catalog.Functions, entry)
+		} else {
+			catalog.Calls = append(catalog.Calls, entry)
 		}
 	}
 	filterFamilies := configmap.FilterFamilies(parsed)
@@ -145,8 +159,19 @@ func (c bgpTemplateCatalog) chainSymbolReadableFrom(file, name string) bool {
 	return c.declaredBefore == nil || c.declaredBefore[file][name]
 }
 
+// keepFunctions drops what BIRD has not read yet where the chain stands.
+func (c *bgpTemplateCatalog) keepFunctions(names map[string]bool) {
+	unread := func(f bgpTemplateFunction) bool { return !names[f.Name] }
+	c.Functions = slices.DeleteFunc(c.Functions, unread)
+	c.Calls = slices.DeleteFunc(c.Calls, unread)
+}
+
 func (c bgpTemplateCatalog) functionsFor(family string) []bgpTemplateFunction {
-	return slices.DeleteFunc(slices.Clone(c.Functions), func(function bgpTemplateFunction) bool {
+	return functionsFitting(c.Functions, family)
+}
+
+func functionsFitting(functions []bgpTemplateFunction, family string) []bgpTemplateFunction {
+	return slices.DeleteFunc(slices.Clone(functions), func(function bgpTemplateFunction) bool {
 		return !configmap.PolicyFamilyFits(function.Family, family)
 	})
 }

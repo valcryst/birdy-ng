@@ -15,6 +15,7 @@ type chainRulesRequest struct {
 	ActionContext    string
 	Spec             chainSpec
 	Functions        []builderChoiceView
+	Calls            []builderChoiceView
 	PrefixSets       []builderChoiceView
 	ASSets           []builderChoiceView
 	ASNDefines       []builderChoiceView
@@ -39,6 +40,7 @@ type chainRulesView struct {
 	ConditionKinds []builderChoiceView
 	ActionKinds    []chainActionChoiceView
 	Functions      []builderChoiceView
+	Calls          []builderChoiceView
 	PrefixSets     []builderChoiceView
 	ASSets         []builderChoiceView
 	ASNDefines     []builderChoiceView
@@ -70,6 +72,7 @@ func newChainRulesView(req chainRulesRequest) chainRulesView {
 		Prefix: req.Prefix, Family: req.Family, Direction: req.Direction,
 		NamedFilter: actions == filterRulesPrefix, ValidationTables: req.ValidationTables,
 		Functions:      req.Functions,
+		Calls:          req.Calls,
 		Communities:    req.Communities,
 		Hidden:         req.Hidden,
 		Locked:         req.Locked,
