@@ -1,6 +1,9 @@
 {{define "peer-option-text"}}
 <div class="option-text">
-	{{if .Segmented}}<span class="option-label" id="{{.Input}}-label">{{.Label}}</span>{{else}}<label for="{{.Input}}">{{.Label}}</label>{{end}}
+	<div class="field-label">
+		{{if .Segmented}}<span class="option-label" id="{{.Input}}-label">{{.Label}}</span>{{else}}<label for="{{.Input}}">{{.Label}}</label>{{end}}
+		{{template "config-details" (configDetails (printf "%s-help" .Input) .Label "" .Help)}}
+	</div>
 	{{with .Hint}}<div class="hint" id="{{$.Input}}-hint">{{.}}</div>{{end}}
 	<div class="hint option-note" data-option-note{{if .NoteFixed}} data-note-fixed{{end}}{{if not .Note}} hidden{{end}}>{{.Note}}</div>
 </div>
@@ -32,11 +35,7 @@
 {{$direct := eq .Value "direct"}}
 {{$on := and (or .Value .Err) (not $direct)}}
 <div class="field option-row" data-option-row="multihop" data-base="{{.Base}}">
-	<div class="option-text">
-		<span class="option-label" id="multihop-label">{{.Label}}</span>
-		<div class="hint" id="multihop-hint">{{.Hint}}</div>
-		<div class="hint option-note" data-option-note{{if .NoteFixed}} data-note-fixed{{end}}{{if not .Note}} hidden{{end}}>{{.Note}}</div>
-	</div>
+	{{template "peer-option-text" .}}
 	<div class="option-control" data-multihop-control>
 		<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono control-number" value="{{if not $direct}}{{.Value}}{{end}}" autocomplete="off" placeholder="Hops" aria-label="Hop count"{{if .Disabled}} disabled{{end}}>
 		<div class="mode-switch" role="radiogroup" aria-labelledby="multihop-label" aria-describedby="multihop-hint">
@@ -75,7 +74,7 @@
 		{{with .PasswordRow}}
 		<div class="field option-row">
 			<div class="option-text">
-				<label for="password">Password</label>
+				<div class="field-label"><label for="password">Password</label>{{template "config-details" (configDetails "password-help" "Password" "" .Help)}}</div>
 				<div class="hint" id="password-hint">{{.Hint}}</div>
 			</div>
 			<div class="option-control"><input type="password" id="password" name="password" class="control-secret" value="" autocomplete="new-password" aria-describedby="password-hint"{{if .Disabled}} disabled{{end}}></div>

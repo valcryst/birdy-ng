@@ -36,7 +36,7 @@
 		const shown = form.querySelector("[data-inherited-local-as]");
 		if (shown) {
 			shown.textContent = label || "Not set";
-			form.querySelector("[data-local-as-note]").textContent = label
+			document.querySelector("#config-details-peer-localAS p").textContent = label
 				? `Comes from template ${localASFrom}.`
 				: "Neither the block nor its template states a local AS.";
 		}

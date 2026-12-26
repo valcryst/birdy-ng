@@ -54,7 +54,7 @@ func (v *adaptivePeerFormView) followTemplate() {
 	template := v.SessionContext.Templates[v.Template]
 	v.followTemplateChannels(template.Channels)
 	if v.LocalASFollows {
-		v.LocalAS, v.LocalASNote = template.LocalAS, ""
+		v.LocalAS, v.LocalASNote = template.LocalAS, "Neither the block nor its template states a local AS."
 		if template.LocalAS != "" {
 			v.LocalASNote = "Comes from template " + template.LocalASFrom + "."
 		}

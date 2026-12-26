@@ -74,7 +74,7 @@ func TestBGPTemplateBuilderSeedsEditAndLeavesCloneSeparate(t *testing.T) {
 	page := env.do(t, "GET", "/peers/templates/verizon/edit", nil).Body.String()
 	for _, want := range []string{
 		`data-preview-url="/peers/templates/verizon/edit/preview"`, `name="mode" value="builder" data-mode-radio checked`,
-		`id="localAS" name="localAS" class="mono control-symbol" value="65547"`,
+		`id="localAS" name="localAS" class="mono" value="65547"`,
 		`id="multihop" name="multihop" class="mono control-number" value="2"`,
 		`value="filter verizon_in"`, `value="none" selected`,
 		`name="ipv4_channel" value="1" checked data-channel-toggle`,

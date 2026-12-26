@@ -8,7 +8,7 @@ import (
 )
 
 type peerOptionRow struct {
-	Input, Label, Hint, Value string
+	Input, Label, Hint, Help, Value string
 	// Base is the value that applies while the block states none.
 	Base string
 	Note string
@@ -29,8 +29,8 @@ type peerOptionRow struct {
 }
 
 type peerPasswordRow struct {
-	Hint     string
-	Disabled bool
+	Hint, Help string
+	Disabled   bool
 }
 
 func (r peerOptionRow) Placeholder() string {
@@ -58,7 +58,7 @@ func peerOptionRows(group, template string, state func(input string) peerOptionS
 
 func (s peerSessionSpec) row(template string, state peerOptionState) peerOptionRow {
 	row := peerOptionRow{
-		Input: s.option.Input, Label: s.option.Label, Hint: s.hint, Value: state.value, Base: state.base,
+		Input: s.option.Input, Label: s.option.Label, Hint: s.hint, Help: s.help, Value: state.value, Base: state.base,
 		Note: state.note, NoteFixed: state.note != "", Err: state.err,
 		Applies: s.applies, Needs: s.needs, Disabled: state.disabled, Channel: state.channel,
 	}
@@ -160,20 +160,19 @@ func (v adaptivePeerNewView) MultihopRow() peerOptionRow {
 }
 
 func multihopRow(template string, state peerOptionState) peerOptionRow {
-	return peerSessionSpec{
+	row := peerSessionSpec{
 		option: builderOption{Input: multihopField, Label: "Multihop", Kind: builderNumber},
-		hint:   "For a neighbor behind other routers, 1 to 255 hops. By default eBGP is direct and iBGP is multihop.",
+		hint:   "Default: direct for eBGP, multihop for iBGP.",
+		help:   "1 to 255 hops. BIRD counts networks, so one router in between makes 2. Set a source address as well to keep it stable.",
 	}.row(template, state)
+	row.Segmented = true
+	return row
 }
 
 func (v adaptivePeerFormView) PasswordRow() *peerPasswordRow {
-	hint := "MD5 password. Leave blank to keep the current one."
-	if v.PasswordOrigin != "" {
-		hint += " " + v.PasswordOrigin
-	}
-	return &peerPasswordRow{Hint: hint, Disabled: !v.CanSave}
+	return &peerPasswordRow{Hint: "TCP MD5. Blank keeps the current one.", Help: v.PasswordOrigin, Disabled: !v.CanSave}
 }
 
 func (v adaptivePeerNewView) PasswordRow() *peerPasswordRow {
-	return &peerPasswordRow{Hint: "Optional MD5 password.", Disabled: !v.CanSave}
+	return &peerPasswordRow{Hint: "TCP MD5, optional.", Disabled: !v.CanSave}
 }

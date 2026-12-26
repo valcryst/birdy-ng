@@ -50,10 +50,9 @@ func (v bgpTemplateBuilderView) LocalASRow() peerOptionRow {
 	state.base = asLabel(v.parentLocalAS, v.asDefines)
 	row := peerSessionSpec{
 		option: templateSessionOption("localAS"),
-		hint:   "A number or a define. Leave it empty when each peer states its own.",
+		help:   "A number or a define. Leave it empty when each peer states its own.",
 	}.row(v.Parent, state)
 	row.Empty = "Not set"
-	row.Width = "control-symbol"
 	if _, known := v.asDefines[state.value]; known {
 		row.Note = asLabel(state.value, v.asDefines)
 	}
@@ -105,13 +104,18 @@ func (v bgpTemplateBuilderView) channelPanel(channel bgpTemplateChannel, existin
 			row = peerNextHopRow(family, v.Parent, state)
 		case "keep_filtered":
 			row = peerKeepFilteredRow(family, v.Parent, state)
+		case "table":
+			option.Input = input
+			row = peerSessionSpec{option: option, hint: "Default: the main table of the family."}.row(v.Parent, state)
+			row.Width = "control-symbol"
 		default:
 			option.Input = input
-			row = peerSessionSpec{option: option, hint: templateChannelHints[option.Statement]}.row(v.Parent, state)
+			row = peerSessionSpec{
+				option: option,
+				hint:   "Default: the source address of the session.",
+				help:   "Announced as the next hop wherever BIRD would use our own address.",
+			}.row(v.Parent, state)
 			row.Width = "control-symbol"
-			if option.Kind == builderAddress {
-				row.Width = "control-address"
-			}
 		}
 		panel.Options = append(panel.Options, row)
 	}
@@ -137,9 +141,4 @@ func (v bgpTemplateBuilderView) channelPanel(channel bgpTemplateChannel, existin
 		panel.Policies = append(panel.Policies, policy)
 	}
 	return panel
-}
-
-var templateChannelHints = map[string]string{
-	"table":            "The routing table this channel reads and writes. BIRD's default is the main table of the family.",
-	"next hop address": "Announce this address as the next hop instead of our own.",
 }

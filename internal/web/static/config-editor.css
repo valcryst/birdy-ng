@@ -26,6 +26,16 @@
 	align-items: start; gap: var(--space-1); border-bottom: 1px solid var(--line-soft);
 	padding: var(--space-2) 0;
 }
+/* A wide builder hands part of its width to the decision and the buttons beside it. */
+@container (min-width: 34rem) {
+	.rules:not(.filter-builder *) .rule-row {
+		--rule-decision: 5.5rem;
+		--rule-extra: min(35cqi - 12rem, 8rem);
+		--rule-trailing: calc(5 * (var(--rule-control) + var(--space-1)) + var(--rule-decision) + max(0px, var(--rule-extra)));
+	}
+	.rules:not(.filter-builder *) .rule-row > .rule-row-head > select { margin-inline-start: clamp(0px, var(--rule-extra), var(--space-3)); }
+	.rules:not(.filter-builder *) .rule-row > .rule-row-head > [data-rule-command="up"] { margin-inline-start: auto; }
+}
 .rule-row > .rule-number { grid-column: 1; grid-row: 1; }
 .rule-row > .rule-row-head { grid-column: 3; grid-row: 1; }
 .rule-row > [data-condition-list] { grid-column: 2 / -1; display: contents; }

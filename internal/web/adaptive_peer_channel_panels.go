@@ -64,17 +64,26 @@ type peerPolicyPanel struct {
 }
 
 var peerChannelOptionHints = map[string]string{
-	"next_hop_self": "Announce our own address as the next hop. iBGP or eBGP limits this to routes learned from such peers.",
-	"keep_filtered": "Keep the routes the import policy rejects, so the Looking Glass can show them.",
-	"import":        "Routes accepted after the import policy.",
-	"receive":       "Routes received, before the import policy.",
+	"next_hop_self": "Default: off.",
+	"keep_filtered": "Rejected routes stay visible in the Looking Glass.",
+	"import":        "Routes the import policy accepts.",
+	"receive":       "Routes before the import policy.",
 	"export":        "Routes announced to the neighbor.",
+}
+
+var peerChannelOptionHelp = map[string]string{
+	"next_hop_self": "Announce our own address as the next hop. iBGP or eBGP limits this to routes learned from such peers.",
+	"keep_filtered": "BIRD keeps what the import policy rejects in the table, hidden and not propagated. These routes count toward the receive limit.",
+	"import":        "Without an action BIRD disables the session when the limit is hit.",
+	"receive":       "Protects the tables from overflow. With Keep filtered routes on, rejected routes count too.",
+	"export":        "Experimental in BIRD: a reload can exceed the limit for a moment without triggering it.",
 }
 
 func peerNextHopRow(family, template string, state peerOptionState) peerOptionRow {
 	row := peerSessionSpec{
 		option: builderOption{Input: adaptiveNewPeerNextHopSelfInput(family), Label: "Next hop self"},
 		hint:   peerChannelOptionHints["next_hop_self"],
+		help:   peerChannelOptionHelp["next_hop_self"],
 	}.row(template, state)
 	row.Segmented = true
 	row.Choices = []builderChoiceView{{Value: nextHopSelfOn, Label: "On"}, {Value: nextHopSelfOff, Label: "Off"}, {Value: "ibgp", Label: "iBGP"}, {Value: "ebgp", Label: "eBGP"}}
@@ -85,6 +94,7 @@ func peerKeepFilteredRow(family, template string, state peerOptionState) peerOpt
 	return peerSessionSpec{
 		option: builderOption{Input: adaptiveNewPeerKeepFilteredInput(family), Label: "Keep filtered routes", Kind: builderSwitch},
 		hint:   peerChannelOptionHints["keep_filtered"],
+		help:   peerChannelOptionHelp["keep_filtered"],
 	}.row(template, state)
 }
 
@@ -92,6 +102,7 @@ func newPeerLimitRow(family, direction, template, action, baseAction string, sta
 	row := peerSessionSpec{
 		option: builderOption{Input: adaptiveLimitInputName(family, direction), Label: peerDirectionLabel(direction), Kind: builderNumber},
 		hint:   peerChannelOptionHints[direction],
+		help:   peerChannelOptionHelp[direction],
 	}.row(template, state)
 	row.Empty = "No limit"
 	if !row.NoteFixed && row.Note != "" && baseAction != "" {

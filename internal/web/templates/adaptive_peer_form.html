@@ -96,9 +96,8 @@
 									{{with index .Errs "sourceAddress"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 								<div class="field">
-									<div class="field-label"><span class="option-label">Local AS</span></div>
+									<div class="field-label"><span class="option-label">Local AS</span>{{template "config-details" (configDetails "peer-localAS" "Local AS" "" .LocalASNote)}}</div>
 									<div class="mono read-value"{{if .LocalASFollows}} data-inherited-local-as{{end}}>{{.LocalASLabel}}</div>
-									<div class="hint"{{if .LocalASFollows}} data-local-as-note{{end}}>{{.LocalASNote}}</div>
 								</div>
 							</div>
 							<div class="field-row endpoint-row">
@@ -162,7 +161,7 @@
 <script src="/static/chain-rules.js?v=11"></script>
 <script src="/static/peer-chain.js?v=chain3"></script>
 <script type="application/json" id="peer-session-context">{{.SessionContext}}</script>
-<script src="/static/peer-session-options.js?v=4"></script>
+<script src="/static/peer-session-options.js?v=5"></script>
 <script src="/static/peer-channel-panel.js?v=3"></script>
 <script src="/static/peer-raw-body.js?v=raw3"></script>
 <script src="/static/live-preview.js?v=block1"></script>
