@@ -260,8 +260,8 @@ func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password string) (config
 	}
 	change.Template = adaptiveNewPeerTemplate(v)
 	change.Neighbor = adaptivePeerNeighborInput(v.Neighbor, v.Errs)
-	change.LocalAS = adaptiveNewPeerASN(v, "localAS", v.LocalAS, "local")
-	change.RemoteAS = adaptiveNewPeerASN(v, "remoteAS", v.RemoteAS, "remote")
+	change.LocalASText = adaptiveNewPeerLocalAS(v)
+	change.RemoteAS = adaptiveNewPeerRemoteAS(v)
 	source, problem := adaptiveSourceAddressDraft("", v.SourceAddress)
 	if problem != "" {
 		v.Errs["sourceAddress"] = problem
@@ -314,13 +314,22 @@ func adaptivePeerNeighborInput(value string, errs map[string]string) *string {
 	return &neighbor
 }
 
-func adaptiveNewPeerASN(v *adaptivePeerNewView, field, value, side string) *int64 {
-	if field == "localAS" && value == "" && v.Template != "" {
+func adaptiveNewPeerLocalAS(v *adaptivePeerNewView) *string {
+	if problem := localASProblem(v.LocalAS, v.Template); problem != "" {
+		v.Errs["localAS"] = problem
 		return nil
 	}
-	asn, err := strconv.ParseInt(value, 10, 64)
+	if v.LocalAS == "" {
+		return nil
+	}
+	value := v.LocalAS
+	return &value
+}
+
+func adaptiveNewPeerRemoteAS(v *adaptivePeerNewView) *int64 {
+	asn, err := strconv.ParseInt(v.RemoteAS, 10, 64)
 	if err != nil || asn < 1 || asn > 1<<32-1 {
-		v.Errs[field] = "Enter a " + side + " AS number between 1 and 4294967295."
+		v.Errs["remoteAS"] = remoteASRangeProblem
 		return nil
 	}
 	return &asn

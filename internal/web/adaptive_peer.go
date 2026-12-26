@@ -164,12 +164,11 @@ type adaptivePeerFormView struct {
 	SourceAddressWhere    string
 	SourceAddressEditable bool
 
-	// LocalAS is read-only: the updater refuses a local AS, so the form shows the
-	// statement the block or its template carries.
-	LocalAS     string
-	LocalASNote string
-	// LocalASFollows is set when the AS comes from whichever template is selected.
-	LocalASFollows bool
+	// LocalAS is the AS in force, LocalASField the one the block itself states.
+	LocalAS         string
+	LocalASField    string
+	LocalASNote     string
+	LocalASEditable bool
 
 	// Multihop is the block's own hop count, MultihopBase the one that applies without it.
 	Multihop            string
@@ -351,8 +350,8 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	local := adaptivePeerNeighborValue(&v, peer.Neighbor)
 	remoteAS := adaptivePeerRemoteASValue(&v, peer.RemoteAS, active.RemoteAS, peer.Unsupported)
 	sourceAddress := adaptivePeerSourceAddressValue(&v, peer.SourceAddress, active.SourceAddress)
-	adaptivePeerLocalASValue(&v, peer)
 	v.SessionContext = newPeerSessionContext(configmap.ASDefines(source.parsed), projection.PeerTemplates)
+	localAS := adaptivePeerLocalASValue(&v, peer, active)
 	multihop := adaptivePeerMultihopValue(&v, peer, active)
 	if head, body, ok := s.adaptivePeerBlockForEdit(source, held.Pending, active, name); ok {
 		v.Raw = newPeerRawBody(head, body)
@@ -366,6 +365,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.CanSave = v.Why == ""
 	v.NeighborEditable = v.CanSave && local
 	v.RemoteASEditable = v.CanSave && remoteAS
+	v.LocalASEditable = v.CanSave && localAS
 	v.SourceAddressEditable = v.CanSave && sourceAddress
 	v.MultihopEditable = v.CanSave && multihop
 	v.Session = adaptivePeerSessionFormOf(peer, projection.PeerTemplates, active, v.CanSave)

@@ -84,7 +84,7 @@ func peerStatementsStated(draft PeerDraft) bool {
 	if draft.Neighbor != nil && draft.CloneSource == nil {
 		return true
 	}
-	if draft.RemoteAS != nil || draft.LocalAS != nil || peerSessionStated(draft) || len(draft.Channels) != 0 {
+	if draft.RemoteAS != nil || draft.LocalAS != nil || draft.LocalASText != nil || peerSessionStated(draft) || len(draft.Channels) != 0 {
 		return true
 	}
 	for _, option := range peerValueOptions(draft) {

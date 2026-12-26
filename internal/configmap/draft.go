@@ -58,7 +58,9 @@ type PeerDraft struct {
 
 	Template    string
 	SetTemplate *string
+	// LocalAS is only read, for creates stored before LocalASText could name a define.
 	LocalAS     *int64
+	LocalASText *string `json:",omitempty"`
 
 	Neighbor      *string
 	RemoteAS      *int64

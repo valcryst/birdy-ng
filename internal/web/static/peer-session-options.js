@@ -18,7 +18,7 @@
 	}
 
 	function sessionKind() {
-		const local = text("localAS") || form.dataset.localAs || template()?.localAS || "";
+		const local = text("localAS") || template()?.localAS || "";
 		const remote = text("remoteAS") || form.dataset.remoteAs || "";
 		if (!local || !remote) return "";
 		if (local === remote) return "ibgp";
@@ -33,15 +33,14 @@
 		const { localAS = "", localASFrom = "" } = template() || {};
 		const number = context.asn?.[localAS];
 		const label = number === undefined ? localAS : `${localAS} (${number})`;
-		const shown = form.querySelector("[data-inherited-local-as]");
-		if (shown) {
-			shown.textContent = label || "Not set";
-			document.querySelector("#config-details-peer-localAS p").textContent = label
-				? `Comes from template ${localASFrom}.`
-				: "Neither the block nor its template states a local AS.";
-		}
 		const input = field("localAS");
-		if (input) input.placeholder = label;
+		// A disabled field has a note that says why.
+		if (!input || input.disabled) return;
+		input.placeholder = label;
+		const own = context.asn?.[input.value.trim()];
+		document.querySelector("#config-details-peer-localAS p").textContent =
+			(own === undefined ? "" : `${input.value.trim()} is ${own}. `) +
+			(label ? `Leave it empty to use ${label} from template ${localASFrom}.` : "Required, unless the template sets one.");
 	}
 
 	// A channel the template brings cannot be turned off here; without it the peer decides.
@@ -103,6 +102,7 @@
 			followLocalAS();
 			followChannels();
 		}
+		if (event.target.name === "localAS") followLocalAS();
 		if (event.target.name === "multihopMode" && event.target.value === "on") field("multihop").focus();
 		sync();
 	});

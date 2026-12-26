@@ -177,6 +177,10 @@ func mergePeerSessionOptions(merged *configmap.PeerDraft, staged configmap.PeerD
 	if !slices.Contains(cleared, multihopField) {
 		merged.Multihop = keepStagedValue(staged.Multihop, merged.Multihop)
 	}
+	keep(localASField, merged.LocalASText != nil)
+	if !slices.Contains(cleared, localASField) {
+		merged.LocalASText = keepStagedValue(staged.LocalASText, merged.LocalASText)
+	}
 	merged.ClearOptions = cleared
 }
 

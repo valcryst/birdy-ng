@@ -10,7 +10,7 @@ import (
 )
 
 func adaptivePeerFormChangesNothing(change configmap.PeerDraft) bool {
-	return change.RawBody == nil && change.SetName == nil && change.SetTemplate == nil && change.Neighbor == nil &&
+	return change.RawBody == nil && change.SetName == nil && change.SetTemplate == nil && change.LocalASText == nil && change.Neighbor == nil &&
 		change.RemoteAS == nil && change.SourceAddress == nil && change.Multihop == nil &&
 		adaptivePeerSessionUnchanged(change) &&
 		change.Password == nil && len(change.Channels) == 0
@@ -80,6 +80,9 @@ func adaptivePeerTransportValues(r *http.Request, v *adaptivePeerFormView, chang
 			return false
 		}
 		change.RemoteAS = remoteAS
+	}
+	if !adaptivePeerLocalASChange(r, v, change) {
+		return false
 	}
 	if v.SourceAddressEditable {
 		address, problem := adaptiveSourceAddressDraft(v.SourceAddress, r.FormValue("sourceAddress"))
@@ -165,6 +168,9 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 	}
 	if change.RemoteAS != nil {
 		message += fmt.Sprintf(" remote as %d", *change.RemoteAS)
+	}
+	if change.LocalASText != nil {
+		message += " local as " + *change.LocalASText
 	}
 	if change.SourceAddress != nil {
 		message += " source address " + *change.SourceAddress

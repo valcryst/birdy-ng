@@ -61,8 +61,12 @@ func (u *draftBuilder) newPeerStatements(draft PeerDraft) ([]string, bool) {
 		return nil, false
 	}
 	statements := []string{neighbor}
-	if draft.LocalAS != nil {
-		statements = append(statements, "local as "+strconv.FormatInt(*draft.LocalAS, 10)+";")
+	if value := draft.localAS(); value != nil {
+		if problem := localASProblem(*value); problem != "" {
+			u.block("peer "+draft.Name, localASField, problem, birdcfg.Span{})
+			return nil, false
+		}
+		statements = append(statements, "local as "+*value+";")
 	}
 	session, ok := u.newPeerSessionStatements(draft)
 	if !ok {
@@ -260,7 +264,7 @@ func (u *draftBuilder) newPeerPolicyWritable(draft PeerDraft, channel ChannelDra
 	if !u.directionsWritable(object, template.node, channel.Family, channel) {
 		return false
 	}
-	return draft.LocalAS != nil || u.ebgpPolicyStated(draft, template.node, channel)
+	return draft.localAS() != nil || u.ebgpPolicyStated(draft, template.node, channel)
 }
 
 // ebgpPolicyStated refuses a channel BIRD would reject: on an eBGP session every

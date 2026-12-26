@@ -96,6 +96,7 @@ func (u *draftBuilder) updatePeer(draft PeerDraft) {
 		return
 	}
 	peer.applyNeighbor(draft)
+	peer.applyLocalAS(draft)
 	peer.applyOptions(draft)
 	peer.applyChannels(draft.Channels)
 }
@@ -129,7 +130,7 @@ func peerTemplate(ref blockRef) string {
 // delete that carries one is refused instead of dropping it and an update that states
 // nothing is refused as empty.
 func peerDraftHasFields(draft PeerDraft) bool {
-	return draft.RawBody != nil || draft.SetName != nil || draft.CloneSource != nil || draft.SetTemplate != nil || draft.Neighbor != nil || draft.LocalAS != nil || draft.RemoteAS != nil ||
+	return draft.RawBody != nil || draft.SetName != nil || draft.CloneSource != nil || draft.SetTemplate != nil || draft.Neighbor != nil || draft.LocalAS != nil || draft.LocalASText != nil || draft.RemoteAS != nil ||
 		draft.SourceAddress != nil || draft.Password != nil || draft.Multihop != nil || draft.Description != nil ||
 		len(draft.ClearOptions) != 0 || peerSessionStated(draft) || len(draft.Channels) != 0
 }

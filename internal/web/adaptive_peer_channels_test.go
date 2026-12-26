@@ -473,8 +473,8 @@ func TestAdaptivePeerEditResolvesTemplateChainFields(t *testing.T) {
 
 	page := env.do(t, "GET", "/peers/EDGE_V4/edit", nil).Body.String()
 	for _, want := range []string{
-		`data-inherited-local-as>OWNAS`,
-		`Comes from template chain_base.`,
+		`placeholder="OWNAS`,
+		`from template chain_base.`,
 		`<input type="radio" name="passive" value="" checked>`,
 		`<select id="ipv4_import" name="ipv4_import" class="mono" data-channel-filter data-peer-channel="ipv4">`,
 		`<input type="checkbox" id="channel_ipv4" value="on" checked disabled data-channel-toggle`,
