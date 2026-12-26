@@ -67,6 +67,19 @@ func TestBMPValidation(t *testing.T) {
 	}
 }
 
+func TestBMPAndRPKIFormsRefuseWordsInNumberFields(t *testing.T) {
+	env := newTestEnv(t, false)
+	for path, form := range map[string]url.Values{
+		"/bmp/new":  {"name": {"collector"}, "address": {"198.51.100.10"}, "port": {"1790"}, "txBufferLimit": {"64M"}},
+		"/rpki/new": {"name": {"validator"}, "host": {"198.51.100.10"}, "port": {"323"}, "refresh": {"15m"}},
+	} {
+		rec := env.do(t, "POST", path, form)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Enter a whole number") {
+			t.Errorf("%s took a word for a number: code=%d", path, rec.Code)
+		}
+	}
+}
+
 func TestBMPDelete(t *testing.T) {
 	env := newTestEnv(t, false)
 	form := url.Values{

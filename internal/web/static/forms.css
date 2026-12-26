@@ -141,9 +141,7 @@ input.control-length { width: calc((14rem - var(--space-2)) / 2); }
 .library-card { max-width: calc(43rem + 2 * var(--card-gutter)); }
 .library-card .field { max-width: 24rem; }
 .library-card .field-label { display: flex; align-items: center; min-height: 24px; margin: 0 0 4px; }
-.rtr-form { max-width: 54rem; }
-.rtr-form input[inputmode=numeric], .rtr-form input[type=number] { max-width: 12rem; }
-.rtr-form .rtr-timers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+.rtr-form, .bmp-form { max-width: 54rem; }
 .checks { display: flex; flex-direction: column; gap: var(--space-2); margin-top: 4px; }
 /* The peer form hides the other role's checkbox group with the hidden attribute. */
 .checks[hidden] { display: none; }

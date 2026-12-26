@@ -122,10 +122,10 @@ func assertStagedRPKIServer(t *testing.T, draft configdraft.Draft, want configma
 func assertRPKIFormShowsTheStagedChange(t *testing.T, env *testEnv, segment string) {
 	t.Helper()
 	form := env.do(t, "GET", "/rpki/"+segment+"/edit", nil).Body.String()
-	if !strings.Contains(form, `name="refresh" class="mono" value="1800"`) {
+	if !strings.Contains(form, `name="refresh" class="mono control-number" inputmode="numeric" value="1800"`) {
 		t.Error("the form does not show the staged refresh")
 	}
-	if !strings.Contains(form, `<select id="roa4" name="roa4">`) || !strings.Contains(form, `<option value="r4" selected>`) {
+	if !strings.Contains(form, `<select id="roa4" name="roa4" class="control-symbol" aria-describedby="roa4-hint">`) || !strings.Contains(form, `<option value="r4" selected>`) {
 		t.Error("the form must offer the currently bound table")
 	}
 }
@@ -612,7 +612,7 @@ func TestAdaptiveRPKICreateStagesANamedBlockFromDeclaredTables(t *testing.T) {
 		}
 	}
 	assertRPKIInputsReadOnly(t, form, map[string]bool{"name": false, "host": false, "port": false, "retry": false})
-	if strings.Contains(form, `<select id="roa4" name="roa4" disabled`) {
+	if strings.Contains(form, `<select id="roa4" name="roa4" class="control-symbol" aria-describedby="roa4-hint" disabled`) {
 		t.Error("the create form must offer the channel choice")
 	}
 

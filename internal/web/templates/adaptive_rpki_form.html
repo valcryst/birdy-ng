@@ -59,20 +59,21 @@
 			<div class="card" data-section="endpoint">
 				<div class="card-header"><span class="card-title">RTR endpoint</span></div>
 				<div class="card-body">
-					<div class="field">
-						<label for="name">Name</label>
-						{{if .IsNew}}
-						<input type="text" id="name" name="name" class="mono" value="{{.NameInput}}" placeholder="rtr_primary" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
-						<div class="hint">Becomes the BIRD protocol name, e.g. <span class="mono">rtr_primary</span>.</div>
-						{{else if .NameEditable}}
-						<input type="text" id="name" name="name" class="mono" value="{{.NameInput}}" placeholder="{{.Display}}" autocomplete="off">
-						{{else}}
-						<div class="mono">{{.Display}}</div>
-						{{end}}
-						{{if .NameOrigin}}<div class="hint">{{.NameOrigin}}</div>{{end}}
-						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+					<div class="field-row endpoint-row">
+						<div class="field">
+							<div class="field-label"><label for="name">Name</label>{{if .IsNew}}{{template "config-details" (configDetails "rtr-name" "Name" "" "Becomes the BIRD protocol name.")}}{{end}}</div>
+							{{if .IsNew}}
+							<input type="text" id="name" name="name" class="mono" value="{{.NameInput}}" placeholder="rtr_primary" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+							{{else if .NameEditable}}
+							<input type="text" id="name" name="name" class="mono" value="{{.NameInput}}" placeholder="{{.Display}}" autocomplete="off">
+							{{else}}
+							<div class="mono">{{.Display}}</div>
+							{{end}}
+							{{if .NameOrigin}}<div class="hint">{{.NameOrigin}}</div>{{end}}
+							{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+						</div>
 					</div>
-					<div class="field-row">
+					<div class="field-row endpoint-row">
 						<div class="field">
 							<div class="field-label">
 								<label for="host">Remote host</label>{{template "config-details" (configDetails "rtr-host" "Remote host" .HostWhere .HostOrigin)}}
@@ -84,7 +85,7 @@
 							<div class="field-label">
 								<label for="port">Remote port</label>{{template "config-details" (configDetails "rtr-port" "Remote port" .PortWhere .PortOrigin)}}
 							</div>
-							<input type="text" inputmode="numeric" id="port" name="port" class="mono" value="{{.Port}}" autocomplete="off"{{if or (not .PortEditable) (not $.CanSave)}} disabled{{end}}>
+							<input type="text" inputmode="numeric" id="port" name="port" class="mono control-number" value="{{.Port}}" autocomplete="off"{{if or (not .PortEditable) (not $.CanSave)}} disabled{{end}}>
 							{{with index .Errs "port"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
 					</div>
@@ -93,50 +94,38 @@
 
 			<div class="card" data-section="timers">
 				<div class="card-header"><span class="card-title">Timers</span></div>
-				<div class="card-body">
-					<div class="field-row rtr-timers">
-						{{range .Timers}}
-						<div class="field">
-							<div class="field-label">
-								<label for="{{.Input}}">{{.Label}}</label>{{template "config-details" (configDetails (printf "rtr-%s" .Input) .Label .Where .Origin)}}
-							</div>
-							<input type="text" inputmode="numeric" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off"{{if or (not .Editable) (not $.CanSave)}} disabled{{end}}>
-							{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
-						</div>
-						{{end}}
-					</div>
-				</div>
+				<div class="card-body option-list">{{range .TimerRows}}{{template "peer-option-row" .}}{{end}}</div>
 			</div>
 
 			{{if .ROAChannels}}
 			<div class="card" data-section="channels">
-				<div class="card-header"><span class="card-title">RPKI channels</span></div>
-				<div class="card-body">
-					<p class="text-muted">
-						{{if .IsNew}}Choose at least one ROA table already declared in the config.
-						{{else}}If you change or remove a binding, check that your <span class="mono">roa_check()</span> filters still use a table fed by an RTR server.{{end}}
-					</p>
+				<div class="card-header"><span class="card-title">RPKI channels{{if .IsNew}}{{template "config-details" (configDetails "rtr-channels" "RPKI channels" "" "At least one channel is required. The menus list the ROA tables the config declares.")}}{{else}}{{template "config-details" (configDetails "rtr-channels" "RPKI channels" "" "If you change or remove a binding, check that your roa_check() filters still use a table fed by an RTR server.")}}{{end}}</span></div>
+				<div class="card-body option-list">
 					{{range .ROAChannels}}
-					<div class="field">
-						<div class="field-label">
-							<label for="{{.Family}}">{{.Family}} channel</label>{{template "config-details" (configDetails (printf "rtr-%s" .Family) (printf "%s channel" .Family) .Where .Note)}}
+					<div class="field option-row">
+						<div class="option-text">
+							<div class="field-label">
+								<label for="{{.Family}}">{{.Family}} channel</label>{{template "config-details" (configDetails (printf "rtr-%s" .Family) (printf "%s channel" .Family) .Where .Note)}}
+							</div>
+							<div class="hint" id="{{.Family}}-hint">{{if .Problem}}{{.Problem}}{{else if .RemovalProblem}}This channel cannot be removed: {{.RemovalProblem}}.{{else}}Table that receives the {{if eq .Family "roa4"}}IPv4{{else}}IPv6{{end}} ROAs.{{end}}</div>
 						</div>
-						<select id="{{.Family}}" name="{{.Family}}"{{if or (not $.CanSave) .Problem}} disabled{{end}}>
-							<option value=""{{if eq .Table ""}} selected{{end}}{{if and .RemovalProblem .Table}} disabled{{end}}>no {{.Family}} channel</option>
-							{{if .Unlisted}}<option value="{{.Table}}" selected>{{.Table}}</option>{{end}}
-							{{$selected := .Table}}{{range .Choices}}<option value="{{.}}"{{if eq . $selected}} selected{{end}}>{{.}}</option>{{end}}
-						</select>
-						{{if .Problem}}<div class="hint">{{.Problem}}</div>{{else if .RemovalProblem}}<div class="hint">This channel cannot be removed: {{.RemovalProblem}}.</div>{{end}}
+						<div class="option-control">
+							<select id="{{.Family}}" name="{{.Family}}" class="control-symbol" aria-describedby="{{.Family}}-hint"{{if or (not $.CanSave) .Problem}} disabled{{end}}>
+								<option value=""{{if eq .Table ""}} selected{{end}}{{if and .RemovalProblem .Table}} disabled{{end}}>No channel</option>
+								{{if .Unlisted}}<option value="{{.Table}}" selected>{{.Table}}</option>{{end}}
+								{{$selected := .Table}}{{range .Choices}}<option value="{{.}}"{{if eq . $selected}} selected{{end}}>{{.}}</option>{{end}}
+							</select>
+						</div>
 						{{with index $.Errs .Family}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
 					{{end}}
 					{{if .ASPA.Present}}
-					<div class="field">
-						<div class="field-label">
-							<span>aspa channel</span>{{template "config-details" (configDetails "rtr-aspa" "aspa channel" .ASPA.Where "")}}
+					<div class="field option-row">
+						<div class="option-text">
+							<span class="option-label">aspa channel</span>
+							{{with .ASPA.Problem}}<div class="hint">{{.}}</div>{{end}}
 						</div>
 						<div class="mono">{{if .ASPA.Table}}{{.ASPA.Table}}{{else}}no table named{{end}} <span class="badge">read-only</span></div>
-						{{if .ASPA.Problem}}<div class="hint">{{.ASPA.Problem}}</div>{{end}}
 					</div>
 					{{end}}
 					{{if .ROATableProblems}}

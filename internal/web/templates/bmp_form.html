@@ -21,62 +21,47 @@
 				</div>
 			</div>
 
-			<form method="post" action="{{if .IsNew}}/bmp/new{{else}}/bmp/{{or .StoredName .Station.Name}}/edit{{end}}" data-editor>
+			<form method="post" action="{{if .IsNew}}/bmp/new{{else}}/bmp/{{or .StoredName .Station.Name}}/edit{{end}}" class="bmp-form" data-editor>
 			{{template "editor-bar" "Station"}}
 			<div class="card">
 				<div class="card-header"><span class="card-title">Station</span></div>
 				<div class="card-body">
-					<div class="field">
-						<label for="name">Name</label>
-						<input type="text" id="name" name="name" class="mono" value="{{.Station.Name}}" autocomplete="off" required>
-						<div class="hint">Becomes the BIRD protocol name, e.g. <code class="mono">bmp_collector</code>.</div>
-						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+					<div class="field-row endpoint-row">
+						<div class="field">
+							<div class="field-label"><label for="name">Name</label>{{template "config-details" (configDetails "bmp-name" "Name" "" "Becomes the BIRD protocol name.")}}</div>
+							<input type="text" id="name" name="name" class="mono" value="{{.Station.Name}}" placeholder="bmp_collector" autocomplete="off" required>
+							{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+						</div>
 					</div>
 					<div class="field">
 						<label for="description">Description</label>
-						<input type="text" id="description" name="description" value="{{.Station.Description}}" autocomplete="off">
+						<input type="text" id="description" name="description" class="control-text" value="{{.Station.Description}}" autocomplete="off">
 						{{with index .Errs "description"}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
-					<div class="field-row">
+					<div class="field-row endpoint-row">
 						<div class="field">
-							<label for="address">Station address</label>
+							<div class="field-label"><label for="address">Station address</label>{{template "config-details" (configDetails "bmp-address" "Station address" "" "BIRD's BMP station takes an IP address, not a hostname.")}}</div>
 							<input type="text" id="address" name="address" class="mono" value="{{.Station.Address}}" placeholder="198.51.100.10" autocomplete="off" required>
-							<div class="hint">The collector's IP address. BIRD's BMP station takes an address, not a hostname.</div>
 							{{with index .Errs "address"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
 						<div class="field">
-							<label for="port">Port</label>
-							<input type="number" id="port" name="port" class="mono" value="{{.Station.Port}}" min="1" max="65535" required>
-							<div class="hint">BMP is 1790 by convention.</div>
+							<div class="field-label"><label for="port">Port</label>{{template "config-details" (configDetails "bmp-port" "Port" "" "BMP is 1790 by convention.")}}</div>
+							<input type="text" inputmode="numeric" id="port" name="port" class="mono control-number" value="{{.Station.Port}}" autocomplete="off" required>
 							{{with index .Errs "port"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
 					</div>
-
-					<div class="field">
-						<label for="txBufferLimit">Send buffer limit (MB)</label>
-						<input type="number" id="txBufferLimit" name="txBufferLimit" class="mono" value="{{.Station.TxBufferLimit}}" min="0" max="65535">
-						<div class="hint">
-							How much data may queue for a slow collector before BIRD drops and restarts the station rather than
-							run the router out of memory. 0 uses BIRD's default (1024).
-						</div>
-						{{with index .Errs "txBufferLimit"}}<div class="field-error">{{.}}</div>{{end}}
-					</div>
-
-					<div class="checks">
-						<label class="check"><input type="checkbox" name="monitorPre" {{if .Station.PrePolicy}}checked{{end}}> Monitor pre-policy RIB</label>
-						<label class="check"><input type="checkbox" name="monitorPost" {{if .Station.PostPolicy}}checked{{end}}> Monitor post-policy RIB</label>
-					</div>
-					<div class="hint">
-						Pre-policy is what the peer sent; post-policy is what your import filters kept. With neither, the collector
-						still sees session up/down and statistics, just no route contents.
-					</div>
-
-					<div class="checks">
-						<label class="check"><input type="checkbox" name="enabled" {{if .Station.Enabled}}checked{{end}}> Enabled</label>
-					</div>
-					<div class="hint">A disabled station is not rendered into the config at all.</div>
-					{{with index .Errs "enabled"}}<div class="field-error">{{.}}</div>{{end}}
 				</div>
+			</div>
+			<div class="card">
+				<div class="card-header"><span class="card-title">Monitoring</span></div>
+				<div class="card-body option-list">
+					{{range .MonitorRows}}{{template "switch-row" .}}{{end}}
+					{{template "peer-option-row" .TxBufferRow}}
+				</div>
+			</div>
+			<div class="card">
+				<div class="card-header"><span class="card-title">Options</span></div>
+				<div class="card-body option-list">{{template "switch-row" .EnabledRow}}</div>
 			</div>
 
 			<div class="form-actions">

@@ -32,83 +32,42 @@
 			<div class="card" data-section="endpoint">
 				<div class="card-header"><span class="card-title">RTR endpoint</span></div>
 				<div class="card-body">
-					<div class="field">
-						<label for="name">Name</label>
-						<input type="text" id="name" name="name" class="mono" value="{{.Server.Name}}" autocomplete="off" required>
-						<div class="hint">Becomes the BIRD protocol name, e.g. <code class="mono">rpki_local</code>.</div>
-						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+					<div class="field-row endpoint-row">
+						<div class="field">
+							<div class="field-label"><label for="name">Name</label>{{template "config-details" (configDetails "rtr-name" "Name" "" "Becomes the BIRD protocol name.")}}</div>
+							<input type="text" id="name" name="name" class="mono" value="{{.Server.Name}}" placeholder="rpki_local" autocomplete="off" required>
+							{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+						</div>
 					</div>
 					<div class="field">
 						<label for="description">Description</label>
-						<input type="text" id="description" name="description" value="{{.Server.Description}}" autocomplete="off">
+						<input type="text" id="description" name="description" class="control-text" value="{{.Server.Description}}" autocomplete="off">
 						{{with index .Errs "description"}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
-					<div class="field-row">
+					<div class="field-row endpoint-row">
 						<div class="field">
-							<label for="host">Host</label>
+							<div class="field-label"><label for="host">Host</label>{{template "config-details" (configDetails "rtr-host" "Host" "" "A local validator is the production answer: 127.0.0.1 with Routinator, StayRTR or rpki-client. Public endpoints work to start: rtr.rpki.cloudflare.com on port 8282.")}}</div>
 							<input type="text" id="host" name="host" class="mono" value="{{.Server.Host}}" placeholder="rtr.rpki.cloudflare.com" autocomplete="off" required>
-							<div class="hint">
-								A local validator is the production answer: <code class="mono">127.0.0.1</code> with Routinator, StayRTR or
-								rpki-client. Public endpoints work to start: <code class="mono">rtr.rpki.cloudflare.com</code> on port 8282.
-							</div>
 							{{with index .Errs "host"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
 						<div class="field">
-							<label for="port">Port</label>
-							<input type="number" id="port" name="port" class="mono" value="{{.Server.Port}}" min="1" max="65535" required>
-							<div class="hint">RTR over plain TCP is 323 by convention.</div>
+							<div class="field-label"><label for="port">Port</label>{{template "config-details" (configDetails "rtr-port" "Port" "" "RTR over plain TCP is 323 by convention.")}}</div>
+							<input type="text" inputmode="numeric" id="port" name="port" class="mono control-number" value="{{.Server.Port}}" autocomplete="off" required>
 							{{with index .Errs "port"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
 					</div>
-
-					<div class="checks">
-						<label class="check"><input type="checkbox" name="enabled" {{if .Server.Enabled}}checked{{end}}> Enabled</label>
-					</div>
-					<div class="hint">A disabled server is not rendered into the config at all.</div>
-					{{with index .Errs "enabled"}}<div class="field-error">{{.}}</div>{{end}}
 				</div>
+			</div>
+			<div class="card" data-section="endpoint">
+				<div class="card-header"><span class="card-title">Options</span></div>
+				<div class="card-body option-list">{{template "switch-row" .EnabledRow}}</div>
 			</div>
 
 			<div class="card" data-section="timers">
 				<div class="card-header"><span class="card-title">Timers and version</span></div>
-				<div class="card-body">
-					<div class="field-row">
-						<div class="field">
-							<label for="refresh">Refresh (seconds)</label>
-							<input type="number" id="refresh" name="refresh" class="mono" value="{{.Server.Refresh}}" min="0" max="172800">
-							<div class="hint">How often to pull new ROAs. 0 uses BIRD's default.</div>
-							{{with index .Errs "refresh"}}<div class="field-error">{{.}}</div>{{end}}
-						</div>
-						<div class="field">
-							<label for="retry">Retry (seconds)</label>
-							<input type="number" id="retry" name="retry" class="mono" value="{{.Server.Retry}}" min="0" max="172800">
-							<div class="hint">How soon to reconnect after the session drops.</div>
-							{{with index .Errs "retry"}}<div class="field-error">{{.}}</div>{{end}}
-						</div>
-					</div>
-					<div class="field">
-						<label for="expire">Expire (seconds)</label>
-						<input type="number" id="expire" name="expire" class="mono" value="{{.Server.Expire}}" min="0" max="172800">
-						<div class="hint">
-							How long the ROA table stays usable once the server is unreachable. Must outlast refresh,
-							or the table times out between updates and every route quietly becomes <em>unknown</em>.
-						</div>
-						{{with index .Errs "expire"}}<div class="field-error">{{.}}</div>{{end}}
-					</div>
-					<div class="field">
-						<label for="maxVersion">Highest RTR version</label>
-						<select id="maxVersion" name="maxVersion">
-							<option value="0"{{if eq .Server.MaxVersion 0}} selected{{end}}>Let BIRD choose</option>
-							<option value="2"{{if eq .Server.MaxVersion 2}} selected{{end}}>2</option>
-							<option value="1"{{if eq .Server.MaxVersion 1}} selected{{end}}>1</option>
-						</select>
-						<div class="hint">
-							BIRD 2.16 and later offer RTR version 2 first and step down when the cache answers that it does not
-							support it. If the session never comes up against a cache that only speaks version 1 (seen with
-							Cloudflare's public RTR) pin <span class="mono">1</span>. Needs BIRD 2.16 or later.
-						</div>
-						{{with index .Errs "max_version"}}<div class="field-error">{{.}}</div>{{end}}
-					</div>
+				<div class="card-body option-list">
+					{{range .TimerRows}}{{template "peer-option-row" .}}{{end}}
+					{{template "peer-option-row" .VersionRow}}
 				</div>
 			</div>
 

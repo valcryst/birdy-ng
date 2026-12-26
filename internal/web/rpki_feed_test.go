@@ -202,7 +202,7 @@ func TestRPKIFormSavesMaxVersion(t *testing.T) {
 		t.Errorf("MaxVersion = %d, want 1", srv.MaxVersion)
 	}
 	body := env.do(t, "GET", "/rpki/cf/edit", nil).Body.String()
-	if !strings.Contains(body, `<option value="1" selected>`) {
+	if !strings.Contains(body, `name="maxVersion" value="1" checked`) {
 		t.Error("the edit form should show the pinned version selected")
 	}
 }

@@ -10,6 +10,8 @@ import (
 	"github.com/valcryst/birdy-ng/internal/store"
 )
 
+const adaptiveBMPTxShapeProblem = "Enter a whole number of megabytes, or leave the field empty to keep BIRD's default."
+
 // adaptiveBMPFormInput is the posted form after the page's read-only fields
 // have been skipped, together with what the operator changed and the parsed
 // values the native validation checks.
@@ -86,7 +88,7 @@ func adaptiveBMPReadForm(r *http.Request, v *adaptiveBMPFormView) adaptiveBMPFor
 // edit something else.
 func adaptiveBMPValidateForm(v *adaptiveBMPFormView, input adaptiveBMPFormInput) bool {
 	if input.txBad {
-		v.Errs["txBufferLimit"] = "Enter a whole number of megabytes, or leave the field empty to keep BIRD's default."
+		v.Errs["txBufferLimit"] = adaptiveBMPTxShapeProblem
 	}
 	for field, message := range adaptiveBMPChangedFieldErrors(input.probe.Validate(), input) {
 		v.Errs[field] = message
@@ -160,6 +162,9 @@ func adaptiveBMPCreateChange(r *http.Request, v *adaptiveBMPFormView) (configmap
 	}
 	for field, message := range station.Validate() {
 		v.Errs[field] = message
+	}
+	if _, err := strconv.Atoi(v.TxBufferLimit); err != nil && v.TxBufferLimit != "" {
+		v.Errs["txBufferLimit"] = adaptiveBMPTxShapeProblem
 	}
 	if _, staged := v.staged[v.Name]; staged && v.Errs["name"] == "" {
 		v.Errs["name"] = "A pending draft already changes a BMP station with this name."

@@ -41,6 +41,17 @@ func formInt(r *http.Request, key string) int {
 	return n
 }
 
+// refuseNonNumbers reports what formInt would turn into 0, which these fields
+// read as "use BIRD's default".
+func refuseNonNumbers(r *http.Request, errs map[string]string, keys ...string) {
+	for _, key := range keys {
+		value := strings.TrimSpace(r.FormValue(key))
+		if _, err := strconv.Atoi(value); err != nil && value != "" {
+			errs[key] = "Enter a whole number, or leave the field empty to use BIRD's default."
+		}
+	}
+}
+
 // actor resolves the username of the operator behind a request, for the audit
 // trail. An instance token has no username, so its writes are attributed to the
 // mechanism that made them. Best-effort: returns "" if it cannot be determined,

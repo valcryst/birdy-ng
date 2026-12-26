@@ -31,6 +31,22 @@
 </div>
 {{end}}
 
+{{define "switch-row"}}
+<div class="field option-row">
+	<div class="option-text">
+		<div class="field-label"><span class="option-label" id="{{.Input}}-label">{{.Label}}</span>{{template "config-details" (configDetails (printf "%s-help" .Input) .Label "" .Help)}}</div>
+		<div class="hint" id="{{.Input}}-hint">{{.Hint}}</div>
+	</div>
+	<div class="option-control">
+		<div class="mode-switch" role="radiogroup" aria-labelledby="{{.Input}}-label" aria-describedby="{{.Input}}-hint">
+			<label><input type="radio" name="{{.Input}}" value="off"{{if ne .Value "on"}} checked{{end}}{{if .Disabled}} disabled{{end}}> Off</label>
+			<label><input type="radio" name="{{.Input}}" value="on"{{if eq .Value "on"}} checked{{end}}{{if .Disabled}} disabled{{end}}> On</label>
+		</div>
+	</div>
+	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
+</div>
+{{end}}
+
 {{define "peer-multihop-row"}}
 {{$direct := eq .Value "direct"}}
 {{$on := and (or .Value .Err) (not $direct)}}

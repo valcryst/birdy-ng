@@ -745,6 +745,7 @@ func (s *Server) handleRPKISave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	errs := srv.Validate()
+	refuseNonNumbers(r, errs, "refresh", "retry", "expire")
 	keepStoredName(errs, r.PathValue("name"), srv.Name)
 	if err := s.refuseTemplateName(srv.Name, errs); err != nil {
 		s.serverError(w, "check name", err)

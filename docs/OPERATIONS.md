@@ -184,13 +184,13 @@ with `bird -p` under *Changes*.
 | :--- | :--- |
 | Station address | The collector’s IP address. A hostname isn’t accepted. |
 | Port | TCP port of the collector. `1790` by convention. |
-| Monitor pre-policy RIB | What a peer sent, before your import filters. |
-| Monitor post-policy RIB | What survived the import filters. |
-| Send buffer limit (MB) | Queue for a slow collector. `0` uses BIRD’s default (1024). |
+| Pre-policy routes | What a peer sent, before your import filters. Needs `import table` on the peer's channel. |
+| Post-policy routes | What survived the import filters. |
+| Send buffer limit | Queue for a slow collector, in MB. An empty field uses BIRD’s default (1024). |
 
-Enable both RIBs to compare routes before and after import filtering.
-With neither selected, the collector still receives session state and
-statistics. If the send buffer fills, BIRD reconnects the station.
+Enable both views to compare routes before and after import filtering.
+With both off, the collector still receives session state, but no
+routes. If the send buffer fills, BIRD reconnects the station.
 
 In Adaptive, editing an existing station changes its address, port and
 buffer limit. The `monitoring rib in` statements stay as written. In Native,

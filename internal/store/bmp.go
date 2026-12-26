@@ -24,8 +24,8 @@ type BMPStation struct {
 	Port    int
 	Enabled bool
 	// PrePolicy mirrors each session's Adj-RIB-In before import filtering;
-	// PostPolicy mirrors it after. With neither, BIRD still reports peer up/down
-	// and statistics, just no route contents.
+	// PostPolicy mirrors it after. With neither, BIRD still reports peer up/down,
+	// just no routes.
 	PrePolicy  bool
 	PostPolicy bool
 	// TxBufferLimit caps pending data (in megabytes) before BIRD drops and

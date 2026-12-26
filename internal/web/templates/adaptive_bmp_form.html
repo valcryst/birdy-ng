@@ -47,6 +47,7 @@
 			{{end}}
 
 			{{if not .Err}}
+			<div class="bmp-form">
 			{{template "editor-bar" "Station"}}
 			{{if .CanSave}}<form method="post" action="{{if .IsNew}}/bmp/new{{else}}/bmp/{{.PathName}}/edit{{end}}" data-editor>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
@@ -54,63 +55,42 @@
 			<div class="card">
 				<div class="card-header"><span class="card-title">Station</span></div>
 				<div class="card-body">
-					{{if .IsNew}}
-					<div class="field">
-						<label for="name">Name</label>
-						<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
-						<div class="hint">Becomes the BIRD protocol name, e.g. <span class="mono">bmp_collector</span>.</div>
-						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
-					</div>
-					{{else}}
-					<div class="field">
-						<label>Name</label>
-						<div class="mono">{{if .Name}}{{.Name}}{{else}}unnamed{{end}}</div>
-						{{if .Name}}<div class="hint">The protocol name addresses this block and cannot be changed here.</div>
-						{{else}}<div class="hint">This block has no protocol name. birdy addresses it because it is the only <span class="mono">protocol bmp</span> block.</div>{{end}}
-					</div>
-					{{end}}
-					<div class="field-row">
+					<div class="field-row endpoint-row">
+						{{if .IsNew}}
 						<div class="field">
-							<label for="address">Station address</label>
+							<div class="field-label"><label for="name">Name</label>{{template "config-details" (configDetails "bmp-name" "Name" "" "Becomes the BIRD protocol name.")}}</div>
+							<input type="text" id="name" name="name" class="mono" value="{{.Name}}" placeholder="bmp_collector" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+							{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+						</div>
+						{{else}}
+						<div class="field">
+							<div class="field-label"><span class="option-label">Name</span></div>
+							<div class="mono">{{if .Name}}{{.Name}}{{else}}unnamed{{end}}</div>
+							{{if .Name}}<div class="hint">The protocol name addresses this block and cannot be changed here.</div>
+							{{else}}<div class="hint">This block has no protocol name. birdy addresses it because it is the only <span class="mono">protocol bmp</span> block.</div>{{end}}
+						</div>
+						{{end}}
+					</div>
+					<div class="field-row endpoint-row">
+						<div class="field">
+							<div class="field-label"><label for="address">Station address</label>{{template "config-details" (configDetails "bmp-address" "Station address" "" "BIRD's BMP station takes an IP address, not a hostname.")}}</div>
 							<input type="text" id="address" name="address" class="mono" value="{{.Address}}" placeholder="198.51.100.10" autocomplete="off" required{{if or (not .CanSave) .AddressReadOnly}} disabled{{end}}>
-							<div class="hint">BIRD's BMP station takes an IP address, not a hostname.</div>
 							{{with index .Errs "address"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
 						<div class="field">
-							<label for="port">Port</label>
-							<input type="number" id="port" name="port" class="mono" value="{{.Port}}" min="1" max="65535" required{{if or (not .CanSave) .PortReadOnly}} disabled{{end}}>
-							{{if .PortReason}}<div class="hint">{{.PortReason}}</div>{{else}}<div class="hint">BIRD refuses a station without a port. BMP is 1790 by convention.</div>{{end}}
+							<div class="field-label"><label for="port">Port</label>{{template "config-details" (configDetails "bmp-port" "Port" "" "BIRD refuses a station without a port. BMP is 1790 by convention.")}}</div>
+							<input type="text" inputmode="numeric" id="port" name="port" class="mono control-number" value="{{.Port}}" autocomplete="off" required{{if or (not .CanSave) .PortReadOnly}} disabled{{end}}>
+							{{with .PortReason}}<div class="hint">{{.}}</div>{{end}}
 							{{with index .Errs "port"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
 					</div>
-					<div class="field">
-						<label for="txBufferLimit">Send buffer limit (MB)</label>
-						<input type="number" id="txBufferLimit" name="txBufferLimit" class="mono" value="{{.TxBufferLimit}}" min="{{if .TxPresent}}1{{else}}0{{end}}" max="65535"{{if or (not .CanSave) .TxReadOnly}} disabled{{end}}>
-						{{if .TxReason}}<div class="hint">{{.TxReason}}</div>
-						{{else if .TxPresent}}<div class="hint">How much data may queue for a slow collector before BIRD restarts the station. birdy cannot remove this statement here.</div>
-						{{else}}<div class="hint">Leave empty or 0 to keep BIRD's default (1024 MB). A value adds the statement.</div>{{end}}
-						{{with index .Errs "txBufferLimit"}}<div class="field-error">{{.}}</div>{{end}}
-					</div>
-
-					{{if .IsNew}}
-					<div class="checks">
-						<label class="check"><input type="checkbox" name="monitorPre" {{if .PrePolicy}}checked{{end}}> Monitor pre-policy RIB</label>
-						<label class="check"><input type="checkbox" name="monitorPost" {{if .PostPolicy}}checked{{end}}> Monitor post-policy RIB</label>
-					</div>
-					<div class="hint">
-						Pre-policy is what the peer sent; post-policy is what your import filters kept. With neither, the collector
-						still sees session up/down and statistics, just no route contents.
-					</div>
-					{{else}}
-					<div class="checks">
-						<label class="check"><input type="checkbox" {{if .PrePolicy}}checked{{end}} disabled> Monitor pre-policy RIB</label>
-						<label class="check"><input type="checkbox" {{if .PostPolicy}}checked{{end}} disabled> Monitor post-policy RIB</label>
-					</div>
-					<div class="hint">
-						Read-only here: birdy stages no monitoring change. Edit the <span class="mono">monitoring rib in</span>
-						statements in the config files to change what the collector receives.
-					</div>
-					{{end}}
+				</div>
+			</div>
+			<div class="card">
+				<div class="card-header"><span class="card-title">Monitoring</span></div>
+				<div class="card-body option-list">
+					{{range .MonitorRows}}{{template "switch-row" .}}{{end}}
+					{{template "peer-option-row" .TxBufferRow}}
 				</div>
 			</div>
 
@@ -123,7 +103,7 @@
 			{{else}}
 			<div class="form-actions"><a class="btn" href="/bmp">Back to BMP</a></div>
 			{{end}}
-
+			</div>
 			{{end}}
 
 			{{if .Err}}<div class="form-actions"><a class="btn" href="/bmp">Back to BMP</a></div>{{end}}

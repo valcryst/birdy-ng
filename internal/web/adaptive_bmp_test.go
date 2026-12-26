@@ -65,8 +65,8 @@ func TestAdaptiveBMPEditStagesStationFieldsAndKeepsMonitoring(t *testing.T) {
 	form := env.do(t, "GET", editPath, nil).Body.String()
 	for _, want := range []string{
 		`value="198.51.100.10"`, `value="1790"`, `value="64"`,
-		"Monitor pre-policy RIB", "Monitor post-policy RIB",
-		"birdy stages no monitoring change",
+		`name="monitorPre" value="on" checked disabled`, `name="monitorPost" value="on" checked disabled`,
+		"Read-only here, edit the config file to change it.",
 	} {
 		if !strings.Contains(form, want) {
 			t.Errorf("the edit form does not show %q", want)
@@ -281,7 +281,7 @@ func TestAdaptiveBMPCreateStagesANewBlock(t *testing.T) {
 	form := env.do(t, "GET", "/bmp/new", nil).Body.String()
 	for _, want := range []string{
 		`action="/bmp/new"`, `name="name"`, `value="1790"`,
-		`name="monitorPre" checked`, `name="monitorPost" checked`, "Stage new station",
+		`name="monitorPre" value="on" checked`, `name="monitorPost" value="on" checked`, "Stage new station",
 	} {
 		if !strings.Contains(form, want) {
 			t.Errorf("the create form does not show %q", want)
@@ -355,6 +355,19 @@ func TestAdaptiveBMPCreateRefusesANameTheConfigDeclares(t *testing.T) {
 	}
 	if got := readAdaptiveFile(t, env.confPath); got != adaptiveBMPConf {
 		t.Error("the refused create wrote a config file")
+	}
+}
+
+func TestAdaptiveBMPCreateRefusesABufferLimitThatIsNoNumber(t *testing.T) {
+	env := adaptiveBMPEnv(t)
+	rec := postAdaptiveForm(t, env, "/bmp/new", url.Values{
+		"name": {"new_collector"}, "address": {"198.51.100.30"}, "port": {"1790"}, "txBufferLimit": {"64M"},
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Enter a whole number of megabytes") {
+		t.Fatalf("buffer limit 64M: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Errorf("a refused create left a draft: ok=%v err=%v", ok, err)
 	}
 }
 
