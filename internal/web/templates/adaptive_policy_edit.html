@@ -50,11 +50,13 @@
 					<div class="card" data-section="general">
 						<div class="card-header"><span class="card-title">Filter</span></div>
 						<div class="card-body">
+							{{if .Filter}}
 							<div class="field filter-name-field">
 								<label for="filter-name">Name</label>
 								<input id="filter-name" type="text" name="name" class="mono" value="{{.NameField}}" autocomplete="off" required{{if index .Errs "name"}} aria-invalid="true"{{end}}{{if not .CanSave}} disabled{{end}}>
 								{{with index .Errs "name"}}<div class="field-error" role="alert">{{.}}</div>{{end}}
 							</div>
+							{{end}}
 							{{if .IsNew}}
 							<div class="field filter-name-field">
 								<label for="filter-file">File</label>
@@ -81,9 +83,9 @@
 					<div class="card" data-section="source">
 						<div class="card-body">
 							<div class="field">
-								<label for="filter-body">Filter body</label>
-								<textarea id="filter-body" name="body" class="mono" rows="18" spellcheck="false" required{{if index .Errs "body"}} aria-invalid="true"{{end}}>{{.Body}}</textarea>
-								{{with index .Errs "body"}}<div class="field-error" role="alert">{{.}}</div>{{end}}
+								<label for="filter-block">Filter configuration</label>
+								<textarea id="filter-block" name="block" data-name-placeholder="FILTER_NAME" class="mono" rows="18" spellcheck="false" required{{if index .Errs "block"}} aria-invalid="true"{{end}}>{{.Block}}</textarea>
+								{{with index .Errs "block"}}<div class="field-error" role="alert">{{.}}</div>{{end}}
 							</div>
 						</div>
 					</div>
@@ -127,7 +129,7 @@
 <script src="/static/chain-rules.js?v=11"></script>
 {{end}}
 {{if and .Rule .ShowForm}}<script src="/static/function-rules.js?v=14"></script>{{end}}
-<script src="/static/live-preview.js?v=rule-hint1"></script>
+<script src="/static/live-preview.js?v=block1"></script>
 <script src="/static/editor-tabs.js?v=1"></script>
 </body>
 </html>

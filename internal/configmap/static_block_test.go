@@ -101,7 +101,7 @@ func TestStaticBlocksProjectDocsRoutesAndRoundTrip(t *testing.T) {
 	}
 }
 
-func TestStaticBlocksShowOtherStaticTypesReadOnly(t *testing.T) {
+func TestStaticBlocksOfferOtherStaticTypesAsSource(t *testing.T) {
 	const src = `protocol static FLOW4 {
   flow4;
   route flow4 {
@@ -130,14 +130,14 @@ protocol static MPLS {
 	requireEqual(t, "static blocks", len(blocks), 4)
 	assertStrings(t, "families", []string{blocks[0].Family, blocks[1].Family, blocks[2].Family, blocks[3].Family},
 		[]string{"flow4", "roa4", "aspa", "ipv6"})
-	const readOnly = "the config declares this static block for another BIRD static type, which the editor shows read-only"
+	const sourceOnly = "the config declares this static block for another BIRD static type, so edit the source"
 	for at, block := range blocks {
-		assertEqual(t, "form problem", block.FormProblem, readOnly)
-		assertEqual(t, "read only", block.ReadOnly, true)
+		assertEqual(t, "form problem", block.FormProblem, sourceOnly)
+		assertEqual(t, "read only", block.ReadOnly, false)
 		assertEqual(t, "code", block.Code, "protocol static "+strings.TrimSpace(strings.Split(src, "protocol static ")[at+1]))
 		got, ok := configmap.ParseStaticBlock(block.Code)
-		if !ok || got.FormProblem != readOnly {
-			t.Errorf("ParseStaticBlock of block %d = %+v, %v; want a read-only block", at, got, ok)
+		if !ok || got.FormProblem != sourceOnly {
+			t.Errorf("ParseStaticBlock of block %d = %+v, %v; want a source-only block", at, got, ok)
 		}
 	}
 	assertEqual(t, "roa prefix", blocks[1].Routes[0].Prefix, "192.0.2.0/24")
@@ -147,7 +147,7 @@ protocol static MPLS {
 	}
 }
 
-func TestStaticBlocksMarkInheritedAndIncludedBlocksReadOnly(t *testing.T) {
+func TestStaticBlocksMarkIncludedBlocksReadOnly(t *testing.T) {
 	const src = `template static BASE4 {
   ipv4;
 }
@@ -173,8 +173,8 @@ protocol static PLAIN4 {
 	inherited, included, plain := blocks[0], blocks[1], blocks[2]
 	assertEqual(t, "inherited name", inherited.Name, "INHERITED4")
 	assertEqual(t, "inherited form problem", inherited.FormProblem,
-		"the config inherits this static block from a template, which the editor shows read-only")
-	assertEqual(t, "inherited read only", inherited.ReadOnly, true)
+		"the config inherits this static block from a template, so edit the source")
+	assertEqual(t, "inherited read only", inherited.ReadOnly, false)
 	assertEqual(t, "included name", included.Name, "INCLUDED4")
 	assertEqual(t, "included form problem", included.FormProblem,
 		"the block carries an include, which the draft does not allow")

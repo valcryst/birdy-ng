@@ -17,7 +17,7 @@ const (
 )
 
 func (s *Server) newFunctionEditor(form adaptiveFunctionFormView, withScope bool) adaptivePolicyEditView {
-	form.Signature = defaultFunctionBuilderSignature
+	form.Signature, form.Block = defaultFunctionBuilderSignature, ""
 	v := s.functionEdit(form)
 	v.BlockName = "new"
 	v.FormAction, v.PreviewURL = adaptiveFunctionBuilderPath, adaptiveFunctionBuilderPreviewPath

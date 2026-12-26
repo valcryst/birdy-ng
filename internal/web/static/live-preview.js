@@ -73,6 +73,11 @@
 	}
 
 	function unfinishedRuleHint() {
+		const block = form.querySelector('textarea[data-name-placeholder]');
+		if (block && !block.closest('[hidden]')) {
+			const name = block.dataset.namePlaceholder;
+			if (new RegExp('\\b' + name + '\\b').test(block.value)) return 'Replace ' + name + ' with a name to check the block.';
+		}
 		if (form.querySelector('[data-mode-radio][value="source"]:checked')) return '';
 		const sourceGroup = '.rule-source-options:has(input:not(:disabled))';
 		const candidates = form.querySelectorAll('.rules [data-rule-field]:not(:disabled), .rules ' + sourceGroup);

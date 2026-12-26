@@ -41,6 +41,14 @@ func (u *draftBuilder) createBGPTemplate(draft BGPTemplateDraft, object string) 
 		return
 	}
 	block := bgpTemplateText(draft)
+	if draft.Head != nil {
+		body := strings.Trim(draft.Body, "\r\n")
+		if problem := headProblem(TemplateBlock, draft.Name, *draft.Head, body); problem != "" {
+			u.block(object, "head", problem, birdcfg.Span{})
+			return
+		}
+		block = DeclaredBlockText(*draft.Head, body)
+	}
 	if draft.Parent == "" {
 		if anchor, ok := beforeFirstBGPSession(file); ok {
 			u.insert(anchor, block+"\n")
@@ -78,6 +86,15 @@ func (u *draftBuilder) changeBGPTemplate(draft BGPTemplateDraft, object string, 
 		if err != nil {
 			u.block(object, "body", err.Error(), ref.node.Span)
 			return
+		}
+		if draft.Head != nil {
+			name := draft.Name
+			if draft.SetName != nil {
+				name = *draft.SetName
+			}
+			if !u.writeHead(ref, TemplateBlock, name, *draft.Head, body, object) {
+				return
+			}
 		}
 		u.edits = append(u.edits, birdcfg.Edit{Span: editSpan(ref.file.Source.Path, open+1, closeAt), Text: body})
 	default:
@@ -155,14 +172,4 @@ func BGPTemplateParts(src string, node *birdcfg.Node) (head, body, tail string, 
 		return "", "", "", false
 	}
 	return src[node.Span.Start.Offset : open+1], src[open+1 : closeAt], src[closeAt:node.Span.End.Offset], true
-}
-
-// BGPTemplateHead reads the declaration line BGPTemplateBody leaves out, so an
-// editor can show the whole block around a body it edits on its own.
-func BGPTemplateHead(src string, node *birdcfg.Node) (string, bool) {
-	open, _, ok := blockBodyOffsets(src, node)
-	if !ok {
-		return "", false
-	}
-	return strings.Join(strings.Fields(src[node.Span.Start.Offset:open+1]), " "), true
 }

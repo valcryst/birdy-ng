@@ -134,6 +134,9 @@ func (s *Server) functionEdit(v adaptiveFunctionFormView) adaptivePolicyEditView
 	}
 	block := adaptiveBuilderBlock{Name: v.Name, Body: v.Body, Signature: v.Signature, Callable: true}
 	e := v.editSource.newEdit(form, block, v.Block)
+	if !v.IsNew {
+		e.BlockName = v.shownName()
+	}
 	if e.Err == "" && v.Block != "" {
 		s.loadFunctionRules(&e, v.editSource)
 	}
@@ -159,15 +162,21 @@ func updateAdaptivePolicyBody(v *adaptivePolicyFormView, body, name string) conf
 	if name != "" && name != v.Name {
 		change.SetName = name
 	}
+	if name == "" {
+		name = v.Name
+	}
+	change.Head = v.draftHead(name)
 	return change
 }
 
 func updateAdaptiveFunctionBody(v *adaptiveFunctionFormView, body string) configmap.FunctionDraft {
 	if v.IsNew || v.PendingCreate {
 		signature := v.Signature
-		return configmap.FunctionDraft{Name: v.Name, Kind: configmap.ChangeCreate, File: v.File, Signature: &signature, Body: &body, CloneFrom: v.CloneFrom}
+		change := configmap.FunctionDraft{Name: v.Name, Kind: configmap.ChangeCreate, File: v.File, Signature: &signature, Body: &body, CloneFrom: v.CloneFrom}
+		change.SetName, change.Head = v.draftName(), v.draftHead()
+		return change
 	}
-	return configmap.FunctionDraft{Name: v.Name, Kind: configmap.ChangeUpdate, Body: &body}
+	return configmap.FunctionDraft{Name: v.Name, Kind: configmap.ChangeUpdate, Body: &body, SetName: v.draftName(), Head: v.draftHead()}
 }
 
 func (source adaptivePolicyEditSource) newEdit(form adaptivePolicyFormView, block adaptiveBuilderBlock, code string) adaptivePolicyEditView {
@@ -412,7 +421,11 @@ func (s *Server) adaptivePolicyEditPreview(callable bool) http.HandlerFunc {
 		}
 		files := staged.candidate.parsed.Files
 		if callable {
-			writeJSON(w, previewResp{Preview: functionCandidateBlock(files, v.Name), File: v.PreviewFile})
+			name := v.BlockName
+			if v.IsNew {
+				name = v.Name
+			}
+			writeJSON(w, previewResp{Preview: functionCandidateBlock(files, name), File: v.PreviewFile})
 			return
 		}
 		writeJSON(w, previewResp{Preview: filterCandidateBlock(files, v.FilterName), File: v.PreviewFile})

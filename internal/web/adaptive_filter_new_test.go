@@ -23,7 +23,7 @@ func TestAdaptiveFilterNewShowsOneFilterEditor(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("new filter returned %d", rec.Code)
 			}
-			for _, want := range []string{"<h1>New filter</h1>", `name="name" class="mono" value=""`, `name="file"`,
+			for _, want := range []string{"<h1>New filter</h1>", `name="file"`,
 				`value="` + peerFile(env) + `" selected`, `data-preview-url="/policies/new/preview"`, "Stage filter", "bird.conf (entry file)", "BIRD code"} {
 				if !strings.Contains(page, want) {
 					t.Errorf("new filter is missing %q", want)
@@ -35,10 +35,10 @@ func TestAdaptiveFilterNewShowsOneFilterEditor(t *testing.T) {
 				}
 			}
 			if suffix == "?mode=code" || suffix == "?custom=1" {
-				if !strings.Contains(page, `name="editMode" value="code"`) || !strings.Contains(page, `name="body"`) {
+				if !strings.Contains(page, `name="editMode" value="code"`) || !strings.Contains(page, `name="block"`) {
 					t.Error("new filter has no BIRD code editor")
 				}
-			} else if !strings.Contains(page, "Filter rules") || !strings.Contains(page, `value="reject" selected`) ||
+			} else if !strings.Contains(page, `name="name" class="mono" value=""`) || !strings.Contains(page, "Filter rules") || !strings.Contains(page, `value="reject" selected`) ||
 				!strings.Contains(page, "filter FILTER_NAME {") || !regexp.MustCompile(`data-rule-list>\s*</div>`).MatchString(page) {
 				t.Error("new builder is not empty with Reject as the default")
 			}

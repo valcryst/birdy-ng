@@ -136,13 +136,9 @@ func (u *draftBuilder) staticBlockExisting(draft StaticBlockDraft, object string
 	if !ok {
 		return blockRef{}, "", false
 	}
-	oldName, inherited, headOK := staticProtocolHead(ref.node)
+	oldName, _, headOK := staticProtocolHead(ref.node)
 	if !headOK {
 		u.block(object, "", reasonStaticBlockSyntax, ref.node.Span)
-		return blockRef{}, "", false
-	}
-	if inherited || staticBlockOtherTypeChannels(staticBlockChannels(ref.source(), ref.node)) {
-		u.block(object, "", reasonStaticBlockReadOnly, ref.node.Span)
 		return blockRef{}, "", false
 	}
 	if staticBlockHasInclude(ref.node) {
@@ -180,75 +176,14 @@ func submittedStaticBlock(source, name string) (StaticBlock, string) {
 	if source == "" {
 		return StaticBlock{}, reasonStaticBlockSyntax
 	}
-	_, node, block, problem := readStaticBlockSource(source)
+	_, _, block, problem := readStaticBlockSource(source)
 	if problem != "" {
 		return StaticBlock{}, problem
 	}
 	if block.Name != name {
 		return StaticBlock{}, reasonStaticBlockName
 	}
-	if _, inherited, ok := staticProtocolHead(node); !ok || inherited {
-		return StaticBlock{}, reasonStaticBlockReadOnly
-	}
-	if problem := submittedStaticBlockShapeProblem(source, node, block); problem != "" {
-		return StaticBlock{}, problem
-	}
 	return block, ""
-}
-
-func submittedStaticBlockShapeProblem(source string, node *birdcfg.Node, block StaticBlock) string {
-	channels := staticBlockChannels(source, node)
-	switch len(channels) {
-	case 0:
-		return reasonStaticBlockNoChannel
-	case 1:
-	default:
-		return reasonStaticChannels
-	}
-	channel := channels[0]
-	if channel.kind != "ipv4" && channel.kind != "ipv6" {
-		return reasonStaticBlockReadOnly
-	}
-	if channel.problem != "" && channel.problem != reasonStaticBlockComment && channel.problem != reasonDuplicateOption {
-		return channel.problem
-	}
-	if problem := submittedStaticBlockOptionsProblem(node, block); problem != "" {
-		return problem
-	}
-	return submittedStaticBlockRouteProblem(source, node, channel.kind)
-}
-
-func submittedStaticBlockOptionsProblem(node *birdcfg.Node, block StaticBlock) string {
-	for _, child := range node.Body {
-		words := statementWords(child)
-		switch {
-		case wordsStartWith(words, []string{"check", "link"}):
-			if _, problem := staticCheckLinkWords(words); problem != "" {
-				return problem
-			}
-		case wordsStartWith(words, []string{"igp", "table"}):
-			if _, problem := staticIGPTableWords(words); problem != "" {
-				return problem
-			}
-		}
-	}
-	return staticCheckLinkProblem(block.CheckLink)
-}
-
-func submittedStaticBlockRouteProblem(source string, node *birdcfg.Node, family string) string {
-	for _, child := range node.Body {
-		if headKey(child) != "route" {
-			continue
-		}
-		route, ok := projectStaticRouteNode(source, child)
-		if !ok {
-			return reasonStaticBlockRouteShape
-		}
-		if problem := staticRouteProbeProblem(route.route.Prefix, route.route.Clause, family); problem != "" {
-			return problem
-		}
-	}
-	return ""
 }
 
 func staticCheckLinkProblem(value string) string {

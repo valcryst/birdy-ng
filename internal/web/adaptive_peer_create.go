@@ -110,7 +110,7 @@ func (s *Server) handleAdaptivePeerNew(w http.ResponseWriter, r *http.Request) {
 // adaptivePeerNewForm reads the files once and builds the create form. A refused save
 // calls it again, so the template list is always the one the files declare now.
 func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
-	v := adaptivePeerNewView{Active: "peers/new", ReadOnly: s.readOnly, Errs: map[string]string{}}
+	v := adaptivePeerNewView{Raw: newPeerRawBody("protocol bgp "+newPeerPlaceholder+" {", ""), Active: "peers/new", ReadOnly: s.readOnly, Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
@@ -193,9 +193,16 @@ func adaptiveNewPeerChangeFromForm(v *adaptivePeerNewView, r *http.Request) (con
 	v.Chains = peerChainInputs(r)
 	v.Limits = adaptiveNewPeerLimitInputs(r)
 	v.ChannelOptions = adaptiveNewPeerChannelOptionValues(r)
-	var posted string
-	v.Raw, posted = adaptivePeerRawBodyPosted(r, v.Raw)
-	change, valid := adaptivePeerCreateFromForm(v, r.FormValue("password"), posted)
+	raw, posted := adaptivePeerRawBodyPosted(r)
+	if strings.TrimSpace(posted) == "" {
+		raw.Block = v.Raw.Block
+	}
+	v.Raw = raw
+	if v.Raw.Source() {
+		change, valid := adaptivePeerCreateFromBlock(v, posted)
+		return change, valid
+	}
+	change, valid := adaptivePeerCreateFromForm(v, r.FormValue("password"))
 	return change, valid && switchesValid
 }
 
@@ -216,7 +223,7 @@ func (v adaptivePeerNewView) chainLocalAS() string {
 // adaptiveNewPeerFirstFieldError names the refusal of the field the form asks first.
 // The pane shows one sentence, so the order here has to be the form's, not a map's.
 func adaptiveNewPeerFirstFieldError(v adaptivePeerNewView) string {
-	fields := []string{"name", "template", "sourceAddress", "localAS", "neighbor", "remoteAS"}
+	fields := []string{"block", "name", "template", "sourceAddress", "localAS", "neighbor", "remoteAS"}
 	for _, option := range adaptivePeerSessionOptions() {
 		fields = append(fields, option.Input)
 	}
@@ -247,7 +254,7 @@ func adaptiveNewPeerFirstFieldError(v adaptivePeerNewView) string {
 // adaptivePeerCreateFromForm reads the create form into the change the updater gets.
 // The shape checks give a precise message beside the field; the updater still has the
 // last word on every value it writes.
-func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password, postedBody string) (configmap.PeerDraft, bool) {
+func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password string) (configmap.PeerDraft, bool) {
 	change := configmap.PeerDraft{Name: v.Name, Kind: configmap.ChangeCreate}
 	if v.Name == "" {
 		v.Errs["name"] = "A new peer needs a name."
@@ -255,10 +262,6 @@ func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password, postedBody str
 		v.Errs["name"] = "A prefix set already uses this name."
 	}
 	change.Template = adaptiveNewPeerTemplate(v)
-	if v.Raw.Source() {
-		change.RawBody = &postedBody
-		return change, len(v.Errs) == 0
-	}
 	change.Neighbor = adaptivePeerNeighborInput(v.Neighbor, v.Errs)
 	change.LocalAS = adaptiveNewPeerASN(v, "localAS", v.LocalAS, "local")
 	change.RemoteAS = adaptiveNewPeerASN(v, "remoteAS", v.RemoteAS, "remote")
@@ -278,6 +281,20 @@ func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password, postedBody str
 	}
 	change.Channels = adaptiveNewPeerChannels(v)
 	return change, len(v.Errs) == 0
+}
+
+func adaptivePeerCreateFromBlock(v *adaptivePeerNewView, posted string) (configmap.PeerDraft, bool) {
+	change := configmap.PeerDraft{Kind: configmap.ChangeCreate}
+	clear(v.Errs)
+	block, err := readPostedBlock(configmap.PeerBlock, posted, newPeerPlaceholder)
+	if err != nil {
+		v.Errs["block"] = err.Error()
+		return change, false
+	}
+	v.Name, v.Template = block.Name, block.Template
+	body := strings.Trim(block.Body, "\r\n")
+	change.Name, change.Template, change.Head, change.RawBody = block.Name, block.Template, &block.Head, &body
+	return change, true
 }
 
 func adaptiveNewPeerTemplate(v *adaptivePeerNewView) string {

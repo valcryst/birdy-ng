@@ -15,6 +15,9 @@ import (
 // parentheses, and everything else about a signature is the operator's to write.
 const defaultFunctionSignature = "()"
 
+// newFunctionPlaceholder stands where the name goes in the block an empty form shows.
+const newFunctionPlaceholder = "FUNCTION_NAME"
+
 // adaptiveFunctionsPath is the tab every function action returns to.
 const adaptiveFunctionsPath = adaptivePoliciesPath + "?tab=" + policiesTabFunctions
 
@@ -30,11 +33,14 @@ type adaptiveFunctionFormView struct {
 	// Files and File are the create-only placement choice.
 	Files []adaptivePolicyFile
 	File  string
-	// Signature is the text between the name and the opening brace. Only a create
-	// edits it; an edit shows the head the callers were written against.
-	Signature      string
-	Body           string
-	Block          string
+	// Signature is the text between the name and the opening brace.
+	Signature string
+	Body      string
+	Block     string
+	// SetName and Head are what an edited declaration changes: the name when it is no
+	// longer Name, and the head when the operator wrote one.
+	SetName        string
+	Head           string
 	PendingRemoval bool
 	// PendingCreate marks a function only the pending draft declares: the form
 	// reopens that create, and a save amends its body in the draft.
@@ -267,11 +273,7 @@ func (s *Server) adaptiveFunctionForm(name, clone string) (adaptiveFunctionFormV
 		v.Why = "A pending draft removes this function. Apply or discard that draft under Changes first."
 	}
 	v.CanSave = !v.ReadOnly && v.Why == ""
-	if v.Name != "" {
-		v.Block = configmap.FunctionBlockText(v.Name, v.Signature, v.Body)
-	} else if v.CloneFrom != "" {
-		v.Block = configmap.FunctionBlockText(v.CloneFrom, v.Signature, v.Body)
-	}
+	v.Block = v.declaration()
 	return v, nil
 }
 
@@ -296,9 +298,56 @@ func fillFunctionFormBody(v *adaptiveFunctionFormView, source adaptiveConfig, na
 		v.PendingRemoval = change.Kind == configmap.ChangeDelete
 		if change.Kind == configmap.ChangeUpdate && change.Body != nil {
 			v.Body = *change.Body
+			v.readStagedHead(change)
 		}
 	}
 	return nil
+}
+
+func (v *adaptiveFunctionFormView) readStagedHead(change configmap.FunctionDraft) {
+	v.SetName = change.SetName
+	if change.Head == nil {
+		return
+	}
+	v.Head = *change.Head
+	if block, err := configmap.ReadDeclaredBlock(configmap.NamedFunction, v.Head+"\n}"); err == nil {
+		v.Signature = block.Signature
+	}
+}
+
+func (v adaptiveFunctionFormView) shownName() string {
+	switch {
+	case v.SetName != "":
+		return v.SetName
+	case v.Name != "":
+		return v.Name
+	case v.CloneFrom != "":
+		return v.CloneFrom
+	}
+	return newFunctionPlaceholder
+}
+
+func (v adaptiveFunctionFormView) declaration() string {
+	if v.Head != "" {
+		return configmap.DeclaredBlockText(*v.draftHead(), v.Body)
+	}
+	return configmap.FunctionBlockText(v.shownName(), v.Signature, v.Body)
+}
+
+func (v adaptiveFunctionFormView) draftName() string {
+	if v.SetName == v.Name {
+		return ""
+	}
+	return v.SetName
+}
+
+// draftHead is nil while nobody wrote a head, so birdy keeps the one in the file.
+func (v adaptiveFunctionFormView) draftHead() *string {
+	if v.Head == "" {
+		return nil
+	}
+	head := configmap.RenameDeclaration(configmap.NamedFunction, v.Head, v.shownName())
+	return &head
 }
 
 // fillPendingCreate reopens a function only the pending draft declares. A name the
@@ -310,6 +359,7 @@ func fillPendingCreate(v *adaptiveFunctionFormView) error {
 	}
 	v.PendingCreate = true
 	v.Signature, v.Body, v.File, v.CloneFrom = *change.Signature, *change.Body, change.File, change.CloneFrom
+	v.readStagedHead(change)
 	return nil
 }
 
@@ -318,20 +368,33 @@ func fillPendingCreate(v *adaptiveFunctionFormView) error {
 // valid: BIRD does not require a statement in a function.
 func adaptiveFunctionChangeFromForm(r *http.Request, v *adaptiveFunctionFormView) (change configmap.FunctionDraft, unchanged, valid bool) {
 	shownBody := v.Body
+	shown, _ := configmap.ReadDeclaredBlock(configmap.NamedFunction, v.Block)
+	v.Block = normalizePolicyEditorText(r.PostFormValue("block"))
+	block, err := readPostedBlock(configmap.NamedFunction, v.Block, newFunctionPlaceholder)
+	if err != nil {
+		v.Errs["block"] = err.Error()
+		return change, false, false
+	}
+	v.Body = configmap.TrimFilterBody(block.Body)
+	headChanged := block.Head != shown.Head
 	if v.IsNew {
-		v.Body = configmap.TrimFilterBody(normalizePolicyEditorText(r.FormValue("body")))
-		v.readNewFunctionFields(r.FormValue("name"), r.FormValue("file"), r.FormValue("signature"))
-		v.Block = configmap.FunctionBlockText(v.Name, v.Signature, v.Body)
-	} else {
-		emptyBlock := configmap.FunctionBlockText(v.Name, v.Signature, "")
-		if !readPolicyEditorBlock(r, emptyBlock, &v.Block, &v.Body, v.Errs) {
-			return change, false, false
+		v.Name = block.Name
+		if v.CloneFrom == "" {
+			v.File = strings.TrimSpace(r.PostFormValue("file"))
 		}
+		recordFieldProblem(v.Errs, "block", newFunctionNameProblem(v))
+		recordFieldProblem(v.Errs, "file", functionTargetFileProblem(v))
+	} else if block.Name != v.shownName() {
+		recordFieldProblem(v.Errs, "block", filterRenameProblem(block.Name))
+		v.SetName = block.Name
+	}
+	if headChanged {
+		v.Signature, v.Head = block.Signature, block.Head
 	}
 	if len(v.Errs) != 0 {
 		return change, false, false
 	}
-	if !v.IsNew && v.Body == normalizePolicyEditorText(shownBody) {
+	if !v.IsNew && !headChanged && v.Body == normalizePolicyEditorText(shownBody) {
 		return change, true, true
 	}
 	body := v.Body

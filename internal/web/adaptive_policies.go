@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -46,6 +47,8 @@ type adaptivePolicyFormView struct {
 	// Body is the filter body as the file writes it, or what a refused save posted.
 	Body   string
 	Header configmap.FilterHeader
+	// Head is a declaration the operator wrote; empty keeps the one in the file.
+	Head string
 	// Block is the block the draft would write, for the page's preview.
 	Block           string
 	functionSources map[string]string
@@ -325,7 +328,7 @@ func (s *Server) adaptivePolicyForm(name, clone string) (adaptivePolicyFormView,
 			name = v.shownFilterName()
 			v.FilterName = name
 		}
-		v.Block = configmap.FilterDeclarationText(name, v.Header, v.Body)
+		v.Block = v.declaration(name)
 	}
 	return v, nil
 }
@@ -347,6 +350,7 @@ func fillPolicyFormBody(v *adaptivePolicyFormView, source adaptiveConfig, name s
 		v.Body, v.File = *change.Body, change.File
 		clonedFrom, _, _ := adaptivePolicyIn(source, change.CloneFrom)
 		v.Header = clonedFrom.Header
+		v.readStagedHead(change)
 	default:
 		v.Body, v.File, v.Header = policy.Text, policy.Span.File, policy.Header
 	}
@@ -354,43 +358,55 @@ func fillPolicyFormBody(v *adaptivePolicyFormView, source adaptiveConfig, name s
 		v.PendingRemoval = change.Kind == configmap.ChangeDelete
 		if change.Kind == configmap.ChangeUpdate && change.Body != nil {
 			v.Body = *change.Body
+			v.readStagedHead(change)
 		}
 	}
 	return nil
+}
+
+func (v *adaptivePolicyFormView) readStagedHead(change configmap.PolicyDraft) {
+	if change.Head == nil {
+		return
+	}
+	v.Head = *change.Head
+	if block, err := configmap.ReadDeclaredBlock(configmap.NamedFilter, v.Head+"\n}"); err == nil {
+		v.Header = block.Header
+	}
+}
+
+func (v adaptivePolicyFormView) declaration(name string) string {
+	if v.Head != "" {
+		return configmap.DeclaredBlockText(configmap.RenameDeclaration(configmap.NamedFilter, v.Head, name), v.Body)
+	}
+	return configmap.FilterDeclarationText(name, v.Header, v.Body)
 }
 
 // adaptivePolicyChangeFromForm reads the posted fields into the change to stage.
 // unchanged is true when an edit posts the body the form showed.
 func adaptivePolicyChangeFromForm(r *http.Request, v *adaptivePolicyFormView) (change configmap.PolicyDraft, unchanged, valid bool) {
 	shownBody := v.Body
+	headChanged, ok := readFilterEditorBlock(r.PostForm, v)
+	if !ok {
+		return change, false, false
+	}
 	if v.IsNew {
-		v.Body = configmap.TrimFilterBody(normalizePolicyEditorText(r.FormValue("body")))
-		v.Name = strings.TrimSpace(r.FormValue("name"))
-		if problem := newFilterNameProblem(v); problem != "" {
-			v.Errs["name"] = problem
-		}
-		if problem := filterTargetFileProblem(v); problem != "" {
-			v.Errs["file"] = problem
-		}
-		v.Block = configmap.FilterDeclarationText(v.Name, v.Header, v.Body)
-	} else {
-		if !readFilterEditorBlock(r, v) {
-			return change, false, false
-		}
+		v.Name = v.FilterName
+		recordFieldProblem(v.Errs, "block", newFilterNameProblem(v))
+		recordFieldProblem(v.Errs, "file", filterTargetFileProblem(v))
 	}
 	if v.Body == "" {
-		v.Errs["body"] = "A filter needs at least one statement."
+		v.Errs["block"] = "A filter needs at least one statement."
 	}
 	if len(v.Errs) != 0 {
 		return change, false, false
 	}
-	if !v.IsNew && v.FilterName == v.shownFilterName() && v.Body == normalizePolicyEditorText(shownBody) {
+	if !v.IsNew && !headChanged && v.FilterName == v.shownFilterName() && v.Body == normalizePolicyEditorText(shownBody) {
 		return change, true, true
 	}
 	body := v.Body
 	change = configmap.PolicyDraft{Name: v.Name, Kind: configmap.ChangeUpdate, Body: &body}
 	if v.IsNew {
-		change.Kind, change.File, change.CloneFrom = configmap.ChangeCreate, v.File, v.CloneFrom
+		change.Kind, change.File, change.CloneFrom, change.Head = configmap.ChangeCreate, v.File, v.CloneFrom, v.draftHead(v.Name)
 	} else {
 		change = updateAdaptivePolicyBody(v, body, v.FilterName)
 		change.KeepBodyPadding = change.Kind == configmap.ChangeUpdate && (v.staged[v.Name].KeepBodyPadding || body == normalizePolicyEditorText(shownBody))
@@ -419,49 +435,37 @@ func filterRenameProblem(name string) string {
 	return store.ControlKeywordError(name)
 }
 
-func readFilterEditorBlock(r *http.Request, v *adaptivePolicyFormView) bool {
-	v.Block = normalizePolicyEditorText(r.PostFormValue("block"))
-	text := strings.TrimSpace(v.Block)
-	tokens, _ := birdcfg.LexConfigText("filter block", text)
-	open := slices.IndexFunc(tokens, func(t birdcfg.Token) bool { return t.Text == "{" })
-	if len(tokens) < 5 || tokens[0].Text != "filter" || open < 2 || !keepsFilterHeader(text, tokens, open, v.Header) ||
-		!strings.HasSuffix(text, "}") {
-		v.Errs["body"] = "Keep the declaration and outer braces; change the name or statements inside."
-		return false
+// readFilterEditorBlock reads the whole declaration. The head enters the draft only
+// when more than the name changed, so a plain rename still follows its bindings alone.
+func readFilterEditorBlock(form url.Values, v *adaptivePolicyFormView) (headChanged, ok bool) {
+	shown, _ := configmap.ReadDeclaredBlock(configmap.NamedFilter, v.Block)
+	v.Block = normalizePolicyEditorText(form.Get("block"))
+	block, err := readPostedBlock(configmap.NamedFilter, v.Block, newFilterPlaceholder)
+	if err != nil {
+		v.Errs["block"] = err.Error()
+		return false, false
 	}
-	name := tokens[1].Text
-	if name != v.shownFilterName() {
-		if problem := filterRenameProblem(name); problem != "" {
-			v.Errs["body"] = problem
-			return false
+	if !v.IsNew && block.Name != v.shownFilterName() {
+		if problem := filterRenameProblem(block.Name); problem != "" {
+			v.Errs["block"] = problem
+			return false, false
 		}
 	}
-	v.FilterName = name
-	v.Body = configmap.TrimFilterBody(text[tokens[open].Span.End.Offset : len(text)-1])
-	return true
-}
-
-// Only the name and body are written back, so any other edit, comments included,
-// would be dropped silently. The source is compared because tokens omit comments.
-func keepsFilterHeader(text string, tokens []birdcfg.Token, open int, header configmap.FilterHeader) bool {
-	beforeName := text[tokens[0].Span.End.Offset:tokens[1].Span.Start.Offset]
-	afterName := text[tokens[1].Span.End.Offset:tokens[open].Span.Start.Offset]
-	return tokens[0].Span.Start.Offset == 0 &&
-		strings.TrimSpace(beforeName) == strings.TrimSpace(header.BeforeName) &&
-		strings.TrimSpace(afterName) == strings.TrimSpace(header.AfterName)
-}
-
-func readPolicyEditorBlock(r *http.Request, emptyBlock string, block, body *string, errs map[string]string) bool {
-	*block = normalizePolicyEditorText(r.PostFormValue("block"))
-	head := strings.TrimSuffix(normalizePolicyEditorText(emptyBlock), "\n}")
-	rest, hasHead := strings.CutPrefix(strings.TrimSpace(*block), head)
-	inner, hasTail := strings.CutSuffix(rest, "}")
-	if !hasHead || !hasTail {
-		errs["body"] = "Keep the declaration and outer braces as shown; edit the statements inside them."
-		return false
+	v.FilterName = block.Name
+	v.Body = configmap.TrimFilterBody(block.Body)
+	if headChanged = block.Head != configmap.RenameDeclaration(configmap.NamedFilter, shown.Head, block.Name); headChanged {
+		v.Head, v.Header = block.Head, block.Header
 	}
-	*body = configmap.TrimFilterBody(inner)
-	return true
+	return headChanged, true
+}
+
+// draftHead is nil while nobody wrote a head, so birdy keeps the one in the file.
+func (v adaptivePolicyFormView) draftHead(name string) *string {
+	if v.Head == "" {
+		return nil
+	}
+	head := configmap.RenameDeclaration(configmap.NamedFilter, v.Head, name)
+	return &head
 }
 
 func normalizePolicyEditorText(text string) string {

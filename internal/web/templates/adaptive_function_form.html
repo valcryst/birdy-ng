@@ -59,23 +59,10 @@
 			{{if and .IsNew .CloneFrom}}<input type="hidden" name="clone" value="{{.CloneFrom}}">{{end}}
 			<div class="split">
 				<div>
-					{{if .IsNew}}
+					{{if and .IsNew (not .CloneFrom)}}
 					<div class="card" data-section="general">
 						<div class="card-header"><span class="card-title">Function</span></div>
 						<div class="card-body">
-							<div class="field">
-								<label for="name">Name</label>
-								<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off"{{if and .CloneFrom (not .Name)}} autofocus{{end}} required{{if not .CanSave}} disabled{{end}}>
-								<div class="hint">Becomes a BIRD <code class="mono">function</code>. It has to be a name the config does not use yet.</div>
-								{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
-							</div>
-							<div class="field">
-								<label for="signature">Signature</label>
-								{{if .CloneFrom}}<textarea id="signature" name="signature" rows="3" class="mono" spellcheck="false" required{{if not .CanSave}} disabled{{end}}>{{.Signature}}</textarea>{{else}}<input type="text" id="signature" name="signature" class="mono" value="{{.Signature}}" autocomplete="off" spellcheck="false" required{{if not .CanSave}} disabled{{end}}>{{end}}
-								<div class="hint">Everything between the name and the body, for example <code class="mono">(int a; prefix p) -&gt; bool</code>. A signature cannot be changed on an existing function.</div>
-								{{with index .Errs "signature"}}<div class="field-error">{{.}}</div>{{end}}
-							</div>
-							{{if not .CloneFrom}}
 							<div class="field">
 								<label for="file">File</label>
 								<select id="file" name="file"{{if not .CanSave}} disabled{{end}}>
@@ -84,23 +71,16 @@
 								<div class="hint">A function can call only what is read before it, and only filters read after it can call it. A placement BIRD rejects is refused when you save.</div>
 								{{with index .Errs "file"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
-							{{end}}
 						</div>
 					</div>
 					{{end}}
 					<div class="card" data-section="source">
 						<div class="card-body">
 							<div class="field">
-								{{if .IsNew}}
-								<label for="body">Function body</label>
-								<textarea id="body" name="body" rows="18" class="mono" spellcheck="false"{{if not .CanSave}} disabled{{end}}>{{.Body}}</textarea>
-								<div class="hint">The statements between the block's braces.</div>
-								{{else}}
-								<label for="block">Function block</label>
+								<label for="block">Function configuration</label>
 								<textarea id="block" name="block" rows="18" class="mono" spellcheck="false" aria-describedby="block-hint" required{{if not .CanSave}} disabled{{end}}>{{.Block}}</textarea>
-								<div id="block-hint" class="hint">Keep the declaration and outer braces; edit the statements inside.</div>
-								{{end}}
-								{{with index .Errs "body"}}<div class="field-error">{{.}}</div>{{end}}
+								<div id="block-hint" class="hint">The whole block is written as it stands here. BIRD checks it when you save.</div>
+								{{with index .Errs "block"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 						</div>
 					</div>

@@ -50,11 +50,11 @@ func TestAdaptivePeerCreatePreviewShowsTheBlockWithoutStaging(t *testing.T) {
 		}
 	}
 	assertMaskedSecret(t, "the preview", pr.Preview, password)
-	if pr.Body == nil {
-		t.Fatalf("preview = %+v, want the body a raw editor seeds from", pr)
+	if pr.Block == nil {
+		t.Fatalf("preview = %+v, want the block a raw editor seeds from", pr)
 	}
-	if want := "  neighbor 10.77.9.2 as 64500;\n  password \"********\";\n  ipv4;"; *pr.Body != want {
-		t.Errorf("body = %q, want the statements the block stands on: %q", *pr.Body, want)
+	if want := "protocol bgp AS64500_LAB from verizon {\n  neighbor 10.77.9.2 as 64500;\n  password \"********\";\n  ipv4;\n}"; *pr.Block != want {
+		t.Errorf("block = %q, want %q", *pr.Block, want)
 	}
 	assertNoPeerDraft(t, env, "a preview")
 	assertPeerFileUnchanged(t, env, adaptivePeerConf)

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"html"
 	"net/http"
 	"net/url"
 	"os"
@@ -55,62 +56,29 @@ func TestAdaptiveFilterWithLocalsStaysListedEditableAndReopens(t *testing.T) {
 	}
 }
 
-func TestAdaptiveFilterRefusesHeaderTriviaChanges(t *testing.T) {
-	shown := adaptiveFilterLocalsDeclaration + "  hop_count = 2;\n  accept;\n}"
+func TestAdaptiveFilterHeadIsWrittenAsTyped(t *testing.T) {
+	shown := adaptiveFilterLocalsDeclaration + "  hop_count = 1;\n  if hop_count = 1 then accept;\n  reject;\n}"
 	tests := []struct{ name, block string }{
 		{"comment before the brace", strings.Replace(shown, "\n{\n", "\n# reviewed\n{\n", 1)},
 		{"comment before the declaration", "# reviewed\n" + shown},
 		{"comment before the name", strings.Replace(shown, "filter ", "filter /* reviewed */ ", 1)},
+		{"comment removed", strings.Replace(shown, " # per route", "", 1)},
+		{"local added", strings.Replace(shown, "bgppath walked;", "bgppath walked;\nint extra;", 1)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			env := filterLocalsEnv(t)
+			const path = "/policies/export_local/edit"
 
-			rec := postAdaptiveForm(t, env, "/policies/export_local/edit", url.Values{"block": {tt.block}})
+			rec := postAdaptiveForm(t, env, path, url.Values{"block": {tt.block}})
 
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Keep the declaration and outer braces") {
-				t.Errorf("status %d, want the form with the declaration refusal", rec.Code)
-			}
-			if _, stored, err := localDrafts(t, env).CurrentDraft(); err != nil || stored {
-				t.Errorf("CurrentDraft stored = %v, err = %v, want no draft", stored, err)
-			}
-		})
-	}
-}
-
-func TestAdaptiveFilterHeaderCommentsMustStayAsWritten(t *testing.T) {
-	heads := []struct{ name, head, comment string }{
-		{"before the brace", "filter export_local # per route\n{\n", "# per route"},
-		{"before the name", "filter /* per route */ export_local {\n", "/* per route */ "},
-	}
-	for _, tt := range heads {
-		conf := "router id 192.0.2.1;\n" + tt.head + "  accept;\n}\nprotocol device {}\n"
-		block := tt.head + "  reject;\n}"
-
-		t.Run(tt.name+" unchanged", func(t *testing.T) {
-			env := filterConfigEnv(t, conf)
-
-			rec := postAdaptiveForm(t, env, "/policies/export_local/edit", url.Values{"block": {block}})
-
-			assertSeeOther(t, rec, "edit the body below a header comment")
+			assertSeeOther(t, rec, "edit the head of a filter")
 			assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bird.conf",
-				strings.Replace(conf, "accept;", "reject;", 1))
+				strings.Replace(adaptiveFilterLocalsConf, shown, tt.block, 1))
+			if page := env.do(t, http.MethodGet, path+"?mode=code", nil).Body.String(); !strings.Contains(html.UnescapeString(page), ">"+tt.block+"</textarea>") {
+				t.Error("reopening lost the declaration as typed")
+			}
 		})
-		refused := map[string]string{
-			"edited":  strings.Replace(block, "per route", "per peer", 1),
-			"removed": strings.Replace(block, tt.comment, "", 1),
-		}
-		for change, posted := range refused {
-			t.Run(tt.name+" "+change, func(t *testing.T) {
-				env := filterConfigEnv(t, conf)
-
-				rec := postAdaptiveForm(t, env, "/policies/export_local/edit", url.Values{"block": {posted}})
-
-				if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Keep the declaration and outer braces") {
-					t.Errorf("status %d, want the form with the declaration refusal", rec.Code)
-				}
-			})
-		}
 	}
 }
 
@@ -120,7 +88,7 @@ func TestAdaptiveFilterCloneCarriesLocals(t *testing.T) {
 	body := "  hop_count = 3;\n  accept;"
 
 	rec := env.do(t, http.MethodPost, "/policies/new", url.Values{
-		"name": {"export_copy"}, "clone": {"export_local"}, "body": {body},
+		"clone": {"export_local"}, "block": {"filter export_copy\nint hop_count; # per route\nbgppath walked;\n{\n" + body + "\n}"},
 		"draftView": {shownDraftView(t, env, path)},
 	})
 

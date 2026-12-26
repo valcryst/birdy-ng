@@ -19,16 +19,15 @@
 				<input type="hidden" name="draftView" value="{{.DraftView}}">
 				{{if .Clone}}<input type="hidden" name="clone" value="{{.Clone}}">{{end}}
 				{{if .Builder}}{{template "bgp-template-builder" .}}{{else}}
-				{{template "editor-bar" "BIRD block"}}
+				{{template "editor-bar" "Code"}}
 				<div class="card">
 					<div class="card-body">
 						{{if .IsNew}}
 						<div class="field-row">
-							<div class="field"><label for="name">Name</label><input type="text" id="name" name="name" class="mono" value="{{.Name}}" required autocomplete="off"{{if .ReadOnly}} disabled{{end}}></div>
 							<div class="field"><label for="file">Config file</label><select id="file" name="file"{{if .ReadOnly}} disabled{{end}}>{{range .Files}}<option value="{{.Path}}"{{if eq .Path $.File}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
 						</div>
 						{{end}}
-						<div class="field"><label for="body">BIRD options</label><textarea id="body" name="body" class="mono" rows="16" spellcheck="false"{{if .ReadOnly}} disabled{{end}}>{{.Body}}</textarea></div>
+						<div class="field"><label for="block">Template configuration</label><textarea id="block" name="block" class="mono" rows="16" spellcheck="false"{{if .ReadOnly}} disabled{{end}}>{{.Code}}</textarea></div>
 					</div>
 				</div>
 				<div class="form-actions">
@@ -43,8 +42,8 @@
 {{if .Builder}}
 <script src="/static/chain-condition-search.js?v=4"></script>
 <script src="/static/chain-rules.js?v=11"></script>
-<script src="/static/bgp-template-builder.js?v=tpl6"></script>
-<script src="/static/live-preview.js?v=rule-hint1"></script>
+<script src="/static/bgp-template-builder.js?v=tpl7"></script>
+<script src="/static/live-preview.js?v=block1"></script>
 <script src="/static/editor-tabs.js?v=1"></script>
 {{end}}
 </body>

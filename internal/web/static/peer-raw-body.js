@@ -7,12 +7,9 @@
 	if (!form) return;
 
 	var panels = form.querySelectorAll("[data-peer-panel]");
-	var source = form.elements.namedItem("body");
+	var source = form.elements.namedItem("block");
 	if (!source) return;
-	var nameInput = form.elements.namedItem("name");
-	var nameLabel = form.querySelector("[data-source-name]");
 	var templateSelect = form.elements.namedItem("template");
-	var templateLabel = form.querySelector("[data-source-template]");
 	var seedURL = form.hasAttribute("data-peer-raw-seed") ? form.getAttribute("data-preview-url") : "";
 
 	var requiredControls = form.querySelectorAll("[data-peer-panel] [required]");
@@ -40,13 +37,6 @@
 		if (note) note.textContent = message || "";
 	}
 
-	function showBlockName() {
-		if (nameInput && nameLabel) nameLabel.textContent = nameInput.value.trim() || "NAME";
-		if (templateSelect && templateLabel) {
-			templateLabel.textContent = templateSelect.value ? " from " + templateSelect.value : "";
-		}
-	}
-
 	var loadTicket = 0;
 	var loadRequest = null;
 
@@ -70,8 +60,8 @@
 			signal: request.signal,
 		}).then(function (r) { return r.json(); }).then(function (data) {
 			if (ticket !== loadTicket || activeMode() !== "source" || isRawEdited()) return;
-			if (typeof data.body === "string" && data.body !== "") {
-				source.value = data.body;
+			if (typeof data.block === "string" && data.block !== "") {
+				source.value = data.block;
 				status("");
 				source.dispatchEvent(new Event("input", { bubbles: true }));
 				return;
@@ -106,15 +96,12 @@
 		});
 	});
 
-	if (nameInput) nameInput.addEventListener("input", showBlockName);
 	if (templateSelect) {
 		templateSelect.addEventListener("change", function () {
-			showBlockName();
 			loadGeneratedBlock();
 		});
 	}
 
 	showMode(activeMode());
-	showBlockName();
 	loadGeneratedBlock();
 })();

@@ -166,20 +166,12 @@ protocol static NEW4 {
   ipv4;
 }
 `
-	const flow = `protocol static FLOW4 {
-  flow4;
-  route flow4 {
-    dst 10.0.0.0/8;
-  };
-}
-`
 	blockDraft := func(parsed *birdcfg.ParsedConfig, change configmap.StaticBlockDraft) configmap.Draft {
 		blocks := configmap.StaticBlocks(parsed)
 		change.File, change.FileHash, change.Offset = blocks[0].File, blocks[0].FileHash, blocks[0].Offset
 		return configmap.Draft{StaticBlocks: []configmap.StaticBlockDraft{change}}
 	}
 	parsedBase, _ := parseConfigFiles(t, birdConf(base))
-	parsedFlow, _ := parseConfigFiles(t, birdConf(flow))
 	referencedBase, _ := parseConfigFiles(t, birdConf(base+"define KEEP = OLD4;\n"))
 
 	cases := []struct {
@@ -188,18 +180,6 @@ protocol static NEW4 {
 		draft  configmap.Draft
 		reason string
 	}{
-		{
-			name:   "update of a flow block stays read-only",
-			parsed: parsedFlow,
-			draft:  blockDraft(parsedFlow, configmap.StaticBlockDraft{Kind: configmap.ChangeUpdate, Name: "FLOW4", Block: flow}),
-			reason: "the config declares this static block for another BIRD static type, which the editor shows read-only",
-		},
-		{
-			name:   "delete of a flow block stays read-only",
-			parsed: parsedFlow,
-			draft:  blockDraft(parsedFlow, configmap.StaticBlockDraft{Kind: configmap.ChangeDelete}),
-			reason: "the config declares this static block for another BIRD static type, which the editor shows read-only",
-		},
 		{
 			name:   "rename when the old name is referenced",
 			parsed: referencedBase,
@@ -333,15 +313,6 @@ protocol static NEW4 {
 			reason: "enter a new value for any masked secret",
 		},
 		{
-			name:   "create of another static type",
-			parsed: parsedBase,
-			draft: configmap.Draft{StaticBlocks: []configmap.StaticBlockDraft{{
-				Kind: configmap.ChangeCreate, Name: "FLOW4",
-				Block: "protocol static FLOW4 {\n  flow4;\n  route flow4 {\n    dst 10.0.0.0/8;\n  };\n}",
-			}}},
-			reason: "the config declares this static block for another BIRD static type, which the editor shows read-only",
-		},
-		{
 			name:   "create whose block does not parse",
 			parsed: parsedBase,
 			draft: configmap.Draft{StaticBlocks: []configmap.StaticBlockDraft{{
@@ -371,5 +342,18 @@ protocol static NEW4 {
 		t.Run(test.name, func(t *testing.T) {
 			assertRefused(t, test.parsed, test.draft, test.reason)
 		})
+	}
+}
+
+func TestApplyDraftWritesAnyStaticTypeAsTyped(t *testing.T) {
+	const saved = "protocol static FLOW4 {\n  flow4;\n}"
+	parsed, _ := parseConfigFiles(t, birdConf(saved+"\n"))
+	block := "# scrubbing\nprotocol static FLOW4 from BASE {\n  flow4;\n  route flow4 { dst 10.0.0.0/8; };\n}"
+	shown := configmap.StaticBlocks(parsed)[0]
+	edits, err := configmap.ApplyDraft(parsed, configmap.Draft{StaticBlocks: []configmap.StaticBlockDraft{{
+		Kind: configmap.ChangeUpdate, Name: "FLOW4", File: shown.File, FileHash: shown.FileHash, Offset: shown.Offset, Block: block,
+	}}})
+	if err != nil || len(edits) != 1 || edits[0].Text != block {
+		t.Fatalf("ApplyDraft = %+v, %v; want the block as typed", edits, err)
 	}
 }

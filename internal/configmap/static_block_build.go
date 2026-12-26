@@ -201,7 +201,7 @@ func readStaticBlockSource(source string) (*birdcfg.File, *birdcfg.Node, StaticB
 	if !staticBlockNode(node) {
 		return file, node, StaticBlock{}, reasonStaticBlockSyntax
 	}
-	if node.Span.Start.Offset != 0 || node.Span.End.Offset != len(source) || !isBlock(source, node) {
+	if node.Span.End.Offset != len(source) || !isBlock(source, node) {
 		return file, node, StaticBlock{}, reasonStaticBlockEscape
 	}
 	if staticBlockHasInclude(node) {
@@ -211,6 +211,7 @@ func readStaticBlockSource(source string) (*birdcfg.File, *birdcfg.Node, StaticB
 	if !ok {
 		return file, node, StaticBlock{}, reasonStaticBlockSyntax
 	}
+	block.Code = source
 	return file, node, block, ""
 }
 

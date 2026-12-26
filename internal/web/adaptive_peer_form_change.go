@@ -24,7 +24,7 @@ func adaptivePeerSessionUnchanged(change configmap.PeerDraft) bool {
 func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (configmap.PeerDraft, bool) {
 	shown := v.Raw
 	var posted string
-	v.Raw, posted = adaptivePeerRawBodyPosted(r, v.Raw)
+	v.Raw, posted = adaptivePeerRawBodyPosted(r)
 	if v.Raw.Source() {
 		return adaptivePeerRawBodyChange(v, posted, shown)
 	}
@@ -130,14 +130,23 @@ func adaptivePeerChannelValues(r *http.Request, v *adaptivePeerFormView, change 
 
 func adaptivePeerRawBodyChange(v *adaptivePeerFormView, posted string, shown peerRawBody) (configmap.PeerDraft, bool) {
 	change := configmap.PeerDraft{Name: v.Name, Kind: configmap.ChangeUpdate}
-	if posted == shown.Body {
+	block, err := readPostedBlock(configmap.PeerBlock, posted, "")
+	if err != nil {
+		v.Errs["block"] = err.Error()
+		return change, false
+	}
+	posted = strings.Trim(block.Body, "\r\n")
+	if posted == shown.Body && block.Head == shown.Head {
 		return change, true
+	}
+	if block.Head != shown.Head {
+		change.Head, change.SetName, change.SetTemplate = &block.Head, &block.Name, &block.Template
 	}
 	if shown.pendingBody != nil {
 		// These credentials have not reached disk yet, so the updater cannot restore their masks.
 		body, err := birdcfg.RestoreConfigSecretMasks(*shown.pendingBody, posted)
 		if err != nil {
-			v.Errs["body"] = err.Error()
+			v.Errs["block"] = err.Error()
 			return change, false
 		}
 		posted = body
@@ -152,7 +161,7 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 	if change.Kind == configmap.ChangeDelete {
 		return message + " removed"
 	}
-	if change.SetName != nil {
+	if change.SetName != nil && *change.SetName != change.Name {
 		message += " renamed to " + *change.SetName
 	}
 	if change.Neighbor != nil {
@@ -175,7 +184,7 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 		}
 	}
 	if change.RawBody != nil {
-		message += " body as typed"
+		message += " block as typed"
 	}
 	message += adaptiveSwitchAudit(change)
 	message += adaptivePeerSessionAudit(change)

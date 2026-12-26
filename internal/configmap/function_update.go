@@ -9,9 +9,9 @@ import (
 // FunctionDraft writes one named BIRD function. Body is the statements between the
 // block's braces as the operator entered them. Signature is everything between the
 // name and the opening brace (parameters, return type, local variable
-// declarations): only a create carries it, because an update keeps the head the
-// callers were written against. File is where a create writes the block and keeps
-// the default of the entry file when empty.
+// declarations): only a create carries it, because an update changes the signature
+// through Head. File is where a create writes the block and keeps the default of the
+// entry file when empty.
 type FunctionDraft struct {
 	Name      string
 	Kind      ChangeKind
@@ -19,6 +19,10 @@ type FunctionDraft struct {
 	Signature *string
 	Body      *string
 	CloneFrom string `json:",omitempty"`
+	SetName   string `json:",omitempty"`
+
+	// Head works like PeerDraft.Head.
+	Head *string `json:",omitempty"`
 }
 
 // applyFunctions writes or removes the named functions a draft changes. The text is
@@ -48,6 +52,9 @@ func (u *draftBuilder) applyFunctions(functions []FunctionDraft, policies []Poli
 // declarations it may read and in front of the sessions whose filters may call it.
 // A placement BIRD rejects is refused by the save's bird -p check, not guessed at.
 func (u *draftBuilder) createFunction(draft FunctionDraft, object string, policies []PolicyDraft) {
+	if draft.SetName != "" {
+		draft.Name = draft.SetName
+	}
 	if !u.newNameWritable(object, draft.Name) {
 		return
 	}
@@ -61,6 +68,13 @@ func (u *draftBuilder) createFunction(draft FunctionDraft, object string, polici
 		return
 	}
 	block := FunctionBlockText(draft.Name, signature, body)
+	if draft.Head != nil {
+		if problem := headProblem(NamedFunction, draft.Name, *draft.Head, body); problem != "" {
+			u.block(object, "head", problem, birdcfg.Span{})
+			return
+		}
+		block = DeclaredBlockText(*draft.Head, body)
+	}
 	if draft.CloneFrom != "" {
 		u.insertPolicyClone(declaration{kind: declareFunction, name: draft.CloneFrom}, object, tierFunction, block)
 		return
@@ -164,8 +178,9 @@ func insideEdit(edits []birdcfg.Edit, path string, offset int) bool {
 	return false
 }
 
-// updateFunction replaces the body where the block stands and leaves the head
-// untouched, so callers, parameter names and types stay as they were written.
+// updateFunction replaces the body where the block stands. The head stays as it is
+// unless the operator wrote a new one; callers are not followed, so a rename is
+// refused while something still names the function.
 func (u *draftBuilder) updateFunction(draft FunctionDraft, object string) {
 	if draft.Signature != nil {
 		u.block(object, "signature", reasonUpdateCreateField, birdcfg.Span{})
@@ -177,6 +192,21 @@ func (u *draftBuilder) updateFunction(draft FunctionDraft, object string) {
 	}
 	body, ok := u.functionBodyFor(draft, "()", object)
 	if !ok {
+		return
+	}
+	name := draft.Name
+	if draft.SetName != "" && draft.SetName != name {
+		name = draft.SetName
+		if !u.newNameWritable(object, name) {
+			return
+		}
+		if u.index.usedByAnother(draft.Name) {
+			u.block(object, "name", reasonNameInUse, ref.node.Span)
+			return
+		}
+		u.edits = append(u.edits, birdcfg.Edit{Span: ref.node.Head[1].Span, Text: name})
+	}
+	if draft.Head != nil && !u.writeHead(ref, NamedFunction, name, *draft.Head, body, object) {
 		return
 	}
 	u.replaceBlockBody(ref, body, object)

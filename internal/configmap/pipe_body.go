@@ -17,12 +17,13 @@ type Pipe struct {
 	Offset    int
 	Name      string
 	Template  string
+	Head      string
 	Body      string
 	Table     string
 	PeerTable string
 }
 
-func (p Pipe) BlockText() string {
+func (p Pipe) head() string {
 	head := "protocol pipe"
 	if p.Name != "" {
 		head += " " + p.Name
@@ -30,23 +31,29 @@ func (p Pipe) BlockText() string {
 	if p.Template != "" {
 		head += " from " + p.Template
 	}
-	head += " {"
-	if p.Body == "" {
-		return head + "\n}"
+	return head + " {"
+}
+
+// BlockText keeps the head as written while it still states the pipe's name and
+// template. Otherwise only the comments above the declaration survive.
+func (p Pipe) BlockText() string {
+	head := p.head()
+	if block, err := ReadDeclaredBlock(PipeBlock, p.Head+"\n}"); p.Head != "" && err == nil {
+		if block.Name == p.Name && block.Template == p.Template {
+			head = p.Head
+		} else if at := strings.LastIndex(p.Head, "\n"); at >= 0 && strings.HasPrefix(strings.TrimSpace(p.Head[at+1:]), "protocol") {
+			head = p.Head[:at+1] + head
+		}
 	}
-	return peerBodyBlockText(head, p.Body)
+	return DeclaredBlockText(head, p.Body)
 }
 
 func ParsePipeBlock(text string) (Pipe, bool) {
-	file, diagnostics := birdcfg.ParseFile("pipe editor", strings.TrimSpace(text))
-	if len(diagnostics) != 0 || len(file.Nodes) != 1 {
+	block, err := ReadDeclaredBlock(PipeBlock, text)
+	if err != nil {
 		return Pipe{}, false
 	}
-	node := file.Nodes[0]
-	if node.Span.Start.Offset != 0 || node.Span.End.Offset != len(file.Source.Text) {
-		return Pipe{}, false
-	}
-	return projectPipe(file, node)
+	return Pipe{Name: block.Name, Template: block.Template, Head: block.Head, Body: strings.Trim(block.Body, "\r\n")}, true
 }
 
 // Templates and brace-less declarations have no body this editor can replace.
@@ -93,6 +100,9 @@ func projectPipe(file *birdcfg.File, node *birdcfg.Node) (Pipe, bool) {
 		Name:     name,
 		Template: template,
 		Body:     body,
+	}
+	if open, _, ok := blockBodyOffsets(file.Source.Text, node); ok {
+		pipe.Head = file.Source.Text[node.Span.Start.Offset : open+1]
 	}
 	for _, child := range node.Body {
 		words := statementWords(child)
@@ -198,8 +208,14 @@ func (u *draftBuilder) createPipe(draft PipeDraft) {
 		u.block(object, "body", reasonMaskedSecret, birdcfg.Span{})
 		return
 	}
-	head := "protocol pipe " + draft.Name + " {"
-	if problem := pipeBodyProblem(draft.Name, "", head, body); problem != "" {
+	head, template := Pipe{Name: draft.Name}.head(), ""
+	if draft.Head != nil {
+		head = *draft.Head
+		if block, err := ReadDeclaredBlock(PipeBlock, head+"\n}"); err == nil {
+			template = block.Template
+		}
+	}
+	if problem := pipeBodyProblem(draft.Name, template, head, body); problem != "" {
 		u.block(object, "body", problem, birdcfg.Span{})
 		return
 	}
@@ -247,7 +263,11 @@ func (u *draftBuilder) updatePipe(draft PipeDraft, object string) {
 		u.edits = append(u.edits, edit)
 		name = target
 	}
-	if problem := pipeBodyProblem(name, template, head, body); problem != "" {
+	if draft.Head != nil {
+		if !u.writeHead(ref, PipeBlock, name, *draft.Head, body, object) {
+			return
+		}
+	} else if problem := pipeBodyProblem(name, template, head, body); problem != "" {
 		u.block(object, "body", problem, ref.node.Span)
 		return
 	}

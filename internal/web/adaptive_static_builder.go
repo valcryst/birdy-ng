@@ -285,6 +285,10 @@ func (v *staticBlockBuilder) change(r *http.Request) (configmap.StaticBlockDraft
 	if v.Raw {
 		code = strings.TrimSpace(strings.ReplaceAll(r.PostForm.Get("block"), "\r\n", "\n"))
 	} else {
+		if v.Block.FormProblem != "" {
+			v.Raw = true
+			return change, errors.New("The fields cannot edit this protocol. Use BIRD block.")
+		}
 		var err error
 		code, err = v.buildFields(r)
 		if err != nil {

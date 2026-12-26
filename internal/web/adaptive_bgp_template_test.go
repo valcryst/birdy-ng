@@ -12,7 +12,7 @@ func TestAdaptiveBGPTemplateLifecycleStagesConfigChanges(t *testing.T) {
 	const name = "example_transit"
 	const body = "  local as 65547;\n  ipv4 { import none; export none; };"
 	assertSeeOther(t, postAdaptiveForm(t, env, list+"/new", url.Values{
-		"name": {name}, "body": {body},
+		"mode": {builderModeSource}, "block": {"template bgp " + name + " {\n" + body + "\n}"},
 	}), "create")
 	changes := storedDraft(t, env).Changes
 	created := writtenCandidateContent(t, env, changes, "bgp.d/verizon.conf")
@@ -38,7 +38,7 @@ func TestAdaptiveBGPTemplateLifecycleStagesConfigChanges(t *testing.T) {
 		t.Fatal("the clone form did not load the source template")
 	}
 	assertSeeOther(t, postAdaptiveForm(t, env, list+"/new", url.Values{
-		"name": {"example_copy"}, "clone": {name}, "body": {body + "\n  multihop 2;"},
+		"clone": {name}, "block": {"template bgp example_copy {\n" + body + "\n  multihop 2;\n}"},
 	}), "clone")
 	assertAdaptiveCandidateFile(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", "template bgp example_copy {\n"+body+"\n  multihop 2;\n}")
 	clearBGPTemplateTestDraft(t, env)
@@ -55,7 +55,7 @@ func clearBGPTemplateTestDraft(t *testing.T, env *testEnv) {
 	}
 }
 
-func TestAdaptiveBGPTemplateFormShowsTheDeclarationLineItKeeps(t *testing.T) {
+func TestAdaptiveBGPTemplateFormShowsTheWholeDeclaration(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), adaptivePeerConf+"\ntemplate bgp child from verizon {\n  multihop 3;\n}\n")
 	adoptValidAdaptiveConfig(t, env)

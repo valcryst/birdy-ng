@@ -107,7 +107,7 @@ func TestAdaptiveFilterBuilderIgnoresAForgedCallableFlag(t *testing.T) {
 func TestAdaptiveFunctionFormOffersBothWaysToCreate(t *testing.T) {
 	env := policyEnv(t)
 	page := env.do(t, "GET", "/policies/functions/new", nil).Body.String()
-	for _, want := range []string{`name="signature"`, `name="body"`, `href="` + functionBuilderPath + `"`, subnavFunctions} {
+	for _, want := range []string{`name="file"`, `name="block"`, `href="` + functionBuilderPath + `"`, subnavFunctions} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the raw function form lacks %q", want)
 		}

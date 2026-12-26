@@ -1,6 +1,7 @@
 package web
 
 import (
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -132,7 +133,7 @@ func TestAdaptiveFunctionCreateEditAndDeleteStageDrafts(t *testing.T) {
 	env := functionEnv(t)
 	before := readAdaptiveFile(t, env.confPath)
 
-	create := url.Values{"name": {"fresh"}, "signature": {"(int a; bool b) -> int"}, "file": {peerFile(env)}, "body": {"  return a;"}}
+	create := url.Values{"file": {peerFile(env)}, "block": {"function fresh(int a; bool b) -> int {\n  return a;\n}"}}
 	rec := postAdaptiveForm(t, env, "/policies/functions/new", create)
 	assertSeeOther(t, rec, "create a function")
 	if flash := flashOf(rec); !strings.Contains(flash, "Staged a new function fresh (draft revision 1).") {
@@ -182,22 +183,15 @@ func TestAdaptiveFunctionRefusalsStageNothing(t *testing.T) {
 	escape := postAdaptiveForm(t, env, "/policies/functions/unused/edit", url.Values{
 		"block": {"function unused() -> bool {\nreturn true;\n}\nfilter evil { accept; }\nfunction tail() -> bool {\n}"},
 	})
-	if escape.Code != http.StatusOK || !strings.Contains(escape.Body.String(), "the body closes the function block and writes outside it") {
+	if escape.Code != http.StatusOK || !strings.Contains(escape.Body.String(), "write exactly one function block") {
 		t.Errorf("a body that closes the block: code=%d body=%s", escape.Code, escape.Body.String())
 	}
 
-	changedSignature := postAdaptiveForm(t, env, "/policies/functions/unused/edit", url.Values{
-		"block": {"function unused() -> int {\n  return 1;\n}"},
+	unnamed := postAdaptiveForm(t, env, "/policies/functions/new", url.Values{
+		"file": {peerFile(env)}, "block": {"function FUNCTION_NAME() {\n}"},
 	})
-	if changedSignature.Code != http.StatusOK || !strings.Contains(changedSignature.Body.String(), "Keep the declaration and outer braces") {
-		t.Errorf("a changed signature: code=%d body=%s", changedSignature.Code, changedSignature.Body.String())
-	}
-
-	noSignature := postAdaptiveForm(t, env, "/policies/functions/new", url.Values{
-		"name": {"fresh"}, "file": {peerFile(env)}, "body": {"return;"},
-	})
-	if noSignature.Code != http.StatusOK || !strings.Contains(noSignature.Body.String(), "A function needs its parameter list") {
-		t.Errorf("a create without a signature: code=%d", noSignature.Code)
+	if unnamed.Code != http.StatusOK || !strings.Contains(unnamed.Body.String(), "replace FUNCTION_NAME with a name of your own") {
+		t.Errorf("a create that keeps the placeholder: code=%d", unnamed.Code)
 	}
 
 	env.srv.birdBinary = failingBirdBinary(t, "bird: bird.conf:7:6 syntax error, unexpected CF_SYM_UNDEFINED")
@@ -303,7 +297,7 @@ func TestAdaptiveFunctionActionsReturnToTheFunctionsTab(t *testing.T) {
 func TestAdaptiveFunctionsTabShowsPendingChangesAndAmendsAPendingCreate(t *testing.T) {
 	env := functionEnv(t)
 	postAdaptiveForm(t, env, "/policies/functions/new", url.Values{
-		"name": {"fresh"}, "signature": {"(int a) -> int"}, "file": {peerFile(env)}, "body": {"  return a;"},
+		"file": {peerFile(env)}, "block": {"function fresh(int a) -> int {\n  return a;\n}"},
 	})
 	postAdaptiveForm(t, env, "/policies/functions/pick/edit", url.Values{"block": {"function pick(int a; prefix p) -> bool\nint seen; {\n  return false;\n}"}})
 	deleteStagedFunction(t, env, "unused")
@@ -383,12 +377,41 @@ function wrapped_check() -> bool {
 func TestAdaptiveFunctionCreateAcceptsBrowserLineEndings(t *testing.T) {
 	env := policyEnv(t)
 	rec := postAdaptiveForm(t, env, "/policies/functions/new", url.Values{
-		"name": {"from_edge"}, "file": {env.confPath}, "signature": {"(int asn) -> bool"},
-		"body": {"  if bgp_path.first = asn then {\r\n    return true;\r\n  }"},
+		"file":  {env.confPath},
+		"block": {"function from_edge(int asn) -> bool {\r\n  if bgp_path.first = asn then {\r\n    return true;\r\n  }\r\n}"},
 	})
 	assertSeeOther(t, rec, "create a function with CRLF line endings")
 	functions := storedDraft(t, env).Changes.Functions
 	if len(functions) != 1 || *functions[0].Body != "  if bgp_path.first = asn then {\n    return true;\n  }" {
 		t.Fatalf("staged functions = %+v", functions)
+	}
+}
+
+func TestAdaptiveFunctionBlockEditChangesNameAndSignature(t *testing.T) {
+	env := functionEnv(t)
+	const path = "/policies/functions/unused/edit"
+	block := "# returns a level\nfunction level(int base) -> int {\n  return base;\n}"
+	assertSeeOther(t, postAdaptiveForm(t, env, path, url.Values{"block": {block}}), "rename a function and change its signature")
+	want := strings.Replace(adaptiveFunctionConf, "function unused() -> bool { return false; }", block, 1)
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bird.conf", want)
+
+	if page := env.do(t, "GET", path+"?mode=code", nil).Body.String(); !strings.Contains(html.UnescapeString(page), ">"+block+"</textarea>") {
+		t.Error("reopening lost the declaration as typed")
+	}
+	next := strings.Replace(block, "return base;", "return base + 1;", 1)
+	assertSeeOther(t, postAdaptiveForm(t, env, path, url.Values{"block": {next}}), "edit the renamed function again")
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bird.conf", strings.Replace(want, block, next, 1))
+}
+
+func TestAdaptiveFunctionRenameIsRefusedWhileItIsCalled(t *testing.T) {
+	env := functionEnv(t)
+	rec := postAdaptiveForm(t, env, "/policies/functions/pick/edit", url.Values{
+		"block": {"function chosen(int a; prefix p) -> bool {\n  return true;\n}"},
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "The config updater refuses this change") {
+		t.Errorf("code=%d, want the refusal that names the remaining caller", rec.Code)
+	}
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Errorf("a refused rename stored a draft (found=%v, err=%v)", ok, err)
 	}
 }

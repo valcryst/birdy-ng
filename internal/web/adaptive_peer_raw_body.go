@@ -1,6 +1,8 @@
 package web
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -14,12 +16,22 @@ const (
 	adaptivePeerModeSource = builderModeSource
 )
 
+// newPeerPlaceholder stands where the name goes in the block an empty form shows.
+const newPeerPlaceholder = "PEER_NAME"
+
 type peerRawBody struct {
-	Mode        string
+	Mode  string
+	Block string
+	// Head and Body are the shown block, split where a draft stores it.
 	Head        string
 	Body        string
 	Edited      bool
 	pendingBody *string
+}
+
+func newPeerRawBody(head, body string) peerRawBody {
+	body = birdconf.MaskPasswords(body)
+	return peerRawBody{Mode: adaptivePeerModeFields, Head: head, Body: body, Block: configmap.DeclaredBlockText(head, body)}
 }
 
 func (b peerRawBody) Source() bool {
@@ -27,18 +39,28 @@ func (b peerRawBody) Source() bool {
 }
 
 // Keep submitted secrets for the draft, but never echo them back to the editor.
-func adaptivePeerRawBodyPosted(r *http.Request, shown peerRawBody) (view peerRawBody, posted string) {
-	posted = strings.ReplaceAll(r.PostFormValue("body"), "\r\n", "\n")
+func adaptivePeerRawBodyPosted(r *http.Request) (view peerRawBody, posted string) {
+	posted = normalizePolicyEditorText(r.PostFormValue("block"))
 	view = peerRawBody{
 		Mode:   adaptivePeerModeFields,
-		Head:   shown.Head,
-		Body:   birdconf.MaskPasswords(posted),
+		Block:  birdconf.MaskPasswords(posted),
 		Edited: r.PostFormValue("rawEdited") == "1",
 	}
 	if r.PostFormValue("mode") == adaptivePeerModeSource {
 		view.Mode, view.Edited = adaptivePeerModeSource, true
 	}
 	return view, posted
+}
+
+func readPostedBlock(kind configmap.BlockKind, text, placeholder string) (configmap.DeclaredBlock, error) {
+	block, err := configmap.ReadDeclaredBlock(kind, text)
+	if err == nil && placeholder != "" && block.Name == placeholder {
+		err = errors.New("replace " + placeholder + " with a name of your own")
+	}
+	if err != nil {
+		return block, fmt.Errorf("Cannot read the block: %w.", err) //nolint:staticcheck // Shown to the operator as a sentence.
+	}
+	return block, nil
 }
 
 func adaptivePeerBlockText(parsed *birdcfg.ParsedConfig, name string) (head, body string, ok bool) {
@@ -50,15 +72,8 @@ func adaptivePeerBlockText(parsed *birdcfg.ParsedConfig, name string) (head, bod
 	if !ok {
 		return "", "", false
 	}
-	body, ok = configmap.PeerBodyText(src, node)
-	if !ok {
-		return "", "", false
-	}
-	head, ok = configmap.BGPTemplateHead(src, node)
-	if !ok {
-		return "", "", false
-	}
-	return head, body, true
+	head, body, _, ok = configmap.BGPTemplateParts(src, node)
+	return normalizePolicyEditorText(head), strings.Trim(body, "\r\n"), ok
 }
 
 // Seed from the pending candidate so switching to source does not undo staged fields.
@@ -76,21 +91,29 @@ func (s *Server) adaptivePeerBlockForEdit(source adaptiveConfig, pending configm
 		// The draft no longer applies to these files; the page shows what stands.
 		return head, body, ok
 	}
-	if draftHead, draftBody, found := adaptivePeerBlockText(&birdcfg.ParsedConfig{Files: candidate.parsed.Files}, name); found {
-		return draftHead, draftBody, true
+	if staged.SetName != nil {
+		name = *staged.SetName
 	}
-	return head, body, ok
+	draftHead, draftBody, found := adaptivePeerBlockText(&birdcfg.ParsedConfig{Files: candidate.parsed.Files}, name)
+	if !found {
+		return head, body, ok
+	}
+	if staged.Head != nil {
+		// The candidate block starts at its keyword, so a comment typed above it is only here.
+		draftHead = *staged.Head
+	}
+	return draftHead, draftBody, true
 }
 
 type adaptivePeerPreviewResp struct {
 	previewResp
-	Body *string `json:"body,omitempty"`
+	Block *string `json:"block,omitempty"`
 }
 
-func adaptivePeerSeedBody(staged adaptiveStagedChange, name string) (string, bool) {
+func adaptivePeerSeedBlock(staged adaptiveStagedChange, name string) (string, bool) {
 	if staged.candidate.parsed == nil {
 		return "", false
 	}
-	_, body, ok := adaptivePeerBlockText(&birdcfg.ParsedConfig{Files: staged.candidate.parsed.Files}, name)
-	return birdconf.MaskPasswords(body), ok
+	head, body, ok := adaptivePeerBlockText(&birdcfg.ParsedConfig{Files: staged.candidate.parsed.Files}, name)
+	return newPeerRawBody(head, body).Block, ok
 }

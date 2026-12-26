@@ -295,19 +295,24 @@ func TestAdaptiveStaticBlockInvalidSourceRemainsInTheEditor(t *testing.T) {
 	assertNoStaticDraft(t, env)
 }
 
-func TestAdaptiveStaticBlockNonIPChannelIsReadOnly(t *testing.T) {
+func TestAdaptiveStaticBlockNonIPChannelIsEditedAsSource(t *testing.T) {
 	env, file := staticBlockEnv(t)
 	writeAdaptiveFile(t, file, staticBlockInclude+"\nprotocol static validation { roa4; }\n")
 	path := staticBlockPath(t, env, "validation")
 	page := env.do(t, "GET", path, nil).Body.String()
-	if strings.Contains(page, "Stage changes") || !strings.Contains(page, `readonly>protocol static validation`) {
-		t.Fatal("non-IP channel is not read-only")
+	if !strings.Contains(page, "Stage changes") || !strings.Contains(page, `value="fields" data-mode-radio disabled`) {
+		t.Fatal("a non-IP channel should open in BIRD block mode only")
 	}
-	rec := env.do(t, "POST", strings.TrimSuffix(path, "/edit")+"/delete", url.Values{"draftView": {shownDraftView(t, env, path)}})
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("delete response: %d", rec.Code)
+	rec := postAdaptiveForm(t, env, path, url.Values{"mode": {"fields"}, "family": {"ipv4"}})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "The fields cannot edit this protocol") {
+		t.Fatalf("fields response: %d", rec.Code)
 	}
 	assertNoStaticDraft(t, env)
+	block := "# test data\nprotocol static validation {\n  roa4;\n  route 192.0.2.0/24 max 24 as 64500;\n}"
+	assertSeeOther(t, postAdaptiveForm(t, env, path, url.Values{"mode": {"source"}, "block": {block}}), "edit another static type")
+	if page := env.do(t, "GET", path, nil).Body.String(); !strings.Contains(page, ">"+block+"</textarea>") {
+		t.Error("reopening lost the block as typed")
+	}
 }
 
 func TestAdaptiveStaticBlockRawEditAndDelete(t *testing.T) {
@@ -488,7 +493,8 @@ func TestAdaptiveStaticBlockClonePreservesMaskedSecrets(t *testing.T) {
 
 func TestAdaptiveStaticBlockCloneRefusesReadOnlySource(t *testing.T) {
 	env, file := staticBlockEnv(t)
-	writeAdaptiveFile(t, file, staticBlockInclude+"\nprotocol static validation { roa4; }\n")
+	writeAdaptiveFile(t, filepath.Join(filepath.Dir(file), "extra.conf"), "route 192.0.2.0/24 blackhole;\n")
+	writeAdaptiveFile(t, file, staticBlockInclude+"\nprotocol static validation {\n  ipv4;\n  include \"extra.conf\";\n}\n")
 	list := env.do(t, "GET", adaptiveStaticRoutesPath, nil).Body.String()
 	row := tableRowNaming(t, list, "validation")
 	if strings.Contains(row, "/new?clone=") || !strings.Contains(row, "Read-only") {
@@ -500,7 +506,7 @@ func TestAdaptiveStaticBlockCloneRefusesReadOnlySource(t *testing.T) {
 	}
 	clonePath := adaptiveStaticRoutesPath + "/new?clone=" + id[1]
 	page := env.do(t, "GET", clonePath, nil)
-	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "shows read-only") {
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "carries an include") {
 		t.Fatalf("read-only clone form: %d %s", page.Code, page.Body.String())
 	}
 	if strings.Contains(page.Body.String(), "Stage new protocol") {
@@ -512,7 +518,7 @@ func TestAdaptiveStaticBlockCloneRefusesReadOnlySource(t *testing.T) {
 		"prefix": {"192.0.2.0/24"}, "routeSource": {""}, "routeKind": {"blackhole"}, "routeValue": {""},
 	}
 	rec := env.do(t, "POST", adaptiveStaticRoutesPath+"/new", form)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "shows read-only") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "carries an include") {
 		t.Fatalf("read-only clone save: %d %s", rec.Code, rec.Body.String())
 	}
 	assertNoStaticDraft(t, env)

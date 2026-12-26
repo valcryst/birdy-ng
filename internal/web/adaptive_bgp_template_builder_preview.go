@@ -2,20 +2,17 @@ package web
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
 	"github.com/valcryst/birdy-ng/internal/configmap"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
 
-const bgpTemplatePreviewName = "new_template"
-
-// bgpTemplatePreviewResp carries the generated body beside the preview. Body is a
+// bgpTemplatePreviewResp carries the generated block beside the preview. Block is a
 // pointer because an empty template is a valid result the page must still load.
 type bgpTemplatePreviewResp struct {
 	previewResp
-	Body *string `json:"body,omitempty"`
+	Block *string `json:"block,omitempty"`
 }
 
 // handleBGPTemplateBuilderPreview stages nothing: it runs the candidate the save would
@@ -74,31 +71,23 @@ func (s *Server) bgpTemplateBuilderPreview(r *http.Request) (bgpTemplatePreviewR
 		}
 		return bgpTemplatePreviewResp{previewResp: previewResp{Fields: fields, Err: err}}, nil
 	}
-	name, kind, targetName := namePath, configmap.ChangeUpdate, namePath
-	if v.IsNew {
-		name, kind = strings.TrimSpace(r.PostFormValue("name")), configmap.ChangeCreate
-		if name == "" {
-			name = bgpTemplatePreviewName
-		}
-		targetName = name
+	change := configmap.BGPTemplateDraft{Name: namePath, File: v.File, Kind: configmap.ChangeUpdate, Body: body, ExactBody: !v.IsNew}
+	v.postedHead(r, &change)
+	if change.Name == "" {
+		change.Name = newTemplatePlaceholder
 	}
-	change := configmap.BGPTemplateDraft{Name: name, File: v.File, Kind: kind, Body: body, ExactBody: !v.IsNew}
+	targetName := change.Name
+	if change.SetName != nil {
+		targetName = *change.SetName
+	}
 	if !v.IsNew {
-		postedName := strings.TrimSpace(r.PostFormValue("name"))
-		if postedName == "" {
-			postedName = v.SetName
-		}
-		if postedName != name {
-			change.SetName = &postedName
-			targetName = postedName
-		}
 		if refusal := v.restoreEditSecrets(&change); refusal != "" {
 			return bgpTemplatePreviewResp{previewResp: previewResp{Err: refusal}}, nil
 		}
 	}
-	result := body
-	if !v.IsNew {
-		result = renamedTemplateHead(v.Head, targetName) + result + v.Tail
+	result := v.Head + body + v.Tail
+	if v.IsNew {
+		result = templateBlockText(targetName, change.Parent, body)
 	}
 	result = birdcfg.RedactConfigSecrets(result)
 	staged, outcome, err := s.stagedBGPTemplateChange(change, shown)
@@ -106,9 +95,9 @@ func (s *Server) bgpTemplateBuilderPreview(r *http.Request) (bgpTemplatePreviewR
 		return bgpTemplatePreviewResp{}, err
 	}
 	if stagedConfigRefused(outcome) {
-		return bgpTemplatePreviewResp{previewResp: previewResp{Err: adaptiveOutcomeText(outcome)}, Body: &result}, nil
+		return bgpTemplatePreviewResp{previewResp: previewResp{Err: adaptiveOutcomeText(outcome)}, Block: &result}, nil
 	}
-	resp := bgpTemplatePreviewResp{previewResp: adaptiveTemplateBlockPreview(staged.candidate, targetName), Body: &result}
+	resp := bgpTemplatePreviewResp{previewResp: adaptiveTemplateBlockPreview(staged.candidate, targetName), Block: &result}
 	if refusal := s.adaptiveCandidateCheckRefusal(r.Context(), staged); refusal != "" {
 		resp.Err = refusal
 	}

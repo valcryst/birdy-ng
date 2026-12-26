@@ -47,9 +47,8 @@ type StaticBlock struct {
 	Code        string
 	Routes      []StaticBlockRoute
 	FormProblem string
-	// ReadOnly reports that the updater refuses to edit or delete the block:
-	// it inherits from a template, declares another BIRD static type, or carries
-	// an include.
+	// ReadOnly reports that the updater refuses to edit or delete the block, because
+	// it carries an include. Every other block can be edited through its source.
 	ReadOnly bool
 }
 
@@ -127,7 +126,7 @@ func ParseStaticBlock(text string) (StaticBlock, bool) {
 		return StaticBlock{}, false
 	}
 	node := file.Nodes[0]
-	if !staticBlockNode(node) || node.Span.Start.Offset != 0 || node.Span.End.Offset != len(source) || !isBlock(source, node) {
+	if !staticBlockNode(node) || node.Span.End.Offset != len(source) || !isBlock(source, node) {
 		return StaticBlock{}, false
 	}
 	if staticBlockHasInclude(node) {
@@ -137,6 +136,8 @@ func ParseStaticBlock(text string) (StaticBlock, bool) {
 	if !ok {
 		return StaticBlock{}, false
 	}
+	// A comment above the declaration belongs to the submitted text, not to the node.
+	block.Code = source
 	return block, true
 }
 
@@ -152,8 +153,8 @@ func staticNameToken(token birdcfg.Token) bool {
 	return token.Kind == birdcfg.TokenIdentifier || token.Kind == birdcfg.TokenKeyword
 }
 
-// staticProtocolHead reports whether the protocol inherits from a template,
-// which makes the block read-only for the updater.
+// staticProtocolHead reports whether the protocol inherits from a template, which
+// the form does not show.
 func staticProtocolHead(node *birdcfg.Node) (name string, inherited, ok bool) {
 	if node == nil || node.Kind != birdcfg.NodeProtocol {
 		return "", false, false
@@ -223,7 +224,7 @@ func projectStaticBlock(file *birdcfg.File, node *birdcfg.Node) (StaticBlock, bo
 	parts := collectStaticBlockParts(src, node)
 	block.CheckLink, block.IGPTable = parts.checkLink, parts.igpTable
 	parts.applyBlock(&block)
-	block.ReadOnly = staticBlockReadOnly(parts.channels, inherited, parts.includeProblem)
+	block.ReadOnly = parts.includeProblem != ""
 	block.FormProblem = staticBlockFormProblem(block.Family, parts, inherited)
 	for _, route := range parts.routes {
 		block.Routes = append(block.Routes, route.route)
@@ -308,7 +309,7 @@ func (p *staticBlockParts) applyBlock(block *StaticBlock) {
 }
 
 func staticBlockFormProblem(family string, parts staticBlockParts, inherited bool) string {
-	if !staticBlockReadOnly(parts.channels, inherited, parts.includeProblem) && parts.channelProblem == "" {
+	if !inherited && parts.includeProblem == "" && !staticBlockOtherTypeChannels(parts.channels) && parts.channelProblem == "" {
 		parts.routeProblem = validateStaticBlockRoutes(parts, family)
 	}
 	switch {
@@ -348,10 +349,6 @@ func takeStaticProblem(current, next, duplicate string) string {
 		return next
 	}
 	return duplicate
-}
-
-func staticBlockReadOnly(channels []staticChannel, inherited bool, includeProblem string) bool {
-	return inherited || includeProblem != "" || staticBlockOtherTypeChannels(channels)
 }
 
 func staticBlockOtherTypeChannels(channels []staticChannel) bool {

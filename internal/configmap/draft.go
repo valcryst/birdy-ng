@@ -47,9 +47,14 @@ type PeerDraft struct {
 
 	// RawBody is the statements between the block's braces as the operator wrote them,
 	// and the whole of what a create or an update writes: a draft that carries one
-	// beside a field, a clone source or a head change is refused instead of dropping
-	// one of the two. A nil value leaves the body alone.
+	// beside a field or a clone source is refused instead of dropping one of the two.
+	// A nil value leaves the body alone.
 	RawBody *string
+
+	// Head is the declaration as the operator wrote it, up to and including the opening
+	// brace. It is written instead of a head birdy would render, and names the object by
+	// SetName, or by Name without one. A nil value keeps the head.
+	Head *string `json:",omitempty"`
 
 	Template    string
 	SetTemplate *string
@@ -88,6 +93,9 @@ type PipeDraft struct {
 	Name     string
 	SetName  *string `json:",omitempty"` // nil keeps the name; an empty string makes the pipe anonymous.
 	Body     string
+
+	// Head works like PeerDraft.Head.
+	Head *string `json:",omitempty"`
 }
 
 // BGPTemplateDraft keeps source code separate from the peer option model.
@@ -103,6 +111,9 @@ type BGPTemplateDraft struct {
 	// SetName renames the template and every BGP block that inherits from it. A rename
 	// is refused when the old name appears anywhere else or the new name is taken.
 	SetName *string `json:",omitempty"`
+
+	// Head works like PeerDraft.Head.
+	Head *string `json:",omitempty"`
 
 	// ExactBody includes the boundary whitespace of an update, unlike older body drafts.
 	ExactBody bool `json:",omitempty"`
@@ -204,6 +215,9 @@ type PolicyDraft struct {
 	CloneFrom       string `json:",omitempty"`
 	KeepBodyPadding bool   `json:",omitempty"`
 	SetName         string `json:",omitempty"`
+
+	// Head works like PeerDraft.Head.
+	Head *string `json:",omitempty"`
 }
 
 type StaticAction uint8

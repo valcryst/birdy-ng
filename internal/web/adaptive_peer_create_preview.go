@@ -68,8 +68,8 @@ func (s *Server) adaptivePeerPreview(r *http.Request) (adaptivePeerPreviewResp, 
 	if err != nil {
 		return adaptivePeerPreviewResp{}, err
 	}
-	if body, ok := adaptivePeerSeedBody(staged, change.Name); ok {
-		preview.Body = &body
+	if block, ok := adaptivePeerSeedBlock(staged, change.Name); ok {
+		preview.Block = &block
 	}
 	return preview, nil
 }

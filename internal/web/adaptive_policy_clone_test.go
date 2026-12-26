@@ -35,16 +35,20 @@ func TestAdaptivePolicyClonesKeepDependenciesInScope(t *testing.T) {
 		}
 		rec := env.do(t, http.MethodGet, path, nil)
 		page := rec.Body.String()
-		for _, want := range []string{"Clone " + tc.source, `name="name" class="mono" value=""`, tc.body + "</textarea>"} {
+		for _, want := range []string{"Clone " + tc.source, tc.body + "\n}</textarea>"} {
 			if rec.Code != http.StatusOK || !strings.Contains(page, want) {
 				t.Fatalf("clone form %s lacks %q: code=%d", path, want, rec.Code)
 			}
 		}
-		if tc.signature != "" && !strings.Contains(page, strings.ReplaceAll(tc.signature, ">", "&gt;")+"</textarea>") {
+		if tc.signature != "" && !strings.Contains(page, strings.ReplaceAll(tc.signature, ">", "&gt;")+" {\n") {
 			t.Fatal("clone form lost the function's multiline signature")
 		}
+		block := configmap.FilterBlockText(tc.copy, tc.body)
+		if tc.signature != "" {
+			block = configmap.FunctionBlockText(tc.copy, tc.signature, tc.body)
+		}
 		form := url.Values{
-			"name": {tc.copy}, "clone": {tc.source}, "body": {tc.body}, "signature": {tc.signature},
+			"clone": {tc.source}, "block": {block},
 			"draftView": {shownDraftView(t, env, path)},
 		}
 		rec = env.do(t, http.MethodPost, tc.form, form)
@@ -72,7 +76,7 @@ func TestAdaptiveFilterCloneDoesNotWriteOnOpenOrReuseOriginalName(t *testing.T) 
 		t.Fatalf("opening a clone stored a draft (found=%v, err=%v)", ok, err)
 	}
 	rec = env.do(t, http.MethodPost, "/policies/new", url.Values{
-		"name": {"orphan_export"}, "clone": {"orphan_export"}, "body": {"reject;"},
+		"clone": {"orphan_export"}, "block": {"filter orphan_export {\n  reject;\n}"},
 		"draftView": {shownDraftView(t, env, path)},
 	})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "The config updater refuses this change") {
@@ -87,7 +91,7 @@ func TestAdaptivePendingFunctionCloneCanBeEditedButKeepsItsSource(t *testing.T) 
 	env := functionEnv(t)
 	cloneURL := "/policies/functions/new?clone=unused"
 	assertSeeOther(t, env.do(t, http.MethodPost, "/policies/functions/new", url.Values{
-		"name": {"unused_copy"}, "clone": {"unused"}, "body": {"  return true;"}, "signature": {"() -> bool"},
+		"clone": {"unused"}, "block": {"function unused_copy() -> bool {\n  return true;\n}"},
 		"draftView": {shownDraftView(t, env, cloneURL)},
 	}), "stage a clone")
 	path := "/policies/functions/unused_copy/edit"

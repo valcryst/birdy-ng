@@ -101,8 +101,9 @@ protocol bgp RS1_V4 from IX_RS {
 ```
 
 To override a channel’s import or export policy, select a named filter or
-build a [numbered chain](PEERING.md#channel-rules). The *BIRD block* tab
-lets you edit statements between the braces directly.
+build a [numbered chain](PEERING.md#channel-rules). The *BIRD block* mode
+shows the whole declaration, name and `from` clause included, and writes it as
+typed. BIRD checks it when you save.
 
 To add a second session of the same kind, open an existing peer and choose
 **Clone**. The copy keeps its channels and template. It leaves out an explicit

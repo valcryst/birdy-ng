@@ -107,7 +107,6 @@ func TestAnonymousPipeLinksLiveStateAndFullBlockEditor(t *testing.T) {
 
 	for _, tc := range []struct{ block, message string }{
 		{testPipeBlock, "The pipe did not change."},
-		{strings.Replace(testPipeBlock, "protocol pipe {", "protocol pipe from BASE {", 1), "Keep the from clause unchanged."},
 		{testPipeBlock + "\nprotocol device {}", "Enter exactly one complete protocol pipe block."},
 	} {
 		rec := postAdaptiveForm(t, env, editPath, url.Values{"action": {"save"}, "block": {tc.block}})
@@ -257,5 +256,21 @@ func TestPipeRemovalRefusesAFormPinnedToARemoteTarget(t *testing.T) {
 	}
 	if got := readAdaptiveFile(t, path); got != testNamedPipeBlock {
 		t.Errorf("remote-pinned removal changed the config file to %q", got)
+	}
+}
+
+func TestPipeBlockEditWritesTheHeadAsTyped(t *testing.T) {
+	env, path := adaptivePipeListEnv(t)
+	original := "template pipe BASE {\n  table master4;\n  peer table t_edge;\n  export none;\n}\n" + testNamedPipeBlock
+	writeAdaptiveFile(t, path, original)
+	editPath := regexp.MustCompile(`/policies/pipes/config/[a-f0-9]+`).FindString(env.do(t, http.MethodGet, pipesPath, nil).Body.String())
+	block := "# edge\n" + strings.Replace(strings.TrimSpace(testNamedPipeBlock), "protocol pipe P_EDGE {", "protocol pipe P_CORE from BASE {", 1)
+	for _, posted := range []string{block, strings.Replace(block, "export none", "export all", 1)} {
+		assertSeeOther(t, postAdaptiveForm(t, env, editPath, url.Values{"action": {"save"}, "mode": {"source"}, "block": {posted}}), "stage a pipe head")
+		assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, filepath.Base(path),
+			strings.Replace(original, strings.TrimSpace(testNamedPipeBlock), posted, 1))
+		if page := env.do(t, http.MethodGet, editPath, nil).Body.String(); !strings.Contains(html.UnescapeString(page), ">"+posted+"</textarea>") {
+			t.Fatal("reopening lost the pipe as typed")
+		}
 	}
 }

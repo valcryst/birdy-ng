@@ -61,6 +61,7 @@
 			</div>
 			<div class="split split-chain-editor">
 				<div>
+					<div data-peer-panel="fields"{{if .Raw.Source}} hidden{{end}}>
 					<section class="card" data-section="general">
 						<div class="card-header"><span class="card-title">Peer</span></div>
 						<div class="card-body">
@@ -83,7 +84,6 @@
 						</div>
 					</section>
 
-					<div data-peer-panel="fields"{{if .Raw.Source}} hidden{{end}}>
 					<section class="card" data-section="general">
 						<div class="card-header"><span class="card-title">Session</span></div>
 						<div class="card-body">
@@ -178,11 +178,10 @@
 						<div class="card-header"><span class="card-title">BIRD block</span></div>
 						<div class="card-body">
 							<div class="field">
-								<label for="body">BIRD options</label>
-								<div class="source-head mono">protocol bgp <span data-source-name>{{or .Name "NAME"}}</span><span data-source-template>{{with .Template}} from {{.}}{{end}}</span> {</div>
-								<textarea id="body" name="body" class="mono" rows="18" spellcheck="false"{{if .Raw.Edited}} data-raw-edited{{end}}{{if not .CanSave}} disabled{{end}}>{{.Raw.Body}}</textarea>
-								<div class="source-tail mono">}</div>
-								<div class="hint">The statements between the braces. The block replaces the Builder fields, and a session secret belongs in the body.</div>
+								<label for="block">Peer configuration</label>
+								<textarea id="block" name="block" data-name-placeholder="PEER_NAME" class="mono" rows="18" spellcheck="false"{{if .Raw.Edited}} data-raw-edited{{end}}{{if not .CanSave}} disabled{{end}}>{{.Raw.Block}}</textarea>
+								{{with index .Errs "block"}}<div class="field-error">{{.}}</div>{{end}}
+								<div class="hint">The whole block is written as it stands here, a session password included. BIRD checks it when you save.</div>
 								<div class="hint" data-source-status aria-live="polite"></div>
 							</div>
 						</div>
@@ -219,8 +218,8 @@
 <script src="/static/chain-rules.js?v=11"></script>
 <script src="/static/peer-chain.js?v=chain3"></script>
 <script src="/static/adaptive-peer-create.js?v=dev-ui4"></script>
-<script src="/static/peer-raw-body.js?v=raw2"></script>
-<script src="/static/live-preview.js?v=rule-hint1"></script>
+<script src="/static/peer-raw-body.js?v=raw3"></script>
+<script src="/static/live-preview.js?v=block1"></script>
 <script src="/static/editor-tabs.js?v=1"></script>
 </body>
 </html>

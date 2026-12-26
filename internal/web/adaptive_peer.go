@@ -356,7 +356,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	adaptivePeerLocalASValue(&v, peer)
 	multihop := adaptivePeerMultihopValue(&v, peer.Multihop, active.Multihop, peer.Unsupported)
 	if head, body, ok := s.adaptivePeerBlockForEdit(source, held.Pending, active, name); ok {
-		v.Raw = peerRawBody{Mode: adaptivePeerModeFields, Head: head, Body: birdconf.MaskPasswords(body)}
+		v.Raw = newPeerRawBody(head, body)
 		if active.Password != nil || active.RawBody != nil {
 			v.Raw.pendingBody = &body
 		}
@@ -460,16 +460,24 @@ func mergePeerChange(staged, change configmap.PeerDraft) configmap.PeerDraft {
 	}
 	merged := change
 	if change.RawBody != nil {
-		// The body is the whole block, and the page seeded it from the block this draft
-		// leaves, so the staged fields stand in that text. A staged head change does not:
-		// the name and the from clause sit outside the braces, and keeping one makes the
-		// updater refuse instead of dropping the rename without a word.
-		merged.SetName, merged.SetTemplate = staged.SetName, staged.SetTemplate
+		// The page seeded the block from what this draft leaves, so the staged fields
+		// already stand in that text.
+		merged.SetName = keepStagedValue(staged.SetName, change.SetName)
+		merged.SetTemplate = keepStagedValue(staged.SetTemplate, change.SetTemplate)
+		merged.Head = keepStagedValue(staged.Head, change.Head)
 		return merged
 	}
-	merged.RawBody = staged.RawBody
+	merged.RawBody, merged.Head = staged.RawBody, staged.Head
 	merged.SetName = keepStagedValue(staged.SetName, change.SetName)
 	merged.SetTemplate = keepStagedValue(staged.SetTemplate, change.SetTemplate)
+	if merged.Head != nil && (change.SetName != nil || change.SetTemplate != nil) {
+		name, template := change.Name, change.SetTemplate
+		if merged.SetName != nil {
+			name = *merged.SetName
+		}
+		head := configmap.ChangePeerHead(*merged.Head, name, template)
+		merged.Head = &head
+	}
 	merged.Neighbor = keepStagedValue(staged.Neighbor, change.Neighbor)
 	merged.RemoteAS = keepStagedValue(staged.RemoteAS, change.RemoteAS)
 	merged.SourceAddress = keepStagedValue(staged.SourceAddress, change.SourceAddress)

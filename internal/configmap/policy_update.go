@@ -70,9 +70,18 @@ func (u *draftBuilder) createFilter(draft PolicyDraft, object string) {
 	if !ok {
 		return
 	}
+	if draft.Head != nil {
+		if problem := headProblem(NamedFilter, draft.Name, *draft.Head, body); problem != "" {
+			u.block(object, "head", problem, birdcfg.Span{})
+			return
+		}
+	}
 	if draft.CloneFrom != "" {
 		source := declaration{kind: declareFilter, name: draft.CloneFrom}
 		block := FilterDeclarationText(draft.Name, u.declaredFilterHeader(source), body)
+		if draft.Head != nil {
+			block = DeclaredBlockText(*draft.Head, body)
+		}
 		u.insertPolicyClone(source, object, tierFilter, block)
 		return
 	}
@@ -80,7 +89,11 @@ func (u *draftBuilder) createFilter(draft PolicyDraft, object string) {
 	if !ok {
 		return
 	}
-	u.insertBeforeSessions(file, tierFilter, FilterBlockText(draft.Name, body))
+	block := FilterBlockText(draft.Name, body)
+	if draft.Head != nil {
+		block = DeclaredBlockText(*draft.Head, body)
+	}
+	u.insertBeforeSessions(file, tierFilter, block)
 }
 
 // A missing or ambiguous source yields nothing; insertPolicyClone refuses it.
@@ -111,10 +124,11 @@ func (u *draftBuilder) insertBeforeSessions(file *birdcfg.File, tier blockTier, 
 	u.appendPlan(file).addBlock(tier, block)
 }
 
-// updateFilter replaces the body of a block where it stands and leaves the head
-// untouched, so an edit changes only the code the form showed. The span is that
-// body verbatim, so a comment inside it was part of the edit; carriesComment
-// guards a rewrite birdy generates, not text the operator saw and submitted.
+// updateFilter replaces the body of a block where it stands, and the head only when
+// the operator wrote a new one, so an edit changes only the code the form showed. The
+// span is that body verbatim, so a comment inside it was part of the edit;
+// carriesComment guards a rewrite birdy generates, not text the operator saw and
+// submitted.
 func (u *draftBuilder) updateFilter(draft PolicyDraft, object string) {
 	ref, ok := u.resolve(declaration{kind: declareFilter, name: draft.Name}, object, "", reasonObjectMissing)
 	if !ok {
@@ -124,10 +138,17 @@ func (u *draftBuilder) updateFilter(draft PolicyDraft, object string) {
 	if !ok {
 		return
 	}
+	name := draft.Name
 	if draft.SetName != "" && draft.SetName != draft.Name {
-		if !u.renameFilter(ref, object, draft.Name, draft.SetName) {
+		name = draft.SetName
+		if !u.renameFilter(ref, object, draft.Name, name) {
 			return
 		}
+	}
+	if draft.Head != nil && !u.writeHead(ref, NamedFilter, name, *draft.Head, body, object) {
+		return
+	}
+	if name != draft.Name || draft.Head != nil {
 		if open, closeAt, ok := blockBodyOffsets(ref.source(), ref.node); ok {
 			original := TrimFilterBody(ref.source()[open+1 : closeAt])
 			if strings.ReplaceAll(original, "\r\n", "\n") == strings.ReplaceAll(body, "\r\n", "\n") {

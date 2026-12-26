@@ -17,6 +17,9 @@ import (
 const (
 	adaptiveFilterNewPath = "/policies/new"
 	newFilterDefaultBody  = "  reject;"
+
+	// newFilterPlaceholder stands where the name goes in the block an empty form shows.
+	newFilterPlaceholder = "FILTER_NAME"
 )
 
 func (s *Server) newFilterEditor(form adaptivePolicyFormView, raw, withScope bool) adaptivePolicyEditView {
@@ -28,13 +31,13 @@ func (s *Server) newFilterEditor(form adaptivePolicyFormView, raw, withScope boo
 		BlockName: "new", editPath: adaptiveFilterNewPath,
 	}
 	v.PreviewFile = v.targetFileLabel()
-	v.Preview = configmap.FilterBlockText("FILTER_NAME", newFilterDefaultBody)
+	v.Preview = configmap.FilterBlockText(newFilterPlaceholder, newFilterDefaultBody)
 	if !v.CanSave {
 		v.Preview = ""
 		return v
 	}
 	if raw {
-		v.Body = newFilterDefaultBody
+		v.Block = v.Preview
 	} else {
 		parsed := form.editSource.config.parsed
 		if pending := form.editSource.pending; !draftStagesNothing(pending) {
@@ -151,12 +154,19 @@ func (s *Server) handleAdaptiveFilterNew(w http.ResponseWriter, r *http.Request)
 }
 
 func (v *adaptivePolicyEditView) readNewFilter(form url.Values, preview bool) configmap.PolicyDraft {
-	v.Name, v.File = strings.TrimSpace(form.Get("name")), strings.TrimSpace(form.Get("file"))
+	v.File = strings.TrimSpace(form.Get("file"))
 	v.PreviewFile = v.targetFileLabel()
-	if v.Name != "" || !preview {
-		if problem := newFilterNameProblem(&v.adaptivePolicyFormView); problem != "" {
-			v.Errs["name"] = problem
+	nameField := "name"
+	if v.Filter != nil {
+		v.Name = strings.TrimSpace(form.Get("name"))
+	} else {
+		nameField = "block"
+		if _, ok := readFilterEditorBlock(form, &v.adaptivePolicyFormView); ok {
+			v.Name = v.FilterName
 		}
+	}
+	if len(v.Errs) == 0 && (v.Name != "" || !preview) {
+		recordFieldProblem(v.Errs, nameField, newFilterNameProblem(&v.adaptivePolicyFormView))
 	}
 	if problem := filterTargetFileProblem(&v.adaptivePolicyFormView); problem != "" {
 		v.Errs["file"] = problem
@@ -171,23 +181,20 @@ func (v *adaptivePolicyEditView) readNewFilter(form url.Values, preview bool) co
 		} else if len(v.Filter.Fields) == 0 || v.Filter.Error != "" {
 			v.Err = err.Error()
 		}
-	} else {
-		v.Body = normalizePolicyEditorText(form.Get("body"))
-		if len(v.Body) > maxRawConfig {
-			v.Errs["body"] = "The filter exceeds the config editor’s size limit."
-		} else if strings.TrimSpace(v.Body) == "" {
-			v.Errs["body"] = "A filter needs at least one statement."
-		}
+	} else if len(v.Block) > maxRawConfig {
+		v.Errs["block"] = "The filter exceeds the config editor’s size limit."
+	} else if v.Name != "" && strings.TrimSpace(v.Body) == "" {
+		v.Errs["block"] = "A filter needs at least one statement."
 	}
 	body := configmap.TrimFilterBody(v.Body)
 	name := v.Name
 	if name == "" {
-		name = "FILTER_NAME"
+		name = newFilterPlaceholder
 	}
 	if v.Err == "" && len(v.Errs) == 0 {
-		v.Preview = birdconf.MaskPasswords(configmap.FilterBlockText(name, body))
+		v.Preview = birdconf.MaskPasswords(v.declaration(name))
 	}
-	return configmap.PolicyDraft{Name: v.Name, File: v.File, Body: &body, Kind: configmap.ChangeCreate}
+	return configmap.PolicyDraft{Name: v.Name, File: v.File, Body: &body, Kind: configmap.ChangeCreate, Head: v.draftHead(v.Name)}
 }
 
 func (s *Server) checkNewFilter(ctx context.Context, change configmap.PolicyDraft, shown string) (adaptiveStagedChange, string, error) {

@@ -1,6 +1,7 @@
 package configmap_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
@@ -138,15 +139,6 @@ func TestApplyDraftRefusesRawPeerBodyChanges(t *testing.T) {
 			reason: "a raw body carries the block's own statements, so a field beside it would write one of them twice",
 		},
 		{
-			name:  "rename beside a body",
-			files: rawBodyFiles(),
-			draft: configmap.Draft{Peers: []configmap.PeerDraft{{
-				Name: "AS702_SR3_V4", Kind: configmap.ChangeUpdate,
-				RawBody: pointer("  neighbor 10.77.3.4 as 7020;"), SetName: pointer("AS702_SR3_V4_NEW"),
-			}}},
-			reason: "a raw body edit keeps the block's name and its from clause, which stand outside the braces",
-		},
-		{
 			name:  "create that posts a masked secret",
 			files: birdConf("router id 10.99.0.1;\n"),
 			draft: configmap.Draft{Peers: []configmap.PeerDraft{{
@@ -178,11 +170,11 @@ func peerBodyOf(t *testing.T, parsed *birdcfg.ParsedConfig, name string) string 
 		if !ok {
 			t.Fatalf("the parsed config has no block at %s", peer.Span)
 		}
-		body, ok := configmap.PeerBodyText(src, node)
+		_, body, _, ok := configmap.BGPTemplateParts(src, node)
 		if !ok {
-			t.Fatalf("PeerBodyText reported no body for %s", peer.Span)
+			t.Fatalf("BGPTemplateParts reported no body for %s", peer.Span)
 		}
-		return body
+		return strings.Trim(body, "\r\n")
 	}
 	t.Fatalf("the config declares no peer %s", name)
 	return ""

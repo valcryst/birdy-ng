@@ -256,12 +256,10 @@
 						<div class="card-header"><span class="card-title">BIRD block</span></div>
 						<div class="card-body">
 							<div class="field">
-								<label for="body">BIRD options</label>
-								{{with .Raw.Head}}<div class="source-head mono">{{.}}</div>{{end}}
-								<textarea id="body" name="body" class="mono" rows="18" spellcheck="false"{{if .Raw.Edited}} data-raw-edited{{end}}{{if not .CanSave}} disabled{{end}}>{{.Raw.Body}}</textarea>
-								<div class="source-tail mono">}</div>
-								{{with index .Errs "body"}}<div class="field-error">{{.}}</div>{{end}}
-								<div class="hint">The statements between the braces, written as BIRD reads them. The name and the from clause stay as they are.</div>
+								<label for="block">Peer configuration</label>
+								<textarea id="block" name="block" class="mono" rows="18" spellcheck="false"{{if .Raw.Edited}} data-raw-edited{{end}}{{if not .CanSave}} disabled{{end}}>{{.Raw.Block}}</textarea>
+								{{with index .Errs "block"}}<div class="field-error">{{.}}</div>{{end}}
+								<div class="hint">The whole block is written as it stands here. BIRD checks it when you save.</div>
 							</div>
 						</div>
 					</div>
@@ -294,8 +292,8 @@
 <script src="/static/chain-condition-search.js?v=4"></script>
 <script src="/static/chain-rules.js?v=11"></script>
 <script src="/static/peer-chain.js?v=chain3"></script>
-<script src="/static/peer-raw-body.js?v=raw2"></script>
-<script src="/static/live-preview.js?v=rule-hint1"></script>
+<script src="/static/peer-raw-body.js?v=raw3"></script>
+<script src="/static/live-preview.js?v=block1"></script>
 <script src="/static/editor-tabs.js?v=1"></script>
 </body>
 </html>

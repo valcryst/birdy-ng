@@ -39,6 +39,7 @@ type pipeConfigRow struct {
 	configmap.Pipe
 	ID, Pending, Inherited string
 	pendingName            *string
+	pendingHead            bool
 }
 
 func (p pipeConfigRow) editName() string {
@@ -178,6 +179,12 @@ func (s *Server) loadPipeConfig(v *pipePage) {
 				row.Pending = "pending edit"
 				row.Body = change.Body
 				row.pendingName = change.SetName
+				if change.Head != nil {
+					row.Head, row.pendingHead = *change.Head, true
+					if block, err := configmap.ReadDeclaredBlock(configmap.PipeBlock, row.Head+"\n}"); err == nil {
+						row.Template = block.Template
+					}
+				}
 			}
 		}
 		row.Body = birdconf.MaskPasswords(row.Body)
@@ -408,6 +415,12 @@ func (s *Server) stagePipe(w http.ResponseWriter, r *http.Request, v pipePage, s
 	render(w, s.log, "pipes.html", v)
 }
 
+func (v *pipePage) shownBlock() string {
+	shown := v.Config.Pipe
+	shown.Name = v.Config.editName()
+	return normalizePolicyEditorText(shown.BlockText())
+}
+
 func fillPipeBlockChange(r *http.Request, v *pipePage, change *configmap.PipeDraft, preview bool) bool {
 	row := v.Config
 	block := strings.ReplaceAll(r.PostForm.Get("block"), "\r\n", "\n")
@@ -450,22 +463,25 @@ func fillPipeBlockChange(r *http.Request, v *pipePage, change *configmap.PipeDra
 		v.RawBlock = masked
 	}
 	submitted, ok := configmap.ParsePipeBlock(block)
+	shown, _ := configmap.ParsePipeBlock(v.shownBlock())
+	headChanged := submitted.Head != shown.Head
 	switch {
 	case !ok:
 		v.Err = "Enter exactly one complete protocol pipe block."
-	case v.New && (submitted.Name == "" || submitted.Template != ""):
-		v.Err = "Give the new pipe a name and omit the from clause."
+	case v.New && submitted.Name == "":
+		v.Err = "Give the new pipe a name."
 	case v.New && slices.Contains(v.PendingCreates, submitted.Name):
 		v.Err = "A pending draft already creates this pipe. Apply or discard it under Changes first."
-	case !v.New && submitted.Template != row.Template:
-		v.Err = "Keep the from clause unchanged."
-	case !v.New && !preview && submitted.Name == row.editName() && submitted.Body == strings.ReplaceAll(row.Body, "\r\n", "\n"):
+	case !v.New && !preview && !headChanged && submitted.Name == row.editName() && submitted.Body == strings.ReplaceAll(row.Body, "\r\n", "\n"):
 		v.Err = "The pipe did not change."
 	}
 	if v.Err != "" {
 		return false
 	}
 	change.Body = submitted.Body
+	if headChanged || row.pendingHead {
+		change.Head = &submitted.Head
+	}
 	if v.New {
 		change.Name = submitted.Name
 		if display, ok := configmap.ParsePipeBlock(masked); ok {

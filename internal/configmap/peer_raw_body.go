@@ -14,11 +14,6 @@ func blockBodyText(src string, node *birdcfg.Node) (string, bool) {
 	return strings.Trim(src[open+1:closeAt], "\r\n"), true
 }
 
-// PeerBodyText excludes the declaration so a round trip cannot change the name or template.
-func PeerBodyText(src string, node *birdcfg.Node) (string, bool) {
-	return blockBodyText(src, node)
-}
-
 func (u *draftBuilder) createPeerBody(draft PeerDraft) {
 	object := "peer " + draft.Name
 	if !u.claim("peer:"+draft.Name, object, "") {
@@ -36,6 +31,9 @@ func (u *draftBuilder) createPeerBody(draft PeerDraft) {
 		return
 	}
 	head := peerHeader(draft) + " {"
+	if draft.Head != nil {
+		head = *draft.Head
+	}
 	body, ok := u.peerBodyWritable(draft, head, "", object)
 	if !ok {
 		return
@@ -47,10 +45,6 @@ func (u *draftBuilder) updatePeerBody(draft PeerDraft, ref blockRef) {
 	object := "peer " + draft.Name
 	if ref.node.Kind == birdcfg.NodeTemplate {
 		u.block(object, "", reasonPeerBodyTemplate, ref.node.Span)
-		return
-	}
-	if draft.SetName != nil || draft.SetTemplate != nil {
-		u.block(object, "", reasonPeerBodyHead, ref.node.Span)
 		return
 	}
 	if peerStatementsStated(draft) {
@@ -66,6 +60,19 @@ func (u *draftBuilder) updatePeerBody(draft PeerDraft, ref blockRef) {
 	body, ok := u.peerBodyWritable(draft, head, ref.source()[open+1:closeAt], object)
 	if !ok {
 		return
+	}
+	peer := peerUpdate{builder: u, ref: ref, object: object, template: peerTemplate(ref)}
+	if !peer.setTemplate(draft.SetTemplate) || !peer.setName(draft.SetName) {
+		return
+	}
+	if draft.Head != nil {
+		name := draft.Name
+		if draft.SetName != nil {
+			name = *draft.SetName
+		}
+		if !u.writeHead(ref, PeerBlock, name, *draft.Head, body, object) {
+			return
+		}
 	}
 	u.edits = append(u.edits, birdcfg.Edit{
 		Span: editSpan(ref.file.Source.Path, open+1, closeAt),
@@ -130,7 +137,6 @@ const (
 	reasonPeerBodySyntax   = "the body does not parse as statements inside the block"
 	reasonPeerBodyEscape   = "the body closes the block and writes outside it"
 	reasonPeerBodyConflict = "a raw body carries the block's own statements, so a field beside it would write one of them twice"
-	reasonPeerBodyHead     = "a raw body edit keeps the block's name and its from clause, which stand outside the braces"
 	reasonPeerBodyTemplate = "a raw body edits protocol bgp blocks; a template bgp block carries its own body editor"
 	reasonMaskedSecret     = "enter a new value for any masked secret"
 )

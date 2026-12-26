@@ -304,7 +304,7 @@ func TestAdaptivePolicyCreateAndEditStageTheBodyWithoutWritingFiles(t *testing.T
 	before := readAdaptiveFile(t, env.confPath)
 	body := "if net = 192.0.2.0/24 then accept;\n  reject;"
 
-	create := url.Values{"name": {"orphan_import"}, "file": {peerFile(env)}, "body": {body}}
+	create := url.Values{"file": {peerFile(env)}, "block": {"filter orphan_import {\n" + body + "\n}"}}
 	rec := postAdaptiveForm(t, env, "/policies/new", create)
 	assertSeeOther(t, rec, "create a filter")
 	if flash := flashOf(rec); !strings.Contains(flash, "Staged a new filter orphan_import (draft revision 1).") {
@@ -365,7 +365,7 @@ func TestAdaptivePolicyCreateAndEditStageTheBodyWithoutWritingFiles(t *testing.T
 	if escape.Code != http.StatusOK {
 		t.Fatalf("a body that closes the block: code=%d body=%s", escape.Code, escape.Body.String())
 	}
-	if page := escape.Body.String(); !strings.Contains(page, "the body closes the filter block and writes outside it") {
+	if page := escape.Body.String(); !strings.Contains(page, "write exactly one filter block") {
 		t.Errorf("the form does not report the refused body:\n%s", page)
 	}
 	if after := storedDraft(t, env); len(after.Changes.Policies) != 2 {
@@ -391,7 +391,7 @@ func TestAdaptivePolicyEditRefusesInvalidDeclarationOrBraceChanges(t *testing.T)
 	for _, block := range []string{"function orphan_export {\n  reject;\n}", "filter orphan_export {\n  reject;"} {
 		rec := postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{"block": {block}})
 		page := rec.Body.String()
-		if rec.Code != http.StatusOK || !strings.Contains(page, "Keep the declaration and outer braces") ||
+		if rec.Code != http.StatusOK || !strings.Contains(page, "Cannot read the block") ||
 			!strings.Contains(page, ">"+block+"</textarea>") {
 			t.Errorf("refused edit did not explain the error and retain %q: code=%d", block, rec.Code)
 		}

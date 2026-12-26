@@ -97,7 +97,7 @@ func TestBGPTemplateBuilderSeedsEditAndLeavesCloneSeparate(t *testing.T) {
 		t.Error("the import filter option does not use the channel option value")
 	}
 	clone := env.do(t, "GET", "/peers/templates/new?clone=verizon", nil).Body.String()
-	if strings.Contains(clone, "data-bgp-template-builder") || !strings.Contains(clone, `<textarea id="body"`) {
+	if strings.Contains(clone, "data-bgp-template-builder") || !strings.Contains(clone, `<textarea id="block"`) {
 		t.Fatal("clone no longer has its separate source editor")
 	}
 }
@@ -143,8 +143,8 @@ func TestBGPTemplateBuilderStagesTheGeneratedBlock(t *testing.T) {
 func TestBGPTemplateBuilderStagesOnlyTheActiveMode(t *testing.T) {
 	env := builderEnv(t)
 	assertSeeOther(t, postAdaptiveForm(t, env, "/peers/templates/new", url.Values{
-		"mode": {builderModeSource}, "name": {"edge_raw"}, "file": {peerFile(env)},
-		"body": {"  multihop 2;"}, "role": {"not-a-role"},
+		"mode": {builderModeSource}, "file": {peerFile(env)}, "name": {"not_the_block"},
+		"block": {"template bgp edge_raw {\n  multihop 2;\n}"}, "role": {"not-a-role"},
 	}), "stage")
 	staged := writtenCandidateContent(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf")
 	if !strings.Contains(staged, "template bgp edge_raw {\n  multihop 2;\n}") {
@@ -189,8 +189,8 @@ func TestBGPTemplateBuilderPreviewShowsTheBlockAndItsFile(t *testing.T) {
 	if !strings.Contains(ok.Preview, "template bgp edge_transit {\n  multihop 2;\n}") || ok.File != "bgp.d/verizon.conf" {
 		t.Errorf("preview = %q in %q", ok.Preview, ok.File)
 	}
-	if ok.Body == nil || *ok.Body != "  multihop 2;" {
-		t.Errorf("body = %v, want the generated body the BIRD block mode loads", ok.Body)
+	if ok.Block == nil || *ok.Block != "template bgp edge_transit {\n  multihop 2;\n}" {
+		t.Errorf("block = %v, want the generated block the BIRD block mode loads", ok.Block)
 	}
 
 	refused := post(builderForm("name", "edge_transit", "multihop", "999"))

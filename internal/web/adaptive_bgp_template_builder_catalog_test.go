@@ -223,13 +223,13 @@ func TestBGPTemplateBuilderKeepsTheGeneratedCodeWhenBIRDRefuses(t *testing.T) {
 	if err := json.Unmarshal(env.do(t, "POST", "/peers/templates/new/preview", form).Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(resp.Err, "BIRD rejected the config") || resp.Body == nil || *resp.Body != "  multihop 2;" || resp.Preview == "" {
+	if !strings.Contains(resp.Err, "BIRD rejected the config") || resp.Block == nil || *resp.Block != "template bgp edge_refused {\n  multihop 2;\n}" || resp.Preview == "" {
 		t.Errorf("preview = %+v, want the BIRD refusal beside the generated code", resp)
 	}
 
 	rec := postAdaptiveForm(t, env, "/peers/templates/new", builderForm("name", "edge_refused", "multihop", "2"))
 	page := rec.Body.String()
-	if rec.Code != 200 || !strings.Contains(page, "BIRD rejected the config") || !strings.Contains(page, "  multihop 2;</textarea>") {
+	if rec.Code != 200 || !strings.Contains(page, "BIRD rejected the config") || !strings.Contains(page, "  multihop 2;\n}</textarea>") {
 		t.Errorf("code=%d: a BIRD refusal must show the form again with the generated code in the BIRD block", rec.Code)
 	}
 }
@@ -238,10 +238,10 @@ func TestBGPTemplateBuilderBlockEditSurvivesARefusedSave(t *testing.T) {
 	env := builderEnv(t)
 	env.srv.birdBinary = failingBirdBinary(t, "bird: syntax error")
 	rec := postAdaptiveForm(t, env, "/peers/templates/new", builderForm(
-		"name", "edge_raw", "multihop", "2", "rawEdited", "1", "body", "  hold time 30;",
+		"name", "edge_raw", "multihop", "2", "rawEdited", "1", "block", "template bgp edge_raw {\n  hold time 30;\n}",
 	))
 	page := rec.Body.String()
-	if !strings.Contains(page, "BIRD rejected the config") || !strings.Contains(page, `name="rawEdited" value="1"`) || !strings.Contains(page, "  hold time 30;</textarea>") {
+	if !strings.Contains(page, "BIRD rejected the config") || !strings.Contains(page, `name="rawEdited" value="1"`) || !strings.Contains(page, "  hold time 30;\n}</textarea>") {
 		t.Error("a refused builder save must keep the handwritten source rather than replace it with generated code")
 	}
 }
@@ -260,7 +260,7 @@ func TestBGPTemplateBuilderStagesSetLiteralsAgainstRealBIRD(t *testing.T) {
 		"ipv4_import_rule_0_cond_0_kind", "expression",
 		"ipv4_import_rule_0_cond_0_text", "net ~ [192.0.2.0/24{24,28}]",
 	)), "stage a set literal")
-	rec := postAdaptiveForm(t, env, "/peers/templates/new", url.Values{"mode": {builderModeSource}, "name": {"edge_bad"}, "body": {"  multihop banana;"}})
+	rec := postAdaptiveForm(t, env, "/peers/templates/new", url.Values{"mode": {builderModeSource}, "block": {"template bgp edge_bad {\n  multihop banana;\n}"}})
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "BIRD rejected the config") {
 		t.Errorf("code=%d, want real BIRD to refuse invalid code in the BIRD block:\n%s", rec.Code, regexp.MustCompile(`(?s)card-danger.*?</div>`).FindString(rec.Body.String()))
 	}

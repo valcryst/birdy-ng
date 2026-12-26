@@ -456,7 +456,7 @@ func (v *pipePage) postPipeBuilder(r *http.Request, partialPreview bool) (string
 	if err != nil {
 		return "", err
 	}
-	return configmap.Pipe{Name: name, Template: row.Template, Body: body}.BlockText(), nil
+	return configmap.Pipe{Name: name, Template: row.Template, Head: normalizePolicyEditorText(row.Head), Body: body}.BlockText(), nil
 }
 
 func (v *pipePage) postPipeDirection(r *http.Request, d *pipeDirectionView, family string, partialPreview bool) (string, bool, error) {

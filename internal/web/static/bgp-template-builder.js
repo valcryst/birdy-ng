@@ -83,12 +83,6 @@
 	});
 
 	var nameInput = form.elements.namedItem("name");
-	var nameLabel = form.querySelector("[data-source-name]");
-	if (nameInput && nameLabel) {
-		nameInput.addEventListener("input", function () {
-			nameLabel.textContent = nameInput.value.trim() || "NAME";
-		});
-	}
 
 	form.querySelectorAll("[data-session-switch]").forEach(function (field) {
 		var value = field.querySelector('input[type="hidden"]');
@@ -142,6 +136,8 @@
 		panels.forEach(function (panel) {
 			panel.hidden = panel.getAttribute("data-builder-panel") !== mode;
 		});
+		// A required field nobody can see would block the submit without a message.
+		if (nameInput) nameInput.required = mode === "builder";
 	}
 
 	// An answer applies only while it is the newest request, the operator is still in
@@ -167,8 +163,8 @@
 			signal: request.signal,
 		}).then(function (r) { return r.json(); }).then(function (data) {
 			if (ticket !== loadTicket || activeMode !== "source" || isRawEdited()) return;
-			if (typeof data.body === "string") {
-				source.value = data.body;
+			if (typeof data.block === "string") {
+				source.value = data.block;
 				sourceReady = true;
 				updateSourceStatus();
 				source.dispatchEvent(new Event("input", { bubbles: true }));
@@ -195,6 +191,7 @@
 		section.open = true;
 	}
 	syncAll();
+	showMode(activeMode);
 	if (activeMode === "source") {
 		if (source?.value) sourceReady = true;
 		updateSourceStatus();

@@ -13,6 +13,9 @@ import (
 const adaptiveBGPTemplatesPath = "/peers/templates"
 const adaptiveBGPTemplateForm = "adaptive_bgp_template_form.html"
 
+// newTemplatePlaceholder stands where the name goes in the block an empty form shows.
+const newTemplatePlaceholder = "TEMPLATE_NAME"
+
 type adaptiveBGPTemplateView struct {
 	Active   string
 	ReadOnly bool
@@ -20,7 +23,10 @@ type adaptiveBGPTemplateView struct {
 	Name     string
 	SetName  string
 
-	Head         string
+	Head string
+	// customHead is a head the operator wrote. Every later save carries it on, because
+	// a draft replaces the pending one as a whole.
+	customHead   string
 	Tail         string
 	Code         string
 	originalBody string
@@ -74,6 +80,7 @@ func (s *Server) adaptiveBGPTemplateFormView(name, clone string) (adaptiveBGPTem
 		name = clone
 	}
 	if name == "" {
+		v.Code = templateBlockText(newTemplatePlaceholder, "", "")
 		v.Builder = newBGPTemplateBuilderView(source.parsed, held.Pending, v.Files, v.File, s.readOnly)
 		return v, true
 	}
@@ -106,6 +113,9 @@ func fillAdaptiveBGPTemplateView(v adaptiveBGPTemplateView, parsed *birdcfg.Pars
 					v.SetName = *draft.SetName
 					head = renamedTemplateHead(head, v.SetName)
 				}
+				if draft.Head != nil {
+					head, v.customHead = *draft.Head, *draft.Head
+				}
 				restored, err := birdcfg.RestoreConfigSecretMasks(body, configmap.BGPTemplateDraftBody(draft))
 				if err != nil {
 					v.Err = err.Error()
@@ -123,6 +133,7 @@ func fillAdaptiveBGPTemplateView(v adaptiveBGPTemplateView, parsed *birdcfg.Pars
 		if v.IsNew {
 			cloneBody, err := configmap.BGPTemplateCloneBody(strings.Trim(body, "\r\n"))
 			v.Body = cloneBody
+			v.Code = templateBlockText(name, v.Parent, cloneBody)
 			if err != nil {
 				v.Err = err.Error()
 			}
@@ -135,16 +146,16 @@ func fillAdaptiveBGPTemplateView(v adaptiveBGPTemplateView, parsed *birdcfg.Pars
 	return v, false
 }
 
+func templateBlockText(name, parent, body string) string {
+	head := "template bgp " + name
+	if parent != "" {
+		head += " from " + parent
+	}
+	return configmap.DeclaredBlockText(head+" {", body)
+}
+
 func renamedTemplateHead(head, name string) string {
-	tokens, diagnostics := birdcfg.LexConfigText("template head", head)
-	if len(diagnostics) != 0 || len(tokens) < 3 {
-		return head
-	}
-	span := tokens[2].Span
-	if span.Start.Offset < 0 || span.End.Offset > len(head) || span.End.Offset < span.Start.Offset {
-		return head
-	}
-	return head[:span.Start.Offset] + name + head[span.End.Offset:]
+	return configmap.RenameDeclaration(configmap.TemplateBlock, head, name)
 }
 
 // The block editor reads the head and the body from the file bytes rather than from the
@@ -180,18 +191,14 @@ func (s *Server) saveAdaptiveBGPTemplate(w http.ResponseWriter, r *http.Request,
 	}
 	change := configmap.BGPTemplateDraft{Name: v.Name, Kind: configmap.ChangeUpdate, ExactBody: !v.IsNew}
 	if v.IsNew {
-		v.Name = strings.TrimSpace(r.PostFormValue("name"))
 		v.chooseDestination(r)
-		change.Name, change.File, change.Kind = v.Name, v.File, configmap.ChangeCreate
-		change.Parent = v.Parent
-	} else {
-		postedName := strings.TrimSpace(r.PostFormValue("name"))
-		if postedName == "" {
-			postedName = v.SetName
-		}
-		v.SetName = postedName
-		if postedName != v.Name {
-			change.SetName = &postedName
+	}
+	if !v.postsBlock(r) {
+		// A refused field returns before the name reaches the change.
+		if name := strings.TrimSpace(r.PostFormValue("name")); v.IsNew {
+			v.Name = name
+		} else if name != "" {
+			v.SetName = name
 		}
 	}
 	if !remove {
@@ -206,16 +213,22 @@ func (s *Server) saveAdaptiveBGPTemplate(w http.ResponseWriter, r *http.Request,
 			return
 		}
 		change.Body = body
-		if !v.IsNew && v.Err == "" && change.Body == v.Body && change.SetName == nil {
+		v.postedHead(r, &change)
+		if !v.IsNew && v.Err == "" && change.Body == v.Body && change.SetName == nil && change.Head == nil {
 			s.flashRedirect(w, r, adaptiveBGPTemplatesPath, "No template changes to stage.", false)
 			return
 		}
-		if v.IsNew && v.Builder != nil && v.Builder.State.RawEdited {
-			v.Body = birdconf.MaskPasswords(r.PostFormValue("body"))
-		} else {
-			v.Body = birdconf.MaskPasswords(change.Body)
+		v.Body = birdconf.MaskPasswords(change.Body)
+		switch {
+		case v.IsNew && v.Builder != nil && v.Builder.State.RawEdited:
+			v.Code = birdconf.MaskPasswords(normalizePolicyEditorText(r.PostFormValue("block")))
+		case !v.IsNew:
+			v.Code = v.Head + v.Body + v.Tail
+		case change.Head != nil:
+			v.Code = configmap.DeclaredBlockText(*change.Head, v.Body)
+		default:
+			v.Code = templateBlockText(change.Name, change.Parent, v.Body)
 		}
-		v.Code = v.Head + v.Body + v.Tail
 		if !v.IsNew && v.Err == "" {
 			v.Err = v.restoreEditSecrets(&change)
 		}
@@ -250,21 +263,47 @@ func (v *adaptiveBGPTemplateView) chooseDestination(r *http.Request) {
 	}
 }
 
+// postedHead completes a change with the name and the head the form states. The body
+// has been read before, because a posted block carries both.
+func (v *adaptiveBGPTemplateView) postedHead(r *http.Request, change *configmap.BGPTemplateDraft) {
+	name := strings.TrimSpace(r.PostFormValue("name"))
+	if v.postsBlock(r) {
+		name = v.SetName
+	}
+	if v.IsNew {
+		v.Name = name
+		change.Name, change.File, change.Kind, change.Parent = name, v.File, configmap.ChangeCreate, v.Parent
+	} else {
+		if name == "" {
+			name = v.SetName
+		}
+		v.SetName = name
+		v.Head = renamedTemplateHead(v.Head, name)
+		if name != v.Name {
+			change.SetName = &name
+		}
+	}
+	if v.customHead != "" {
+		head := renamedTemplateHead(v.customHead, name)
+		change.Head = &head
+	}
+}
+
+func (v *adaptiveBGPTemplateView) postsBlock(r *http.Request) bool {
+	return v.Builder == nil || r.PostFormValue("mode") == builderModeSource
+}
+
 // postedBody returns the BIRD block as typed, or what the builder generates. A
 // refusal leaves its fields on the view so the page shows them back as entered.
 func (v *adaptiveBGPTemplateView) postedBody(r *http.Request) (string, bool) {
-	posted := strings.ReplaceAll(r.PostFormValue("body"), "\r\n", "\n")
 	if v.Builder == nil {
-		return posted, true
+		return v.postedTemplateBlock(r)
 	}
 	base := v.Builder.State
 	v.Builder.State = parseBGPTemplateBuilder(r.PostForm)
 	if v.Builder.State.Mode == builderModeSource {
 		base.Mode, base.RawEdited = v.Builder.State.Mode, true
 		v.Builder.State = base
-		if v.IsNew {
-			return posted, true
-		}
 		if !r.PostForm.Has("block") {
 			v.Err = "Reload the page and submit the complete BIRD template block."
 			return "", false
@@ -287,8 +326,8 @@ func (v *adaptiveBGPTemplateView) postedBody(r *http.Request) (string, bool) {
 	v.Builder.State.maskEditSources()
 	if len(problems) != 0 {
 		v.Builder.Errs = problems.byField()
-		if v.IsNew {
-			v.Body = birdconf.MaskPasswords(posted)
+		if v.IsNew && r.PostForm.Has("block") {
+			v.Code = birdconf.MaskPasswords(normalizePolicyEditorText(r.PostFormValue("block")))
 		}
 		v.Err = v.Builder.Errs[""]
 		if v.Err == "" {
@@ -301,19 +340,23 @@ func (v *adaptiveBGPTemplateView) postedBody(r *http.Request) (string, bool) {
 
 func (v *adaptiveBGPTemplateView) postedTemplateBlock(r *http.Request) (string, bool) {
 	block := strings.ReplaceAll(r.PostFormValue("block"), "\r\n", "\n")
-	if sameTemplateFormText(block, v.Code) {
+	if !v.IsNew && sameTemplateFormText(block, v.Code) {
 		return v.Body, true
 	}
 	v.Code = birdconf.MaskPasswords(block)
-	file, diagnostics := birdcfg.ParseFile("template block", block)
-	if len(diagnostics) == 0 && len(file.Nodes) == 1 {
-		head, body, tail, ok := configmap.BGPTemplateParts(block, file.Nodes[0])
-		if ok && sameTemplateFormText(head, v.Head) && sameTemplateFormText(tail, v.Tail) && head+body+tail == block {
-			return body, true
-		}
+	read, err := readPostedBlock(configmap.TemplateBlock, block, newTemplatePlaceholder)
+	if err != nil {
+		v.Err = err.Error()
+		return "", false
 	}
-	v.Err = "Keep the template declaration and closing brace as shown; edit the statements inside them."
-	return "", false
+	if v.IsNew || !sameTemplateFormText(read.Head, v.Head) {
+		v.Head, v.customHead = read.Head, read.Head
+		v.SetName, v.Parent = read.Name, read.Template
+	}
+	if v.IsNew {
+		return strings.Trim(read.Body, "\r\n"), true
+	}
+	return read.Body, true
 }
 
 func (v adaptiveBGPTemplateView) restoreEditSecrets(change *configmap.BGPTemplateDraft) string {

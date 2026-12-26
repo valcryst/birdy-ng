@@ -88,8 +88,8 @@ func TestBGPTemplateBuilderEditRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	if preview.Err != "" || len(preview.Fields) > 0 || !strings.Contains(preview.Preview, "deterministic med off;") ||
-		preview.Body == nil || !strings.HasPrefix(*preview.Body, "template bgp inherited from verizon {") ||
-		strings.Contains(*preview.Body, "template-test-secret") ||
+		preview.Block == nil || !strings.HasPrefix(*preview.Block, "template bgp inherited from verizon {") ||
+		strings.Contains(*preview.Block, "template-test-secret") ||
 		preview.File != "bgp.d/verizon.conf" {
 		t.Fatalf("edit preview = %+v", preview)
 	}
@@ -251,14 +251,13 @@ func TestBGPTemplateEditRenamesTemplateAndItsPeers(t *testing.T) {
 
 	form := url.Values{
 		"mode":  {builderModeSource},
-		"name":  {"upstream"},
-		"block": {"template bgp verizon {\n  local as 65547;\n  multihop 2;\n  ipv4 {\n    import filter verizon_in;\n    export none;\n  };\n}"},
+		"block": {"template bgp upstream {\n  local as 65547;\n  multihop 2;\n  ipv4 {\n    import filter verizon_in;\n    export none;\n  };\n}"},
 	}
 	form.Set("draftView", shownDraftView(t, env, path))
 	preview := decodePreview[bgpTemplatePreviewResp](t, env.do(t, "POST", path+"/preview", form).Body.String())
 	if preview.Err != "" || preview.File != "bgp.d/verizon.conf" ||
 		!strings.Contains(preview.Preview, "template bgp upstream {") ||
-		preview.Body == nil || !strings.HasPrefix(*preview.Body, "template bgp upstream {") {
+		preview.Block == nil || !strings.HasPrefix(*preview.Block, "template bgp upstream {") {
 		t.Fatalf("rename preview = %+v", preview)
 	}
 	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "stage rename")
@@ -340,17 +339,24 @@ func TestBGPTemplateBuilderReadsLimitOff(t *testing.T) {
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
 }
 
-func TestBGPTemplateBlockEditKeepsDeclaration(t *testing.T) {
-	env := builderEnv(t)
-	const path = "/peers/templates/verizon/edit"
-	form := url.Values{"mode": {builderModeSource}, "block": {"template bgp renamed { multihop 2; }"}}
-	rec := postAdaptiveForm(t, env, path, form)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Keep the template declaration") {
-		t.Fatalf("changed declaration got %d", rec.Code)
+func TestBGPTemplateBlockEditChangesTheParent(t *testing.T) {
+	env := localPeerEnv(t)
+	original := adaptivePeerConf + "\ntemplate bgp child from verizon {\n  multihop 3;\n}\n"
+	writeAdaptiveFile(t, peerFile(env), original)
+	adoptValidAdaptiveConfig(t, env)
+	const path = "/peers/templates/child/edit"
+
+	block := "# standalone\ntemplate bgp child {\n  multihop 3;\n}"
+	assertSeeOther(t, postAdaptiveForm(t, env, path, url.Values{"mode": {builderModeSource}, "block": {block}}), "detach the parent")
+	want := strings.Replace(original, "template bgp child from verizon {", "# standalone\ntemplate bgp child {", 1)
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
+
+	if page := env.do(t, "GET", path, nil).Body.String(); !strings.Contains(page, ">"+block+"</textarea>") {
+		t.Error("reopening lost the declaration as typed")
 	}
-	if _, present, err := localDrafts(t, env).CurrentDraft(); err != nil || present {
-		t.Fatalf("header change left a draft: present=%v err=%v", present, err)
-	}
+	assertSeeOther(t, postAdaptiveForm(t, env, path, builderForm("name", "child", "multihop", "4")), "edit the options in Builder")
+	want = strings.Replace(want, "multihop 3;", "multihop 4;", 1)
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
 }
 
 func TestBGPTemplateBuilderKeepsPendingPassword(t *testing.T) {
