@@ -28,11 +28,11 @@
 		body.before(status);
 	}
 
-	function showPreviewStatus(message, retained = false) {
+	function showPreviewStatus(message, retained = false, failed = retained) {
 		status.hidden = !message;
 		if (liveBadge) liveBadge.hidden = !!message;
-		status.classList.toggle('error-text', retained);
-		status.classList.toggle('text-muted', !retained);
+		status.classList.toggle('error-text', failed);
+		status.classList.toggle('text-muted', !failed);
 		const initialHint = body.querySelector('[data-preview-initial-hint]');
 		if (initialHint) initialHint.hidden = !!message;
 		const codeLabel = retained && body.querySelector('pre.code-block') ? ' Showing the last generated code.' : '';
@@ -167,7 +167,7 @@
 		const hint = form.dataset.previewMissing || (keepCode && !form.hasAttribute('data-preview-partial-rules') ? unfinishedRuleHint() : '');
 		if (hint) {
 			inflight = null;
-			showPreviewStatus(hint, true);
+			showPreviewStatus(hint, true, false);
 			return;
 		}
 		var ctrl = new AbortController();
