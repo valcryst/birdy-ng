@@ -3,7 +3,7 @@
 // that already carries a value stays visible: hiding it would hide the reason BIRD
 // refuses the block. The server checks the same rules on save.
 (function () {
-	const form = document.querySelector("form[data-peer-raw-body]");
+	const form = document.querySelector("form[data-peer-raw-body], form[data-bgp-template-builder]");
 	const data = document.getElementById("peer-session-context");
 	if (!form || !data) return;
 	const context = JSON.parse(data.textContent);

@@ -82,11 +82,13 @@ func (s *Server) adaptiveBGPTemplateFormView(name, clone string) (adaptiveBGPTem
 	if name == "" {
 		v.Code = templateBlockText(newTemplatePlaceholder, "", "")
 		v.Builder = newBGPTemplateBuilderView(source.parsed, held.Pending, v.Files, v.File, s.readOnly)
+		v.Builder.inherit(v.Parent)
 		return v, true
 	}
 	v, found := fillAdaptiveBGPTemplateView(v, source.parsed, name, held.Pending.BGPTemplates)
 	if found && !v.IsNew {
 		v.Builder = newBGPTemplateBuilderView(source.parsed, held.Pending, v.Files, v.File, s.readOnly)
+		v.Builder.inherit(v.Parent)
 	}
 	return v, found
 }

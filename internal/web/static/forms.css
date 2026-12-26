@@ -60,14 +60,6 @@ input:disabled, select:disabled, textarea:disabled { opacity: 0.55; cursor: not-
 .inherit-note a { font-weight: 500; }
 .field-error { font-size: var(--fs-xs); color: var(--danger-deep); margin-top: 4px; font-weight: 500; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
-.peer-channel-policies, .peer-session-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.peer-session-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
-:is(.peer-session-row, .peer-session-options, .peer-session-switches) { overflow-wrap: anywhere; }
-.peer-session-switches { min-width: 0; margin: 0; padding: 0; border: 0; }
-.peer-session-switches legend { padding: 0; font-size: var(--fs-sm); font-weight: 500; }
-.peer-session-switches .checks { flex-direction: row; flex-wrap: wrap; column-gap: var(--space-5); align-items: flex-start; }
-.peer-session-switches .check { min-height: 24px; }
-[data-session-switch] { margin-bottom: 0; }
 /* Control widths follow what a field can hold: a written-out IPv6 address is 39
    characters, an AS number 10 digits. The rest is room for define names. */
 .identity-row { grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); }
@@ -78,6 +70,9 @@ input:disabled, select:disabled, textarea:disabled { opacity: 0.55; cursor: not-
 .control-text { max-width: 43rem; }
 input.control-number { width: 7rem; }
 input.control-secret { width: 18rem; }
+input.control-symbol { width: 14rem; }
+input.control-address { width: 22rem; }
+.extra-channel > .channel-panel { padding: 0 var(--card-gutter) var(--card-gutter); }
 select.control-choice { width: 11rem; }
 .read-value { min-height: var(--control-height); display: flex; align-items: center; font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .option-label { font-size: var(--fs-sm); font-weight: 500; }

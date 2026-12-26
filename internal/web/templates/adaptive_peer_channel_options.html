@@ -1,5 +1,5 @@
 {{define "peer-channel-panel"}}
-<div class="channel-panel" data-section="channel-{{.Family}}" data-channel-panel="{{.Family}}" data-channel-card="{{.Family}}"{{if .Toggle.Inherited}} data-inherited{{end}}>
+<div class="channel-panel"{{if not .Nested}} data-section="channel-{{.Family}}"{{end}} data-channel-panel="{{.Family}}" data-channel-card="{{.Family}}"{{if .Toggle.Inherited}} data-inherited{{end}}>
 	<section class="card" data-fold-card>
 		<div class="card-header">
 			<button type="button" class="card-fold" aria-expanded="true" data-fold-toggle><span class="card-title">{{.Family}} channel</span><span class="fold-summary" data-fold-summary></span></button>
@@ -7,6 +7,7 @@
 			<div class="card-header-actions">
 				<span class="hint channel-inherited-note">From the template</span>
 				<label class="check"><input type="checkbox"{{with .ID}} id="{{.}}"{{end}}{{with .Name}} name="{{.}}"{{end}} value="{{.Value}}"{{if .Checked}} checked{{end}}{{if .Disabled}} disabled{{end}} data-channel-toggle{{with .FollowName}} data-follow-name="{{.}}"{{if $.Toggle.Own}} data-own{{end}}{{end}}> Enabled</label>
+				{{with .Existing}}<input type="hidden" name="{{.}}" value="1" data-channel-existing>{{end}}
 				{{if .Companion}}<input type="hidden" name="{{.Name}}" value="off">{{end}}
 			</div>
 			{{end}}
@@ -63,7 +64,8 @@
 {{end}}
 
 {{define "peer-policy-panel"}}
-<div class="field policy-panel" id="{{.Input}}-panel" role="tabpanel" aria-labelledby="{{.Input}}-tab" data-policy-panel="{{.Input}}" data-option-row="{{.Input}}" data-base="{{.Base}}">
+<div class="field policy-panel" id="{{.Input}}-panel" role="tabpanel" aria-labelledby="{{.Input}}-tab" data-policy-panel="{{.Input}}" data-option-row="{{.Input}}" data-base="{{.Base}}"{{if .Builder}} data-direction-card{{end}}>
+	{{if .Builder}}{{template "builder-policy" .}}{{else}}
 	<label for="{{.Input}}">{{.Label}} policy</label>
 	{{if .ReadOnly}}
 	<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" disabled>
@@ -78,5 +80,6 @@
 	{{template "peer-chain" .Chain}}
 	{{with .ChainErr}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
 	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
+	{{end}}
 </div>
 {{end}}

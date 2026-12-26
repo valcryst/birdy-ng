@@ -29,7 +29,8 @@
 {{end}}
 
 {{define "peer-multihop-row"}}
-{{$on := or .Value .Err}}
+{{$direct := eq .Value "direct"}}
+{{$on := and (or .Value .Err) (not $direct)}}
 <div class="field option-row" data-option-row="multihop" data-base="{{.Base}}">
 	<div class="option-text">
 		<span class="option-label" id="multihop-label">{{.Label}}</span>
@@ -37,9 +38,10 @@
 		<div class="hint option-note" data-option-note{{if .NoteFixed}} data-note-fixed{{end}}{{if not .Note}} hidden{{end}}>{{.Note}}</div>
 	</div>
 	<div class="option-control" data-multihop-control>
-		<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono control-number" value="{{.Value}}" autocomplete="off" placeholder="Hops" aria-label="Hop count"{{if .Disabled}} disabled{{end}}>
+		<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono control-number" value="{{if not $direct}}{{.Value}}{{end}}" autocomplete="off" placeholder="Hops" aria-label="Hop count"{{if .Disabled}} disabled{{end}}>
 		<div class="mode-switch" role="radiogroup" aria-labelledby="multihop-label" aria-describedby="multihop-hint">
-			<label><input type="radio" name="multihopMode" value=""{{if not $on}} checked{{end}}{{if .Disabled}} disabled{{end}}> Default</label>
+			<label><input type="radio" name="multihopMode" value=""{{if not (or $on $direct)}} checked{{end}}{{if .Disabled}} disabled{{end}}> Default</label>
+			{{if .AllowDirect}}<label><input type="radio" name="multihopMode" value="direct"{{if $direct}} checked{{end}}{{if .Disabled}} disabled{{end}}> Direct</label>{{end}}
 			<label><input type="radio" name="multihopMode" value="on"{{if $on}} checked{{end}}{{if .Disabled}} disabled{{end}}> On</label>
 		</div>
 	</div>

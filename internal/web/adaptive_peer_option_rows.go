@@ -24,6 +24,8 @@ type peerOptionRow struct {
 	// Empty is what an empty field means when no template supplies a value.
 	Empty string
 	Width string
+	// AllowDirect offers a template's explicit direct beside a hop count.
+	AllowDirect bool
 }
 
 type peerPasswordRow struct {

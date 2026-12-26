@@ -1,137 +1,24 @@
-{{define "builder-control"}}
-<div class="field">
-	<label for="{{.Input}}">{{.Label}}</label>
-	{{if .Choices}}
-	<select id="{{.Input}}" name="{{.Input}}" class="mono"{{if .Disabled}} disabled{{end}}>
-		<option value=""{{if not .Value}} selected{{end}}>{{.EmptyLabel}}</option>
-		{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
-	</select>
-	{{else}}
-	<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" inputmode="{{.InputMode}}" value="{{.Value}}" autocomplete="off"{{if .Disabled}} disabled{{end}}>
-	{{end}}
-	{{with .Hint}}<div class="hint">{{.}}</div>{{end}}
-	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
-</div>
-{{end}}
-
-{{define "builder-session-switch"}}
-<div class="field" data-session-switch>
-	<input type="hidden" name="{{.Input}}" value="{{.Value}}"{{if .Disabled}} disabled{{end}}>
-	<label class="check"><input type="checkbox"{{if .Hint}} aria-describedby="{{.Input}}-hint"{{end}}{{if eq .Value "on"}} checked{{end}} disabled> {{.Label}}</label>
-	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
-</div>
-{{end}}
-
-{{define "builder-direction"}}
+{{define "builder-policy"}}
+{{$note := .Note}}
+{{with .Builder}}
 {{if .Unmodeled}}
-<div class="field">
-	<div>{{.Label}}</div>
-	<p class="hint">This policy is not editable as a numbered chain. Use BIRD block to edit it.</p>
-</div>
+<p class="hint">This policy is not editable as a numbered chain. Use BIRD block to edit it.</p>
 {{else}}
-<div class="field" data-direction-card>
-	<label for="{{.Prefix}}_mode">{{.Label}}</label>
-	<select id="{{.Prefix}}_mode" name="{{.Prefix}}_mode" class="mono" data-direction-mode{{if .Disabled}} disabled{{end}}>
-		<option value=""{{if not .Value}} selected{{end}}>{{.EmptyLabel}}</option>
-		{{$card := .}}
-		{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $card.Value}} selected{{end}}>{{.Label}}</option>{{end}}
-	</select>
-	{{if .HasComments}}<p class="hint">Use BIRD block to edit this policy without losing its comments.</p>{{end}}
-	{{with .Err}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
-	<fieldset class="bare-fieldset" data-mode-panel="chain"{{if .Disabled}} disabled{{end}}{{if ne .Value "chain"}} hidden{{if not .Disabled}} disabled{{end}}{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
-		{{template "chain-rules" .Chain}}
-		{{with .ChainErr}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
-	</fieldset>
-</div>
+<label for="{{.Prefix}}_mode">{{$.Label}} policy</label>
+<select id="{{.Prefix}}_mode" name="{{.Prefix}}_mode" class="mono" data-direction-mode data-policy-control{{if .Disabled}} disabled{{end}}>
+	<option value=""{{if not .Value}} selected{{end}}>{{.EmptyLabel}}</option>
+	{{$card := .}}
+	{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $card.Value}} selected{{end}}>{{.Label}}</option>{{end}}
+</select>
+{{with $note}}<div class="hint option-note">{{.}}</div>{{end}}
+{{if .HasComments}}<p class="hint">Use BIRD block to edit this policy without losing its comments.</p>{{end}}
+{{with .Err}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
+<fieldset class="bare-fieldset" data-mode-panel="chain"{{if .Disabled}} disabled{{end}}{{if ne .Value "chain"}} hidden{{if not .Disabled}} disabled{{end}}{{end}} style="border:0;padding:0;margin:8px 0 0;min-width:0">
+	{{template "chain-rules" .Chain}}
+	{{with .ChainErr}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
+</fieldset>
 {{end}}
 {{end}}
-
-{{define "builder-channel"}}
-{{if .Nested}}<details class="card collapse-card" name="template-extra-channel" data-channel-card="{{.Family}}">
-	<summary class="card-header"><span class="card-title">{{.Family}} channel</span></summary>
-{{else}}<section class="card" data-section="channel-{{.Family}}" data-channel-card="{{.Family}}">
-	<div class="card-header"><span class="card-title">{{.Family}} channel</span></div>
-{{end}}
-	<div class="card-body">
-		<div class="checks">
-			{{if .Existing}}
-			<label class="check"><input type="checkbox" name="{{.Remove}}" value="1" data-channel-remove{{if .Removed}} checked{{end}}{{if .Disabled}} disabled{{end}}> Remove the {{.Family}} channel</label>
-			{{else}}
-			<label class="check"><input type="checkbox" name="{{.Input}}" value="1" data-channel-declare{{if .Declared}} checked{{end}}{{if .Disabled}} disabled{{end}}> Declare {{.Family}}</label>
-			{{end}}
-		</div>
-		<fieldset class="bare-fieldset" data-channel-settings style="border:0;padding:0;margin:0;min-width:0"{{if or .Disabled .Removed}} disabled{{end}}{{if .Removed}} hidden{{end}}>
-		{{range .Controls}}{{template "builder-control" .}}{{end}}
-		{{range .Limits}}
-		<div class="field-row">
-			<div class="field">
-				<label for="{{.ValueInput}}">{{.Label}}</label>
-				<input type="text" id="{{.ValueInput}}" name="{{.ValueInput}}" class="mono" inputmode="numeric" value="{{.Value}}" autocomplete="off" placeholder="routes, or off" data-limit-value{{if .Disabled}} disabled{{end}}>
-				{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
-			</div>
-			<div class="field">
-				<label for="{{.ActionInput}}">When exceeded</label>
-				{{$limit := .}}
-				<select id="{{.ActionInput}}" name="{{.ActionInput}}" data-limit-action{{if .Disabled}} disabled{{end}}>
-					<option value=""{{if not .Action}} selected{{end}}>Not set</option>
-					{{range .Actions}}<option value="{{.Value}}"{{if eq .Value $limit.Action}} selected{{end}}>{{.Label}}</option>{{end}}
-				</select>
-				{{with .ActionErr}}<div class="field-error">{{.}}</div>{{end}}
-			</div>
-		</div>
-		{{end}}
-		{{if .Import.Prefix}}{{template "builder-direction" .Import}}{{end}}
-		{{if .Export.Prefix}}{{template "builder-direction" .Export}}{{end}}
-		</fieldset>
-	</div>
-{{if .Nested}}</details>{{else}}</section>{{end}}
-{{end}}
-
-{{define "builder-channel-compact"}}
-<section class="card" data-section="channel-{{.Family}}" data-channel-card="{{.Family}}">
-	<div class="card-header"><span class="card-title">{{.Family}} channel</span></div>
-	<div class="card-body">
-		<div class="checks">
-			{{if .Existing}}
-			<label class="check"><input type="checkbox" name="{{.Remove}}" value="1" data-channel-remove{{if .Removed}} checked{{end}}{{if .Disabled}} disabled{{end}}> Remove the {{.Family}} channel</label>
-			{{else}}
-			<label class="check"><input type="checkbox" name="{{.Input}}" value="1" data-channel-declare{{if .Declared}} checked{{end}}{{if .Disabled}} disabled{{end}}> Declare {{.Family}}</label>
-			{{end}}
-		</div>
-		<fieldset class="bare-fieldset" data-channel-settings style="border:0;padding:0;margin:0;min-width:0"{{if or .Disabled .Removed}} disabled{{end}}{{if .Removed}} hidden{{end}}>
-			<div class="field-row peer-channel-policies">
-				{{if .Import.Prefix}}{{template "builder-direction" .Import}}{{end}}
-				{{if .Export.Prefix}}{{template "builder-direction" .Export}}{{end}}
-			</div>
-			<div class="field-row">
-				{{with .KeepFiltered}}{{template "builder-control" .}}{{end}}
-				{{with .NextHopSelf}}{{template "builder-control" .}}{{end}}
-			</div>
-			<div class="field-row">
-				{{with .Table}}{{template "builder-control" .}}{{end}}
-				{{with .NextHopAddress}}{{template "builder-control" .}}{{end}}
-			</div>
-			{{range .Limits}}
-			<div class="field-row">
-				<div class="field">
-					<label for="{{.ValueInput}}">{{.Label}}</label>
-					<input type="text" id="{{.ValueInput}}" name="{{.ValueInput}}" class="mono" inputmode="numeric" value="{{.Value}}" autocomplete="off" placeholder="routes, or off" data-limit-value{{if .Disabled}} disabled{{end}}>
-					{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
-				</div>
-				<div class="field">
-					<label for="{{.ActionInput}}">When exceeded</label>
-					{{$limit := .}}
-					<select id="{{.ActionInput}}" name="{{.ActionInput}}" data-limit-action{{if .Disabled}} disabled{{end}}>
-						<option value=""{{if not .Action}} selected{{end}}>Not set</option>
-						{{range .Actions}}<option value="{{.Value}}"{{if eq .Value $limit.Action}} selected{{end}}>{{.Label}}</option>{{end}}
-					</select>
-					{{with .ActionErr}}<div class="field-error">{{.}}</div>{{end}}
-				</div>
-			</div>
-			{{end}}
-		</fieldset>
-	</div>
-</section>
 {{end}}
 
 {{define "bgp-template-builder"}}
@@ -139,7 +26,9 @@
 <div class="editor-bar">
 	<nav class="page-tabs" role="tablist" aria-label="Sections" data-section-tabs>
 		<a href="#general" data-section-tab="general" role="tab">General</a>
-		{{range .ChannelCards}}<a href="#channel-{{.Family}}" data-section-tab="channel-{{.Family}}" role="tab">{{.Family}} channel</a>{{end}}
+		<a href="#connection" data-section-tab="connection" role="tab">Connection</a>
+		<a href="#routing" data-section-tab="routing" role="tab">Routing</a>
+		{{range .ChannelPanels}}<a href="#channel-{{.Family}}" data-section-tab="channel-{{.Family}}" role="tab">{{.Family}} channel</a>{{end}}
 		<a href="#more-channels" data-section-tab="more-channels" role="tab">More channel types</a>
 		<a href="#source" data-section-tab="source" role="tab">Code</a>
 	</nav>
@@ -156,7 +45,7 @@
 		<div class="card" data-section="general"{{if not .IsNew}} data-builder-panel="builder"{{if .Builder.SourceMode}} hidden{{end}}{{end}}>
 			<div class="card-header"><span class="card-title">Template</span></div>
 			<div class="card-body">
-				<div class="field-row">
+				<div class="field-row identity-row">
 					{{if .IsNew}}
 					<div class="field" data-builder-panel="builder"{{if .Builder.SourceMode}} hidden{{end}}><label for="name">Name</label><input type="text" id="name" name="name" class="mono" value="{{.Name}}" required autocomplete="off"{{if .ReadOnly}} disabled{{end}}><div class="hint">Letters, digits, underscore.</div></div>
 					<div class="field"><label for="file">Config file</label><select id="file" name="file"{{if .ReadOnly}} disabled{{end}}>{{range .Files}}<option value="{{.Path}}"{{if eq .Path $.File}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
@@ -165,44 +54,24 @@
 					{{if .Parent}}<div class="field"><span class="hint">Inherits from</span><div class="mono">{{.Parent}}</div></div>{{end}}
 					{{end}}
 				</div>
+				<div data-builder-panel="builder"{{if .Builder.SourceMode}} hidden{{end}}>{{template "peer-option-row" .Builder.LocalASRow}}</div>
 				{{with .Builder.Notice}}<div class="hint">{{.}}</div>{{end}}
 			</div>
 		</div>
 
 		<div data-builder-panel="builder"{{if .Builder.SourceMode}} hidden{{end}}>
-			<section class="card" data-section="general">
-				<div class="card-header"><span class="card-title">Session</span></div>
-				<div class="card-body">
-					{{$controls := .Builder.SessionControls}}
-					<div class="field-row peer-session-row">
-						{{with $controls.localAS}}{{template "builder-control" .}}{{end}}
-						{{with $controls.multihop}}{{template "builder-control" .}}{{end}}
-					</div>
-					{{template "bgp-session-option-rows" $controls}}
-					{{if or $controls.passive $controls.bfd $controls.rrClient $controls.ttlSecurity}}
-					<fieldset class="peer-session-switches">
-						<legend>Session switches</legend>
-						<div class="checks">
-							{{with $controls.passive}}{{template "builder-session-switch" .}}{{end}}
-							{{with $controls.bfd}}{{template "builder-session-switch" .}}{{end}}
-							{{with $controls.rrClient}}{{template "builder-session-switch" .}}{{end}}
-							{{with $controls.ttlSecurity}}{{template "builder-session-switch" .}}{{end}}
-						</div>
-						{{with $controls.bfd}}{{with .Hint}}<div id="bfd-hint" class="hint">{{.}}</div>{{end}}{{end}}
-					</fieldset>
-					{{end}}
-				</div>
-			</section>
-
-			{{range .Builder.ChannelCards}}
-			{{if .Compact}}{{template "builder-channel-compact" .}}{{else}}{{template "builder-channel" .}}{{end}}
+			{{with .Builder}}
+			{{template "peer-session-sections" .}}
+			{{range .ChannelPanels}}{{template "peer-channel-panel" .}}{{end}}
+			<div data-section="more-channels">
+				{{range .AdditionalChannelPanels}}
+				<details class="card collapse-card extra-channel" name="template-extra-channel">
+					<summary class="card-header"><span class="card-title">{{.Family}} channel</span></summary>
+					{{template "peer-channel-panel" .}}
+				</details>
+				{{end}}
+			</div>
 			{{end}}
-			<section class="card" data-section="more-channels">
-				<div class="card-header"><span class="card-title">More channel types</span></div>
-				<div class="card-body">
-					{{range .Builder.AdditionalChannelCards}}{{template "builder-channel" .}}{{end}}
-				</div>
-			</section>
 		</div>
 
 		<div class="card" data-section="source" data-builder-panel="source"{{if not .Builder.SourceMode}} hidden{{end}}>
@@ -232,21 +101,5 @@
 			<div class="card-body preview-note">Review the draft under <a href="/changes">Changes</a> before applying it.</div>
 		</div>
 	</div>
-</div>
-{{end}}
-
-{{define "bgp-session-option-rows"}}
-<div class="field-row peer-session-row">
-	{{with .role}}{{template "builder-control" .}}{{end}}
-	{{with .requireRoles}}{{template "builder-control" .}}{{end}}
-</div>
-<div class="field-row peer-session-options">
-	{{with .enforceFirstAS}}{{template "builder-control" .}}{{end}}
-	{{with .deterministicMed}}{{template "builder-control" .}}{{end}}
-	{{with .gracefulRestart}}{{template "builder-control" .}}{{end}}
-</div>
-<div class="field-row peer-session-row">
-	{{with .holdTime}}{{template "builder-control" .}}{{end}}
-	{{with .keepaliveTime}}{{template "builder-control" .}}{{end}}
 </div>
 {{end}}

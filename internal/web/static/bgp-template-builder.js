@@ -11,6 +11,7 @@
 
 	function syncDirection(card) {
 		var control = card.querySelector("[data-direction-mode]");
+		if (!control) return;
 		card.querySelectorAll("[data-mode-panel]").forEach(function (panel) {
 			showPanel(panel, panel.getAttribute("data-mode-panel") === control.value);
 			if (control.disabled) panel.disabled = true;
@@ -39,20 +40,21 @@
 
 	function controlHasValue(control) {
 		if (control.closest(".rules")) return true;
-		if (control.type === "checkbox") return false;
+		if (control.type === "checkbox" || control.type === "hidden") return false;
 		return !!String(control.value || "").trim();
 	}
 
 	function declare(card) {
-		var box = card.querySelector("[data-channel-declare]");
+		var box = card.querySelector("[data-channel-toggle]");
 		if (box && !box.disabled) box.checked = true;
 	}
 
 	function clearCard(card) {
 		card.querySelectorAll("input, select, textarea").forEach(function (control) {
 			if (control.disabled && !control.closest("[data-mode-panel]")) return;
-			if (control.matches("[data-channel-declare]") || control.closest(".rules")) return;
-			if (control.type === "checkbox") control.checked = false;
+			if (control.matches("[data-channel-toggle], [type=hidden]") || control.closest(".rules")) return;
+			if (control.type === "radio") control.checked = control.value === "";
+			else if (control.type === "checkbox") control.checked = false;
 			else control.value = "";
 		});
 		card.querySelectorAll(".rules").forEach((rules) => rules.dispatchEvent(new Event("rules:clear")));
@@ -63,16 +65,15 @@
 		var target = event.target;
 		var card = target.closest ? target.closest("[data-channel-card]") : null;
 		if (target.matches && target.matches("[data-direction-mode]")) syncDirection(target.closest("[data-direction-card]"));
-		if (card && target.matches("[data-channel-remove]")) {
-			if (target.checked && !window.confirm("Remove this channel and its settings from the template?")) target.checked = false;
-			showPanel(card.querySelector("[data-channel-settings]"), !target.checked);
+		if (card && target.matches("[data-channel-toggle]")) {
+			if (target.checked) return;
+			// A channel the file already has keeps its values, so turning it back on before
+			// saving restores it.
+			if (!card.querySelector("[data-channel-existing]")) clearCard(card);
+			else if (!window.confirm("Remove this channel and its settings from the template?")) target.checked = true;
 			return;
 		}
-		if (card && target.matches("[data-channel-declare]") && !target.checked) {
-			clearCard(card);
-			return;
-		}
-		if (card && !target.matches("[data-channel-declare]") && controlHasValue(target)) declare(card);
+		if (card && controlHasValue(target)) declare(card);
 		syncAll();
 	});
 
@@ -83,16 +84,6 @@
 	});
 
 	var nameInput = form.elements.namedItem("name");
-
-	form.querySelectorAll("[data-session-switch]").forEach(function (field) {
-		var value = field.querySelector('input[type="hidden"]');
-		var checkbox = field.querySelector('input[type="checkbox"]');
-		checkbox.disabled = value.disabled;
-		// Preserve an omitted statement unless the operator changes the checkbox.
-		checkbox.addEventListener("change", function () {
-			value.value = checkbox.checked ? "on" : "off";
-		});
-	});
 
 	var panels = form.querySelectorAll("[data-builder-panel]");
 	var source = form.querySelector("[data-template-source]");

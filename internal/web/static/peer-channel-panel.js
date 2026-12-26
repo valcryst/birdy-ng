@@ -61,11 +61,12 @@
 			sync();
 		}
 
-		const controlOf = (panel) => panel.querySelector(`[name="${panel.dataset.policyPanel}"]`);
+		const controlOf = (panel) => panel.querySelector(`[data-policy-control], [name="${panel.dataset.policyPanel}"]`);
 		const isBuilding = (panel) => controlOf(panel)?.value === "chain";
 
 		function summary(panel) {
 			const control = controlOf(panel);
+			if (!control) return "Edit in the BIRD block";
 			if (isBuilding(panel)) return rulesText(panel.querySelectorAll("[data-rule-list] > .rule-row").length);
 			return control.value || panel.dataset.base || "Not set";
 		}

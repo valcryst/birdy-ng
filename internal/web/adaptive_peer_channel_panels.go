@@ -10,6 +10,8 @@ import (
 type peerChannelPanel struct {
 	Family  string
 	OffNote string
+	// Nested panels share one tab, so they are no tab section of their own.
+	Nested  bool
 	Toggle  peerChannelToggle
 	Options []peerOptionRow
 	// ImportTable is nil on the create form, which does not offer the option.
@@ -26,6 +28,8 @@ type peerChannelToggle struct {
 	Companion bool
 	// Inherited is a channel the block has without declaring it.
 	Inherited bool
+	// Existing names the marker that tells a channel turned off from one never declared.
+	Existing string
 	// FollowName is the input name once a template change makes the switch the peer's own,
 	// and Own its state then.
 	FollowName string
@@ -54,6 +58,9 @@ type peerPolicyPanel struct {
 	// Channel names the family switch that turns an editable control on and off.
 	Channel string
 	Chain   chainRulesView
+	// Builder is set in the template form, whose policy control names its input differently
+	// and follows the destination file.
+	Builder *builderDirectionCard
 }
 
 var peerChannelOptionHints = map[string]string{

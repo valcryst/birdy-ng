@@ -1,0 +1,145 @@
+package web
+
+import (
+	"slices"
+
+	"github.com/valcryst/birdy-ng/internal/configmap"
+)
+
+const templateShadowedNote = "Read-only: this statement has a form Builder cannot show. Change it in the BIRD block."
+
+// inherit reads what the parent template supplies, so an option left at Default says
+// which value then applies.
+func (v *bgpTemplateBuilderView) inherit(parent string) {
+	templates := configmap.ProjectConfig(v.saved).PeerTemplates
+	context := newPeerSessionContext(nil, templates).Templates[parent]
+	v.Parent, v.Base, v.parentChannels, v.parentLocalAS = parent, context.Values, context.Channels, context.LocalAS
+	v.asDefines = configmap.ASDefines(v.saved)
+}
+
+func (v bgpTemplateBuilderView) optionState(field, value string) peerOptionState {
+	state := peerOptionState{value: value, base: v.Base[field], err: v.Errs[field], disabled: v.ReadOnly}
+	if v.shadowed(field) {
+		state.note, state.disabled = templateShadowedNote, true
+	}
+	return state
+}
+
+func (v bgpTemplateBuilderView) OptionRows(group string) []peerOptionRow {
+	rows := peerOptionRows(group, v.Parent, func(input string) peerOptionState {
+		return v.optionState(input, v.State.Session[input])
+	})
+	return slices.DeleteFunc(rows, func(row peerOptionRow) bool { return !isTemplateSessionOption(row.Input) })
+}
+
+func isTemplateSessionOption(input string) bool {
+	return slices.ContainsFunc(bgpTemplateSessionOptions, func(option builderOption) bool { return option.Input == input })
+}
+
+func (v bgpTemplateBuilderView) MultihopRow() peerOptionRow {
+	row := multihopRow(v.Parent, v.optionState(multihopField, v.State.Session[multihopField]))
+	row.AllowDirect = true
+	return row
+}
+
+// PasswordRow is nil: the builder neither shows nor writes a template's password.
+func (v bgpTemplateBuilderView) PasswordRow() *peerPasswordRow { return nil }
+
+func (v bgpTemplateBuilderView) LocalASRow() peerOptionRow {
+	state := v.optionState("localAS", v.State.Session["localAS"])
+	state.base = asLabel(v.parentLocalAS, v.asDefines)
+	row := peerSessionSpec{
+		option: templateSessionOption("localAS"),
+		hint:   "A number or a define. Leave it empty when each peer states its own.",
+	}.row(v.Parent, state)
+	row.Empty = "Not set"
+	row.Width = "control-symbol"
+	if _, known := v.asDefines[state.value]; known {
+		row.Note = asLabel(state.value, v.asDefines)
+	}
+	return row
+}
+
+func (v bgpTemplateBuilderView) SessionContext() peerSessionContext {
+	return peerSessionContext{ASN: v.asDefines, Templates: map[string]peerTemplateContext{}}
+}
+
+func (v bgpTemplateBuilderView) ChannelPanels() []peerChannelPanel {
+	return v.channelPanels(true)
+}
+
+// AdditionalChannelPanels are the channel types neither the template nor most sessions use.
+func (v bgpTemplateBuilderView) AdditionalChannelPanels() []peerChannelPanel {
+	return v.channelPanels(false)
+}
+
+func (v bgpTemplateBuilderView) channelPanels(main bool) []peerChannelPanel {
+	var panels []peerChannelPanel
+	for _, channel := range v.State.Channels {
+		existing := v.Edit != nil && v.Edit.channels[channel.Family] != nil
+		if main == (channel.Declared || existing || slices.Contains(adaptiveNewPeerFamilies, channel.Family)) {
+			panel := v.channelPanel(channel, existing)
+			panel.Nested = !main
+			panels = append(panels, panel)
+		}
+	}
+	return panels
+}
+
+func (v bgpTemplateBuilderView) channelPanel(channel bgpTemplateChannel, existing bool) peerChannelPanel {
+	family := channel.Family
+	panel := peerChannelPanel{Family: family, OffNote: "This template does not use " + family + ".", Toggle: peerChannelToggle{
+		Name: builderChannelInput(family, "channel"), Value: "1",
+		Checked: !channel.Remove && (channel.Declared || existing), Disabled: v.ReadOnly,
+		Inherited: !existing && slices.Contains(v.parentChannels, family),
+	}}
+	if existing && !v.ReadOnly {
+		panel.Toggle.Existing = builderChannelInput(family, "existing")
+	}
+	for _, option := range bgpTemplateChannelOptionsFor(family) {
+		input := builderChannelInput(family, option.Input)
+		state := v.optionState(input, channel.Options[option.Input])
+		var row peerOptionRow
+		switch option.Input {
+		case "next_hop_self":
+			row = peerNextHopRow(family, v.Parent, state)
+		case "keep_filtered":
+			row = peerKeepFilteredRow(family, v.Parent, state)
+		default:
+			option.Input = input
+			row = peerSessionSpec{option: option, hint: templateChannelHints[option.Statement]}.row(v.Parent, state)
+			row.Width = "control-symbol"
+			if option.Kind == builderAddress {
+				row.Width = "control-address"
+			}
+		}
+		panel.Options = append(panel.Options, row)
+	}
+	for _, limit := range bgpTemplateLimitOptions {
+		input, action := builderChannelInput(family, limit.Input), builderChannelInput(family, limit.Input, "action")
+		row := newPeerLimitRow(family, limit.Direction, v.Parent, channel.Options[limit.Input+"_action"], v.Base[action], v.optionState(input, channel.Options[limit.Input]))
+		row.Input, row.ActionInput, row.ActionEmpty, row.ActionErr = input, action, "Choose action", v.Errs[action]
+		panel.Limits = append(panel.Limits, row)
+	}
+	for _, direction := range []struct {
+		name  string
+		value bgpTemplateDirection
+	}{{"import", channel.Import}, {"export", channel.Export}} {
+		card := v.directionCard(channel, direction.name, direction.value)
+		base := v.Base[card.Prefix]
+		policy := peerPolicyPanel{
+			Family: family, Direction: direction.name, Input: card.Prefix, Label: peerDirectionLabel(direction.name),
+			Value: card.Value, Base: base, Note: peerTemplateNote(v.Parent, base), Builder: &card,
+		}
+		if card.Unmodeled {
+			policy.Value = "Edit in the BIRD block"
+		}
+		panel.Policies = append(panel.Policies, policy)
+	}
+	return panel
+}
+
+var templateChannelHints = map[string]string{
+	"table":            "The routing table this channel reads and writes. BIRD's default is the main table of the family.",
+	"next hop address": "Announce this address as the next hop instead of our own.",
+}

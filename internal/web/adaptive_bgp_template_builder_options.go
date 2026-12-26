@@ -32,7 +32,6 @@ type builderOption struct {
 	Input     string
 	Statement string
 	Label     string
-	Hint      string
 	Kind      builderOptionKind
 	Choices   []string
 	Min, Max  int64
@@ -43,27 +42,22 @@ type builderOption struct {
 var builderSwitchChoices = []string{"on", "off"}
 
 var bgpTemplateSessionOptions = []builderOption{
-	{Input: "localAS", Statement: "local as", Label: "Local AS", Kind: builderASReference,
-		Hint: "A number or a define such as OWNAS. Leave empty when each peer states its own."},
+	{Input: "localAS", Statement: "local as", Label: "Local AS", Kind: builderASReference},
 	{Input: "role", Statement: "local role", Label: "BGP role (RFC 9234)", Kind: builderEnum,
-		Choices: []string{"provider", "rs_server", "rs_client", "customer", "peer"},
-		Hint:    "Our side of the relationship. A transit provider sells us transit, so we are the customer there. Not valid on iBGP sessions."},
-	{Input: "requireRoles", Statement: "require roles", Label: "Require roles", Kind: builderSwitch,
-		Hint: "On makes the session fail when the neighbor sends no role. Needs a role."},
-	{Input: "multihop", Statement: "multihop", Label: "Multihop TTL", Kind: builderNumber, Min: 1, Max: 255,
-		Hint: "Empty for a directly connected neighbor."},
+		Choices: []string{"provider", "rs_server", "rs_client", "customer", "peer"}},
+	{Input: "requireRoles", Statement: "require roles", Label: "Require roles", Kind: builderSwitch},
+	{Input: "multihop", Statement: "multihop", Label: "Multihop TTL", Kind: builderNumber, Min: 1, Max: 255},
 	{Input: "passive", Statement: "passive", Label: "Passive", Kind: builderSwitch},
 	{Input: "ttlSecurity", Statement: "ttl security", Label: "TTL security", Kind: builderSwitch},
-	{Input: "bfd", Statement: "bfd", Label: "BFD", Kind: builderSwitch,
-		Hint: "A multihop session with BFD needs a local address, which a peer supplies."},
+	{Input: "bfd", Statement: "bfd", Label: "BFD", Kind: builderSwitch},
 	{Input: "deterministicMed", Statement: "deterministic med", Label: "Deterministic MED", Kind: builderSwitch},
-	{Input: "enforceFirstAS", Statement: "enforce first as", Label: "Enforce first AS", Kind: builderSwitch,
-		Hint: "Off for route servers, which do not put their own AS first."},
+	{Input: "enforceFirstAS", Statement: "enforce first as", Label: "Enforce first AS", Kind: builderSwitch},
 	{Input: "gracefulRestart", Statement: "graceful restart", Label: "Graceful restart", Kind: builderEnum,
 		Choices: []string{"on", "off", "aware"}},
 	{Input: "holdTime", Statement: "hold time", Label: "Hold time (s)", Kind: builderNumber, Min: 3, Max: 65535, AllowZero: true},
 	{Input: "keepaliveTime", Statement: "keepalive time", Label: "Keepalive time (s)", Kind: builderNumber, Min: 1, Max: 65535},
 	{Input: "rrClient", Statement: "rr client", Label: "RR client", Kind: builderSwitch},
+	{Input: "rsClient", Statement: "rs client", Label: "RS client", Kind: builderSwitch},
 }
 
 var bgpTemplateChannelOptions = []builderOption{
@@ -71,8 +65,7 @@ var bgpTemplateChannelOptions = []builderOption{
 	{Input: "next_hop_address", Statement: "next hop address", Label: "Next hop address", Kind: builderAddress},
 	{Input: "next_hop_self", Statement: "next hop self", Label: "Next hop self", Kind: builderEnum,
 		Choices: nextHopSelfChoices},
-	{Input: "keep_filtered", Statement: "import keep filtered", Label: "Keep filtered routes", Kind: builderSwitch,
-		Hint: "Keeps rejected routes for show route noexport and filtered."},
+	{Input: "keep_filtered", Statement: "import keep filtered", Label: "Keep filtered routes", Kind: builderSwitch},
 }
 
 // builderLimitOff is BIRD's spelling for no limit; it takes no action.
@@ -109,11 +102,11 @@ func builderChannelOptionProblem(family string, option builderOption) string {
 type builderLimitOption struct {
 	Input     string
 	Statement string
-	Label     string
+	Direction string
 }
 
 var bgpTemplateLimitOptions = []builderLimitOption{
-	{Input: "import_limit", Statement: "import limit", Label: "import limit"},
-	{Input: "receive_limit", Statement: "receive limit", Label: "receive limit"},
-	{Input: "export_limit", Statement: "export limit", Label: "export limit"},
+	{Input: "import_limit", Statement: "import limit", Direction: "import"},
+	{Input: "receive_limit", Statement: "receive limit", Direction: "receive"},
+	{Input: "export_limit", Statement: "export limit", Direction: "export"},
 }

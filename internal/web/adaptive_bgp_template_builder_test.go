@@ -41,33 +41,31 @@ func TestBGPTemplateBuilderPageOffersConfigObjectsAndSeedsNothing(t *testing.T) 
 			t.Errorf("new template page offers %q, which is not callable as a condition", unwanted)
 		}
 	}
-	if got := regexp.MustCompile(`data-channel-declare[^>]*checked`).FindString(page); got != "" {
+	if got := regexp.MustCompile(`checked data-channel-toggle`).FindString(page); got != "" {
 		t.Errorf("a channel is ticked before the operator chose it: %s", got)
 	}
 }
 
-func TestBGPTemplateBuilderGroupsSessionControls(t *testing.T) {
+func TestBGPTemplateBuilderGroupsSessionOptionsLikeAPeer(t *testing.T) {
 	env := builderEnv(t)
 	for _, path := range []string{"/peers/templates/new", "/peers/templates/verizon/edit"} {
-		t.Run(path, func(t *testing.T) {
-			page := env.do(t, "GET", path, nil).Body.String()
-			start := strings.Index(page, ">Session</span></div>")
-			if start == -1 {
-				t.Fatal("missing Session section")
+		page := env.do(t, "GET", path, nil).Body.String()
+		for _, title := range []string{"Template", "Reachability", "Security", "Timers", "Relationship", "Route handling", "ipv4 channel", "ipv6 channel"} {
+			_, rest, found := strings.Cut(page, `<span class="card-title">`+title+"</span>")
+			if !found {
+				t.Fatalf("%s: section %q is missing or out of order", path, title)
 			}
-			session, _, _ := strings.Cut(page[start:], "</section>")
-			for _, name := range []string{"localAS", "multihop", "role", "requireRoles", "enforceFirstAS", "deterministicMed", "gracefulRestart", "holdTime", "keepaliveTime", "passive", "bfd", "rrClient", "ttlSecurity"} {
-				if !strings.Contains(session, `name="`+name+`"`) {
-					t.Errorf("Session lacks %s", name)
-				}
+			page = rest
+		}
+		page = env.do(t, "GET", path, nil).Body.String()
+		for _, option := range bgpTemplateSessionOptions {
+			if !strings.Contains(page, `name="`+option.Input+`"`) {
+				t.Errorf("%s lacks %s", path, option.Input)
 			}
-			if count := strings.Count(session, `type="checkbox"`); count != 4 {
-				t.Errorf("Session has %d checkboxes, want 4", count)
-			}
-			if strings.Contains(page, "Transport &amp; timers") {
-				t.Error("Session options are still split into two sections")
-			}
-		})
+		}
+		if strings.Contains(page, `name="password"`) || strings.Contains(page, `name="description"`) {
+			t.Errorf("%s offers an option the template builder does not write", path)
+		}
 	}
 }
 
@@ -76,22 +74,16 @@ func TestBGPTemplateBuilderSeedsEditAndLeavesCloneSeparate(t *testing.T) {
 	page := env.do(t, "GET", "/peers/templates/verizon/edit", nil).Body.String()
 	for _, want := range []string{
 		`data-preview-url="/peers/templates/verizon/edit/preview"`, `name="mode" value="builder" data-mode-radio checked`,
-		`id="localAS" name="localAS" class="mono" inputmode="text" value="65547"`,
-		`id="multihop" name="multihop" class="mono" inputmode="numeric" value="2"`,
+		`id="localAS" name="localAS" class="mono control-symbol" value="65547"`,
+		`id="multihop" name="multihop" class="mono control-number" value="2"`,
 		`value="filter verizon_in"`, `value="none" selected`,
-		`name="ipv4_remove" value="1" data-channel-remove`,
-		`> Remove the ipv4 channel</label>`, `>ipv4 import</label>`, `>ipv4 export</label>`,
-		`>Keep filtered ipv4 routes</label>`, `>ipv4 next hop self</label>`,
-		`>ipv4 import limit</label>`, `>When exceeded</label>`,
-		`data-section="channel-ipv4" data-channel-card="ipv4"`,
-		`data-section="channel-ipv6" data-channel-card="ipv6"`,
+		`name="ipv4_channel" value="1" checked data-channel-toggle`,
+		`data-section="channel-ipv4" data-channel-panel="ipv4"`,
+		`data-section="channel-ipv6" data-channel-panel="ipv6"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("edit page lacks %q", want)
 		}
-	}
-	if strings.Contains(page, `name="ipv4_channel"`) {
-		t.Error("an existing channel still offers declare instead of explicit removal")
 	}
 	if strings.Contains(page, `value="verizon_in"`) {
 		t.Error("the import filter option does not use the channel option value")

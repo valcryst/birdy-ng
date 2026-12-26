@@ -64,6 +64,7 @@ type builderRender struct {
 // form leaves empty writes nothing, so BIRD's own default stays in force.
 func (b bgpTemplateBuilder) body(catalog bgpTemplateCatalog, file string) (string, builderProblems) {
 	render := &builderRender{catalog: catalog, localAS: b.Session["localAS"], file: file}
+	render.hops(b)
 	var lines []string
 	for _, option := range bgpTemplateSessionOptions {
 		lines = append(lines, render.option(option, b.Session[option.Input], option.Input, builderIndentSession)...)
@@ -77,6 +78,12 @@ func (b bgpTemplateBuilder) body(catalog bgpTemplateCatalog, file string) (strin
 		}
 	}
 	return strings.Join(lines, "\n"), render.problems
+}
+
+func (r *builderRender) hops(b bgpTemplateBuilder) {
+	if b.HopsMissing {
+		r.problems.add(multihopField, "Enter the hop count.")
+	}
 }
 
 func (r *builderRender) option(option builderOption, value, field, indent string) []string {
@@ -191,14 +198,10 @@ func (r *builderRender) limit(channel bgpTemplateChannel, limit builderLimitOpti
 	action := channel.Options[limit.Input+"_action"]
 	field := builderChannelInput(channel.Family, limit.Input)
 	switch {
-	case value == "" && action == "":
+	case value == "":
 		return nil
-	case value == builderLimitOff && action != "":
-		r.problems.add(builderChannelInput(channel.Family, limit.Input, "action"), "A limit that is off takes no action.")
 	case value == builderLimitOff:
 		return []string{builderIndentChannel + limit.Statement + " " + builderLimitOff + ";"}
-	case value == "":
-		r.problems.add(field, "Enter a limit, or clear the action.")
 	case builderNumberProblem(value, 0, builderMaxLimit, false) != "":
 		r.problems.add(field, builderNumberProblem(value, 0, builderMaxLimit, false))
 	case !slices.Contains(configmap.LimitActions(), action):

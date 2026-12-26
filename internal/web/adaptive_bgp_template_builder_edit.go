@@ -16,6 +16,7 @@ type templateBodyEdit struct {
 
 func (e *bgpTemplateEdit) body(post bgpTemplateBuilder, catalog bgpTemplateCatalog, file string) (string, builderProblems) {
 	u := templateBodyEdit{base: e, builderRender: &builderRender{catalog: catalog, localAS: post.Session["localAS"], file: file}}
+	u.hops(post)
 	var add []string
 	u.options(&add, "", bgpTemplateSessionOptions, e.base.Session, post.Session, builderIndentSession)
 	for i, old := range e.base.Channels {

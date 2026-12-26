@@ -81,9 +81,10 @@ func TestBGPTemplateBuilderRefusesBracesOutsideASetLiteral(t *testing.T) {
 			t.Errorf("expression %q was accepted", expression)
 		}
 	}
-	_, problems := parseBGPTemplateBuilder(builderForm("ipv4_import_limit", "off", "ipv4_import_limit_action", "warn")).body(catalog, entry)
-	if !strings.Contains(problems.byField()["ipv4_import_limit_action"], "takes no action") {
-		t.Errorf("problems = %v, want the action of an off limit refused", problems)
+	// The page hides the action of an off limit, so a value it still holds is dropped.
+	body, problems := parseBGPTemplateBuilder(builderForm("ipv4_import_limit", "off", "ipv4_import_limit_action", "warn")).body(catalog, entry)
+	if len(problems) != 0 || body != "  ipv4 {\n    import limit off;\n  };" {
+		t.Errorf("body = %q, problems = %v, want the off limit without an action", body, problems)
 	}
 }
 

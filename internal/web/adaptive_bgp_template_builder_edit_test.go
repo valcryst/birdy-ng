@@ -269,7 +269,7 @@ func TestBGPTemplateEditRenamesTemplateAndItsPeers(t *testing.T) {
 	assertAdaptiveCandidateExact(t, env, changes, "bgp.d/verizon.conf", want)
 }
 
-func TestBGPTemplateBuilderKeepsExistingChannelsUnlessRemoveIsChosen(t *testing.T) {
+func TestBGPTemplateBuilderKeepsExistingChannelsUnlessTurnedOff(t *testing.T) {
 	env := localPeerEnv(t)
 	const path = "/peers/templates/keepchannels/edit"
 	const block = `template bgp keepchannels {
@@ -286,17 +286,12 @@ func TestBGPTemplateBuilderKeepsExistingChannelsUnlessRemoveIsChosen(t *testing.
 
 	page := env.do(t, "GET", path, nil).Body.String()
 	for _, want := range []string{
-		`name="ipv4_remove" value="1" data-channel-remove`,
-		`name="ipv6_remove" value="1" data-channel-remove`,
-		`> Remove the ipv4 channel</label>`,
+		`name="ipv4_channel" value="1" checked data-channel-toggle`,
+		`name="ipv6_channel" value="1" checked data-channel-toggle`,
+		`name="ipv4_existing"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("edit page lacks %q", want)
-		}
-	}
-	for _, unwanted := range []string{`name="ipv4_channel"`, `name="ipv6_channel"`} {
-		if strings.Contains(page, unwanted) {
-			t.Errorf("existing channel still offers declare: %q", unwanted)
 		}
 	}
 
@@ -309,7 +304,7 @@ func TestBGPTemplateBuilderKeepsExistingChannelsUnlessRemoveIsChosen(t *testing.
 	want := strings.Replace(original, "  ipv6;\n}", "  ipv6;\n  deterministic med on;\n}", 1)
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
 
-	remove := builderForm("deterministicMed", "on", "ipv4_remove", "1")
+	remove := builderForm("deterministicMed", "on", "ipv4_existing", "1", "ipv6_existing", "1", "ipv6_channel", "1", "ipv4_import_limit", "100")
 	assertSeeOther(t, postAdaptiveForm(t, env, path, remove), "stage channel removal")
 	want = strings.Replace(want, "  ipv4 {\n    import filter { accept; };\n    import limit 100 action warn;\n    rpki reload off;\n  };\n", "  \n", 1)
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
@@ -328,7 +323,7 @@ func TestBGPTemplateBuilderReadsLimitOff(t *testing.T) {
 	adoptValidAdaptiveConfig(t, env)
 
 	page := env.do(t, "GET", path, nil).Body.String()
-	if !strings.Contains(page, `id="ipv4_import_limit" name="ipv4_import_limit" class="mono" inputmode="numeric" value="off"`) {
+	if !strings.Contains(page, `id="ipv4_import_limit" name="ipv4_import_limit" class="mono control-number" value="off"`) {
 		t.Error("edit page does not show the off limit")
 	}
 	if strings.Contains(page, "An existing option cannot be changed in Builder. Use BIRD block.") {
@@ -404,4 +399,36 @@ func TestBGPTemplateBuilderKeepsUnchangedDirectionFormatting(t *testing.T) {
 	)), "stage builder edit")
 	want := strings.Replace(original, "    export   none;\n  };\n}", "    export   none;\n  };\n  deterministic med on;\n}", 1)
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
+}
+
+func TestBGPTemplateBuilderNamesWhatTheParentSupplies(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), adaptivePeerConf+"\ntemplate bgp child from verizon {\n  passive;\n}\n")
+	adoptValidAdaptiveConfig(t, env)
+
+	page := env.do(t, "GET", "/peers/templates/child/edit", nil).Body.String()
+	for _, want := range []string{"Template verizon sets 2.", "Template verizon sets filter verizon_in.", `data-channel-card="ipv4" data-inherited`, `placeholder="65547"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("edit page lacks %q", want)
+		}
+	}
+}
+
+func TestBGPTemplateBuilderReadsTheMultihopChoice(t *testing.T) {
+	cases := []struct {
+		name, mode, hops, body, problem string
+	}{
+		{name: "hop count", mode: "on", hops: "3", body: "  multihop 3;"},
+		{name: "direct", mode: "direct", hops: "3", body: "  direct;"},
+		{name: "default drops the number left behind", hops: "3"},
+		{name: "on without a number", mode: "on", problem: "Enter the hop count."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body, problems := parseBGPTemplateBuilder(builderForm("mode", "builder", "multihopMode", tc.mode, "multihop", tc.hops)).body(bgpTemplateCatalog{}, "")
+			if body != tc.body || problems.byField()["multihop"] != tc.problem {
+				t.Errorf("body = %q, problems = %v, want %q and %q", body, problems, tc.body, tc.problem)
+			}
+		})
+	}
 }

@@ -20,30 +20,6 @@ type builderChoiceView struct {
 	Hidden    bool
 }
 
-type builderControl struct {
-	Input      string
-	Label      string
-	Hint       string
-	Value      string
-	Err        string
-	Choices    []builderChoiceView
-	EmptyLabel string
-	InputMode  string
-	Disabled   bool
-}
-
-type builderLimitControl struct {
-	Label       string
-	ValueInput  string
-	Value       string
-	ActionInput string
-	Action      string
-	Actions     []builderChoiceView
-	Err         string
-	ActionErr   string
-	Disabled    bool
-}
-
 type builderDirectionCard struct {
 	Prefix      string
 	Label       string
@@ -58,26 +34,6 @@ type builderDirectionCard struct {
 	Disabled    bool
 }
 
-type builderChannelCard struct {
-	Family         string
-	Input          string
-	Remove         string
-	Removed        bool
-	Declared       bool
-	Existing       bool
-	Compact        bool
-	Nested         bool
-	Controls       []builderControl
-	Table          builderControl
-	NextHopAddress builderControl
-	KeepFiltered   builderControl
-	NextHopSelf    builderControl
-	Limits         []builderLimitControl
-	Import         builderDirectionCard
-	Export         builderDirectionCard
-	Disabled       bool
-}
-
 type bgpTemplateBuilderView struct {
 	State    bgpTemplateBuilder
 	Edit     *bgpTemplateEdit
@@ -85,6 +41,13 @@ type bgpTemplateBuilderView struct {
 	Errs     map[string]string
 	ReadOnly bool
 	Notice   string
+
+	// Parent is the template this one inherits from, and Base what it supplies.
+	Parent         string
+	Base           map[string]string
+	parentChannels []string
+	parentLocalAS  string
+	asDefines      map[string]int64
 
 	File  string
 	files []adaptivePolicyFile
@@ -138,40 +101,8 @@ func (v bgpTemplateBuilderView) SourceMode() bool {
 	return v.State.Mode == builderModeSource
 }
 
-func (v bgpTemplateBuilderView) SessionControls() map[string]builderControl {
-	controls := make(map[string]builderControl, len(bgpTemplateSessionOptions))
-	for _, option := range bgpTemplateSessionOptions {
-		if !v.shadowed(option.Input) {
-			controls[option.Input] = v.control(option, option.Input, v.State.Session[option.Input])
-		}
-	}
-	return controls
-}
-
-func (v bgpTemplateBuilderView) control(option builderOption, input, value string) builderControl {
-	return builderControlFor(option, input, value, v.Errs[input], v.ReadOnly)
-}
-
 func (v bgpTemplateBuilderView) shadowed(field string) bool {
 	return v.Edit != nil && v.Edit.shadowed[field]
-}
-
-// builderControlFor renders one builder option as a form control, so a second view that
-// offers the same option presents it the same way.
-func builderControlFor(option builderOption, input, value, err string, disabled bool) builderControl {
-	control := builderControl{
-		Input: input, Label: option.Label, Hint: option.Hint, Value: value,
-		Err: err, EmptyLabel: "Not set", InputMode: "text", Disabled: disabled,
-	}
-	switch option.Kind {
-	case builderSwitch:
-		control.Choices = choiceViews(builderSwitchChoices)
-	case builderEnum:
-		control.Choices = choiceViews(option.Choices)
-	case builderNumber:
-		control.InputMode = "numeric"
-	}
-	return control
 }
 
 func choiceViews(values []string) []builderChoiceView {
@@ -180,80 +111,6 @@ func choiceViews(values []string) []builderChoiceView {
 		views = append(views, builderChoiceView{Value: value, Label: value})
 	}
 	return views
-}
-
-func (v bgpTemplateBuilderView) ChannelCards() []builderChannelCard {
-	cards := make([]builderChannelCard, 0, len(v.State.Channels))
-	for _, channel := range v.State.Channels {
-		if channel.Declared || slices.Contains(adaptiveNewPeerFamilies, channel.Family) || (v.Edit != nil && v.Edit.channels[channel.Family] != nil) {
-			cards = append(cards, v.channelCard(channel))
-		}
-	}
-	return cards
-}
-
-func (v bgpTemplateBuilderView) AdditionalChannelCards() []builderChannelCard {
-	var cards []builderChannelCard
-	for _, channel := range v.State.Channels {
-		if !channel.Declared && !slices.Contains(adaptiveNewPeerFamilies, channel.Family) && (v.Edit == nil || v.Edit.channels[channel.Family] == nil) {
-			card := v.channelCard(channel)
-			card.Nested = true
-			cards = append(cards, card)
-		}
-	}
-	return cards
-}
-
-func (v bgpTemplateBuilderView) channelCard(channel bgpTemplateChannel) builderChannelCard {
-	card := builderChannelCard{Family: channel.Family, Input: builderChannelInput(channel.Family, "channel"), Declared: channel.Declared, Disabled: v.ReadOnly,
-		Existing: v.Edit != nil && v.Edit.channels[channel.Family] != nil,
-		Remove:   builderChannelInput(channel.Family, "remove"),
-		Removed:  channel.Remove,
-		Compact:  slices.Contains(adaptiveNewPeerFamilies, channel.Family)}
-	for _, option := range bgpTemplateChannelOptionsFor(channel.Family) {
-		input := builderChannelInput(channel.Family, option.Input)
-		if v.shadowed(input) {
-			continue
-		}
-		control := v.control(option, input, channel.Options[option.Input])
-		switch option.Input {
-		case "keep_filtered":
-			control.Label = "Keep filtered " + channel.Family + " routes"
-			control.Choices = choiceViews(builderSwitchChoices)
-		case "next_hop_self":
-			control.Label = channel.Family + " next hop self"
-			control.Choices = choiceViews(nextHopSelfChoices)
-		case "table":
-			card.Table = control
-		case "next_hop_address":
-			card.NextHopAddress = control
-		}
-		if option.Input == "keep_filtered" {
-			card.KeepFiltered = control
-		}
-		if option.Input == "next_hop_self" {
-			card.NextHopSelf = control
-		}
-		card.Controls = append(card.Controls, control)
-	}
-	for _, limit := range bgpTemplateLimitOptions {
-		if !v.shadowed(builderChannelInput(channel.Family, limit.Input)) {
-			card.Limits = append(card.Limits, v.limitControl(channel, limit))
-		}
-	}
-	card.Import = v.directionCard(channel, "import", channel.Import)
-	card.Export = v.directionCard(channel, "export", channel.Export)
-	return card
-}
-
-func (v bgpTemplateBuilderView) limitControl(channel bgpTemplateChannel, limit builderLimitOption) builderLimitControl {
-	value := builderChannelInput(channel.Family, limit.Input)
-	action := builderChannelInput(channel.Family, limit.Input, "action")
-	return builderLimitControl{
-		Label: channel.Family + " " + limit.Label, ValueInput: value, Value: channel.Options[limit.Input],
-		ActionInput: action, Action: channel.Options[limit.Input+"_action"], Actions: choiceViews(configmap.LimitActions()),
-		Err: v.Errs[value], ActionErr: v.Errs[action], Disabled: v.ReadOnly,
-	}
 }
 
 func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direction string, d bgpTemplateDirection) builderDirectionCard {
@@ -275,7 +132,7 @@ func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direct
 	hasComments := v.Edit != nil && v.Edit.directionHasComments(prefix)
 	disabled := v.ReadOnly || hasComments
 	card := builderDirectionCard{
-		Prefix: prefix, Label: channel.Family + " " + direction, Value: value, EmptyLabel: "BIRD's default",
+		Prefix: prefix, Label: channel.Family + " " + direction, Value: value, EmptyLabel: "Default",
 		Err: errText, Disabled: disabled, HasComments: hasComments,
 		ChainErr: v.Errs[prefix+"_chain_box"],
 		Chain: newChainRulesView(chainRulesRequest{

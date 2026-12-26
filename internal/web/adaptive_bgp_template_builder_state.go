@@ -13,6 +13,8 @@ type bgpTemplateBuilder struct {
 	Mode     string
 	Session  map[string]string
 	Channels []bgpTemplateChannel
+	// HopsMissing is multihop turned on without a hop count.
+	HopsMissing bool
 
 	// RawEdited is true once the operator typed into the BIRD block, so generated
 	// code never replaces it.
@@ -223,6 +225,14 @@ func parseBGPTemplateBuilder(form url.Values) bgpTemplateBuilder {
 	for _, option := range bgpTemplateSessionOptions {
 		builder.Session[option.Input] = strings.TrimSpace(form.Get(option.Input))
 	}
+	if form.Has("multihopMode") {
+		switch mode := form.Get("multihopMode"); mode {
+		case "on":
+			builder.HopsMissing = builder.Session[multihopField] == ""
+		default:
+			builder.Session[multihopField] = mode
+		}
+	}
 	for _, family := range birdcfg.BGPChannelNames() {
 		builder.Channels = append(builder.Channels, parseBGPTemplateChannel(form, family))
 	}
@@ -244,7 +254,13 @@ func parseBGPTemplateChannel(form url.Values, family string) bgpTemplateChannel 
 	for _, limit := range bgpTemplateLimitOptions {
 		input := builderChannelInput(family, limit.Input)
 		channel.Options[limit.Input] = strings.TrimSpace(form.Get(input))
-		channel.Options[limit.Input+"_action"] = strings.TrimSpace(form.Get(builderChannelInput(family, limit.Input, "action")))
+		// The action control is hidden without a number, so what it still holds is no intent.
+		if value := channel.Options[limit.Input]; value != "" && value != builderLimitOff {
+			channel.Options[limit.Input+"_action"] = strings.TrimSpace(form.Get(builderChannelInput(family, limit.Input, "action")))
+		}
+	}
+	if form.Has(builderChannelInput(family, "existing")) && !channel.Ticked {
+		channel.Remove = true
 	}
 	channel.Declared = !channel.Remove && (channel.Ticked || channel.hasValues())
 	return channel

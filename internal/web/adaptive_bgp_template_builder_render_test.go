@@ -280,7 +280,6 @@ func TestBGPTemplateBuilderRefusesWhatBIRDWouldMisread(t *testing.T) {
 		{"multihop out of range", builderForm("multihop", "256"), "multihop", "between 1 and 255"},
 		{"unknown role", builderForm("role", "boss"), "role", "one of the offered values"},
 		{"limit without action", builderForm("ipv4_import_limit", "10"), "ipv4_import_limit_action", "what happens"},
-		{"action without limit", builderForm("ipv4_import_limit_action", "warn"), "ipv4_import_limit", "Enter a limit"},
 		{"rules without a mode", builderForm("ipv4_import_rule_0_action", "accept"), "ipv4_import_mode", "Choose how this direction filters"},
 		{"rules under a named filter", builderForm("ipv4_import_mode", "filter", "ipv4_import_filter", "named_in", "ipv4_import_rule_0_action", "accept"), "ipv4_import_mode", "Rules belong to a chain"},
 		{"rules with a mode that states none", builderForm("ipv4_import_mode", "none", "ipv4_import_rule_0_action", "accept"), "ipv4_import_mode", "only apply to a chain"},
