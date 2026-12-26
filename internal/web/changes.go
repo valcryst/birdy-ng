@@ -87,12 +87,6 @@ type changesView struct {
 	SetCount    int `json:"setCount"`
 	PolicyCount int `json:"policyCount"`
 
-	// Structures are the constructs the model cannot carry, grouped by rubric and
-	// kind; each finding carries the code the modal quotes. They stay off the
-	// wire: a federation peer reads this router's change state, not its config
-	// layout.
-	Structures structureCategories `json:"-"`
-
 	// CandidateHash hashes the config birdy would write with the real passwords,
 	// and RunningHash the file on disk, so a reader on another router can see a
 	// divergence without either text leaving this one.

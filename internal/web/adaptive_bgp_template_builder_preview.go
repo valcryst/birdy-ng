@@ -112,7 +112,7 @@ func adaptiveTemplateBlockPreview(candidate adaptiveCandidate, name string) prev
 		}
 		for at, file := range candidate.parsed.Files {
 			if file.Source.Path == template.Span.File {
-				return previewResp{Preview: maskedStructureCode(file.Source.Text, template.Span), File: candidate.set.Files[at].Path}
+				return previewResp{Preview: maskedDeclaration(file.Source.Text, template.Span), File: candidate.set.Files[at].Path}
 			}
 		}
 	}

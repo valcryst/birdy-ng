@@ -106,6 +106,20 @@ type infrastructureRows struct {
 	options  []string
 }
 
+// maskedDeclaration returns a block exactly as the source file carries it, with
+// the session secrets replaced. A block that cannot be masked keeps no code: the
+// extent of a secret is unknown then, so no byte of it may reach the page.
+func maskedDeclaration(source string, span birdcfg.Span) string {
+	if span.Start.Offset < 0 || span.End.Offset > len(source) || span.End.Offset < span.Start.Offset {
+		return ""
+	}
+	code, err := birdcfg.MaskConfigSecrets(source[span.Start.Offset:span.End.Offset])
+	if err != nil {
+		return ""
+	}
+	return code
+}
+
 func directProtocolCards(parsed *birdcfg.ParsedConfig) []infrastructureCard {
 	var cards []infrastructureCard
 	for _, protocol := range configmap.DirectProtocols(parsed) {
@@ -134,7 +148,7 @@ func (b *infrastructureRows) card(parsed *birdcfg.ParsedConfig, protocol configm
 func declarationCode(parsed *birdcfg.ParsedConfig, span birdcfg.Span) string {
 	for _, file := range parsed.Files {
 		if file.Source.Path == span.File {
-			return maskedStructureCode(file.Source.Text, span)
+			return maskedDeclaration(file.Source.Text, span)
 		}
 	}
 	return ""

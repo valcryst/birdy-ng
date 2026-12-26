@@ -638,25 +638,3 @@ button.fn-node:hover { border-color: var(--primary); background: color-mix(in sr
 .internal-settings dl.kv dd { margin: 0; overflow-wrap: anywhere; }
 .internal-settings dl.kv :is(dt, dd) { background: none; }
 .internal-settings dl.kv :is(dt, dd):nth-of-type(odd) { background: var(--well); }
-
-/* Structure inventory: one row per construct kind, and a dialog per kind that
-   unfolds each construct as its file writes it. */
-.structure-open {
-	display: inline-flex; align-items: center; gap: var(--space-2);
-	padding: 0; border: none; background: none; color: var(--text);
-	font: inherit; text-align: left; cursor: pointer;
-}
-.structure-open:hover .mono { color: var(--primary-deep); text-decoration: underline; }
-.structure-panel { width: min(880px, calc(100vw - 28px)); max-height: 76vh; display: flex; flex-direction: column; }
-.structure-panel .card-header { flex-shrink: 0; }
-.structure-panel-body { display: flex; flex-direction: column; padding: 0 var(--space-2) var(--space-2); overflow: auto; }
-.structure-finding { border-bottom: 1px solid var(--line-soft); }
-.structure-finding:last-child { border-bottom: 0; }
-.structure-finding > summary {
-	list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--space-2);
-	padding: 8px 12px; font-size: var(--fs-sm);
-}
-.structure-finding > summary::-webkit-details-marker { display: none; }
-.structure-finding > summary:hover { background: var(--surface-alt); }
-.structure-location { margin-left: auto; font-size: var(--fs-2xs); color: var(--text-muted); }
-.structure-candidate { align-self: flex-start; padding: 8px 12px; font-size: var(--fs-xs); }

@@ -113,7 +113,7 @@ func adaptivePeerBlockPreview(candidate adaptiveCandidate, name string) adaptive
 	}
 	for i, file := range candidate.parsed.Files {
 		if file.Source.Path == peer.Span.File {
-			preview.Preview = maskedStructureCode(file.Source.Text, peer.Span)
+			preview.Preview = maskedDeclaration(file.Source.Text, peer.Span)
 			preview.File = candidate.set.Files[i].Path
 			break
 		}

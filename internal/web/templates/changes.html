@@ -369,67 +369,6 @@
 				{{end}}
 			</div>
 
-			{{if and .Adaptive .Structures}}
-			<details class="card collapse-card">
-				<summary class="card-header">
-					<span class="card-title">Config structure <span class="chip">{{.Structures.Total}}</span></span>
-					<span class="collapse-hint"></span>
-				</summary>
-				<div class="card-body">
-					<div class="table-scroll">
-						<table>
-							<thead><tr><th>Section</th><th>Construct</th><th>Details</th></tr></thead>
-							<tbody>
-								{{range $index, $category := .Structures}}
-								<tr>
-									<td>{{$category.Rubric}}</td>
-									<td>
-										<button type="button" class="structure-open" data-structure-modal="structure-modal-{{$index}}" aria-haspopup="dialog">
-											<span class="mono">{{$category.Label}}</span>
-											<span class="chip">{{len $category.Findings}}</span>
-										</button>
-									</td>
-									<td class="mono">
-										{{if eq $category.Rubric "RPKI"}}
-											{{range $category.Findings}}<span class="chip">{{.Label}}</span> {{end}}
-										{{else}}
-											{{range $category.Subtypes}}<span class="chip">{{.Count}} {{.Label}}</span> {{end}}
-										{{end}}
-									</td>
-								</tr>
-								{{end}}
-							</tbody>
-						</table>
-					</div>
-				</div>
-			</details>
-
-			{{/* One dialog per kind, rendered here so the browser never asks for a config
-			     path: the code is masked server-side and is already in the page. */}}
-			{{range $index, $category := .Structures}}
-			<div id="structure-modal-{{$index}}" class="structure-modal" hidden>
-				<div class="command-panel structure-panel" role="dialog" aria-modal="true" aria-label="{{$category.Rubric}}: {{$category.Label}}">
-					<div class="card-header">
-						<span class="card-title"><span class="mono">{{$category.Label}}</span> <span class="chip">{{len $category.Findings}}</span></span>
-						<button type="button" class="btn btn-sm" data-structure-close>Close</button>
-					</div>
-					<div class="structure-panel-body">
-						{{range $category.Findings}}
-						<details class="structure-finding">
-							<summary>
-								<span class="mono">{{.Label}}</span>
-								<span class="structure-location mono">{{.File}}:{{.Line}}</span>
-							</summary>
-							{{if .Code}}<pre class="code-block structure-code">{{.Code}}</pre>{{else}}<div class="card-body text-muted">birdy withholds this construct: its secrets could not be masked.</div>{{end}}
-							{{if .CandidateLine}}<a class="structure-candidate" href="?tab=config#candidate-line-{{.CandidateLine}}">Open this statement in the candidate config</a>{{end}}
-						</details>
-						{{end}}
-					</div>
-				</div>
-			</div>
-			{{end}}
-			{{end}}
-
 			{{if .RenderErr}}
 			<div class="card panel-danger">
 				<div class="panel-head">{{if .Adaptive}}Cannot read the config files{{else}}Cannot render a config{{end}}</div>
@@ -536,7 +475,6 @@
 </div>
 <script src="/static/tabs.js"></script>
 <script src="/static/changes.js"></script>
-<script src="/static/structure-panel.js?v=dev-ui1"></script>
 <script src="/static/apply.js"></script>
 </body>
 </html>
