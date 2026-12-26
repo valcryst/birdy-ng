@@ -148,7 +148,7 @@
 								{{if eq .Kind "filter"}}
 								<a class="btn btn-sm" href="/peers" title="Assign {{.Name}}">Assign on a peer</a>
 								{{else}}
-								<a class="btn btn-sm" href="/policies/new?direction=import" title="Create a filter that calls {{.Name}}">{{template "icon-plus"}}Create filter</a>
+								<a class="btn btn-sm" href="/policies/new" title="Open a new filter and call {{.Name}} in a rule">{{template "icon-plus"}}Create filter</a>
 								{{end}}
 							</td>
 						</tr>

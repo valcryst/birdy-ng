@@ -120,7 +120,7 @@ func TestRemoteAdaptiveModelPagesFollowTheTargetsConfigFiles(t *testing.T) {
 		{
 			path:   "/policies",
 			want:   []string{"adaptive_import", "adaptive_export", "adaptive_guard", "CUSTOM", "adaptive_remote_peer", "filter adaptive_import", `<span class="card-title">Filters</span>`},
-			absent: []string{staleNativeModel.policy, centralModel.policy, `href="/policies/adaptive_import/edit"`, `action="/policies/adaptive_import/delete"`, `href="/policies/new?direction=import"`, "Used on import only", "Used on export only", "Used in both directions", "Unused"},
+			absent: []string{staleNativeModel.policy, centralModel.policy, `href="/policies/adaptive_import/edit"`, `action="/policies/adaptive_import/delete"`, `href="/policies/new"`, "Used on import only", "Used on export only", "Used in both directions", "Unused"},
 		},
 		{
 			path:   "/library/prefix-sets",

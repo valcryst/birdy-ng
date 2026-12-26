@@ -506,6 +506,9 @@ func TestAdaptiveRPKIPolicyCardFollowsCallsAndPeers(t *testing.T) {
 	if strings.Contains(importRow+functionRow, "no roa_check") {
 		t.Error("a policy that validates is marked as unchecked")
 	}
+	if !strings.Contains(functionRow, `href="/policies/new"`) {
+		t.Error("the function row must link to a new filter without a direction")
+	}
 	if strings.Contains(functionRow, `href="/policies/is_v4_rpki_invalid/edit"`) {
 		t.Error("a function must not link to the filter editor")
 	}
