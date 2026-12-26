@@ -17,7 +17,7 @@
 			<div class="page-header">
 				<div>
 					<h1>Settings</h1>
-					<div class="page-sub">Router identity, bogon lists, access control, alerts and the raw-config escape hatch.</div>
+					<div class="page-sub">{{if .AdaptiveMode}}Router identity, access control and alerts.{{else}}Router identity, bogon lists, access control, alerts and the raw-config escape hatch.{{end}}</div>
 				</div>
 			</div>
 
@@ -27,10 +27,10 @@
 			<nav class="page-tabs" data-tabs role="tablist">
 				<a href="?tab=general" data-tab="general" role="tab" aria-selected="{{if eq .Tab "general"}}true{{else}}false{{end}}">General</a>
 				<a href="?tab=theme" data-tab="theme" role="tab" aria-selected="{{if eq .Tab "theme"}}true{{else}}false{{end}}">Theme</a>
-				<a href="?tab=bogons" data-tab="bogons" role="tab" aria-selected="{{if eq .Tab "bogons"}}true{{else}}false{{end}}">Bogons</a>
+				{{if not .AdaptiveMode}}<a href="?tab=bogons" data-tab="bogons" role="tab" aria-selected="{{if eq .Tab "bogons"}}true{{else}}false{{end}}">Bogons</a>{{end}}
 				<a href="?tab=access" data-tab="access" role="tab" aria-selected="{{if eq .Tab "access"}}true{{else}}false{{end}}">Access</a>
 				<a href="?tab=alerts" data-tab="alerts" role="tab" aria-selected="{{if eq .Tab "alerts"}}true{{else}}false{{end}}">Alerts</a>
-				<a href="?tab=advanced" data-tab="advanced" role="tab" aria-selected="{{if eq .Tab "advanced"}}true{{else}}false{{end}}">Advanced</a>
+				{{if not .AdaptiveMode}}<a href="?tab=advanced" data-tab="advanced" role="tab" aria-selected="{{if eq .Tab "advanced"}}true{{else}}false{{end}}">Advanced</a>{{end}}
 			</nav>
 
 			<section data-tab-panel="general" {{if ne .Tab "general"}}hidden{{end}}{{if .IdentityDeferred}} data-tab-load{{end}} class="tab-panel settings-general">
@@ -62,24 +62,29 @@
 									<input type="text" id="routerLabel" name="routerLabel" class="" value="{{.Settings.RouterLabel}}" placeholder="rt1.example.net" autocomplete="off">
 									{{with index .IdentityErrs "routerLabel"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
+								{{if not .AdaptiveMode}}
 								<div class="field">
 									<div class="field-label"><label for="routerId">Router ID</label>{{template "config-details" (configDetails "routerId" "Router ID" "" "A 32-bit value, conventionally written as one of your IPv4 addresses.")}}</div>
 									<input type="text" id="routerId" name="routerId" class="mono" value="{{.Settings.RouterID}}" placeholder="192.0.2.1" autocomplete="off">
 									{{with index .IdentityErrs "routerId"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
+								{{end}}
 								<div class="field">
 									<div class="field-label"><label for="localAsn">Local ASN</label>{{template "config-details" (configDetails "localAsn" "Local ASN" "" .LocalASNHelp)}}</div>
 									<input type="text" inputmode="numeric" id="localAsn" name="localAsn" class="mono" value="{{if .Settings.LocalASN.Valid}}{{.Settings.LocalASN.Int64}}{{end}}" placeholder="64500" autocomplete="off">
 									{{with index .IdentityErrs "localAsn"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
+								{{if not .AdaptiveMode}}
 								<div class="field">
 									<div class="field-label"><label for="rrClusterId">Reflector cluster ID</label>{{template "config-details" (configDetails "rrClusterId" "Reflector cluster ID" "" "Used for peers marked as reflector clients. Blank uses the router ID, which is right until you run a second reflector for the same clients.")}}</div>
 									<input type="text" id="rrClusterId" name="rrClusterId" class="mono" value="{{.Settings.RRClusterID}}" placeholder="Router ID" autocomplete="off">
 									{{with index .IdentityErrs "rrClusterId"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
+								{{end}}
 							</div>
 						</div>
 					</div>
+					{{if not .AdaptiveMode}}
 					<div class="card">
 						<div class="card-header"><span class="card-title">Kernel</span></div>
 						<div class="card-body option-list">
@@ -87,6 +92,7 @@
 							{{range .KernelValueRows}}{{template "peer-option-row" .}}{{end}}
 						</div>
 					</div>
+					{{end}}
 					<div class="form-actions"><button type="submit" class="btn btn-primary">Save identity</button></div>
 					</form>
 				</div>
@@ -166,6 +172,7 @@
 				</div>
 			</section>
 
+			{{if not .AdaptiveMode}}
 			<section data-tab-panel="bogons" {{if ne .Tab "bogons"}}hidden{{end}} class="tab-panel settings-form">
 				<div class="card">
 					<div class="card-header"><span class="card-title settings-help">Bogons {{template "help-button" "settings-bogons-help"}}</span></div>
@@ -210,6 +217,7 @@
 					</div>
 				</div>
 			</section>
+			{{end}}
 
 			<section data-tab-panel="access" {{if ne .Tab "access"}}hidden{{end}} class="tab-panel settings-form">
 				<div class="card">
@@ -320,15 +328,8 @@
 				</div>
 			</section>
 
+			{{if not .AdaptiveMode}}
 			<section data-tab-panel="advanced" {{if ne .Tab "advanced"}}hidden{{end}} class="tab-panel">
-				{{if .AdaptiveMode}}
-				<div class="card panel-info">
-					<div class="panel-head">Raw configuration</div>
-					<div class="card-body">
-						<p style="margin:0">The raw configuration editor is unavailable in adaptive mode.</p>
-					</div>
-				</div>
-				{{else}}
 				<div class="card {{if .RawErr}}panel-danger{{else}}panel-warning{{end}}">
 					<div class="panel-head settings-help">{{template "icon-terminal"}}Raw configuration {{template "help-button" "settings-raw-help"}}</div>
 					<div popover id="settings-raw-help" class="section-help" aria-label="About raw configuration">
@@ -357,8 +358,8 @@
 						</form>
 					</div>
 				</div>
-				{{end}}
 			</section>
+			{{end}}
 		</div>
 	</div>
 </div>

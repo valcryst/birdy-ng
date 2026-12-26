@@ -102,6 +102,9 @@ func (s *Server) renderSettings(w http.ResponseWriter, v SettingsView) {
 		v.InstanceTokens = tokens
 	}
 	s.loadStoredSettings(&v)
+	if v.AdaptiveMode && (v.Tab == "bogons" || v.Tab == "advanced") {
+		v.Tab = settingsTabs[0]
+	}
 	s.loadSettingsPanels(&v)
 	s.loadConfigIdentity(&v)
 	render(w, s.log, "settings.html", v)
@@ -318,8 +321,13 @@ func (s *Server) handleSettingsIdentity(w http.ResponseWriter, r *http.Request) 
 	case strings.ContainsAny(label, "\r\n"):
 		errs["routerLabel"] = "Line breaks are not allowed."
 	}
+	// The adaptive form leaves out what only the renderer reads. The stored values
+	// have to survive its save for a later switch back to native.
+	adaptive := settings.ConfigMode == store.ConfigModeAdaptive
 	routerID := strings.TrimSpace(r.FormValue("routerId"))
-	if addr, err := netip.ParseAddr(routerID); err != nil || !addr.Is4() {
+	if adaptive {
+		routerID = settings.RouterID
+	} else if addr, err := netip.ParseAddr(routerID); err != nil || !addr.Is4() {
 		errs["routerId"] = "A BGP router ID is a 32-bit value, written as an IPv4 address."
 	}
 	asn, err := strconv.ParseInt(strings.TrimSpace(r.FormValue("localAsn")), 10, 64)
@@ -334,6 +342,9 @@ func (s *Server) handleSettingsIdentity(w http.ResponseWriter, r *http.Request) 
 		KernelExportBGPV6: r.FormValue("kernelExportBgpV6") == "on",
 
 		KernelNetlinkRxBufferMB: formInt(r, "kernelNetlinkRxBufferMb"),
+	}
+	if adaptive {
+		probe = settings
 	}
 	if msg := probe.ValidateRRClusterID(); msg != "" {
 		errs["rrClusterId"] = msg

@@ -4,7 +4,7 @@ import "time"
 
 func (v SettingsView) LocalASNHelp() string {
 	if v.AdaptiveMode {
-		return "birdy's own value. It does not change the local as in your files."
+		return "The AS shown on the dashboard. It does not change the local as in your files."
 	}
 	return "Rendered as define LOCAL_ASN and used in the AS-path loop guard."
 }

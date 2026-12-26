@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 
@@ -31,7 +32,6 @@ func TestAdaptiveSettingsShowsTheConfigIdentity(t *testing.T) {
 		"65547",
 		"not proven",
 		"the config states more than one router id",
-		`value="192.0.2.1"`,
 		`value="64501"`,
 	} {
 		if !strings.Contains(page, want) {
@@ -42,6 +42,39 @@ func TestAdaptiveSettingsShowsTheConfigIdentity(t *testing.T) {
 		if strings.Contains(page, unwanted) {
 			t.Errorf("the settings page must not guess the config router id %q", unwanted)
 		}
+	}
+}
+
+func TestAdaptiveSettingsHidesAndKeepsNativeValues(t *testing.T) {
+	env, _ := newAdaptiveEnv(t)
+	stored, _, err := env.store.GetSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored.RouterID, stored.LocalASN = "192.0.2.1", nullInt(64501)
+	stored.RRClusterID, stored.KernelPrefSrcV4, stored.KernelPrefSrcV6 = "192.0.2.9", "203.0.113.1", "2001:db8::1"
+	stored.KernelExportBGPV4, stored.KernelNetlinkRxBufferMB = true, 32
+	if err := env.store.SaveSettings(stored); err != nil {
+		t.Fatal(err)
+	}
+
+	page := env.do(t, "GET", "/settings?tab=bogons", nil).Body.String()
+	for _, unwanted := range []string{`name="routerId"`, `name="rrClusterId"`, `name="kernelPrefsrcV4"`, `name="kernelExportBgpV4"`,
+		`name="kernelNetlinkRxBufferMb"`, `name="bogonsV4"`, `data-tab="bogons"`} {
+		if strings.Contains(page, unwanted) {
+			t.Errorf("adaptive settings should not offer %s", unwanted)
+		}
+	}
+
+	env.do(t, "POST", "/settings/identity", url.Values{"routerLabel": {"edge1"}, "localAsn": {"64502"}})
+	got, _, err := env.store.GetSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := stored
+	want.RouterLabel, want.LocalASN = "edge1", nullInt(64502)
+	if changes := routerSettingsChanges(want, got); len(changes) != 0 {
+		t.Errorf("saving the adaptive form changed hidden values: %v", changes)
 	}
 }
 

@@ -639,8 +639,8 @@ func TestAdaptiveLocksRawConfigEditor(t *testing.T) {
 	if strings.Contains(advanced, `id="rawConfig"`) {
 		t.Error("the raw editor must not be offered in adaptive mode")
 	}
-	if !strings.Contains(advanced, "adaptive mode") {
-		t.Error("the advanced tab should say why the raw editor is locked")
+	if strings.Contains(advanced, `data-tab="advanced"`) || !strings.Contains(advanced, `data-tab-panel="general"  class`) {
+		t.Error("adaptive mode has no advanced tab, so its URL should open General")
 	}
 	if !strings.Contains(env.do(t, "GET", "/settings?tab=general", nil).Body.String(), "Config mode") {
 		t.Error("the settings page should show the config mode")

@@ -26,7 +26,8 @@ configuration. Changes take effect on [apply](CONFIGURATION.md#apply-and-rollbac
 | Reflector cluster ID | Optional. Defaults to the router ID. |
 
 In Adaptive, *From your config files* shows the router ID and local ASN
-birdy-ng could identify. If it shows *not proven*, check the reason beside
+birdy-ng could identify. The form below it only has the router label and the
+local ASN for the dashboard; the other fields are Native only. If it shows *not proven*, check the reason beside
 the field. Saving the form doesn’t rewrite your router ID or `local as`
 statements.
 
@@ -34,7 +35,7 @@ statements.
 
 In **Native**, set kernel export separately for IPv4 and IPv6 under
 *Settings → General*. In **Adaptive**, edit the kernel protocols in your
-own files. The settings below have no effect on them.
+own files. The page hides the settings below there.
 
 > [!WARNING]
 > With *Install IPv4 BGP routes* or *Install IPv6 BGP routes* on, a full-table feed can put an
@@ -95,8 +96,8 @@ you see repeated overflows. Both kernel protocols use the same setting.
 ## Bogon lists
 
 Native filters reference the lists under **Settings → Bogons** directly.
-*Restore defaults* replaces all three lists. In Adaptive, check the sets
-referenced by your own filters instead.
+*Restore defaults* replaces all three lists. Adaptive has no Bogons tab:
+check the sets referenced by your own filters instead.
 
 | List | Format |
 | :--- | :--- |
@@ -113,7 +114,7 @@ Native sections. Use it for extra tables or protocols. Set BFD timers on
 the peer instead of adding a second BFD protocol here.
 
 Before saving, birdy-ng runs `bird -p` on the complete candidate. The
-policy linter doesn’t inspect the raw block. Adaptive has no raw editor.
+policy linter doesn’t inspect the raw block. Adaptive has no Advanced tab.
 
 ## Access control
 
