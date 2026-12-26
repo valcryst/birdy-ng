@@ -135,7 +135,7 @@
 <button type="button" class="badge policy-users-more" popovertarget="{{.ID}}" aria-label="{{len .More}} more uses of {{.Name}}">{{len .More}} more...</button>
 <div popover id="{{.ID}}" class="section-help policy-users-popover" aria-label="More uses of {{.Name}}">
 	{{template "help-close" .ID}}
-	<p>Also used by <span class="mono">{{.Name}}</span>:</p>
+	<p><span class="mono">{{.Name}}</span> is also used by:</p>
 	{{range .More}}{{template "policy-user-chip" .}} {{end}}
 </div>
 {{end}}

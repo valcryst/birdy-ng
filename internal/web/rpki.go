@@ -100,6 +100,8 @@ type rpkiPolicyRow struct {
 	CalledBy []string `json:"calledBy,omitempty"`
 }
 
+func (r rpkiPolicyRow) Unchecked() bool { return r.Checks == rpkiUnchecked }
+
 func (r rpkiPolicyRow) Validates() bool { return r.ROV == store.ROVLog || r.ROV == store.ROVReject }
 
 // rpkiFeedRow is one RTR session as the RPKI page shows it: whether its data is

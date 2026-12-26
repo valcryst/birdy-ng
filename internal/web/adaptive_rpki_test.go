@@ -492,16 +492,19 @@ func TestAdaptiveRPKIPolicyCardFollowsCallsAndPeers(t *testing.T) {
 	}
 
 	importRow := tableRowNaming(t, page, "/policies/rpki_import/edit")
-	for _, want := range []string{"roa_check r4", `via <span class="mono">is_v4_rpki_invalid</span>`, "AS702_SR3_V4", "Assign on a peer"} {
+	for _, want := range []string{"AS702_SR3_V4", "Assign on a peer"} {
 		if !strings.Contains(importRow, want) {
 			t.Errorf("the import filter row should contain %q: %s", want, importRow)
 		}
 	}
 	functionRow := tableRowNaming(t, page, "is_v4_rpki_invalid")
-	for _, want := range []string{"roa_check r4", `called by <span class="mono">rpki_import</span>`, "AS702_SR3_V4", "Create filter"} {
+	for _, want := range []string{"AS702_SR3_V4", "Create filter"} {
 		if !strings.Contains(functionRow, want) {
 			t.Errorf("the function row should contain %q: %s", want, functionRow)
 		}
+	}
+	if strings.Contains(importRow+functionRow, "no roa_check") {
+		t.Error("a policy that validates is marked as unchecked")
 	}
 	if strings.Contains(functionRow, `href="/policies/is_v4_rpki_invalid/edit"`) {
 		t.Error("a function must not link to the filter editor")

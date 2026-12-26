@@ -50,3 +50,21 @@ func TestAdaptivePolicyUsagePopover(t *testing.T) {
 		t.Error("small lists should not show a more button")
 	}
 }
+
+func TestRPKIPolicyUsersShowTwoPeersThenMore(t *testing.T) {
+	peers := []string{"peer_1", "peer_2", "peer_3", "peer_4"}
+	row := adaptiveRPKIPolicyRow{Name: "is_invalid", Kind: rpkiPolicyKindFunction}
+	for _, name := range peers {
+		row.Peers = append(row.Peers, adaptivePolicyPeerUse{Name: name, Staged: name == "peer_4"})
+	}
+	local := rpkiPolicyUsers("local", row)
+	remote := remoteRPKIPolicyUsers("remote", rpkiPolicyRow{Name: "is_invalid", Kind: rpkiPolicyKindFunction, Peers: peers})
+	for _, view := range []policyUsersView{local, remote} {
+		if len(view.Visible) != 2 || len(view.More) != 2 || view.More[1].Label != "peer_4" {
+			t.Errorf("%s: visible %+v, more %+v", view.ID, view.Visible, view.More)
+		}
+	}
+	if last := local.More[1]; !last.Staged || last.Href != "/peers/peer_4/edit" {
+		t.Errorf("a pending peer behind more lost its link or mark: %+v", last)
+	}
+}

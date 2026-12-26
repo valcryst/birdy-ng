@@ -12,6 +12,8 @@ import (
 const (
 	rpkiPolicyKindFilter   = "filter"
 	rpkiPolicyKindFunction = "function"
+
+	rpkiUnchecked = "no roa_check"
 )
 
 // adaptiveRPKIPolicyRow is one filter or function the config ties to a ROA check.
@@ -28,6 +30,8 @@ type adaptiveRPKIPolicyRow struct {
 	// PendingRemoval marks a filter the pending draft takes out of the files.
 	PendingRemoval bool
 }
+
+func (r adaptiveRPKIPolicyRow) Unchecked() bool { return r.Checks == rpkiUnchecked }
 
 type rpkiCodeObject struct {
 	name string
@@ -141,7 +145,7 @@ func rpkiChecksText(ev rpkiCodeEvidence) string {
 	case ev.tableUnresolved:
 		return "roa_check with a table birdy cannot name"
 	}
-	return "no roa_check"
+	return rpkiUnchecked
 }
 
 func rpkiViaFunctions(object rpkiCodeObject, objects []rpkiCodeObject,

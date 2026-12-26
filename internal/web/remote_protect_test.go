@@ -49,7 +49,7 @@ func TestRemoteProtectPagesKeepReadsAndWithholdWrites(t *testing.T) {
 			path: "/rpki",
 			reads: []string{
 				"remote_rtr_on", "remote_rtr_off", "Established", "session 25012", "serial 41",
-				"795,569", "237,784", "serial unchanged for 3h 10m", "REMOTE_IMPORT", "roa_check r4",
+				"795,569", "237,784", "serial unchanged for 3h 10m", "REMOTE_IMPORT",
 				"remote_v4", "2 would be dropped", `<span class="mono">master4</span>: 1`, "203.0.113.0/24", "2001:db8:dead::/48",
 			},
 			writes: []string{

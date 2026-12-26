@@ -123,6 +123,7 @@
 						These are the named <span class="mono">filter</span> and <span class="mono">function</span> blocks your config files
 						declare around <span class="mono">roa_check</span>. birdy follows a call only when the callee is a function the
 						same config declares; a name alone proves nothing about what the code does with an invalid route.
+						Import filters without the check are listed as well and marked <span class="mono">no roa_check</span>.
 					</p>
 					<p>
 						A function cannot be attached to a BIRD channel. Assign a filter that calls it on the peer page, in the
@@ -133,24 +134,16 @@
 				</div>
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Policy</th><th>Kind</th><th>RPKI evidence</th><th>Used by</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Policy</th><th>Used by</th><th class="num">Actions</th></tr></thead>
 					<tbody data-search-target>
-						{{range .Policies}}
+						{{range $index, $row := .Policies}}
 						<tr>
 							<td class="mono">
-								{{if eq .Kind "filter"}}<a href="/policies/{{.Name}}/edit">{{.Name}}</a>{{else}}{{.Name}}{{end}}
+								{{if eq .Kind "filter"}}<a href="/policies/{{.Name}}/edit">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if .Unchecked}} <span class="badge badge-warning" title="Peers import through this filter, but it does not check RPKI">no roa_check</span>{{end}}
 								{{if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this filter">pending removal</span></div>{{end}}
 								{{if .Problem}}<div><span class="badge badge-warning" title="{{.Problem}}">read-only</span></div>{{end}}
 							</td>
-							<td>{{.Kind}}</td>
-							<td>
-								<span class="mono">{{.Checks}}</span>
-								{{if .Via}}<div class="hint">via {{range $i, $name := .Via}}{{if $i}}, {{end}}<span class="mono">{{$name}}</span>{{end}}</div>{{end}}
-								{{if .CalledBy}}<div class="hint">called by {{range $i, $name := .CalledBy}}{{if $i}}, {{end}}<span class="mono">{{$name}}</span>{{end}}</div>{{end}}
-							</td>
-							<td>
-								{{range .Peers}}<a class="chip mono" href="/peers/{{.Name}}/edit">{{.Name}}</a>{{if .Staged}} <span class="badge">pending</span>{{end}} {{else}}<span class="text-muted">{{if eq .Kind "function"}}{{if .CalledBy}}no peer imports a filter that calls it{{else}}no filter calls it{{end}}{{else}}no peer imports it{{end}}</span>{{end}}
-							</td>
+							<td>{{template "policy-users" (rpkiUsers (printf "rpki-users-%d" $index) $row)}}</td>
 							<td class="row-actions">
 								{{if eq .Kind "filter"}}
 								<a class="btn btn-sm" href="/peers" title="Assign {{.Name}}">Assign on a peer</a>
@@ -160,7 +153,7 @@
 							</td>
 						</tr>
 						{{else}}
-						<tr><td colspan="5" class="empty">No named filter or function in your config files calls <span class="mono">roa_check</span>.</td></tr>
+						<tr><td colspan="3" class="empty">No named filter or function in your config files calls <span class="mono">roa_check</span>.</td></tr>
 						{{end}}
 					</tbody>
 				</table>

@@ -298,7 +298,7 @@ func TestRemoteSelectionServesTablePages(t *testing.T) {
 	cases := map[string]pageCase{
 		"GET /{$}":  {path: "/", status: http.StatusOK, contains: []string{"remote_v4"}, menu: true},
 		"GET /lg":   {path: "/lg?type=protocol&target=remote_v4&all=1", status: http.StatusOK, contains: []string{"203.0.113.0/24", "2001:db8::/32", "BLACKHOLE", "remote_v4"}, absent: lookingGlassAbsentMarkers, menu: true},
-		"GET /rpki": {path: "/rpki", status: http.StatusOK, contains: []string{"remote_rtr_on", "remote_rtr_off", "795,569", "237,784", "RTR v2", "REMOTE_IMPORT", "roa_check r4", "203.0.113.0/24", "2 would be dropped"}, menu: true},
+		"GET /rpki": {path: "/rpki", status: http.StatusOK, contains: []string{"remote_rtr_on", "remote_rtr_off", "795,569", "237,784", "RTR v2", "REMOTE_IMPORT", "203.0.113.0/24", "2 would be dropped"}, menu: true},
 		"GET /bmp":  {path: "/bmp", status: http.StatusOK, contains: []string{"remote_bmp_on", "remote_bmp_off", "192.0.2.61", "pre-policy", "post-policy", "Established"}, menu: true},
 		"GET /changes": {path: "/changes", status: http.StatusOK, contains: []string{
 			"remote_orphan_a", "remote_orphan_b", "remote danger finding", "remote_v4",

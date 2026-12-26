@@ -168,23 +168,15 @@
 				{{if eq .Source "adaptive"}}
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Policy</th><th>Kind</th><th>RPKI evidence</th><th>Used by</th></tr></thead>
+					<thead><tr><th>Policy</th><th>Used by</th></tr></thead>
 					<tbody data-search-target>
-						{{range .Policies}}
+						{{range $index, $row := .Policies}}
 						<tr>
-							<td class="mono">{{.Name}}</td>
-							<td>{{.Kind}}</td>
-							<td>
-								<span class="mono">{{.Checks}}</span>
-								{{if .Via}}<div class="hint">via {{range $i, $name := .Via}}{{if $i}}, {{end}}<span class="mono">{{$name}}</span>{{end}}</div>{{end}}
-								{{if .CalledBy}}<div class="hint">called by {{range $i, $name := .CalledBy}}{{if $i}}, {{end}}<span class="mono">{{$name}}</span>{{end}}</div>{{end}}
-							</td>
-							<td>
-								{{range .Peers}}<span class="chip mono">{{.}}</span> {{else}}<span class="text-muted">{{if eq .Kind "function"}}{{if .CalledBy}}no peer imports a filter that calls it{{else}}no filter calls it{{end}}{{else}}no peer imports it{{end}}</span>{{end}}
-							</td>
+							<td class="mono">{{.Name}}{{if .Unchecked}} <span class="badge badge-warning" title="Peers import through this filter, but it does not check RPKI">no roa_check</span>{{end}}</td>
+							<td>{{template "policy-users" (remoteRPKIUsers (printf "rpki-users-%d" $index) $row)}}</td>
 						</tr>
 						{{else}}
-						<tr><td colspan="4" class="empty">No named filter or function in the config files on that router calls <span class="mono">roa_check</span>.</td></tr>
+						<tr><td colspan="2" class="empty">No named filter or function in the config files on that router calls <span class="mono">roa_check</span>.</td></tr>
 						{{end}}
 					</tbody>
 				</table>
