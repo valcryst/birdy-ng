@@ -79,8 +79,9 @@ input.control-number { width: 7rem; }
 input.control-length { width: calc((14rem - var(--space-2)) / 2); }
 :is(input, select).control-symbol, input.control-secret { width: 14rem; }
 .extra-channel > .channel-panel { padding: 0 var(--card-gutter) var(--card-gutter); }
-/* Menus and three-way switches share a width, so a column of them ends flush. */
-:is(input, select).control-choice, .option-control .mode-switch:has(> label:nth-child(3):last-child) { width: 10rem; }
+/* Menus and three-way switches share a width, so a column of them ends flush. Longer labels may widen a switch. */
+:is(input, select).control-choice { width: 10rem; }
+.option-control .mode-switch:has(> label:nth-child(3):last-child) { min-width: 10rem; }
 .option-control .mode-switch label { flex: 1 0 auto; text-align: center; }
 .option-row :is(.option-text, .hint) { max-width: none; }
 .read-value { min-height: var(--control-height); display: flex; align-items: center; font-size: var(--fs-sm); overflow-wrap: anywhere; }
