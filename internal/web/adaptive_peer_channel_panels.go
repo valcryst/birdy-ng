@@ -42,7 +42,9 @@ type peerLimitRow struct {
 	Action      string
 	Actions     []builderChoiceView
 	ActionEmpty string
-	ActionErr   string
+	// ActionOptional keeps the empty choice on offer once an action is set.
+	ActionOptional bool
+	ActionErr      string
 }
 
 type peerPolicyPanel struct {

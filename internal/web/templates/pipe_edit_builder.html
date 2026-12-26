@@ -26,53 +26,62 @@
 				<section class="card" data-section="general">
 					<div class="card-header"><span class="card-title">Pipe</span></div>
 					<div class="card-body">
-						<div class="field-row">
+						<div class="field-row table-row">
 							<div class="field">
-								<label for="pipe-name">Name</label>
+								<div class="field-label"><label for="pipe-name">Name</label>{{if not .New}}{{template "config-details" (configDetails "pipe-name" "Name" "" "Leave blank to let BIRD assign a name.")}}{{end}}</div>
 								<input type="text" id="pipe-name" name="name" class="mono" value="{{.Form.Name}}" autocomplete="off" spellcheck="false"{{if not $writable}} disabled{{end}}>
-								{{if not .New}}<div class="hint">Leave blank to let BIRD assign a name.</div>{{end}}
 							</div>
-							{{template "pipe-option" .Edit.Description}}
 						</div>
+						{{with .Edit.Description}}
+						{{if .Written}}{{template "pipe-option-written" .}}{{else}}
+						<div class="field">
+							<label for="{{.Input}}">{{.Label}}</label>
+							<input type="text" id="{{.Input}}" name="{{.Input}}" class="control-text" value="{{.Value}}" autocomplete="off"{{if .ReadOnly}} disabled{{end}}>
+						</div>
+						{{end}}
+						{{end}}
+					</div>
+				</section>
+				<section class="card" data-section="general">
+					<div class="card-header"><span class="card-title">Tables</span></div>
+					<div class="card-body">
 						{{if .Config.Template}}<p class="hint">Inherits from <span class="mono">{{.Config.Template}}</span>. The builder shows local settings.</p>{{end}}
-						<div class="field-row">
+						<div class="field-row table-row">
 							<div class="field">
-								<label for="pipe-table">Primary table</label>
+								<div class="field-label"><label for="pipe-table">Primary table</label>{{template "config-details" (configDetails "pipe-table" "Primary table" "" "The table the pipe is connected to. The export filter controls which of its routes go to the peer table.")}}</div>
 								<select id="pipe-table" name="table"{{if not $writable}} disabled{{end}}>
 									<option value="">{{.PipeTableLabel true}}</option>
 									{{range .EditTableNames .Form.Fields.Table}}<option value="{{.Value}}"{{if $.New}} data-nettype="{{.Family}}"{{end}}{{if eq .Value $.Form.Fields.Table}} selected{{end}}>{{.Label}}</option>{{end}}
 								</select>
 							</div>
 							<div class="field">
-								<label for="pipe-peer-table">Peer table</label>
+								<div class="field-label"><label for="pipe-peer-table">Peer table</label>{{template "config-details" (configDetails "pipe-peer-table" "Peer table" "" "The secondary table at the other end of the pipe. The import filter controls which of its routes go to the primary table. Both tables must have the same network type.")}}</div>
 								<select id="pipe-peer-table" name="peerTable"{{if not $writable}} disabled{{end}}>
 									<option value="">{{.PipeTableLabel false}}</option>
 									{{range .EditTableNames .Form.Fields.PeerTable}}<option value="{{.Value}}"{{if $.New}} data-nettype="{{.Family}}"{{end}}{{if eq .Value $.Form.Fields.PeerTable}} selected{{end}}>{{.Label}}</option>{{end}}
 								</select>
-								<div class="hint">Choose a different table of the same network type.</div>
 							</div>
 						</div>
 						{{if not .New}}{{with .PipeDirectionNote}}<p class="hint">{{.}}</p>{{end}}{{end}}
-						<div class="field-row">
-							{{template "pipe-option" .Edit.Disabled}}
-							{{template "pipe-option" .Edit.Debug}}
-						</div>
 					</div>
 				</section>
 				{{template "pipe-edit-direction" .Edit.Import}}
 				{{template "pipe-edit-direction" .Edit.Export}}
 				<section class="card" data-section="options">
 					<div class="card-header"><span class="card-title">Options</span></div>
-					<div class="card-body">
-						<div class="field-row">
-							{{range .Edit.Advanced}}{{template "pipe-option" .}}{{end}}
-						</div>
-						{{if .Edit.Other}}
-						<div class="field"><span>Other directives kept as written</span><pre class="code-block">{{range .Edit.Other}}{{.}};
-{{end}}</pre></div>
-						{{end}}
+					<div class="card-body option-list">
+						{{template "pipe-option" .Edit.Disabled}}
+						{{range .Edit.Advanced}}{{template "pipe-option" .}}{{end}}
+						{{template "pipe-option" .Edit.Debug}}
 					</div>
 				</section>
+				{{if .Edit.Other}}
+				<section class="card" data-section="options">
+					<div class="card-header"><span class="card-title">Other directives kept as written</span></div>
+					<div class="card-body"><pre class="code-block">{{range .Edit.Other}}{{.}};
+{{end}}</pre></div>
+				</section>
+				{{end}}
 			</div>
 			{{end}}
 			<div class="card" data-section="source" data-pipe-panel="source"{{if not .Form.Raw}} hidden{{end}}>
@@ -98,27 +107,16 @@
 {{end}}
 
 {{define "pipe-edit-direction"}}
+{{with .Limit}}
+<section class="card" data-section="{{$.Direction}}">
+	<div class="card-header"><span class="card-title">Route limit</span></div>
+	<div class="card-body option-list">{{template "pipe-option" .}}</div>
+</section>
+{{end}}
 <section class="card" data-section="{{.Direction}}">
-	<div class="card-header"><span class="card-title">{{if eq .Direction "import"}}Import{{else}}Export{{end}}</span></div>
+	<div class="card-header"><span class="card-title">Policy</span></div>
 	<div class="card-body" data-pipe-filter>
-		{{with .Limit}}
-		<div class="field-row">
-			{{template "pipe-option" .}}
-			{{if not .Written}}
-			<div class="field">
-				<label for="{{.Input}}_action">{{.Label}} action</label>
-				<select name="{{.Input}}_action" id="{{.Input}}_action"{{if .ReadOnly}} disabled{{end}}>
-					<option value="">Default (disable if limit is set)</option>
-					<option value="warn"{{if eq .Action "warn"}} selected{{end}}>Warn</option>
-					<option value="block"{{if eq .Action "block"}} selected{{end}}>Block</option>
-					<option value="restart"{{if eq .Action "restart"}} selected{{end}}>Restart</option>
-					<option value="disable"{{if eq .Action "disable"}} selected{{end}}>Disable</option>
-				</select>
-			</div>
-			{{end}}
-		</div>
-		{{end}}
-		<div class="field-row">
+		<div class="field-row table-row">
 			<div class="field">
 				<label for="pipe-{{.Direction}}-mode">{{.Label}}</label>
 				<select id="pipe-{{.Direction}}-mode" name="{{.Direction}}Mode" data-pipe-filter-mode{{if .Disabled}} disabled{{end}}>
@@ -131,13 +129,13 @@
 				</select>
 				<div class="hint">{{.Hint}}</div>
 			</div>
-		</div>
-		<div class="field" data-pipe-policy-mode="filter"{{if ne .Filter.Kind "filter"}} hidden{{end}}>
-			<label for="pipe-{{.Direction}}-filter">Filter name</label>
-			<select id="pipe-{{.Direction}}-filter" name="{{.Direction}}Filter"{{if .Disabled}} disabled{{end}}>
-				<option value="">Choose a filter</option>
-				{{$name := .Filter.Name}}{{range .Names}}<option value="{{.}}"{{if eq . $name}} selected{{end}}>{{.}}</option>{{end}}
-			</select>
+			<div class="field" data-pipe-policy-mode="filter"{{if ne .Filter.Kind "filter"}} hidden{{end}}>
+				<label for="pipe-{{.Direction}}-filter">Filter name</label>
+				<select id="pipe-{{.Direction}}-filter" name="{{.Direction}}Filter"{{if .Disabled}} disabled{{end}}>
+					<option value="">Choose a filter</option>
+					{{$name := .Filter.Name}}{{range .Names}}<option value="{{.}}"{{if eq . $name}} selected{{end}}>{{.}}</option>{{end}}
+				</select>
+			</div>
 		</div>
 		<fieldset data-pipe-policy-mode="chain"{{if ne .Filter.Kind "chain"}} hidden disabled{{end}}>{{template "chain-rules" .Rules}}</fieldset>
 		{{if .Kept}}
@@ -149,22 +147,16 @@
 
 {{define "pipe-option"}}
 {{with .}}
-<div class="field">
-	{{if .Written}}
-	<span>{{.Label}}</span>
-	<pre class="code-block">{{.Written}}</pre>
-	<div class="hint">Kept as written. Use BIRD block to edit this directive.</div>
-	{{else}}
-	<label for="{{.Input}}">{{.Label}}</label>
-	{{if .Choices}}
-	<select name="{{.Input}}" id="{{.Input}}"{{if .ReadOnly}} disabled{{end}}>
-		{{$value := .Value}}{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $value}} selected{{end}}>{{.Label}}</option>{{end}}
-	</select>
-	{{else}}
-	<input type="text" name="{{.Input}}" id="{{.Input}}" value="{{.Value}}"{{if ne .Key "description"}} class="mono" spellcheck="false"{{end}} autocomplete="off" placeholder="Not set"{{if .ReadOnly}} disabled{{end}}>
-	{{end}}
-	{{if .Hint}}<div class="hint">{{.Hint}}</div>{{end}}
-	{{end}}
-</div>
+{{if .Written}}{{template "pipe-option-written" .}}{{else if .Limit}}{{template "peer-limit-row" .LimitRow}}{{else}}{{template "peer-option-row" .Row}}{{end}}
 {{end}}
+{{end}}
+
+{{define "pipe-option-written"}}
+<div class="field option-row">
+	<div class="option-text">
+		<span class="option-label">{{.Label}}</span>
+		<div class="hint">Kept as written. Use BIRD block to edit this directive.</div>
+	</div>
+	<pre class="code-block">{{.Written}}</pre>
+</div>
 {{end}}

@@ -37,9 +37,9 @@ type pipeDirectionView struct {
 
 type pipeOptionView struct {
 	configmap.PipeOption
-	Label, Hint, Input string
-	Choices            []builderChoiceView
-	Limit, ReadOnly    bool
+	Label, Hint, Help, Input, Width string
+	Choices                         []builderChoiceView
+	Limit, ReadOnly                 bool
 }
 
 func (s *Server) preparePipeEditor(v *pipePage) {
@@ -341,18 +341,20 @@ func (v pipePage) EditTableNames(current string) []builderChoiceView {
 func pipeOptionField(option configmap.PipeOption) pipeOptionView {
 	v := pipeOptionView{PipeOption: option, Input: "pipe_" + strings.ReplaceAll(option.Key, " ", "_")}
 	switch option.Key {
-	case "import limit", "export limit":
-		v.Limit, v.Hint = true, "Route count, BIRD expression or off."
-		v.Label = "Import limit"
-		if option.Key == "export limit" {
-			v.Label = "Export limit"
-		}
+	case "import limit":
+		v.Limit, v.Label = true, "Import limit"
+		v.Hint, v.Help = "Routes the import filter accepts.", "A route count, a BIRD expression or off. Without an action BIRD disables the pipe when the limit is hit."
+	case "export limit":
+		v.Limit, v.Label = true, "Export limit"
+		v.Hint, v.Help = "Routes the export filter accepts.", "A route count, a BIRD expression or off. Without an action BIRD disables the pipe when the limit is hit. Experimental in BIRD: a reload can exceed the limit for a moment without triggering it."
 	case "max generation":
-		v.Label, v.Hint = "Max generation", "Maximum pipe hops: 1 to 254 (BIRD default: 16). Accepts a BIRD integer expression."
+		v.Label, v.Hint, v.Width = "Max generation", "BIRD default: 16.", "control-number"
+		v.Help = "How many pipes a route may pass, 1 to 254. Accepts a BIRD integer expression."
 	case "rpki reload", "disabled":
-		v.Label = "RPKI reload"
+		v.Label, v.Hint = "RPKI reload", "BIRD default: on."
+		v.Help = "Reloads the affected routes when a ROA or ASPA table changes. Only applies if a filter uses roa_check() or aspa_check()."
 		if option.Key == "disabled" {
-			v.Label = "Disabled"
+			v.Label, v.Hint, v.Help = "Disabled", "BIRD default: off.", "On keeps the pipe in the config, but BIRD does not start it."
 		}
 		switch option.Value {
 		case "yes", "true":
@@ -360,8 +362,8 @@ func pipeOptionField(option configmap.PipeOption) pipeOptionView {
 		case "no", "false":
 			v.Value = "off"
 		}
-		v.Choices = []builderChoiceView{{Value: "", Label: "Not set"}, {Value: "on", Label: "On"}, {Value: "off", Label: "Off"}}
-		if !slices.ContainsFunc(v.Choices, func(c builderChoiceView) bool { return c.Value == v.Value }) {
+		v.Choices = peerOptionChoices(builderSwitchChoices)
+		if v.Value != "" && !slices.Contains(builderSwitchChoices, v.Value) {
 			v.Choices = append(v.Choices, builderChoiceView{Value: v.Value, Label: v.Value})
 		}
 	case "description":
@@ -374,11 +376,28 @@ func pipeOptionField(option configmap.PipeOption) pipeOptionView {
 			}
 		}
 	case "debug":
-		v.Label, v.Hint = "Debug", "all, off, or a flag list in braces."
+		v.Label, v.Hint, v.Width = "Debug", "all, off or a set such as { states, routes }.", "control-choice"
 	case "restart time":
-		v.Label, v.Hint = "Restart time", "Minimum interval between automatic restarts, for example 5 s."
+		v.Label, v.Hint, v.Width = "Restart time", "BIRD default: 5 s.", "control-choice"
+		v.Help = "If a limit with the restart action is hit again within this time after a start, BIRD disables the pipe."
 	}
 	return v
+}
+
+func (o pipeOptionView) Row() peerOptionRow {
+	return peerOptionRow{
+		Input: o.Input, Label: o.Label, Hint: o.Hint, Help: o.Help, Value: o.Value, Width: o.Width, Disabled: o.ReadOnly,
+		Choices: o.Choices, Segmented: len(o.Choices) == len(builderSwitchChoices),
+	}
+}
+
+func (o pipeOptionView) LimitRow() peerLimitRow {
+	row := o.Row()
+	row.Empty = "No limit"
+	return peerLimitRow{
+		peerOptionRow: row, ActionInput: o.Input + "_action", Action: o.Action,
+		Actions: peerOptionChoices(configmap.LimitActions()), ActionEmpty: "Default action", ActionOptional: true,
+	}
 }
 
 func (v *pipePage) postPipeBuilder(r *http.Request, partialPreview bool) (string, error) {
@@ -409,6 +428,10 @@ func (v *pipePage) postPipeBuilder(r *http.Request, partialPreview bool) (string
 			value = strings.TrimSpace(value)
 		}
 		action := strings.TrimSpace(r.PostForm.Get(option.Input + "_action"))
+		// The form hides the action of an empty limit but still posts it.
+		if option.Limit && value == "" {
+			action = ""
+		}
 		if value == option.Value && action == option.Action {
 			continue
 		}

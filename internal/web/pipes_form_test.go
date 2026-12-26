@@ -63,7 +63,7 @@ func TestPipeEditorOffersFieldsAndBirdBlock(t *testing.T) {
 		`name="pipe_import_default_action"`,
 		`Generated BIRD code`,
 		`edge-pipe.conf`,
-		`name="pipe_max_generation" id="pipe_max_generation" value="20"`,
+		`name="pipe_max_generation" class="mono control-number" inputmode="numeric" value="20"`,
 		`import filter { accept; }`,
 		`<option value="none" selected>`,
 		`<option value="ACCEPT_OUT">`,

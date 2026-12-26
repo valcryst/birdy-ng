@@ -65,8 +65,12 @@ input:disabled, select:disabled, textarea:disabled { opacity: 0.55; cursor: not-
 .identity-row { grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); }
 .identity-row :is(select, .second-column input) { max-width: 18rem; }
 @media (min-width: 861px) { .identity-row > .second-column { grid-column: 2; } }
+/* Two columns and their gap add up to .control-text, so the rows end flush with a description. */
+.table-row { grid-template-columns: repeat(2, minmax(0, 21rem)); }
+.table-row + .hint { margin-block: -8px 0; }
 .endpoint-row { grid-template-columns: minmax(0, 24rem) minmax(0, 11rem); }
 /* A label with a help button must not push its field below the neighbouring one. */
+.table-row > .field > :is(label:not(.check), .field-label),
 .identity-row > .field > :is(label:not(.check), .field-label),
 .endpoint-row > .field > :is(label:not(.check), .field-label) { display: flex; align-items: center; min-height: 24px; margin: 0 0 4px; }
 .control-text { max-width: 43rem; }
@@ -74,7 +78,7 @@ input.control-number { width: 7rem; }
 :is(input, select).control-symbol, input.control-secret { width: 14rem; }
 .extra-channel > .channel-panel { padding: 0 var(--card-gutter) var(--card-gutter); }
 /* Menus and three-way switches share a width, so a column of them ends flush. */
-select.control-choice, .option-control .mode-switch:has(> label:nth-child(3):last-child) { width: 10rem; }
+:is(input, select).control-choice, .option-control .mode-switch:has(> label:nth-child(3):last-child) { width: 10rem; }
 .option-control .mode-switch label { flex: 1 0 auto; text-align: center; }
 .option-row :is(.option-text, .hint) { max-width: none; }
 .read-value { min-height: var(--control-height); display: flex; align-items: center; font-size: var(--fs-sm); overflow-wrap: anywhere; }
@@ -88,7 +92,7 @@ select.control-choice, .option-control .mode-switch:has(> label:nth-child(3):las
 .option-row .hint { margin-top: 0; }
 /* The note says which value applies, which outdates a hint about the default. */
 .option-text:has(> .option-note:not([hidden])) > .hint:not(.option-note) { display: none; }
-.option-row > .field-error { grid-column: 1 / -1; margin: 0; }
+.option-row > :is(.field-error, .code-block) { grid-column: 1 / -1; margin: 0; }
 .option-note:not([hidden]) { color: var(--text); }
 .limit-option:has(.control-number:placeholder-shown) select { display: none; }
 .channel-panel:not([data-inherited]):has([data-channel-toggle]:not(:checked)) [data-channel-settings],

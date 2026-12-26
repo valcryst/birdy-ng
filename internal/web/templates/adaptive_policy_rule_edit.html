@@ -32,27 +32,28 @@
 <section class="card" data-section="general" aria-labelledby="function-definition-title">
 	<div class="card-header"><h2 id="function-definition-title" class="card-title">Function</h2></div>
 	<div class="card-body">
-		<div class="field-row">
+		<div class="field-row identity-row">
 			<div class="field">
 				<label for="function-name">Name</label>
 				<input id="function-name" name="name" type="text" class="mono" value="{{.Name}}" autocomplete="off" required{{if index .Errs "name"}} aria-invalid="true"{{end}}>
 				{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 			</div>
 			<div class="field">
+				<div class="field-label"><label for="function-file">File</label>{{template "config-details" (configDetails "function-file" "File" "" "BIRD must read this function after the declarations it uses and before anything that calls it.")}}</div>
+				<select id="function-file" name="file" required{{if index .Errs "file"}} aria-invalid="true"{{end}}>
+					{{if not .PreviewFile}}<option value="" selected>Choose a file</option>{{end}}
+					{{range .Files}}<option value="{{.Path}}"{{if eq $.File .Path}} selected{{end}}>{{.Label}}</option>{{end}}
+				</select>
+				{{with index .Errs "file"}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+		</div>
+		<div class="field-row identity-row">
+			<div class="field">
 				<label for="function-signature">Signature</label>
 				<input id="function-signature" name="signature" type="text" class="mono" value="{{.Signature}}" autocomplete="off" spellcheck="false" required aria-describedby="function-signature-hint"{{if index .Errs "signature"}} aria-invalid="true"{{end}}>
 				<div id="function-signature-hint" class="hint">For example <code>(int x) -&gt; bool</code>.</div>
 				{{with index .Errs "signature"}}<div class="field-error">{{.}}</div>{{end}}
 			</div>
-		</div>
-		<div class="field">
-			<label for="function-file">File</label>
-			<select id="function-file" name="file" required aria-describedby="function-file-hint"{{if index .Errs "file"}} aria-invalid="true"{{end}}>
-				{{if not .PreviewFile}}<option value="" selected>Choose a file</option>{{end}}
-				{{range .Files}}<option value="{{.Path}}"{{if eq $.File .Path}} selected{{end}}>{{.Label}}</option>{{end}}
-			</select>
-			<div id="function-file-hint" class="hint">BIRD must read this function after the declarations it uses and before anything that calls it.</div>
-			{{with index .Errs "file"}}<div class="field-error">{{.}}</div>{{end}}
 		</div>
 	</div>
 </section>

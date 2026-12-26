@@ -63,14 +63,13 @@
 					<div class="card" data-section="general">
 						<div class="card-header"><span class="card-title">Function</span></div>
 						<div class="card-body">
-							<div class="field">
-								<label for="file">File</label>
+							<div class="field-row identity-row"><div class="field">
+								<div class="field-label"><label for="file">File</label>{{template "config-details" (configDetails "function-file" "File" "" "A function can call only what is read before it, and only filters read after it can call it. A placement BIRD rejects is refused when you save.")}}</div>
 								<select id="file" name="file"{{if not .CanSave}} disabled{{end}}>
 									{{range .Files}}<option value="{{.Path}}" {{if eq $.File .Path}}selected{{end}}>{{.Label}}</option>{{end}}
 								</select>
-								<div class="hint">A function can call only what is read before it, and only filters read after it can call it. A placement BIRD rejects is refused when you save.</div>
 								{{with index .Errs "file"}}<div class="field-error">{{.}}</div>{{end}}
-							</div>
+							</div></div>
 						</div>
 					</div>
 					{{end}}

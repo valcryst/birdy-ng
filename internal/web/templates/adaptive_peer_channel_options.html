@@ -52,7 +52,7 @@
 	{{template "peer-option-text" .}}
 	<div class="option-control">
 		<select id="{{.ActionInput}}" name="{{.ActionInput}}" class="control-choice" aria-label="When the {{.Label}} limit is exceeded"{{with .Channel}} data-peer-channel="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}>
-			{{if not .Action}}<option value="" selected>{{.ActionEmpty}}</option>{{end}}
+			{{if or .ActionOptional (not .Action)}}<option value=""{{if not .Action}} selected{{end}}>{{.ActionEmpty}}</option>{{end}}
 			{{range .Actions}}<option value="{{.Value}}"{{if eq .Value $.Action}} selected{{end}}>{{.Label}}</option>{{end}}
 		</select>
 		<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono control-number" value="{{.Value}}" placeholder="{{.Placeholder}}" data-empty="{{.Empty}}" autocomplete="off" aria-describedby="{{.Input}}-hint"{{with .Channel}} data-peer-channel="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}>

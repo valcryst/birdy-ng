@@ -65,8 +65,8 @@ func TestPipeEditProjectsBothPoliciesAndPipeOptions(t *testing.T) {
 	for _, want := range []string{
 		`name="name" class="mono" value="P_EDGE"`, `name="pipe_export_rule_0_cond_0_kind"`, `name="pipe_import_rule_0_cond_1_kind"`,
 		`<option value="prefix" selected>Exact prefix</option>`, `<option value="is_edge" selected>is_edge()</option>`, `<option value="preference" selected>Preference</option>`,
-		`id="pipe_import_limit" value="(20 &#43; 1)"`, `<option value="warn" selected>Warn</option>`,
-		`id="pipe_debug" value="{ states, routes }"`, `id="pipe_description" value="Regional routes"`, `preference 100;`,
+		`name="pipe_import_limit" class="mono control-number" value="(20 &#43; 1)"`, `<option value="warn" selected>Warn</option>`,
+		`name="pipe_debug" class="mono control-choice" value="{ states, routes }"`, `name="pipe_description" class="control-text" value="Regional routes"`, `preference 100;`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("edit page lacks %q", want)
@@ -79,6 +79,17 @@ func TestPipeEditProjectsBothPoliciesAndPipeOptions(t *testing.T) {
 	unchanged := postAdaptiveForm(t, env, path, form)
 	if !strings.Contains(unchanged.Body.String(), "The pipe did not change.") {
 		t.Fatal("unchanged builder form would rewrite its policies")
+	}
+}
+
+func TestPipeEditClearsALimitWithItsAction(t *testing.T) {
+	env, path, file := pipeBuilderEnv(t, pipeBuilderFixture)
+	form := pipeBuilderForm()
+	form.Set("pipe_import_limit", "")
+	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "clear pipe import limit")
+	text := writtenCandidateContent(t, env, storedDraft(t, env).Changes, filepath.Base(file))
+	if strings.Contains(text, "import limit") || !strings.Contains(text, "export limit off;") {
+		t.Errorf("clearing the import limit left:\n%s", text)
 	}
 }
 
