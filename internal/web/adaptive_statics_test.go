@@ -300,7 +300,7 @@ func TestAdaptiveStaticBlockNonIPChannelIsEditedAsSource(t *testing.T) {
 	writeAdaptiveFile(t, file, staticBlockInclude+"\nprotocol static validation { roa4; }\n")
 	path := staticBlockPath(t, env, "validation")
 	page := env.do(t, "GET", path, nil).Body.String()
-	if !strings.Contains(page, "Stage changes") || !strings.Contains(page, `value="fields" data-mode-radio disabled`) {
+	if !strings.Contains(page, "Stage change") || !strings.Contains(page, `value="fields" data-mode-radio disabled`) {
 		t.Fatal("a non-IP channel should open in BIRD block mode only")
 	}
 	rec := postAdaptiveForm(t, env, path, url.Values{"mode": {"fields"}, "family": {"ipv4"}})
@@ -327,7 +327,7 @@ func TestAdaptiveStaticBlockRawEditAndDelete(t *testing.T) {
 	if len(draft.Changes.StaticBlocks) != 1 || draft.Changes.StaticBlocks[0].Kind != configmap.ChangeDelete {
 		t.Fatalf("delete draft = %+v", draft.Changes.StaticBlocks)
 	}
-	if page := env.do(t, "GET", path, nil).Body.String(); !strings.Contains(page, "pending draft removes this protocol") || strings.Contains(page, "Stage changes") {
+	if page := env.do(t, "GET", path, nil).Body.String(); !strings.Contains(page, "pending draft removes this protocol") || strings.Contains(page, "Stage change") {
 		t.Fatal("a pending removal still allows editing")
 	}
 	if err := env.store.SwitchToNativeConfigMode(); err != nil {

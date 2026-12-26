@@ -231,9 +231,9 @@
 					<div class="card-body">
 						{{if .WideOpen}}
 						<p class="text-muted" style="margin-top:0">
-							{{if .TLS}}Any address can reach birdy. Narrow the list to reduce the exposed surface.{{else}}Any address
-							can reach birdy, and without TLS the login travels in the clear. Set <span class="mono">--tls-cert</span> and
-							<span class="mono">--tls-key</span>, or narrow the list.{{end}}
+							Birdy accepts connections from any IP address. Enter the addresses that need access below.
+							{{if not .TLS}}The connection is not encrypted, so others on the network can read your password when you log in. To encrypt it, start
+							Birdy with <span class="mono">--tls-cert</span> and <span class="mono">--tls-key</span>.{{end}}
 						</p>
 						{{end}}
 						{{if .AccessErr}}<div class="error-text" style="white-space:pre-line">{{.AccessErr}}</div>{{end}}

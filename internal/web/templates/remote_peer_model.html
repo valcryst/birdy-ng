@@ -46,7 +46,7 @@
 							<input type="text" id="neighbor" name="neighbor" class="mono" value="{{.Neighbor}}" autocomplete="off" required>
 							<div class="hint">Saving stages this address in the target's pending draft. Review it under <a href="/changes">Changes</a> on that router and apply it there.</div>
 						</div>
-						<button type="submit" class="btn btn-primary">Save pending change on {{.InstanceName}}</button>
+						<button type="submit" class="btn btn-primary">Stage change on {{.InstanceName}}</button>
 						<a class="btn" href="/peers">Cancel</a>
 					</form>
 					{{else}}

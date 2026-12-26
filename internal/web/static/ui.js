@@ -102,6 +102,8 @@
 		bar.className = "unsaved-note";
 		bar.innerHTML = '<strong role="status">Unsaved changes</strong><button class="btn btn-sm btn-primary" type="button">Save changes</button>';
 		const save = bar.querySelector("button");
+		const label = submit.textContent.trim();
+		if (label.startsWith("Stage ")) save.textContent = label;
 		const sync = () => { save.disabled = submit.disabled; };
 		new MutationObserver(sync).observe(submit, { attributes: true, attributeFilter: ["disabled"] });
 		sync();
