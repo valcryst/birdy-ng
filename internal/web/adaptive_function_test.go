@@ -379,3 +379,16 @@ function wrapped_check() -> bool {
 		t.Errorf("callers of %s = %v, want %v", rows[0].Name, rows[0].Users, want)
 	}
 }
+
+func TestAdaptiveFunctionCreateAcceptsBrowserLineEndings(t *testing.T) {
+	env := policyEnv(t)
+	rec := postAdaptiveForm(t, env, "/policies/functions/new", url.Values{
+		"name": {"from_edge"}, "file": {env.confPath}, "signature": {"(int asn) -> bool"},
+		"body": {"  if bgp_path.first = asn then {\r\n    return true;\r\n  }"},
+	})
+	assertSeeOther(t, rec, "create a function with CRLF line endings")
+	functions := storedDraft(t, env).Changes.Functions
+	if len(functions) != 1 || *functions[0].Body != "  if bgp_path.first = asn then {\n    return true;\n  }" {
+		t.Fatalf("staged functions = %+v", functions)
+	}
+}

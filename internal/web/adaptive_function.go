@@ -319,7 +319,7 @@ func fillPendingCreate(v *adaptiveFunctionFormView) error {
 func adaptiveFunctionChangeFromForm(r *http.Request, v *adaptiveFunctionFormView) (change configmap.FunctionDraft, unchanged, valid bool) {
 	shownBody := v.Body
 	if v.IsNew {
-		v.Body = configmap.TrimFilterBody(r.FormValue("body"))
+		v.Body = configmap.TrimFilterBody(normalizePolicyEditorText(r.FormValue("body")))
 		v.readNewFunctionFields(r.FormValue("name"), r.FormValue("file"), r.FormValue("signature"))
 		v.Block = configmap.FunctionBlockText(v.Name, v.Signature, v.Body)
 	} else {

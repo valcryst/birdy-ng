@@ -364,7 +364,7 @@ func fillPolicyFormBody(v *adaptivePolicyFormView, source adaptiveConfig, name s
 func adaptivePolicyChangeFromForm(r *http.Request, v *adaptivePolicyFormView) (change configmap.PolicyDraft, unchanged, valid bool) {
 	shownBody := v.Body
 	if v.IsNew {
-		v.Body = configmap.TrimFilterBody(r.FormValue("body"))
+		v.Body = configmap.TrimFilterBody(normalizePolicyEditorText(r.FormValue("body")))
 		v.Name = strings.TrimSpace(r.FormValue("name"))
 		if problem := newFilterNameProblem(v); problem != "" {
 			v.Errs["name"] = problem
