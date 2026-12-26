@@ -2,6 +2,7 @@ package web
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/configmap"
 )
@@ -106,8 +107,9 @@ func (v bgpTemplateBuilderView) channelPanel(channel bgpTemplateChannel, existin
 			row = peerKeepFilteredRow(family, v.Parent, state)
 		case "table":
 			option.Input = input
-			row = peerSessionSpec{option: option, hint: "Default: the main table of the family."}.row(v.Parent, state)
-			row.Width = "control-symbol"
+			row = peerSessionSpec{option: option, hint: defaultTableHint(family)}.row(v.Parent, state)
+			row.Choices = v.tableChoices(family, state.value)
+			row.Width = "control-symbol mono"
 		default:
 			option.Input = input
 			row = peerSessionSpec{
@@ -141,4 +143,46 @@ func (v bgpTemplateBuilderView) channelPanel(channel bgpTemplateChannel, existin
 		panel.Policies = append(panel.Policies, policy)
 	}
 	return panel
+}
+
+// channelTableFamily is the network type a table needs to fit the channel. The BGP
+// variants of a family, such as ipv4 mpls, share its tables.
+func channelTableFamily(channel string) string {
+	if channel == "neighbors" {
+		return "neighbor"
+	}
+	family, _, _ := strings.Cut(channel, " ")
+	return family
+}
+
+// BIRD declares these two itself, so they are readable from every file.
+var implicitTables = map[string]string{"ipv4": "master4", "ipv6": "master6"}
+
+func defaultTableHint(channel string) string {
+	family := channelTableFamily(channel)
+	if name := implicitTables[family]; name != "" {
+		return "Default: " + name + "."
+	}
+	return "Default: the first " + family + " table."
+}
+
+func (v bgpTemplateBuilderView) tableChoices(channel, selected string) []builderChoiceView {
+	family := channelTableFamily(channel)
+	var choices []builderChoiceView
+	offered := map[string]bool{}
+	if name := implicitTables[family]; name != "" {
+		choices = append(choices, builderChoiceView{Value: name, Label: name})
+		offered[name] = true
+	}
+	for _, table := range v.Catalog.Tables {
+		if table.Family == family && !offered[table.Name] {
+			choices = append(choices, v.choice(table.Name, table.Name, table.Name, selected))
+			offered[table.Name] = true
+		}
+	}
+	// A table the config no longer declares stays selected, so saving does not drop it.
+	if selected != "" && !offered[selected] {
+		choices = append(choices, builderChoiceView{Value: selected, Label: selected})
+	}
+	return choices
 }

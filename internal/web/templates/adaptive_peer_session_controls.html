@@ -19,9 +19,9 @@
 			{{range .Choices}}<label><input type="radio" name="{{$.Input}}" value="{{.Value}}"{{if eq .Value $.Value}} checked{{end}}{{with $.Channel}} data-peer-channel="{{.}}"{{end}}{{if $.Disabled}} disabled{{end}}> {{.Label}}</label>{{end}}
 		</div>
 		{{else if .Choices}}
-		<select id="{{.Input}}" name="{{.Input}}" class="control-choice" aria-describedby="{{.Input}}-hint"{{if .Disabled}} disabled{{end}}>
+		<select id="{{.Input}}" name="{{.Input}}" class="{{or .Width "control-choice"}}" aria-describedby="{{.Input}}-hint"{{if .Disabled}} disabled{{end}}>
 			<option value=""{{if not .Value}} selected{{end}}>Default</option>
-			{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
+			{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
 		</select>
 		{{else}}
 		<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono {{.Width}}"{{if eq .Width "control-number"}} inputmode="numeric"{{end}} value="{{.Value}}" placeholder="{{.Placeholder}}" autocomplete="off" aria-describedby="{{.Input}}-hint"{{if .Disabled}} disabled{{end}}>

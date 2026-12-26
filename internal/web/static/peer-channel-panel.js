@@ -9,7 +9,7 @@
 	function optionsInForce(card) {
 		return [...card.querySelectorAll("[data-option-row]")].flatMap((row) => {
 			const name = row.dataset.optionRow;
-			const control = row.querySelector(`input[type=radio][name="${name}"]:checked`) || row.querySelector(`input[type=text][name="${name}"]`);
+			const control = row.querySelector(`input[type=radio][name="${name}"]:checked`) || row.querySelector(`:is(input[type=text], select)[name="${name}"]`);
 			const value = control.value.trim() || row.dataset.base;
 			return value ? [`${row.querySelector(".option-label, label").textContent} ${value}`] : [];
 		}).join(", ") || "All default";

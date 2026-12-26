@@ -20,6 +20,7 @@ type bgpTemplateCatalog struct {
 	PrefixSets  []bgpTemplatePrefixSet
 	ASSets      []bgpTemplateASSymbol
 	ASNDefines  []bgpTemplateASSymbol
+	Tables      []configmap.TableDeclaration
 
 	declaredBefore map[string]map[string]bool
 }
@@ -103,7 +104,20 @@ func newBGPTemplateCatalog(files []*birdcfg.File) bgpTemplateCatalog {
 		}
 	}
 	catalog.ASNDefines = numericASNDefines(files, declared)
+	catalog.Tables = declaredTables(files)
 	return catalog
+}
+
+// declaredTables starts at the entry file, because the order of includes decides which
+// tables stand above a template.
+func declaredTables(files []*birdcfg.File) []configmap.TableDeclaration {
+	if len(files) == 0 {
+		return nil
+	}
+	tables := configmap.TableDeclarations(&birdcfg.ParsedConfig{Root: files[0], Files: files})
+	return slices.DeleteFunc(tables, func(table configmap.TableDeclaration) bool {
+		return !builderSymbolPattern.MatchString(table.Name)
+	})
 }
 
 func numericASNDefines(files []*birdcfg.File, declared map[string]int) []bgpTemplateASSymbol {

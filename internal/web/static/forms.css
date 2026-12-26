@@ -71,7 +71,7 @@ input:disabled, select:disabled, textarea:disabled { opacity: 0.55; cursor: not-
 .endpoint-row > .field > :is(label:not(.check), .field-label) { display: flex; align-items: center; min-height: 24px; margin: 0 0 4px; }
 .control-text { max-width: 43rem; }
 input.control-number { width: 7rem; }
-input.control-symbol, input.control-secret { width: 14rem; }
+:is(input, select).control-symbol, input.control-secret { width: 14rem; }
 .extra-channel > .channel-panel { padding: 0 var(--card-gutter) var(--card-gutter); }
 /* Menus and three-way switches share a width, so a column of them ends flush. */
 select.control-choice, .option-control .mode-switch:has(> label:nth-child(3):last-child) { width: 10rem; }

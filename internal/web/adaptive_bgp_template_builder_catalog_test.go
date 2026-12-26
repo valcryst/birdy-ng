@@ -266,3 +266,47 @@ func TestBGPTemplateBuilderStagesSetLiteralsAgainstRealBIRD(t *testing.T) {
 		t.Errorf("code=%d, want real BIRD to refuse invalid code in the BIRD block:\n%s", rec.Code, regexp.MustCompile(`(?s)card-danger.*?</div>`).FindString(rec.Body.String()))
 	}
 }
+
+func TestBGPTemplateBuilderOffersTheTablesAChannelCanUse(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), "ipv4 table edge4;\nipv6 table edge6;\n"+adaptivePeerConf+"\nipv4 table late4;\n")
+	adoptValidAdaptiveConfig(t, env)
+	page := env.do(t, "GET", "/peers/templates/verizon/edit", nil).Body.String()
+
+	options := func(family string) string {
+		_, rest, found := strings.Cut(page, `<select id="`+family+`_table"`)
+		if !found {
+			t.Fatalf("the page has no table menu for %s", family)
+		}
+		menu, _, _ := strings.Cut(rest, "</select>")
+		return menu
+	}
+	for family, tables := range map[string]struct{ offered, absent []string }{
+		"ipv4":      {[]string{"master4", "edge4"}, []string{"master6", "edge6"}},
+		"ipv6":      {[]string{"master6", "edge6"}, []string{"master4", "edge4"}},
+		"ipv4_mpls": {[]string{"master4", "edge4"}, []string{"edge6"}},
+	} {
+		menu := options(family)
+		for _, name := range tables.offered {
+			if !strings.Contains(menu, `value="`+name+`"`) {
+				t.Errorf("%s does not offer %s:\n%s", family, name, menu)
+			}
+		}
+		for _, name := range tables.absent {
+			if strings.Contains(menu, `value="`+name+`"`) {
+				t.Errorf("%s offers %s, a table of another family", family, name)
+			}
+		}
+	}
+	if !regexp.MustCompile(`value="late4"[^>]* hidden disabled`).MatchString(options("ipv4")) {
+		t.Error("a table declared below the template is selectable, though BIRD has not read it there")
+	}
+}
+
+func TestBGPTemplateBuilderKeepsATableItCannotFind(t *testing.T) {
+	view := bgpTemplateBuilderView{}
+	choices := view.tableChoices("ipv4", "gone4")
+	if last := choices[len(choices)-1]; last.Value != "gone4" || last.Hidden {
+		t.Errorf("choices = %+v, want the selected table kept", choices)
+	}
+}

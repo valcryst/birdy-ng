@@ -144,6 +144,11 @@ func namesBeforeTemplate(files []*birdcfg.File, name string) (map[string]bool, b
 						names[define.Name] = true
 					}
 				}
+				for _, table := range declaredTables(files) {
+					if order.before(table.Span, at) {
+						names[table.Name] = true
+					}
+				}
 				return names, true
 			}
 		}
