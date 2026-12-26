@@ -23,7 +23,10 @@ type peerOptionRow struct {
 	Channel string
 	// Empty is what an empty field means when no template supplies a value.
 	Empty string
-	Width string
+	// EmptyChoice replaces "Default" where leaving the option out does not fall back to one.
+	EmptyChoice string
+	List        string
+	Width       string
 	// AllowDirect offers a template's explicit direct beside a hop count.
 	AllowDirect bool
 }

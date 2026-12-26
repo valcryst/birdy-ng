@@ -2,8 +2,10 @@ package web
 
 import (
 	"errors"
+	"html"
 	"net/url"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -232,6 +234,46 @@ func TestGeneratedFilterOpensWithTheTabsOfItsEditor(t *testing.T) {
 				strings.Contains(page, `data-section-tab="`+tc.gone+`"`) {
 				t.Fatalf("the %s editor does not offer the %s tab alone:\n%s", tc.mode, tc.tab, page)
 			}
+			if tc.mode != "structured" {
+				return
+			}
+			if !strings.Contains(page, `name="maxLenV6"`) || strings.Contains(page, `name="maxLenV4"`) {
+				t.Error("the form offers controls of the family this filter does not have")
+			}
+			posted := postedFormFields(page)
+			if flash := flashOf(postAdaptiveForm(t, env, path, posted)); !strings.Contains(flash, "nothing was saved") {
+				t.Errorf("saving the untouched form: flash = %q, want nothing saved", flash)
+			}
+			posted.Set("maxLenV6", "44")
+			assertSeeOther(t, postAdaptiveForm(t, env, path, posted), "stage the edited form")
+			if body := *storedDraft(t, env).Changes.Policies[0].Body; !strings.Contains(body, "net.len > 44") {
+				t.Errorf("staged body = %s", body)
+			}
 		})
 	}
+}
+
+// postedFormFields collects what a browser would submit for the builder page as rendered.
+func postedFormFields(page string) url.Values {
+	form := url.Values{}
+	attr := func(tag, name string) string {
+		if m := regexp.MustCompile(` ` + name + `="([^"]*)"`).FindStringSubmatch(tag); m != nil {
+			return html.UnescapeString(m[1])
+		}
+		return ""
+	}
+	for _, tag := range regexp.MustCompile(`<input[^>]*>`).FindAllString(page, -1) {
+		if name := attr(tag, "name"); name != "" && (attr(tag, "type") != "radio" || strings.Contains(tag, " checked")) {
+			form.Set(name, attr(tag, "value"))
+		}
+	}
+	for _, m := range regexp.MustCompile(`(?s)(<select[^>]*>)(.*?)</select>`).FindAllStringSubmatch(page, -1) {
+		if chosen := regexp.MustCompile(`<option[^>]* selected[^>]*>`).FindString(m[2]); chosen != "" {
+			form.Set(attr(m[1], "name"), attr(chosen, "value"))
+		}
+	}
+	for _, m := range regexp.MustCompile(`(?s)(<textarea[^>]*>)(.*?)</textarea>`).FindAllStringSubmatch(page, -1) {
+		form.Set(attr(m[1], "name"), html.UnescapeString(m[2]))
+	}
+	return form
 }

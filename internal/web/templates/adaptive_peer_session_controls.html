@@ -15,16 +15,16 @@
 	<div class="option-control">
 		{{if .Segmented}}
 		<div class="mode-switch" role="radiogroup" aria-labelledby="{{.Input}}-label" aria-describedby="{{.Input}}-hint">
-			<label><input type="radio" name="{{.Input}}" value=""{{if not .Value}} checked{{end}}{{with .Channel}} data-peer-channel="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}> Default</label>
+			<label><input type="radio" name="{{.Input}}" value=""{{if not .Value}} checked{{end}}{{with .Channel}} data-peer-channel="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}> {{or .EmptyChoice "Default"}}</label>
 			{{range .Choices}}<label><input type="radio" name="{{$.Input}}" value="{{.Value}}"{{if eq .Value $.Value}} checked{{end}}{{with $.Channel}} data-peer-channel="{{.}}"{{end}}{{if $.Disabled}} disabled{{end}}> {{.Label}}</label>{{end}}
 		</div>
 		{{else if .Choices}}
 		<select id="{{.Input}}" name="{{.Input}}" class="{{or .Width "control-choice"}}" aria-describedby="{{.Input}}-hint"{{if .Disabled}} disabled{{end}}>
-			<option value=""{{if not .Value}} selected{{end}}>Default</option>
+			<option value=""{{if not .Value}} selected{{end}}>{{or .EmptyChoice "Default"}}</option>
 			{{range .Choices}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
 		</select>
 		{{else}}
-		<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono {{.Width}}"{{if eq .Width "control-number"}} inputmode="numeric"{{end}} value="{{.Value}}" placeholder="{{.Placeholder}}" autocomplete="off" aria-describedby="{{.Input}}-hint"{{if .Disabled}} disabled{{end}}>
+		<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono {{.Width}}"{{if eq .Width "control-number"}} inputmode="numeric"{{end}} value="{{.Value}}" placeholder="{{.Placeholder}}" autocomplete="off"{{with .List}} list="{{.}}"{{end}} aria-describedby="{{.Input}}-hint"{{if .Disabled}} disabled{{end}}>
 		{{end}}
 	</div>
 	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
