@@ -323,7 +323,7 @@ func TestAdaptivePolicyCreateAndEditStageTheBodyWithoutWritingFiles(t *testing.T
 		t.Errorf("the create wrote the entry file:\n%s", got)
 	}
 	assertAdaptiveCandidateExact(t, env, draft.Changes, "bgp.d/verizon.conf",
-		"filter orphan_import {\n"+body+"\n}\n\n"+adaptivePeerConf)
+		strings.Replace(adaptivePeerConf, "template bgp ", "filter orphan_import {\n"+body+"\n}\n\ntemplate bgp ", 1))
 
 	edit := env.do(t, "GET", "/policies/orphan_export/edit?mode=code", nil).Body.String()
 	for _, want := range []string{`<textarea id="block" name="block"`, ">filter orphan_export {\n reject;\n}</textarea>"} {

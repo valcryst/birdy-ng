@@ -184,10 +184,7 @@ func beforeFirstStatement(file *birdcfg.File) insertAnchor {
 }
 
 // beforeFirstBGPSession is the anchor in front of the first BGP protocol or template
-// of a file, the latest point in front of the sessions a structured filter is named
-// by. An earlier anchor would precede the route sources the filter reads: BIRD
-// refuses a roa_check() on a table declared further down. A file without a BGP block
-// yields no anchor.
+// of a file, where a new template goes. A file without a BGP block yields no anchor.
 func beforeFirstBGPSession(file *birdcfg.File) (insertAnchor, bool) {
 	for _, node := range file.Nodes {
 		if isBGPSessionBlock(node) {
@@ -195,6 +192,35 @@ func beforeFirstBGPSession(file *birdcfg.File) (insertAnchor, bool) {
 		}
 	}
 	return insertAnchor{}, false
+}
+
+// beforeFirstSessionRead also counts a session an include brings in: behind that
+// include, the sessions in it could no longer name the block. An earlier anchor would
+// precede declarations the block needs: BIRD refuses a roa_check() on a table declared
+// further down.
+func beforeFirstSessionRead(file *birdcfg.File) (insertAnchor, bool) {
+	for _, node := range file.Nodes {
+		if readsBGPSession(node, map[*birdcfg.File]bool{file: true}) {
+			return beforeStatement(file, node), true
+		}
+	}
+	return insertAnchor{}, false
+}
+
+func readsBGPSession(node *birdcfg.Node, seen map[*birdcfg.File]bool) bool {
+	if isBGPSessionBlock(node) {
+		return true
+	}
+	for _, file := range node.Include {
+		if seen[file] {
+			continue
+		}
+		seen[file] = true
+		if slices.ContainsFunc(file.Nodes, func(n *birdcfg.Node) bool { return readsBGPSession(n, seen) }) {
+			return true
+		}
+	}
+	return false
 }
 
 func isBGPSessionBlock(node *birdcfg.Node) bool {

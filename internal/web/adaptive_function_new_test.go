@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -140,19 +141,24 @@ func TestAdaptiveFunctionBuilderScopeFollowsTheTargetFile(t *testing.T) {
 	env := policyEnv(t)
 	writeAdaptiveFile(t, env.confPath, strings.Replace(adaptivePolicyConf, `cli "/run/birdy/bird.ctl";`, `roa4 table after_peers;
 function later_helper() -> bool { return false; }
+include "late.conf";
 cli "/run/birdy/bird.ctl";`, 1))
+	late := filepath.Join(filepath.Dir(env.confPath), "late.conf")
+	writeAdaptiveFile(t, late, "# local helpers\n")
 	adoptValidAdaptiveConfig(t, env)
 	form, err := env.srv.adaptiveFunctionForm("", "")
 	if err != nil || !form.CanSave {
 		t.Fatalf("new form not available: %+v (%v)", form, err)
 	}
 	scope := env.srv.newFunctionRuleScope(form)
-	before := scope[peerFile(env)]
-	after := scope[env.confPath]
-	if !slices.Contains(before.Symbols, "lab_helper()") || slices.Contains(before.Symbols, "later_helper()") || slices.Contains(before.Tables, "after_peers") {
-		t.Errorf("scope at the peer file = %+v", before)
+	after := scope[late]
+	for _, file := range []string{peerFile(env), env.confPath} {
+		before := scope[file]
+		if !slices.Contains(before.Symbols, "lab_helper()") || slices.Contains(before.Symbols, "later_helper()") || slices.Contains(before.Tables, "after_peers") {
+			t.Errorf("scope at %s = %+v", file, before)
+		}
 	}
 	if !slices.Contains(after.Symbols, "later_helper()") || !slices.Contains(after.Tables, "after_peers") {
-		t.Errorf("scope at the entry file = %+v", after)
+		t.Errorf("scope at the file behind the peers = %+v", after)
 	}
 }

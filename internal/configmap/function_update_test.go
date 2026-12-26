@@ -172,14 +172,14 @@ func TestApplyDraftPlacesANewFunctionBeforeTheFiltersThatCallIt(t *testing.T) {
 		want  string
 	}{
 		{
-			name: "a new filter at the start of the file",
+			name: "a new filter at the same anchor",
 			draft: configmap.Draft{
 				Functions: []configmap.FunctionDraft{fresh},
 				Policies: []configmap.PolicyDraft{{
 					Name: "caller", Kind: configmap.ChangeCreate, Body: pointer("  if fresh() then accept;\n  reject;"),
 				}},
 			},
-			want: freshBlock + "\nfilter caller {\n  if fresh() then accept;\n  reject;\n}\n\nrouter id 10.0.0.1;\n",
+			want: freshBlock + "\nfilter caller {\n  if fresh() then accept;\n  reject;\n}\n\nprotocol bgp peer1 {",
 		},
 		{
 			name: "an existing filter that stands ahead of the first session",

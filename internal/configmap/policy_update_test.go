@@ -11,7 +11,7 @@ const filterWriteConfig = `router id 10.0.0.1;
 include "bgp.d/*.conf";
 `
 
-// A create lands in front of the chosen file's first statement and an update
+// A create follows the declarations of a file without sessions and an update
 // replaces only the body where the block stands: the head and every byte around
 // the body stay as they are.
 func TestApplyDraftWritesFilterCreateAndUpdate(t *testing.T) {
@@ -23,14 +23,14 @@ func TestApplyDraftWritesFilterCreateAndUpdate(t *testing.T) {
 
 	runWriteCases(t, []writeCase{
 		{
-			name:  "create in front of the entry file's first statement",
+			name:  "create behind the last statement of a file that reads no session",
 			files: files,
 			draft: configmap.Draft{Policies: []configmap.PolicyDraft{{
 				Name: "lab_new", Kind: configmap.ChangeCreate,
 				Body: pointer("  if net = 192.0.2.0/24 then accept;\n  reject;"),
 			}}},
 			want: map[string]string{
-				"bird.conf": "filter lab_new {\n  if net = 192.0.2.0/24 then accept;\n  reject;\n}\n\n" + filterWriteConfig,
+				"bird.conf": filterWriteConfig + "\nfilter lab_new {\n  if net = 192.0.2.0/24 then accept;\n  reject;\n}\n",
 			},
 		},
 		{
@@ -48,7 +48,7 @@ func TestApplyDraftWritesFilterCreateAndUpdate(t *testing.T) {
 }
 
 // A create names the file it goes into by the path the parser reports, which is
-// what the form posts; the block lands in front of that file's first statement.
+// what the form posts.
 func TestApplyDraftWritesFilterCreateIntoTheChosenFile(t *testing.T) {
 	files := map[string]string{
 		"bird.conf":           filterWriteConfig,
@@ -70,7 +70,7 @@ func TestApplyDraftWritesFilterCreateIntoTheChosenFile(t *testing.T) {
 		Body: pointer("  accept;"),
 	}}})
 
-	want := "filter lab_new {\n  accept;\n}\n\n"
+	want := "filter lab_new {\n  accept;\n}\n"
 	if got := candidate["bgp.d/vodafone.conf"]; got != want {
 		t.Errorf("bgp.d/vodafone.conf after the draft:\n%s\nwant:\n%s", got, want)
 	}
@@ -183,6 +183,34 @@ protocol rpki {
 			want: birdConf(routeSourcesOnly + "\n" + rovFilter),
 		},
 	})
+}
+
+func TestApplyDraftPlacesFiltersAndFunctionsBeforeAnIncludedSession(t *testing.T) {
+	const entry = `include "sets.conf";
+include "peers/*.conf";
+
+protocol bgp collector {
+  local as 64500;
+  neighbor 192.0.2.9 as 64500;
+}
+`
+	const calls = "  if from_edge(64501) then accept;\n  reject;"
+	runWriteCases(t, []writeCase{{
+		name: "behind the included function and in front of the included session",
+		files: map[string]string{
+			"bird.conf":       entry,
+			"sets.conf":       "function from_edge(int asn) -> bool {\n  return bgp_path.first = asn;\n}\n",
+			"peers/edge.conf": "protocol bgp edge {\n  local as 64500;\n  neighbor 192.0.2.1 as 64501;\n}\n",
+		},
+		draft: configmap.Draft{
+			Policies: []configmap.PolicyDraft{{Name: "edge_in", Kind: configmap.ChangeCreate, Body: pointer(calls)}},
+			Functions: []configmap.FunctionDraft{{
+				Name: "fresh", Kind: configmap.ChangeCreate, Signature: pointer("() -> bool"), Body: pointer("  return true;"),
+			}},
+		},
+		want: birdConf(with(entry, `include "peers/*.conf";`,
+			"function fresh() -> bool {\n  return true;\n}\n\nfilter edge_in {\n"+calls+"\n}\n\ninclude \"peers/*.conf\";")),
+	}})
 }
 
 func TestApplyDraftRefusesAFilterBodyItCannotWrite(t *testing.T) {

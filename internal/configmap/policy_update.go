@@ -55,11 +55,10 @@ func (u *draftBuilder) applyPolicies(policies []PolicyDraft) {
 }
 
 // createFilter writes a new block into the chosen file. A filter can only name what
-// is read before it and can only be used by statements read after it, so the file
-// and the block's kind decide where it goes: an operator's body opens the file,
-// while a structured body follows the declarations it reads and stays in front of the
-// BGP sessions that may name it. A placement BIRD rejects is refused by the save's
-// bird -p check, not guessed at here.
+// is read before it and can only be used by statements read after it, so it follows
+// the declarations of its file and stays in front of the BGP sessions that may name
+// it. A placement BIRD rejects is refused by the save's bird -p check, not guessed at
+// here.
 func (u *draftBuilder) createFilter(draft PolicyDraft, object string) {
 	if draft.SetName != "" {
 		draft.Name = draft.SetName
@@ -81,11 +80,7 @@ func (u *draftBuilder) createFilter(draft PolicyDraft, object string) {
 	if !ok {
 		return
 	}
-	if draft.Structured {
-		u.writeStructuredFilter(file, draft.Name, body)
-		return
-	}
-	u.planAt(beforeFirstStatement(file)).addBlock(tierFilter, FilterBlockText(draft.Name, body)+"\n")
+	u.insertBeforeSessions(file, tierFilter, FilterBlockText(draft.Name, body))
 }
 
 // A missing or ambiguous source yields nothing; insertPolicyClone refuses it.
@@ -106,18 +101,10 @@ func (u *draftBuilder) insertPolicyClone(source declaration, object string, tier
 	u.planAt(beforeStatement(ref.file, ref.node)).addBlock(tier, block+"\n")
 }
 
-// writeStructuredFilter puts a filter in front of the file's first BGP protocol or
-// template, or behind its last statement when it holds neither. The rendered body
-// names the config's sets and ROA tables, so the block has to follow those
-// declarations and stay in front of the sessions that name it.
-func (u *draftBuilder) writeStructuredFilter(file *birdcfg.File, name, body string) {
-	u.insertBeforeSessions(file, tierFilter, FilterBlockText(name, body))
-}
-
-// insertBeforeSessions writes a block in front of the file's first BGP session, or
-// behind its last statement when it holds none.
+// insertBeforeSessions writes a block in front of the first BGP session the file reads,
+// or behind its last statement when it reads none.
 func (u *draftBuilder) insertBeforeSessions(file *birdcfg.File, tier blockTier, block string) {
-	if anchor, ok := beforeFirstBGPSession(file); ok {
+	if anchor, ok := beforeFirstSessionRead(file); ok {
 		u.planAt(anchor).addBlock(tier, block+"\n")
 		return
 	}

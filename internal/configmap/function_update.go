@@ -77,9 +77,9 @@ func (u *draftBuilder) createFunction(draft FunctionDraft, object string, polici
 }
 
 // firstCallerAnchor is the earliest point in file in front of a filter of the draft
-// that calls name: a new filter at the file's start, or an existing filter that
-// stands in that file. A caller in another file is left to the order the files are
-// read in.
+// that calls name and already stands in that file. A new filter shares the function's
+// own anchor, where functions go first. A caller in another file is left to the order
+// the files are read in.
 func (u *draftBuilder) firstCallerAnchor(file *birdcfg.File, name string, policies []PolicyDraft) (insertAnchor, bool) {
 	var first insertAnchor
 	found := false
@@ -93,19 +93,12 @@ func (u *draftBuilder) firstCallerAnchor(file *birdcfg.File, name string, polici
 }
 
 func (u *draftBuilder) callerAnchor(file *birdcfg.File, name string, policy PolicyDraft) (insertAnchor, bool) {
-	if policy.Body == nil || policy.Kind == ChangeDelete || !bodyCallsFunction(*policy.Body, name) {
+	if policy.Body == nil || policy.Kind != ChangeUpdate || !bodyCallsFunction(*policy.Body, name) {
 		return insertAnchor{}, false
 	}
-	switch {
-	case policy.Kind == ChangeCreate && !policy.Structured:
-		if target, ok := u.fileAt(policy.File); ok && target == file {
-			return beforeFirstStatement(file), true
-		}
-	case policy.Kind == ChangeUpdate:
-		refs := u.index.blocks(declaration{kind: declareFilter, name: policy.Name})
-		if len(refs) == 1 && refs[0].file == file {
-			return beforeStatement(file, refs[0].node), true
-		}
+	refs := u.index.blocks(declaration{kind: declareFilter, name: policy.Name})
+	if len(refs) == 1 && refs[0].file == file {
+		return beforeStatement(file, refs[0].node), true
 	}
 	return insertAnchor{}, false
 }

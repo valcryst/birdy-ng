@@ -196,5 +196,5 @@ func TestNewPipeUsesPendingSymbolsAtEntryFileEnd(t *testing.T) {
 		t.Fatalf("preview using pending filter: %+v", result)
 	}
 	assertSeeOther(t, env.do(t, http.MethodPost, newPipePath, form), "stage pipe using pending filter")
-	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bird.conf", "filter PENDING_EXPORT {\n  accept;\n}\n\n"+main+"\n"+result.Preview+"\n")
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bird.conf", strings.Replace(main, "include \"bgp.d/", "filter PENDING_EXPORT {\n  accept;\n}\n\ninclude \"bgp.d/", 1)+"\n"+result.Preview+"\n")
 }

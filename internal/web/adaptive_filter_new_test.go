@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -67,14 +68,39 @@ function late_match() -> bool { return false; }
 		t.Fatal(err)
 	}
 	entry, peer := scope.Files[env.confPath], scope.Files[peerFile(env)]
-	if early, ok := scope.Symbols["early_match"]; !ok || early < entry || early >= peer {
+	if early, ok := scope.Symbols["early_match"]; !ok || early >= entry || early >= peer {
 		t.Fatalf("early function visibility = %+v", scope)
 	}
-	if late, ok := scope.Symbols["late_match"]; !ok || late < peer {
+	if late, ok := scope.Symbols["late_match"]; !ok || late < entry || late < peer {
 		t.Fatalf("late function visibility = %+v", scope)
 	}
-	if origin, ok := scope.Symbols["origin4"]; !ok || origin < entry || origin >= peer {
+	if origin, ok := scope.Symbols["origin4"]; !ok || origin >= entry || origin >= peer {
 		t.Fatalf("ROA table visibility = %+v", scope)
+	}
+}
+
+func TestAdaptiveFilterNewOffersEntryFileFunctionsAheadOfTheSessions(t *testing.T) {
+	env := policyEnv(t)
+	writeAdaptiveFile(t, env.confPath, `router id 10.99.0.1;
+function from_edge(int asn) -> bool { return bgp_path.first = asn; }
+include "bgp.d/verizon.conf";
+`)
+	adoptValidAdaptiveConfig(t, env)
+	page := env.do(t, http.MethodGet, adaptiveFilterNewPath, nil).Body.String()
+	match := regexp.MustCompile(`data-filter-scope="([^"]+)"`).FindStringSubmatch(page)
+	if len(match) != 2 {
+		t.Fatal("the filter editor does not tell pickers which symbols are in scope")
+	}
+	var scope struct {
+		Files   map[string]int
+		Symbols map[string]int
+	}
+	if err := json.Unmarshal([]byte(html.UnescapeString(match[1])), &scope); err != nil {
+		t.Fatal(err)
+	}
+	at, ok := scope.Symbols["from_edge"]
+	if !ok || at >= scope.Files[env.confPath] || !strings.Contains(page, `label="from_edge(int asn)"`) {
+		t.Fatalf("the entry file does not offer from_edge: %+v", scope)
 	}
 }
 
@@ -109,7 +135,7 @@ func TestAdaptiveFilterNewPreviewsAndStagesExactlyOneBlock(t *testing.T) {
 	if len(changes.Policies) != 1 || changes.Policies[0].Name != "edge_routes" || changes.Policies[0].Kind != configmap.ChangeCreate || changes.Policies[0].File != peerFile(env) {
 		t.Fatalf("staged policies = %+v", changes.Policies)
 	}
-	assertAdaptiveCandidateExact(t, env, changes, "bgp.d/verizon.conf", res.Preview+"\n\n"+peerBefore)
+	assertAdaptiveCandidateExact(t, env, changes, "bgp.d/verizon.conf", strings.Replace(peerBefore, "template bgp ", res.Preview+"\n\ntemplate bgp ", 1))
 	if readAdaptiveFile(t, env.confPath) != before || readAdaptiveFile(t, peerFile(env)) != peerBefore {
 		t.Error("staging changed a config file")
 	}
@@ -122,6 +148,10 @@ func TestAdaptiveFilterNewRefusesAFileBeforeItsDependency(t *testing.T) {
 		t.Skip("BIRDY_TEST_BIRD_BINARY names no checker")
 	}
 	env.srv.birdBinary = bin
+	late := filepath.Join(filepath.Dir(env.confPath), "late.conf")
+	writeAdaptiveFile(t, late, "function lab_helper() -> bool { return true; }\n")
+	writeAdaptiveFile(t, env.confPath, "router id 10.99.0.1;\ninclude \"bgp.d/*.conf\";\ninclude \"late.conf\";\n")
+	adoptValidAdaptiveConfig(t, env)
 	form := url.Values{
 		"name": {"edge_routes"}, "editMode": {"chain"}, "file": {env.confPath},
 		"filter_default_action": {"reject"}, "filter_rule_0_action": {"accept"},
@@ -138,7 +168,7 @@ func TestAdaptiveFilterNewRefusesAFileBeforeItsDependency(t *testing.T) {
 	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
 		t.Fatalf("refusal stored a draft: found=%t error=%v", ok, err)
 	}
-	form.Set("file", peerFile(env))
+	form.Set("file", late)
 	if res := policyEditPreview(t, env, adaptiveFilterNewPath, form); res.Err != "" || !strings.Contains(res.Preview, "lab_helper()") {
 		t.Fatalf("later file preview = %+v", res)
 	}
