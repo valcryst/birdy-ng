@@ -82,13 +82,12 @@ protocol kernel k_dual {
 `
 
 func TestKernelCardFollowsBIRDMainChannelAndDefaults(t *testing.T) {
-	env, _ := newAdaptiveEnv(t)
 	entry := filepath.Join(t.TempDir(), "kernel.conf")
 	writeAdaptiveFile(t, entry, kernelMainChannelConf)
 	assertBirdParses(t, entry)
 	parsed := birdcfg.ParseConfigTree(filepath.Dir(entry), "/kernel.conf")
 
-	cards := env.srv.kernelProtocolCards(parsed)
+	cards := kernelProtocolCards(parsed)
 
 	if len(parsed.Diagnostics) != 0 || len(cards) != 1 || cards[0].Problem != "" {
 		t.Fatalf("diagnostics %v, cards %+v", parsed.Diagnostics, cards)
@@ -132,16 +131,22 @@ func TestInfrastructureCardsMaskSecretsInConfigSource(t *testing.T) {
 	assertBirdParses(t, probe)
 	writeAdaptiveFile(t, filepath.Join(filepath.Dir(env.confPath), "bgp.d", "secret.conf"), kernelSecretConf)
 
-	rec := env.do(t, http.MethodGet, "/changes", nil)
-
-	page := rec.Body.String()
-	for _, want := range []string{"protocol kernel k_canary", "protocol direct d_canary", "rpki reload (key(", birdcfg.MaskedSecret} {
-		if !strings.Contains(page, want) {
-			t.Errorf("GET /changes = %d, page lacks %q", rec.Code, want)
+	for path, wants := range map[string][]string{
+		"/internal/kernel/1": {"protocol kernel k_canary", birdcfg.MaskedSecret},
+		"/internal/direct/1": {"protocol direct d_canary", "rpki reload (key(", birdcfg.MaskedSecret},
+		"/internal/kernel":   {"k_canary"},
+		"/changes":           {"Candidate and running config"},
+	} {
+		rec := env.do(t, http.MethodGet, path, nil)
+		page := rec.Body.String()
+		for _, want := range wants {
+			if !strings.Contains(page, want) {
+				t.Errorf("GET %s = %d, page lacks %q", path, rec.Code, want)
+			}
 		}
-	}
-	if strings.Contains(page, "zz-canary") {
-		t.Error("the page carries a secret literal")
+		if strings.Contains(page, "zz-canary") {
+			t.Errorf("GET %s carries a secret literal", path)
+		}
 	}
 }
 
@@ -175,24 +180,24 @@ func TestAdaptiveKernelProtocolSurvivesNeighborEdit(t *testing.T) {
 		Name: "lan_prefixes", Kind: configmap.ChangeUpdate, Entries: []string{"203.0.113.0/24"},
 	}}})
 
-	rec := env.do(t, http.MethodGet, "/changes", nil)
+	rec := env.do(t, http.MethodGet, "/internal/kernel/2", nil)
 
 	page := rec.Body.String()
 	for _, want := range []string{
-		"protocol kernel k_edge", "ipv4 BIRD table", "ipv4 export prefilter", "krt_prefsrc = 192.0.2.1;",
-		"inherited from t_sync, bgp.d/kernel.conf:5", "bgp.d/kernel.conf:10",
+		"protocol kernel k_edge from t_sync {", "ipv4 BIRD table", "ipv4 export prefilter", "krt_prefsrc = 192.0.2.1;",
+		"Inherited from t_sync", "kernel table 100;  # keep",
 	} {
 		if !strings.Contains(page, want) {
-			t.Errorf("GET /changes = %d, page lacks %q", rec.Code, want)
+			t.Errorf("GET /internal/kernel/2 = %d, page lacks %q", rec.Code, want)
 		}
 	}
 	source, err := env.srv.readAdaptiveConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cards := env.srv.kernelProtocolCards(source.parsed)
-	kernelTable := infrastructureRow{Setting: "kernel table", Value: "100", Source: "bgp.d/kernel.conf:10"}
-	birdTable := infrastructureRow{Setting: "ipv4 BIRD table", Value: "t_edge", Source: "inherited from t_sync, bgp.d/kernel.conf:6"}
+	cards := kernelProtocolCards(source.parsed)
+	kernelTable := infrastructureRow{Setting: "kernel table", Value: "100"}
+	birdTable := infrastructureRow{Setting: "ipv4 BIRD table", Value: "t_edge", Source: "Inherited from t_sync"}
 	if len(cards) != 2 || !slices.Contains(cards[1].Rows, kernelTable) || !slices.Contains(cards[1].Rows, birdTable) {
 		t.Errorf("cards = %+v, want %+v and %+v", cards, kernelTable, birdTable)
 	}
@@ -210,5 +215,42 @@ func TestAdaptiveKernelProtocolSurvivesNeighborEdit(t *testing.T) {
 	edited, tail, _ := strings.Cut(changed, "\n")
 	if !strings.Contains(edited, "203.0.113.0/24") || tail != unchangedTail {
 		t.Errorf("candidate changes more than the define:\n%s", changed)
+	}
+}
+
+const kernelFlowConf = `router id 192.0.2.254;
+ipv4 table t_a;
+ipv4 table t_b;
+ipv4 table t_c;
+ipv4 table t_d;
+protocol kernel k_import_only { kernel table 100; ipv4 { table t_a; }; }
+protocol kernel k_learn { kernel table 101; learn; ipv4 { table t_b; export where source = RTS_STATIC; }; }
+protocol kernel k_learn_off { kernel table 102; learn off; ipv4 { table t_c; export all; }; }
+protocol kernel k_filter { disabled; kernel table 103; ipv4 { table t_d; export filter { accept; }; }; }
+`
+
+func TestKernelFlowsShowOnlyRoutesBIRDMoves(t *testing.T) {
+	entry := filepath.Join(t.TempDir(), "kernel.conf")
+	writeAdaptiveFile(t, entry, kernelFlowConf)
+	assertBirdParses(t, entry)
+
+	cards := kernelProtocolCards(birdcfg.ParseConfigTree(filepath.Dir(entry), "/kernel.conf"))
+
+	want := [][]infrastructureFlow{
+		nil,
+		{{"t_b", "kernel table 101", "where source = RTS_STATIC"}, {"kernel table 101", "t_b", "all"}},
+		{{"t_c", "kernel table 102", "all"}},
+		{{"t_d", "kernel table 103", "inline filter"}},
+	}
+	if len(cards) != len(want) {
+		t.Fatalf("cards = %+v, want %d", cards, len(want))
+	}
+	for at, card := range cards {
+		if !slices.Equal(card.Flows, want[at]) {
+			t.Errorf("%s flows = %+v, want %+v", card.Name, card.Flows, want[at])
+		}
+		if card.Disabled != (card.Name == "k_filter") {
+			t.Errorf("%s disabled = %v", card.Name, card.Disabled)
+		}
 	}
 }

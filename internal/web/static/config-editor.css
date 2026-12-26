@@ -629,6 +629,16 @@ button.fn-node:hover { border-color: var(--primary); background: color-mix(in sr
 .full-diff > summary:hover { color: var(--text); }
 .full-diff > .diff { padding: 8px 0; background: var(--well); }
 
+/* Internal protocols (kernel, device, direct) */
+.internal-flows { overflow-wrap: anywhere; font-size: var(--fs-sm); }
+.internal-flows .mono { font-size: 0.78125rem; }
+.internal-settings { display: grid; gap: var(--space-4); }
+.internal-settings h3 { margin: 0 0 var(--space-1); color: var(--text-muted); font-size: var(--fs-xs); font-weight: 400; }
+.internal-settings dl.kv { margin: 0; grid-template-columns: max-content minmax(0, 1fr); }
+.internal-settings dl.kv dd { margin: 0; overflow-wrap: anywhere; }
+.internal-settings dl.kv :is(dt, dd) { background: none; }
+.internal-settings dl.kv :is(dt, dd):nth-of-type(odd) { background: var(--well); }
+
 /* Structure inventory: one row per construct kind, and a dialog per kind that
    unfolds each construct as its file writes it. */
 .structure-open {

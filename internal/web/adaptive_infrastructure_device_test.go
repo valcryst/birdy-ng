@@ -30,12 +30,12 @@ func TestAdaptiveDeviceProtocolSurvivesNeighborEdit(t *testing.T) {
 		Name: "lan_prefixes", Kind: configmap.ChangeUpdate, Entries: []string{"198.51.100.0/24"},
 	}}})
 
-	rec := env.do(t, http.MethodGet, "/changes", nil)
+	rec := env.do(t, http.MethodGet, "/internal/device/1", nil)
 
 	page := rec.Body.String()
-	for _, want := range []string{"protocol device lan_links", "interface 1 preferred", "bgp.d/device.conf:6"} {
+	for _, want := range []string{"protocol device lan_links {", "preferred 192.0.2.1;  # keep"} {
 		if !strings.Contains(page, want) {
-			t.Errorf("GET /changes = %d, page lacks %q", rec.Code, want)
+			t.Errorf("GET /internal/device/1 = %d, page lacks %q", rec.Code, want)
 		}
 	}
 	source, err := env.srv.readAdaptiveConfig()

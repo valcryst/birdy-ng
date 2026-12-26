@@ -1,0 +1,79 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - {{.Kind.Title}}</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span>{{if .Detail}}<a href="/internal/{{.Kind.Key}}">{{.Kind.Title}}</a><span class="sep">/</span><span class="current mono">{{.Detail.Label}}</span>{{else}}<span class="current">{{.Kind.Title}}</span>{{end}}</div>
+			</div>
+			{{if .Err}}
+			<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>
+			{{else if .Detail}}{{with .Detail}}
+			<div class="page-header">
+				<div>
+					<h1 class="mono">{{.Label}}</h1>
+					<div class="page-sub">{{template "internal-badges" .}} {{if .Live}}{{sessionBadge .Live.Up .Live.State}} since {{.Live.Since}}{{end}}</div>
+				</div>
+				<div class="page-header-actions"><span class="badge">read-only</span></div>
+			</div>
+			{{if .Problem}}<div class="card panel-warning"><div class="card-body">{{.Problem}}</div></div>{{end}}
+			<div class="split">
+				<div class="card">
+					<div class="card-header"><h2 class="card-title">Settings</h2></div>
+					<div class="card-body internal-settings">
+						<div><h3>{{$.Kind.Moves}}</h3><div class="internal-flows">{{template "internal-flows" .}}</div></div>
+						{{range .Settings}}
+						<div>
+							<h3>{{.Source}}</h3>
+							<dl class="kv">{{range .Rows}}<dt>{{.Setting}}</dt><dd>{{.Value}}</dd>{{end}}</dl>
+						</div>
+						{{end}}
+					</div>
+				</div>
+				<div class="card">
+					<div class="card-header"><h2 class="card-title">Code</h2></div>
+					{{if .Code}}<pre class="code-block">{{.Code}}</pre>{{else}}<div class="card-body text-muted">birdy withholds this declaration: its secrets could not be masked.</div>{{end}}
+				</div>
+			</div>
+			{{end}}{{else}}
+			<div class="card">
+				<div class="card-header"><h1 class="card-title">{{.Kind.Title}}</h1></div>
+				<div class="table-scroll">
+				<table>
+					<thead><tr><th>Name</th><th>{{.Kind.Moves}}</th><th>Options</th><th>State</th><th>Since</th></tr></thead>
+					<tbody data-search-target>
+						{{range .Rows}}
+						<tr>
+							<td><a class="mono" href="{{.Href}}">{{.Label}}</a> {{template "internal-badges" .}}</td>
+							<td class="internal-flows">{{template "internal-flows" .}}</td>
+							<td>{{range .Options}}<span class="chip">{{.}}</span> {{end}}</td>
+							<td>{{if .Live}}{{sessionBadge .Live.Up .Live.State}}{{else if not .IsTemplate}}<span class="text-muted">No live state</span>{{end}}</td>
+							<td class="mono">{{if .Live}}{{.Live.Since}}{{end}}</td>
+						</tr>
+						{{else}}
+						<tr><td colspan="5" class="empty">The config files declare no <span class="mono">protocol {{.Kind.Key}}</span>.</td></tr>
+						{{end}}
+					</tbody>
+				</table>
+				</div>
+			</div>
+			{{end}}
+		</div>
+	</div>
+</div>
+</body>
+</html>
+
+{{define "internal-badges"}}{{if .IsTemplate}}<span class="badge">template</span> {{end}}{{if .Disabled}}<span class="badge badge-warning">disabled</span> {{end}}{{if .Problem}}<span class="badge badge-warning" title="{{.Problem}}">incomplete</span>{{end}}{{end}}
+
+{{define "internal-flows"}}
+{{range .Flows}}<div><span class="mono">{{.From}}</span>{{if .To}} &rarr; <span class="mono">{{.To}}</span>{{end}}{{if .Policy}} <span class="text-muted">&middot; <span class="mono">{{.Policy}}</span></span>{{end}}</div>
+{{else}}{{if not (or .IsTemplate .Problem)}}<span class="text-muted">No routes exchanged</span>{{end}}{{end}}
+{{end}}

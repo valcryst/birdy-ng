@@ -51,12 +51,12 @@ protocol direct unbound {
 		t.Fatal(err)
 	}
 
-	cards := env.srv.directProtocolCards(source.parsed)
+	cards := directProtocolCards(source.parsed)
 
 	if len(cards) != 4 {
 		t.Fatalf("cards = %+v, want 4", cards)
 	}
-	preference := infrastructureRow{Setting: "ipv4 preference", Value: "240", Source: "BIRD default"}
+	preference := infrastructureRow{Setting: "ipv4 preference", Value: "240", Source: sourceDefault}
 	if !slices.Contains(cards[0].Rows, preference) {
 		t.Errorf("rows = %+v, want %+v", cards[0].Rows, preference)
 	}
@@ -92,13 +92,16 @@ func TestAdaptiveDirectProtocolSurvivesNeighborEdit(t *testing.T) {
 		Name: "lan_prefixes", Kind: configmap.ChangeUpdate, Entries: []string{"198.51.100.0/24"},
 	}}})
 
-	rec := env.do(t, http.MethodGet, "/changes", nil)
+	rec := env.do(t, http.MethodGet, "/internal/direct/2", nil)
 
 	page := rec.Body.String()
-	for _, want := range []string{"protocol direct connected", "inherited from t_connected, bgp.d/direct.conf:4", "bgp.d/direct.conf:9"} {
+	for _, want := range []string{"protocol direct connected from t_connected {", "# keep the order", "Inherited from t_connected"} {
 		if !strings.Contains(page, want) {
-			t.Errorf("GET /changes = %d, page lacks %q", rec.Code, want)
+			t.Errorf("GET /internal/direct/2 = %d, page lacks %q", rec.Code, want)
 		}
+	}
+	if strings.Contains(page, "direct.conf:") {
+		t.Error("the page names declaration lines")
 	}
 	source, err := env.srv.readAdaptiveConfig()
 	if err != nil {
@@ -120,13 +123,13 @@ func TestAdaptiveDirectProtocolSurvivesNeighborEdit(t *testing.T) {
 		t.Fatalf("candidate changes more than the define:\n%s", changed)
 	}
 	// Reopening the written file must give the same direct protocols.
-	before := env.srv.directProtocolCards(source.parsed)
+	before := directProtocolCards(source.parsed)
 	writeAdaptiveFile(t, path, changed)
 	reopened, err := env.srv.readAdaptiveConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after := env.srv.directProtocolCards(reopened.parsed); !reflect.DeepEqual(before, after) {
+	if after := directProtocolCards(reopened.parsed); !reflect.DeepEqual(before, after) {
 		t.Errorf("direct protocols after reopen = %+v, want %+v", after, before)
 	}
 }

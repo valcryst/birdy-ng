@@ -28,44 +28,49 @@ var mplsChannelDefaults = []struct{ key, fallback string }{
 	{"domain", "default domain"}, {"label range", "dynamic"}, {"label policy", "prefix"},
 }
 
-// kernelProtocolCards shows the kernel protocols as the files on disk state
-// them, with the statement each value comes from.
-func (s *Server) kernelProtocolCards(parsed *birdcfg.ParsedConfig) []infrastructureCard {
+func kernelProtocolCards(parsed *birdcfg.ParsedConfig) []infrastructureCard {
 	var cards []infrastructureCard
 	for _, protocol := range configmap.KernelProtocols(parsed) {
-		cards = append(cards, s.kernelProtocolCard(protocol))
+		cards = append(cards, kernelProtocolCard(parsed, protocol))
 	}
 	return cards
 }
 
-func (s *Server) kernelProtocolCard(protocol configmap.InfrastructureProtocol) infrastructureCard {
-	b := s.infrastructureRows(protocol)
+func kernelProtocolCard(parsed *birdcfg.ParsedConfig, protocol configmap.InfrastructureProtocol) infrastructureCard {
+	b := newInfrastructureRows(protocol)
 	for _, option := range kernelOptionDefaults {
-		b.setting(option.key, protocol.Setting(option.key), option.fallback)
+		if option.key == "kernel table" {
+			b.setting(option.key, protocol.Setting(option.key), option.fallback)
+			continue
+		}
+		b.option(option.key, protocol.Setting(option.key), option.fallback)
 	}
 	for _, channel := range protocol.Channels {
 		if !protocol.IsTemplate && protocol.Problem == "" && channel.Family != protocol.MainChannel {
-			b.add(channel.Family+" channel", "ignored, BIRD runs only the "+protocol.MainChannel+" channel", b.location(channel.Span))
+			b.add(channel.Family+" channel", "ignored, BIRD runs only the "+protocol.MainChannel+" channel", sourceIgnored)
 			continue
 		}
 		b.kernelChannel(channel)
+		b.kernelFlows(protocol, channel)
 	}
 	if len(protocol.Channels) == 0 {
 		b.setting("channel", configmap.ModelValue{}, "none")
 	}
-	return b.card(protocol)
+	return b.card(parsed, protocol)
+}
+
+func (b *infrastructureRows) kernelFlows(protocol configmap.InfrastructureProtocol, channel configmap.InfrastructureChannel) {
+	birdTable := b.effective(channel.Setting("table"), defaultChannelTable(channel))
+	linuxTable := "kernel table " + b.effective(protocol.Setting("kernel table"), "254 (main)")
+	b.flow(birdTable, linuxTable, b.effective(channel.Setting("export"), "none"))
+	// Without learn BIRD ignores foreign kernel routes, whatever import says.
+	if learn := protocol.Setting("learn"); learn.Origin != 0 && switchedOn(learn) {
+		b.flow(linuxTable, birdTable, b.effective(channel.Setting("import"), "all"))
+	}
 }
 
 func (b *infrastructureRows) kernelChannel(channel configmap.InfrastructureChannel) {
-	b.add(channel.Family+" channel", "", b.location(channel.Span))
-	table := channel.DefaultTable
-	switch channel.Family {
-	case "ipv4":
-		table = "master4"
-	case "ipv6":
-		table = "master6"
-	}
-	b.setting(channel.Family+" BIRD table", channel.Setting("table"), table)
+	b.setting(channel.Family+" BIRD table", channel.Setting("table"), defaultChannelTable(channel))
 	for _, option := range kernelChannelDefaults {
 		b.setting(channel.Family+" "+option.key, channel.Setting(option.key), option.fallback)
 	}

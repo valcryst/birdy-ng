@@ -314,6 +314,9 @@ func (s *Server) routes() {
 	// The live view used to live under /sessions; keep old links alive.
 	s.mux.Handle("GET /sessions/{name}", s.requireAuth(s.handleLegacySessionDetail))
 
+	s.mux.Handle("GET /internal/{kind}", s.requireAuth(s.handleInternalList))
+	s.mux.Handle("GET /internal/{kind}/{position}", s.requireAuth(s.handleInternalDetail))
+
 	// Policies
 	s.mux.Handle("GET /policies", s.requireAuth(s.handlePoliciesList))
 	s.mux.Handle("GET /policies/pipes", s.requireAuth(s.handlePipes))

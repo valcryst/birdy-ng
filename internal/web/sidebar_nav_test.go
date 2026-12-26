@@ -27,6 +27,9 @@ func TestSidebarMarksThePageYouAreOn(t *testing.T) {
 		{"/library/communities/new", "Library", "/library/communities"},
 		{"/library/static-routes", "Library", "/library/static-routes"},
 		{"/library/static-routes/new", "Library", "/library/static-routes"},
+		{"/internal/kernel", "Internal", "/internal/kernel"},
+		{"/internal/device", "Internal", "/internal/device"},
+		{"/internal/direct", "Internal", "/internal/direct"},
 		{"/changes", "Changes", "/changes"},
 		{"/changes/history", "Changes", "/changes/history"},
 	}

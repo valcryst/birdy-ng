@@ -369,12 +369,6 @@
 				{{end}}
 			</div>
 
-			{{if and .Adaptive .DeviceProtocols}}{{template "device-protocols" .DeviceProtocols}}{{end}}
-
-			{{if and .Adaptive .DirectProtocols}}{{template "direct-protocols" .DirectProtocols}}{{end}}
-
-			{{if and .Adaptive .KernelProtocols}}{{template "kernel-protocols" .KernelProtocols}}{{end}}
-
 			{{if and .Adaptive .Structures}}
 			<details class="card collapse-card">
 				<summary class="card-header">

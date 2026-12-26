@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/static/cards.css?v=dev-ui64">
 <link rel="stylesheet" href="/static/components.css?v=dev-ui65">
 <link rel="stylesheet" href="/static/forms.css?v=dev-ui65">
-<link rel="stylesheet" href="/static/config-editor.css?v=dev-ui77">
+<link rel="stylesheet" href="/static/config-editor.css?v=dev-ui78">
 <link rel="stylesheet" href="/static/page-blocks.css?v=dev-ui66">
 <link rel="stylesheet" href="/static/theme-responsive.css?v=dev-ui65">
 <link rel="stylesheet" href="/static/page-navigation.css?v=dev-ui63">
@@ -158,6 +158,8 @@
 		{{end}}{{end}}
 		{{if remoteLink . "/library/prefix-sets"}}<a href="/library/prefix-sets" title="Library" class="{{if eq (navGroup .Active) "library"}}active{{end}}">{{template "icon-library"}}<span class="nav-copy">Library</span></a>
 		{{if and (eq (navGroup .Active) "library") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/library/prefix-sets"{{subnavCurrent .Active "library/prefix-sets"}}>Prefix sets</a><a href="/library/as-sets"{{subnavCurrent .Active "library/as-sets"}}>AS sets</a><a href="/library/communities"{{subnavCurrent .Active "library/communities"}}>Communities</a><a href="/library/static-routes"{{subnavCurrent .Active "library/static-routes"}}>Static routes</a></div>{{end}}{{end}}
+		{{if remoteLink . "/internal/kernel"}}<a href="/internal/kernel" title="Internal" class="{{if eq (navGroup .Active) "internal"}}active{{end}}">{{template "icon-route"}}<span class="nav-copy">Internal</span></a>
+		{{if eq (navGroup .Active) "internal"}}<div class="sidebar-subnav"><a href="/internal/kernel"{{subnavCurrent .Active "internal/kernel"}}>Kernel</a><a href="/internal/device"{{subnavCurrent .Active "internal/device"}}>Device</a><a href="/internal/direct"{{subnavCurrent .Active "internal/direct"}}>Direct</a></div>{{end}}{{end}}
 		{{if remoteLink . "/changes"}}<a href="/changes" title="Changes" class="{{if eq (navGroup .Active) "changes"}}active{{end}}">{{template "icon-changes"}}<span class="nav-copy">Changes</span><span id="changes-nav-indicator" class="nav-status-dot" hidden aria-label=""></span></a>
 		{{if and (eq (navGroup .Active) "changes") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/changes"{{subnavCurrent .Active "changes/candidate"}}>Candidate</a><a href="/changes/history"{{subnavCurrent .Active "changes/history"}}>Apply history</a></div>{{end}}{{end}}
 
@@ -220,6 +222,7 @@
 			{{if remoteLink . "/peers/templates"}}<a href="/peers/templates" data-command>Peer templates</a>{{end}}
 			{{if remoteLink . "/policies"}}<a href="/policies" data-command>Routing policies <span>O</span></a>{{end}}
 			{{if remoteLink . "/library/prefix-sets"}}<a href="/library/prefix-sets" data-command>Routing library <span>R</span></a>{{end}}
+			{{if remoteLink . "/internal/kernel"}}<a href="/internal/kernel" data-command>Internal protocols: kernel, device, direct</a>{{end}}
 			{{if remoteLink . "/lg"}}<a href="/lg" data-command>{{if remoteView .}}Route looking glass{{else}}Looking Glass and diagnostics{{end}} <span>L</span></a>{{end}}
 			{{if remoteLink . "/changes"}}<a href="/changes" data-command>Validate and apply changes <span>C</span></a>{{end}}
 			{{if remoteLink . "/timeline"}}<a href="/timeline" data-command>Activity timeline <span>T</span></a>{{end}}
