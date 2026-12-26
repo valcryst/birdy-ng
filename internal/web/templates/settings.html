@@ -82,6 +82,7 @@
 								</div>
 								{{end}}
 							</div>
+							{{if .AdaptiveMode}}<button type="submit" class="btn btn-primary">Save identity</button>{{end}}
 						</div>
 					</div>
 					{{if not .AdaptiveMode}}
@@ -93,8 +94,9 @@
 						</div>
 					</div>
 					{{end}}
-					<div class="form-actions"><button type="submit" class="btn btn-primary">Save identity</button></div>
+					{{if not .AdaptiveMode}}<div class="form-actions"><button type="submit" class="btn btn-primary">Save identity</button></div>{{end}}
 					</form>
+					{{if .AdaptiveMode}}{{template "remote-access-card" .}}{{end}}
 				</div>
 
 				<div class="settings-general-details">
@@ -133,18 +135,11 @@
 						</div>
 					</div>
 
-					<div class="card">
-						<div class="card-header"><span class="card-title">Remote dashboard access</span></div>
-						<div class="card-body">
-							<p class="text-muted" style="margin-top:0">Use this token to connect another Birdy panel. Write access depends on this instance&rsquo;s mode.</p>
-							{{if .APIToken}}<div class="token-reveal"><label for="new-instance-token">New token</label><input id="new-instance-token" class="mono" value="{{.APIToken}}" readonly onclick="this.select()"><div class="hint">Copy it now. This is the only time the complete token is shown.</div></div>{{end}}
-							<form method="post" action="/settings/instance-token" class="token-actions"><label for="instance-token-expiry">Token lifetime</label><select id="instance-token-expiry" name="expiry"><option value="90">90 days</option><option value="30">30 days</option><option value="365">1 year</option><option value="never">No expiry</option></select><button class="btn" type="submit">Generate token</button></form>{{range .InstanceTokens}}<div class="token-row"><span><strong>{{.Name}}</strong> <span class="hint">{{.Scope}} · {{if .Revoked}}revoked{{else if .ExpiresAt}}expires {{tokenTime .ExpiresAt}}{{else}}no expiry{{end}}{{if .LastUsed}} · last used {{tokenTime .LastUsed}}{{end}}</span></span>{{if not .Revoked}}<a class="btn btn-danger btn-sm" href="/confirm?do=instance-token-revoke&target={{.ID}}" data-post="/settings/instance-token/{{.ID}}/revoke" data-confirm="Revoke this dashboard token? Any observer using it loses access immediately.">Revoke</a>{{end}}</div>{{end}}{{if .Settings.InstanceAPITokenHash}}<a class="btn btn-danger token-revoke" href="/confirm?do=instance-token-revoke-all" data-post="/settings/instance-token/revoke" data-confirm="Revoke legacy remote dashboard access now?">Revoke legacy token</a>{{end}}
-						</div>
-					</div>
+					{{if not .AdaptiveMode}}{{template "remote-access-card" .}}{{end}}
 				</div>
 			</section>
 
-			<section data-tab-panel="theme" {{if ne .Tab "theme"}}hidden{{end}} class="tab-panel">
+			<section data-tab-panel="theme" {{if ne .Tab "theme"}}hidden{{end}} class="tab-panel settings-form">
 				<div class="card">
 					<div class="card-header"><span class="card-title">Accent colour</span></div>
 					<div class="card-body">
@@ -367,3 +362,14 @@
 <script src="/static/settings.js"></script>
 </body>
 </html>
+
+{{define "remote-access-card"}}
+<div class="card">
+	<div class="card-header"><span class="card-title">Remote dashboard access</span></div>
+	<div class="card-body">
+		<p class="text-muted" style="margin-top:0">Use this token to connect another Birdy panel. Write access depends on this instance&rsquo;s mode.</p>
+		{{if .APIToken}}<div class="token-reveal"><label for="new-instance-token">New token</label><input id="new-instance-token" class="mono" value="{{.APIToken}}" readonly onclick="this.select()"><div class="hint">Copy it now. This is the only time the complete token is shown.</div></div>{{end}}
+		<form method="post" action="/settings/instance-token" class="token-actions"><label for="instance-token-expiry">Token lifetime</label><select id="instance-token-expiry" name="expiry"><option value="90">90 days</option><option value="30">30 days</option><option value="365">1 year</option><option value="never">No expiry</option></select><button class="btn" type="submit">Generate token</button></form>{{range .InstanceTokens}}<div class="token-row"><span><strong>{{.Name}}</strong> <span class="hint">{{.Scope}} · {{if .Revoked}}revoked{{else if .ExpiresAt}}expires {{tokenTime .ExpiresAt}}{{else}}no expiry{{end}}{{if .LastUsed}} · last used {{tokenTime .LastUsed}}{{end}}</span></span>{{if not .Revoked}}<a class="btn btn-danger btn-sm" href="/confirm?do=instance-token-revoke&target={{.ID}}" data-post="/settings/instance-token/{{.ID}}/revoke" data-confirm="Revoke this dashboard token? Any observer using it loses access immediately.">Revoke</a>{{end}}</div>{{end}}{{if .Settings.InstanceAPITokenHash}}<a class="btn btn-danger token-revoke" href="/confirm?do=instance-token-revoke-all" data-post="/settings/instance-token/revoke" data-confirm="Revoke legacy remote dashboard access now?">Revoke legacy token</a>{{end}}
+	</div>
+</div>
+{{end}}
