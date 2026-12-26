@@ -348,7 +348,7 @@ func TestAdaptivePeerWherePolicyOpensAsRules(t *testing.T) {
 	form.Set("ipv4_import_rule_0_cond_0_text", "24")
 	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "change the where condition")
 	assertAdaptiveCandidateFile(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf",
-		"    import filter {\n      if (net.len < 24) then accept;\n      reject;\n    };")
+		"    import where net.len < 24;")
 }
 
 func TestAdaptivePeerChannelRulesSurviveARefusedSave(t *testing.T) {

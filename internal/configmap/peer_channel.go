@@ -368,7 +368,18 @@ func (c *channelEdit) setChain(direction string, chain *ChannelChainDraft) bool 
 			return false
 		}
 	}
-	return c.writePolicy(direction, channelChainText(direction, *chain), field)
+	statement := channelChainText(direction, *chain)
+	if nodes := c.policyStatements(direction); len(nodes) != 0 && isWhereStatement(nodes[0]) {
+		if where, ok := channelWhereText(direction, chain.Body); ok {
+			statement = where
+		}
+	}
+	return c.writePolicy(direction, statement, field)
+}
+
+func isWhereStatement(node *birdcfg.Node) bool {
+	words := statementWords(node)
+	return len(words) > 1 && words[1] == "where"
 }
 
 // writePolicy writes one direction's option: over the statement the channel states

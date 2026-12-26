@@ -1,6 +1,7 @@
 package configmap_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/valcryst/birdy-ng/internal/configmap"
@@ -183,4 +184,48 @@ func TestApplyDraftPeerChannel_WritesAndRemovesInlineFilters(t *testing.T) {
 			reason: "a chain calls a function without arguments, so it needs a bool result and no parameters",
 		},
 	})
+}
+
+func TestApplyDraftPeerChannelKeepsAWhereClause(t *testing.T) {
+	const config = `function from_peer(int asn) -> bool { return bgp_path.first = asn; }
+
+protocol bgp P {
+  local as 64496;
+  neighbor 192.0.2.1 as 64497;
+  ipv4 {
+    import where from_peer(64497);
+    export none;
+  };
+}
+`
+	const written = "    import where from_peer(64497);"
+	block := func(body string) string {
+		return "    import filter {\n      " + strings.ReplaceAll(body, "\n", "\n      ") + "\n    };"
+	}
+	var cases []writeCase
+	for _, tc := range []struct{ name, body, want string }{
+		{"one accepting rule", "if (from_peer(64498)) then accept;\nreject;", "    import where from_peer(64498);"},
+		{"combined conditions", "if (from_peer(64498)) || (net.len < 25) then accept;\nreject;", "    import where (from_peer(64498)) || (net.len < 25);"},
+		{"negated condition", "if !(from_peer(64498)) then accept;\nreject;", "    import where !(from_peer(64498));"},
+		{"an action", "if (from_peer(64498)) then {\n  preference = 90;\n  accept;\n}\nreject;", ""},
+		{"a rejecting rule", "if (from_peer(64498)) then reject;\naccept;", ""},
+		{"a second rule", "if (from_peer(64498)) then accept;\nif (net.len < 9) then accept;\nreject;", ""},
+		{"an action in the default", "if (from_peer(64498)) then accept;\npreference = 90;\nreject;", ""},
+	} {
+		want := tc.want
+		if want == "" {
+			want = block(tc.body)
+		}
+		cases = append(cases, writeCase{
+			name: tc.name, files: birdConf(config), draft: chainDraftFor("P", "import", tc.body),
+			want: birdConf(with(config, written, want)),
+		})
+	}
+	filterBlock := with(config, written, block("if (from_peer(64497)) then accept;\nreject;"))
+	cases = append(cases, writeCase{
+		name: "a filter block stays a block", files: birdConf(filterBlock),
+		draft: chainDraftFor("P", "import", "if (from_peer(64498)) then accept;\nreject;"),
+		want:  birdConf(with(filterBlock, "64497)) then", "64498)) then")),
+	})
+	runWriteCases(t, cases)
 }
