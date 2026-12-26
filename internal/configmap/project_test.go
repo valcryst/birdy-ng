@@ -305,6 +305,31 @@ func assertBMPStation(t *testing.T, projection *configmap.Projection) {
 	_ = findUnsupported(t, station.Unsupported, "protocol bmp")
 }
 
+func TestProjectBMPMonitoringReadsTheSwitchValue(t *testing.T) {
+	tests := []struct {
+		name, statements string
+		pre, post        bool
+		unsupported      int
+	}{
+		{"bare statement", "monitoring rib in pre_policy;", true, false, 0},
+		{"on spellings", "monitoring rib in pre_policy on; monitoring rib in post_policy yes;", true, true, 0},
+		{"off spellings", "monitoring rib in pre_policy off; monitoring rib in post_policy no;", false, false, 0},
+		{"later off wins", "monitoring rib in pre_policy; monitoring rib in pre_policy off;", false, false, 0},
+		{"later on wins", "monitoring rib in post_policy false; monitoring rib in post_policy true;", false, true, 0},
+		{"expression", "monitoring rib in pre_policy MONITOR;", false, false, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			projection := projectSingleFile(t, "protocol bmp collector { station address ip 192.0.2.20 port 1790; "+tt.statements+" }\n")
+			requireEqual(t, "BMP stations", len(projection.BMPStations), 1)
+			station := projection.BMPStations[0]
+			assertEqual(t, "pre-policy", station.PrePolicy.Origin != 0, tt.pre)
+			assertEqual(t, "post-policy", station.PostPolicy.Origin != 0, tt.post)
+			assertEqual(t, "unsupported", len(station.Unsupported), tt.unsupported)
+		})
+	}
+}
+
 func assertTopLevelUnsupported(t *testing.T, projection *configmap.Projection) {
 	t.Helper()
 	requireEqual(t, "unsupported", len(projection.Unsupported), 3)

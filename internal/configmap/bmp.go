@@ -59,18 +59,35 @@ func projectBMPAddress(src string, node *birdcfg.Node, station *BMPStation) {
 func projectBMPMonitoring(src string, node *birdcfg.Node, station *BMPStation) {
 	tokens := statementTokens(node)
 	words := tokenTexts(tokens)
+	on := true
+	if len(words) == 5 {
+		switch words[4] {
+		case "on", "yes", "true":
+			words = words[:4]
+		case "off", "no", "false":
+			on, words = false, words[:4]
+		}
+	}
 	if len(words) != 4 || words[1] != "rib" || words[2] != "in" {
 		station.Unsupported = append(station.Unsupported, unsupportedOption(src, node, reasonNotModeled))
 		return
 	}
+	var view *ModelValue
 	switch words[3] {
 	case "pre_policy":
-		takeValue(&station.PrePolicy, ModelValue{Value: tokens[3].Text, Origin: OriginLocal, Span: tokens[3].Span}, &station.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+		view = &station.PrePolicy
 	case "post_policy":
-		takeValue(&station.PostPolicy, ModelValue{Value: tokens[3].Text, Origin: OriginLocal, Span: tokens[3].Span}, &station.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+		view = &station.PostPolicy
 	default:
 		station.Unsupported = append(station.Unsupported, unsupportedOption(src, node, reasonNotModeled))
+		return
 	}
+	// BIRD lets a later statement override an earlier one, so off also undoes an on before it.
+	if !on {
+		*view = ModelValue{}
+		return
+	}
+	takeValue(view, ModelValue{Value: tokens[3].Text, Origin: OriginLocal, Span: tokens[3].Span}, &station.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
 func projectBMPTxBuffer(src string, node *birdcfg.Node, station *BMPStation) {
