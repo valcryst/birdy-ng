@@ -18,103 +18,103 @@
 				<div><h1>{{if .IsNew}}Add destination{{else}}Edit {{.Dest.Name}}{{end}}</h1></div>
 			</div>
 
-			<form method="post" action="{{if .IsNew}}/alerts/new{{else}}/alerts/{{.Dest.ID}}/edit{{end}}" data-editor>
+			<form method="post" action="{{if .IsNew}}/alerts/new{{else}}/alerts/{{.Dest.ID}}/edit{{end}}" class="settings-form" data-editor>
 			{{template "editor-bar" "Destination"}}
 				<div class="card">
+					<div class="card-header"><span class="card-title">Destination</span></div>
 					<div class="card-body">
-						<div class="field-row">
+						<div class="field-row table-row">
 							<div class="field">
-								<label for="name">Name</label>
-								<input type="text" id="name" name="name" value="{{.Dest.Name}}" placeholder="e.g. noc-slack" autocomplete="off" required>
+								<div class="field-label"><label for="name">Name</label></div>
+								<input type="text" id="name" name="name" value="{{.Dest.Name}}" placeholder="noc-slack" autocomplete="off" required>
 								{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							<div class="field">
-								<label for="type">Type</label>
+								<div class="field-label"><label for="type">Type</label></div>
 								<select id="type" name="type">
-									<option value="slack" {{if eq .Dest.Type "slack"}}selected{{end}}>Slack</option>
-									<option value="discord" {{if eq .Dest.Type "discord"}}selected{{end}}>Discord</option>
-									<option value="webhook" {{if eq .Dest.Type "webhook"}}selected{{end}}>Webhook (generic JSON)</option>
+									<option value="slack" data-url-example="https://hooks.slack.com/services/…" {{if eq .Dest.Type "slack"}}selected{{end}}>Slack</option>
+									<option value="discord" data-url-example="https://discord.com/api/webhooks/…" {{if eq .Dest.Type "discord"}}selected{{end}}>Discord</option>
+									<option value="webhook" data-url-example="https://noc.example.net/alerts" {{if eq .Dest.Type "webhook"}}selected{{end}}>Webhook (generic JSON)</option>
 									<option value="email" {{if eq .Dest.Type "email"}}selected{{end}}>Email (SMTP)</option>
 								</select>
 								{{with index .Errs "type"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 						</div>
-						<div class="checks">
-							<label class="check"><input type="checkbox" name="enabled" {{if .Dest.Enabled}}checked{{end}}> Enabled</label>
-						</div>
 
-						{{/* Webhook / Slack / Discord all just need a URL. */}}
-						<div data-alert-kind="webhook" {{if .Dest.IsEmail}}hidden{{end}}>
-							<div class="field" style="margin-top:6px">
-								<label for="url">Webhook URL</label>
-								<input type="url" id="url" name="url" class="mono" value="{{.Dest.URL}}" placeholder="https://hooks.slack.com/services/… or https://discord.com/api/webhooks/…" autocomplete="off">
-								<div class="hint">Slack: an <em>Incoming Webhook</em> URL. Discord: a channel <em>Webhook URL</em>. Webhook: any endpoint that accepts a JSON POST.</div>
+						<div class="control-text" data-alert-kind="webhook" {{if .Dest.IsEmail}}hidden{{end}}>
+							<div class="field">
+								<div class="field-label"><label for="url">Webhook URL</label>{{template "config-details" (configDetails "url" "Webhook URL" "" "Slack: the URL of an Incoming Webhook. Discord: the Webhook URL of a channel. Webhook: any endpoint that accepts a JSON POST.")}}</div>
+								<input type="url" id="url" name="url" class="mono" value="{{.Dest.URL}}" placeholder="https://hooks.slack.com/services/…" autocomplete="off">
 								{{with index .Errs "url"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 						</div>
 
-						{{/* Email needs the SMTP settings. */}}
 						<div data-alert-kind="email" {{if not .Dest.IsEmail}}hidden{{end}}>
-							<div class="field-row" style="margin-top:6px">
-								<div class="field">
-									<label for="smtpHost">SMTP host</label>
-									<input type="text" id="smtpHost" name="smtpHost" class="mono" value="{{.Dest.SMTPHost}}" placeholder="smtp.example.com" autocomplete="off">
-									{{with index .Errs "smtpHost"}}<div class="field-error">{{.}}</div>{{end}}
-								</div>
-								<div class="field" style="max-width:9rem">
-									<label for="smtpPort">Port</label>
-									<input type="number" id="smtpPort" name="smtpPort" class="mono" value="{{if .Dest.SMTPPort}}{{.Dest.SMTPPort}}{{else}}587{{end}}" min="1" max="65535">
-									{{with index .Errs "smtpPort"}}<div class="field-error">{{.}}</div>{{end}}
-								</div>
-								<div class="field" style="max-width:11rem">
-									<label for="smtpSecurity">Security</label>
-									<select id="smtpSecurity" name="smtpSecurity">
-										<option value="starttls" {{if eq .Dest.SMTPSecurity "starttls"}}selected{{end}}>STARTTLS (587)</option>
-										<option value="tls" {{if eq .Dest.SMTPSecurity "tls"}}selected{{end}}>TLS (465)</option>
-										<option value="none" {{if eq .Dest.SMTPSecurity "none"}}selected{{end}}>None (25)</option>
-									</select>
-									{{with index .Errs "smtpSecurity"}}<div class="field-error">{{.}}</div>{{end}}
-								</div>
+							<div class="field-row table-row smtp-row">
+							<div class="field">
+								<div class="field-label"><label for="smtpHost">SMTP host</label></div>
+								<input type="text" id="smtpHost" name="smtpHost" class="mono" value="{{.Dest.SMTPHost}}" placeholder="smtp.example.com" autocomplete="off">
+								{{with index .Errs "smtpHost"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
-							<div class="field-row">
-								<div class="field">
-									<label for="smtpUsername">Username</label>
-									<input type="text" id="smtpUsername" name="smtpUsername" class="mono" value="{{.Dest.SMTPUsername}}" placeholder="optional" autocomplete="off">
-								</div>
-								<div class="field">
-									<label for="smtpPassword">Password</label>
-									<input type="password" id="smtpPassword" name="smtpPassword" value="" autocomplete="new-password" placeholder="{{if .HasPassword}}unchanged{{else}}optional{{end}}">
-									<div class="hint">Left blank keeps the stored password. Used with the username for AUTH.</div>
-								</div>
+							<div class="field">
+								<div class="field-label"><label for="smtpPort">Port</label></div>
+								<input type="text" id="smtpPort" name="smtpPort" class="mono" value="{{if .Dest.SMTPPort}}{{.Dest.SMTPPort}}{{else}}587{{end}}" placeholder="587" inputmode="numeric" autocomplete="off">
+								{{with index .Errs "smtpPort"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
-							<div class="field-row">
-								<div class="field">
-									<label for="smtpFrom">From</label>
-									<input type="text" id="smtpFrom" name="smtpFrom" class="mono" value="{{.Dest.SMTPFrom}}" placeholder="birdy@example.com" autocomplete="off">
-									{{with index .Errs "smtpFrom"}}<div class="field-error">{{.}}</div>{{end}}
-								</div>
-								<div class="field">
-									<label for="smtpTo">To</label>
-									<input type="text" id="smtpTo" name="smtpTo" class="mono" value="{{.Dest.SMTPTo}}" placeholder="noc@example.com, oncall@example.com" autocomplete="off">
-									<div class="hint">One or more addresses, comma-separated.</div>
-									{{with index .Errs "smtpTo"}}<div class="field-error">{{.}}</div>{{end}}
-								</div>
+							<div class="field">
+								<div class="field-label"><label for="smtpSecurity">Security</label></div>
+								<select id="smtpSecurity" name="smtpSecurity">
+									<option value="starttls" {{if eq .Dest.SMTPSecurity "starttls"}}selected{{end}}>STARTTLS (587)</option>
+									<option value="tls" {{if eq .Dest.SMTPSecurity "tls"}}selected{{end}}>TLS (465)</option>
+									<option value="none" {{if eq .Dest.SMTPSecurity "none"}}selected{{end}}>None (25)</option>
+								</select>
+								{{with index .Errs "smtpSecurity"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+							</div>
+							<div class="field-row table-row">
+							<div class="field">
+								<div class="field-label"><label for="smtpUsername">Username</label></div>
+								<input type="text" id="smtpUsername" name="smtpUsername" class="mono" value="{{.Dest.SMTPUsername}}" placeholder="optional" autocomplete="off">
+								{{with index .Errs "smtpUsername"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+							<div class="field">
+								<div class="field-label"><label for="smtpPassword">Password</label></div>
+								<input type="password" id="smtpPassword" name="smtpPassword" value="" placeholder="{{if .HasPassword}}unchanged{{else}}optional{{end}}" autocomplete="new-password">
+								{{if .HasPassword}}<div class="hint">Blank keeps the stored password.</div>{{end}}
+								{{with index .Errs "smtpPassword"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+							</div>
+							<div class="field-row table-row">
+							<div class="field">
+								<div class="field-label"><label for="smtpFrom">From</label></div>
+								<input type="text" id="smtpFrom" name="smtpFrom" class="mono" value="{{.Dest.SMTPFrom}}" placeholder="birdy@example.com" autocomplete="off">
+								{{with index .Errs "smtpFrom"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+							<div class="field">
+								<div class="field-label"><label for="smtpTo">To</label></div>
+								<input type="text" id="smtpTo" name="smtpTo" class="mono" value="{{.Dest.SMTPTo}}" placeholder="noc@example.com, oncall@example.com" autocomplete="off">
+								<div class="hint">Separate addresses with commas.</div>
+								{{with index .Errs "smtpTo"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
 							</div>
 						</div>
-
-						<div class="field" style="margin-top:12px">
-							<label>Send on</label>
-							<div class="checks">
-								{{$dest := .Dest}}
-								{{range .EventKinds}}
-								<label class="check"><input type="checkbox" name="events" value="{{.Kind}}" {{if $dest.HasEvent .Kind}}checked{{end}}> {{.Label}}</label>
-								{{end}}
-							</div>
-							<div class="hint">Tick none to receive <strong>every</strong> event. Tick some to receive only those.</div>
-						</div>
-
-						<div class="hint" style="margin-top:8px">The message layout is fixed and tuned for each platform. Nothing to design.</div>
 					</div>
+				</div>
+				<div class="card">
+					<div class="card-header"><span class="card-title">Events</span></div>
+					<div class="card-body">
+						<div class="hint" id="events-hint">Tick the events to send. With none ticked, birdy sends all of them.</div>
+						<div class="event-grid" role="group" aria-label="Events" aria-describedby="events-hint">
+							{{$dest := .Dest}}
+							{{range .EventKinds}}
+							<label class="check"><input type="checkbox" name="events" value="{{.Kind}}" {{if $dest.HasEvent .Kind}}checked{{end}}> {{.Label}}</label>
+							{{end}}
+						</div>
+					</div>
+				</div>
+				<div class="card">
+					<div class="card-header"><span class="card-title">Options</span></div>
+					<div class="card-body option-list">{{template "switch-row" .EnabledRow}}</div>
 				</div>
 
 				<div class="form-actions">
@@ -126,6 +126,6 @@
 		</div>
 	</div>
 </div>
-<script src="/static/alert-form.js"></script>
+<script src="/static/alert-form.js?v=2"></script>
 </body>
 </html>

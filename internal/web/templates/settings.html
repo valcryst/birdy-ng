@@ -34,12 +34,11 @@
 			</nav>
 
 			<section data-tab-panel="general" {{if ne .Tab "general"}}hidden{{end}} class="tab-panel settings-general">
-				<div class="card settings-router-identity">
-					<div class="card-header"><span class="card-title">Router identity</span></div>
-					<div class="card-body">
-						{{if .AdaptiveMode}}
-						<div>
-							<p class="text-muted" style="margin-top:0"><strong>From your config files</strong></p>
+				<div class="settings-router-identity">
+					{{if .AdaptiveMode}}
+					<div class="card">
+						<div class="card-header"><span class="card-title">From your config files</span></div>
+						<div class="card-body">
 							{{if .ConfigIdentityErr}}
 							<div class="error-text">{{.ConfigIdentityErr}}</div>
 							{{else if .ConfigIdentity}}
@@ -51,65 +50,45 @@
 							{{if .ConfigIdentity.LocalASNReason}}<div class="hint">{{.ConfigIdentity.LocalASNReason}}</div>{{end}}
 							{{end}}
 						</div>
-						{{else}}
-						<p class="text-muted" style="margin-top:0">The router ID and ASN open every rendered config. BIRD will not start without a router ID.</p>
-						{{end}}
-						<form method="post" action="/settings/identity">
-							<div class="field-row">
+					</div>
+					{{end}}
+					<form method="post" action="/settings/identity">
+					<div class="card">
+						<div class="card-header"><span class="card-title">Router identity{{if not .AdaptiveMode}}{{template "config-details" (configDetails "identity" "Router identity" "" "The router ID and ASN open every rendered config. BIRD will not start without a router ID.")}}{{end}}</span></div>
+						<div class="card-body">
+							<div class="field-row table-row">
 								<div class="field">
-									<label for="routerLabel">Router label</label>
-									<input type="text" id="routerLabel" name="routerLabel" value="{{.Settings.RouterLabel}}" placeholder="rt1.example.net" autocomplete="off">
-									<div class="hint">What to call this router. Names it in alerts (Slack, Discord, email) so you know which one flapped; never rendered into <span class="mono">bird.conf</span>.</div>
+									<div class="field-label"><label for="routerLabel">Router label</label>{{template "config-details" (configDetails "routerLabel" "Router label" "" "Names this router in alerts, so you know which one flapped. Never rendered into bird.conf.")}}</div>
+									<input type="text" id="routerLabel" name="routerLabel" class="" value="{{.Settings.RouterLabel}}" placeholder="rt1.example.net" autocomplete="off">
 									{{with index .IdentityErrs "routerLabel"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 								<div class="field">
-									<label for="routerId">Router ID</label>
+									<div class="field-label"><label for="routerId">Router ID</label>{{template "config-details" (configDetails "routerId" "Router ID" "" "A 32-bit value, conventionally written as one of your IPv4 addresses.")}}</div>
 									<input type="text" id="routerId" name="routerId" class="mono" value="{{.Settings.RouterID}}" placeholder="192.0.2.1" autocomplete="off">
-									<div class="hint">A 32-bit value, conventionally written as one of your IPv4 addresses.</div>
 									{{with index .IdentityErrs "routerId"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 								<div class="field">
-									<label for="localAsn">Local ASN</label>
-									<input type="number" id="localAsn" name="localAsn" class="mono" value="{{if .Settings.LocalASN.Valid}}{{.Settings.LocalASN.Int64}}{{end}}" min="1" max="4294967295">
-									<div class="hint">{{if .AdaptiveMode}}birdy's own value; it does not change the <code class="mono">local as</code> in your files.{{else}}Rendered as <code class="mono">define LOCAL_ASN</code> and used in the AS-path loop guard.{{end}}</div>
+									<div class="field-label"><label for="localAsn">Local ASN</label>{{template "config-details" (configDetails "localAsn" "Local ASN" "" .LocalASNHelp)}}</div>
+									<input type="text" inputmode="numeric" id="localAsn" name="localAsn" class="mono" value="{{if .Settings.LocalASN.Valid}}{{.Settings.LocalASN.Int64}}{{end}}" placeholder="64500" autocomplete="off">
 									{{with index .IdentityErrs "localAsn"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 								<div class="field">
-									<label for="rrClusterId">Route reflector cluster ID</label>
-									<input type="text" id="rrClusterId" name="rrClusterId" class="mono" value="{{.Settings.RRClusterID}}" placeholder="optional" autocomplete="off">
-									<div class="hint">Only used by peers marked as reflector clients. Blank means BIRD uses the router ID, which is right until you run a second reflector for the same clients.</div>
+									<div class="field-label"><label for="rrClusterId">Reflector cluster ID</label>{{template "config-details" (configDetails "rrClusterId" "Reflector cluster ID" "" "Used for peers marked as reflector clients. Blank uses the router ID, which is right until you run a second reflector for the same clients.")}}</div>
+									<input type="text" id="rrClusterId" name="rrClusterId" class="mono" value="{{.Settings.RRClusterID}}" placeholder="Router ID" autocomplete="off">
 									{{with index .IdentityErrs "rrClusterId"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 							</div>
-							<div class="field-row">
-								<div class="field">
-									<label for="kernelPrefsrcV4">Kernel source (IPv4)</label>
-									<input type="text" id="kernelPrefsrcV4" name="kernelPrefsrcV4" class="mono" value="{{.Settings.KernelPrefSrcV4}}" placeholder="optional" autocomplete="off">
-									<div class="hint">Pins <code class="mono">krt_prefsrc</code> on every route birdy installs into the kernel: static routes, and BGP routes when enabled below. Typically a loopback. Blank skips the stamp; static routes are still installed whenever any kernel export is active.</div>
-									{{with index .IdentityErrs "kernelPrefsrcV4"}}<div class="field-error">{{.}}</div>{{end}}
-								</div>
-								<div class="field">
-									<label for="kernelPrefsrcV6">Kernel source (IPv6)</label>
-									<input type="text" id="kernelPrefsrcV6" name="kernelPrefsrcV6" class="mono" value="{{.Settings.KernelPrefSrcV6}}" placeholder="optional" autocomplete="off">
-									<div class="hint">The IPv6 counterpart, applied to the <code class="mono">kernel6</code> protocol. Blank leaves it to the kernel.</div>
-									{{with index .IdentityErrs "kernelPrefsrcV6"}}<div class="field-error">{{.}}</div>{{end}}
-								</div>
-							</div>
-							<div class="field">
-								<label>Kernel forwarding table</label>
-								<label class="check"><input type="checkbox" name="kernelExportBgpV4" {{if .Settings.KernelExportBGPV4}}checked{{end}}> Install selected IPv4 BGP routes</label>
-								<label class="check"><input type="checkbox" name="kernelExportBgpV6" {{if .Settings.KernelExportBGPV6}}checked{{end}}> Install selected IPv6 BGP routes</label>
-								<div class="hint">Advanced router mode. Exports only BIRD's selected <code class="mono">RTS_BGP</code> route for each prefix, never a blanket <code class="mono">export all</code>. Routes covering configured peers or local control-plane addresses are excluded. This can install a full Internet table. Linux forwarding and firewall policy are configured separately.</div>
-							</div>
-							<div class="field">
-								<label for="kernelNetlinkRxBufferMb">Netlink receive buffer (MiB)</label>
-								<input type="number" id="kernelNetlinkRxBufferMb" name="kernelNetlinkRxBufferMb" class="mono" value="{{.Settings.KernelNetlinkRxBufferMB}}" min="0" max="1024">
-								<div class="hint">If BIRD logs <em>Kernel dropped some netlink messages, will resync on next scan</em>, its netlink socket overflowed during a burst of route changes (typical when full tables go into the kernel), and the FIB is out of step with BIRD until the next scan. 16&ndash;64 MiB is a common fix. 0 keeps BIRD's default (the host's <code class="mono">net.core.rmem_default</code>). Linux only; needs BIRD 2.0.9 or later.</div>
-								{{with index .IdentityErrs "kernelNetlinkRxBufferMb"}}<div class="field-error">{{.}}</div>{{end}}
-							</div>
-							<button type="submit" class="btn btn-primary">Save identity</button>
-						</form>
+						</div>
 					</div>
+					<div class="card">
+						<div class="card-header"><span class="card-title">Kernel</span></div>
+						<div class="card-body option-list">
+							{{range .KernelSwitchRows}}{{template "switch-row" .}}{{end}}
+							{{range .KernelValueRows}}{{template "peer-option-row" .}}{{end}}
+						</div>
+					</div>
+					<div class="form-actions"><button type="submit" class="btn btn-primary">Save identity</button></div>
+					</form>
 				</div>
 
 				<div class="settings-general-details">
@@ -128,23 +107,22 @@
 					<div class="card">
 						<div class="card-header">Database snapshots</div>
 						<div class="card-body">
-							<p class="text-muted">Database snapshot: settings, sessions, users, and event history.{{if not .AdaptiveMode}} The backup bundle also includes the rendered BIRD config.{{end}}</p>
+							<p class="text-muted">Settings, sessions, users and event history.{{if not .AdaptiveMode}} The backup bundle also includes the rendered BIRD config.{{end}}</p>
 							<p class="form-actions" style="margin-top:0">
 								<a class="btn btn-primary" href="/api/backup/download">Download backup bundle</a>
 								<a class="btn" href="/api/snapshot/download">Database only</a>
 							</p>
 
 							{{if not .ReadOnly}}
-							<hr style="border:none;border-top:1px solid var(--border);margin:18px 0">
-							<form id="restore-form" enctype="multipart/form-data">
-								<div class="field">
-									<label for="db">Restore from a snapshot file</label>
+							<form id="restore-form" class="restore-form" enctype="multipart/form-data">
+								<label for="db">Restore from a snapshot file</label>
+								<div class="restore-row">
 									<input type="file" id="db" name="db" accept=".db">
+									<button type="submit" class="btn">Stage restore</button>
 								</div>
-								<button type="submit" class="btn">Stage restore</button>
-								<span id="restore-msg" class="text-muted" style="margin-left:10px"></span>
+								<div class="hint">Takes effect after <code class="mono">systemctl restart birdy</code>.</div>
+								<div id="restore-msg" class="hint" role="status"></div>
 							</form>
-							<p class="text-muted" style="margin-top:8px">After staging, run <code class="mono">systemctl restart birdy</code> to restore the snapshot.</p>
 							{{end}}
 						</div>
 					</div>
@@ -154,7 +132,7 @@
 						<div class="card-body">
 							<p class="text-muted" style="margin-top:0">Use this token to connect another Birdy panel. Write access depends on this instance&rsquo;s mode.</p>
 							{{if .APIToken}}<div class="token-reveal"><label for="new-instance-token">New token</label><input id="new-instance-token" class="mono" value="{{.APIToken}}" readonly onclick="this.select()"><div class="hint">Copy it now. This is the only time the complete token is shown.</div></div>{{end}}
-							<form method="post" action="/settings/instance-token" class="token-actions"><label for="instance-token-expiry">Token lifetime</label><select id="instance-token-expiry" name="expiry"><option value="90">90 days</option><option value="30">30 days</option><option value="365">1 year</option><option value="never">No expiry</option></select><button class="btn" type="submit">Generate token</button></form>{{range .InstanceTokens}}<div class="token-row"><span><strong>{{.Name}}</strong> <span class="hint">{{.Scope}} · {{if .Revoked}}revoked{{else if .ExpiresAt}}expires {{.ExpiresAt}}{{else}}no expiry{{end}}{{if .LastUsed}} · last used {{.LastUsed}}{{end}}</span></span>{{if not .Revoked}}<a class="btn btn-danger btn-sm" href="/confirm?do=instance-token-revoke&target={{.ID}}" data-post="/settings/instance-token/{{.ID}}/revoke" data-confirm="Revoke this dashboard token? Any observer using it loses access immediately.">Revoke</a>{{end}}</div>{{end}}{{if .Settings.InstanceAPITokenHash}}<a class="btn btn-danger token-revoke" href="/confirm?do=instance-token-revoke-all" data-post="/settings/instance-token/revoke" data-confirm="Revoke legacy remote dashboard access now?">Revoke legacy token</a>{{end}}
+							<form method="post" action="/settings/instance-token" class="token-actions"><label for="instance-token-expiry">Token lifetime</label><select id="instance-token-expiry" name="expiry"><option value="90">90 days</option><option value="30">30 days</option><option value="365">1 year</option><option value="never">No expiry</option></select><button class="btn" type="submit">Generate token</button></form>{{range .InstanceTokens}}<div class="token-row"><span><strong>{{.Name}}</strong> <span class="hint">{{.Scope}} · {{if .Revoked}}revoked{{else if .ExpiresAt}}expires {{tokenTime .ExpiresAt}}{{else}}no expiry{{end}}{{if .LastUsed}} · last used {{tokenTime .LastUsed}}{{end}}</span></span>{{if not .Revoked}}<a class="btn btn-danger btn-sm" href="/confirm?do=instance-token-revoke&target={{.ID}}" data-post="/settings/instance-token/{{.ID}}/revoke" data-confirm="Revoke this dashboard token? Any observer using it loses access immediately.">Revoke</a>{{end}}</div>{{end}}{{if .Settings.InstanceAPITokenHash}}<a class="btn btn-danger token-revoke" href="/confirm?do=instance-token-revoke-all" data-post="/settings/instance-token/revoke" data-confirm="Revoke legacy remote dashboard access now?">Revoke legacy token</a>{{end}}
 						</div>
 					</div>
 				</div>
@@ -188,7 +166,7 @@
 				</div>
 			</section>
 
-			<section data-tab-panel="bogons" {{if ne .Tab "bogons"}}hidden{{end}} class="tab-panel">
+			<section data-tab-panel="bogons" {{if ne .Tab "bogons"}}hidden{{end}} class="tab-panel settings-form">
 				<div class="card">
 					<div class="card-header"><span class="card-title settings-help">Bogons {{template "help-button" "settings-bogons-help"}}</span></div>
 					<div popover id="settings-bogons-help" class="section-help" aria-label="About bogon lists">
@@ -201,30 +179,27 @@
 					</div>
 					<div class="card-body">
 						<form method="post" action="/settings/bogons">
-							<div class="field-row">
+							<div class="field-row table-row">
 								<div class="field">
-									<label for="bogonsV4">IPv4 bogon prefixes</label>
+									<div class="field-label"><label for="bogonsV4">IPv4 bogon prefixes</label></div>
 									<textarea id="bogonsV4" name="bogonsV4" rows="16" class="mono" spellcheck="false">{{.BogonsV4}}</textarea>
-									<div class="hint">One per line. Suffix <code class="mono">+</code> also matches more specifics.</div>
+									<div class="hint">One per line. <code class="mono">+</code> also matches more specifics.</div>
 									{{with index .BogonErrs "bogonsV4"}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
 								</div>
 								<div class="field">
-									<label for="bogonsV6">IPv6 bogon prefixes</label>
+									<div class="field-label"><label for="bogonsV6">IPv6 bogon prefixes</label></div>
 									<textarea id="bogonsV6" name="bogonsV6" rows="16" class="mono" spellcheck="false">{{.BogonsV6}}</textarea>
 									<div class="hint">Rendered as <code class="mono">define BOGONS_V6</code>.</div>
 									{{with index .BogonErrs "bogonsV6"}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
 								</div>
 							</div>
-							<div class="field">
-								<label for="bogonAsns">Bogon AS numbers</label>
-								<textarea id="bogonAsns" name="bogonAsns" rows="11" class="mono" spellcheck="false">{{.BogonASNs}}</textarea>
-								<div class="hint">
-									One per line: <code class="mono">64512</code> or <code class="mono">64512-65534</code>, optionally followed by
-									<code class="mono">private</code> and a <code class="mono">#</code> comment.
-									Ranges marked <strong>private</strong> are the ones a policy set to "all except private" will tolerate.
-									That is what lets you peer with someone who legitimately uses a private ASN.
+							<div class="control-text">
+								<div class="field">
+									<div class="field-label"><label for="bogonAsns">Bogon AS numbers</label>{{template "config-details" (configDetails "bogonAsns" "Bogon AS numbers" "" "A policy set to \"all except private\" tolerates the ranges marked private. That lets you peer with someone who legitimately uses a private ASN.")}}</div>
+									<textarea id="bogonAsns" name="bogonAsns" rows="10" class="mono" spellcheck="false">{{.BogonASNs}}</textarea>
+									<div class="hint"><code class="mono">64512</code> or <code class="mono">64512-65534</code>, optionally <code class="mono">private</code> and a <code class="mono">#</code> comment.</div>
+									{{with index .BogonErrs "bogonAsns"}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
 								</div>
-								{{with index .BogonErrs "bogonAsns"}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
 							</div>
 							<div class="form-actions" style="margin-bottom:0">
 								<button type="submit" class="btn btn-primary">Save bogon lists</button>
@@ -236,7 +211,7 @@
 				</div>
 			</section>
 
-			<section data-tab-panel="access" {{if ne .Tab "access"}}hidden{{end}} class="tab-panel">
+			<section data-tab-panel="access" {{if ne .Tab "access"}}hidden{{end}} class="tab-panel settings-form">
 				<div class="card">
 					<div class="card-header"><span class="card-title settings-help">Access control {{template "help-button" "settings-access-help"}}</span>{{if .WideOpen}}<span class="badge badge-warning">open to any IP</span>{{end}}</div>
 					<div popover id="settings-access-help" class="section-help" aria-label="How IP access control works">
@@ -246,29 +221,27 @@
 							<strong>no response</strong> (the connection is simply closed), and it applies to every
 							request, including the unauthenticated <span class="mono">/metrics</span>. Empty, or a
 							<span class="mono">0.0.0.0/0</span> entry, means no restriction; <strong>loopback is always allowed</strong>,
-							so an SSH tunnel can never be locked out.
+							so an SSH tunnel (<span class="mono">ssh -L 8080:127.0.0.1:8080</span>) can never be locked out.
+							A restricted list also switches on <span class="mono">/metrics</span>.
 						</p>
 					</div>
 					<div class="card-body">
 						{{if .WideOpen}}
 						<p class="text-muted" style="margin-top:0">
-							birdy is currently reachable from <strong>any</strong> address.
-							{{if not .TLS}}It has no TLS, so on a public address the login travels in the clear. Configure
-							<span class="mono">--tls-cert</span> and <span class="mono">--tls-key</span>, or narrow the list below.{{else}}
-							HTTPS is enabled, but narrowing the list below still reduces the exposed surface.{{end}}
-							A restricted list also switches on <span class="mono">/metrics</span>.
+							{{if .TLS}}Any address can reach birdy. Narrow the list to reduce the exposed surface.{{else}}Any address
+							can reach birdy, and without TLS the login travels in the clear. Set <span class="mono">--tls-cert</span> and
+							<span class="mono">--tls-key</span>, or narrow the list.{{end}}
 						</p>
 						{{end}}
-						<p class="hint" style="margin-bottom:14px">
-							You are connecting from <span class="chip mono">{{if .ConnectingIP}}{{.ConnectingIP}}{{else}}unknown{{end}}</span>
-							Add it before you restrict, or reach birdy over an SSH tunnel (<span class="mono">ssh -L 8080:127.0.0.1:8080</span>).
-						</p>
 						{{if .AccessErr}}<div class="error-text" style="white-space:pre-line">{{.AccessErr}}</div>{{end}}
 						<form method="post" action="/settings/access">
-							<div class="field">
-								<label for="accessWhitelist">Allowed IPs / CIDRs</label>
+							<div class="field option-row list-row">
+								<div class="option-text">
+									<label for="accessWhitelist">Allowed IPs / CIDRs</label>
+									<div class="hint">One per line or comma-separated. <code class="mono">#</code> starts a comment.</div>
+									<div class="hint">You are connecting from <span class="chip mono">{{if .ConnectingIP}}{{.ConnectingIP}}{{else}}unknown{{end}}</span> Add it before you restrict.</div>
+								</div>
 								<textarea id="accessWhitelist" name="accessWhitelist" rows="5" class="mono" spellcheck="false" placeholder="0.0.0.0/0&#10;203.0.113.4&#10;10.0.0.0/8">{{.AccessWhitelist}}</textarea>
-								<div class="hint">One per line or comma-separated; a bare IP is a single host. Blank lines and <code class="mono">#</code> comments are ignored.</div>
 							</div>
 							<button type="submit" class="btn btn-primary">Save access control</button>
 						</form>
@@ -292,10 +265,13 @@
 					<div class="card-body">
 						{{if .HostsErr}}<div class="error-text" style="white-space:pre-line">{{.HostsErr}}</div>{{end}}
 						<form method="post" action="/settings/hosts">
-							<div class="field">
-								<label for="allowedHosts">Host names</label>
-								<textarea id="allowedHosts" name="allowedHosts" rows="3" class="mono" spellcheck="false" placeholder="router1.example.net">{{.AllowedHosts}}</textarea>
-								<div class="hint">One per line or comma-separated, without scheme or port. IP addresses and <code class="mono">localhost</code> are always accepted. Blank lines and <code class="mono">#</code> comments are ignored.</div>
+							<div class="field option-row list-row">
+								<div class="option-text">
+									<label for="allowedHosts">Host names</label>
+									<div class="hint">One per line or comma-separated, without scheme or port. <code class="mono">#</code> starts a comment.</div>
+									<div class="hint">IP addresses and <code class="mono">localhost</code> always work.</div>
+								</div>
+								<textarea id="allowedHosts" name="allowedHosts" rows="5" class="mono" spellcheck="false" placeholder="router1.example.net">{{.AllowedHosts}}</textarea>
 							</div>
 							<button type="submit" class="btn btn-primary">Save host names</button>
 						</form>

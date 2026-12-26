@@ -348,6 +348,8 @@ func (s *Server) handleSettingsIdentity(w http.ResponseWriter, r *http.Request) 
 		errs["kernelNetlinkRxBufferMb"] = msg
 	}
 
+	refuseNonNumbers(r, errs, "kernelNetlinkRxBufferMb")
+
 	if len(errs) > 0 {
 		v := SettingsView{Active: "settings", Tab: "general", ReadOnly: s.readOnly, IdentityErrs: errs}
 		v.Settings.RouterLabel = label

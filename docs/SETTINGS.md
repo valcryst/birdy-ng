@@ -23,7 +23,7 @@ configuration. Changes take effect on [apply](CONFIGURATION.md#apply-and-rollbac
 | Router label | Identifies this router in alerts. The dashboard still shows the system hostname. |
 | Router ID | IPv4 notation, for example `192.0.2.1`. |
 | Local ASN | Used in `LOCAL_ASN` and the AS-path loop check. |
-| Route reflector cluster ID | Optional. Defaults to the router ID. |
+| Reflector cluster ID | Optional. Defaults to the router ID. |
 
 In Adaptive, *From your config files* shows the router ID and local ASN
 birdy-ng could identify. If it shows *not proven*, check the reason beside
@@ -37,11 +37,11 @@ In **Native**, set kernel export separately for IPv4 and IPv6 under
 own files. The settings below have no effect on them.
 
 > [!WARNING]
-> With *Install selected BGP routes* enabled, a full-table feed can put an
+> With *Install IPv4 BGP routes* or *Install IPv6 BGP routes* on, a full-table feed can put an
 > entire Internet routing table into the Linux FIB. Check available memory
 > before enabling it.
 
-| Kernel source | Install selected BGP routes | Routes exported to the kernel |
+| Source address | Install BGP routes | Routes exported to the kernel |
 | :--- | :--- | :--- |
 | Blank | Off | None (fresh installation) |
 | Set | Off | Static routes with the preferred source |
@@ -56,9 +56,9 @@ When upgrading from a version that generated `export all`, the migration
 enables BGP route installation for both families. Check both switches on
 upgraded routers.
 
-### Kernel source
+### Source address
 
-Set *Kernel source* to a local address, usually an announced loopback.
+Set *IPv4 source address* and *IPv6 source address* to a local address, usually an announced loopback.
 birdy-ng sets `krt_prefsrc` on every exported route in that family. Linux
 uses it for traffic originating on the router. If the address isn’t assigned
 locally, Linux can refuse the route. Leave the field blank for kernel source
@@ -67,7 +67,7 @@ selection.
 ### Control-plane guard
 
 The export filter excludes BGP prefixes that cover a configured peer address,
-local session address, tunnel endpoint or kernel source. For IPv4 it also
+local session address, tunnel endpoint or kernel source address. For IPv4 it also
 protects the router ID. The default routes `0.0.0.0/0` and `::/0` are exempt.
 
 ### Tunnel sessions
@@ -89,7 +89,7 @@ Kernel dropped some netlink messages, will resync on next scan
 *Netlink receive buffer* accepts 0 to 1024 MiB. Start with 16 to 64 MiB if
 you see repeated overflows. Both kernel protocols use the same setting.
 
-- `0` keeps the host default (`net.core.rmem_default`).
+- A blank field or `0` keeps the host default (`net.core.rmem_default`).
 - An explicit value uses `SO_RCVBUFFORCE`, so `net.core.rmem_max` doesn’t cap it.
 
 ## Bogon lists

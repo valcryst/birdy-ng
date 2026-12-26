@@ -36,6 +36,7 @@ var funcs = template.FuncMap{
 		return configDetailsView{ID: "config-details-" + id, Label: label, Where: where, Note: note}
 	},
 	"remoteView": isRemoteView,
+	"tokenTime":  tokenTime,
 	// remoteLink asks per destination, so a shared menu group cannot keep offering
 	// a link the remote guard would refuse.
 	"remoteLink": func(v any, path string) bool {

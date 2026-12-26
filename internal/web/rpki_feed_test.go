@@ -221,6 +221,9 @@ func TestKernelNetlinkRxBufferSavedFromForm(t *testing.T) {
 		t.Fatalf("KernelNetlinkRxBufferMB = %d, want 32", got.KernelNetlinkRxBufferMB)
 	}
 
+	if rec := env.do(t, "POST", "/settings/identity", identity("32M")); !strings.Contains(rec.Body.String(), "Enter a whole number") {
+		t.Error("a buffer size that is no number must be refused")
+	}
 	rec := env.do(t, "POST", "/settings/identity", identity("100000"))
 	if !strings.Contains(rec.Body.String(), "MiB between 1 and") {
 		t.Error("an absurd buffer size should be refused on the form")
