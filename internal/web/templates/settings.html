@@ -33,7 +33,7 @@
 				<a href="?tab=advanced" data-tab="advanced" role="tab" aria-selected="{{if eq .Tab "advanced"}}true{{else}}false{{end}}">Advanced</a>
 			</nav>
 
-			<section data-tab-panel="general" {{if ne .Tab "general"}}hidden{{end}} class="tab-panel settings-general">
+			<section data-tab-panel="general" {{if ne .Tab "general"}}hidden{{end}}{{if .IdentityDeferred}} data-tab-load{{end}} class="tab-panel settings-general">
 				<div class="settings-router-identity">
 					{{if .AdaptiveMode}}
 					<div class="card">

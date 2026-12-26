@@ -45,6 +45,17 @@ func TestAdaptiveSettingsShowsTheConfigIdentity(t *testing.T) {
 	}
 }
 
+func TestAdaptiveSettingsLoadsTheIdentityWhenAnotherTabOpensFirst(t *testing.T) {
+	env, _ := newAdaptiveEnv(t)
+	const deferred = `data-tab-panel="general" hidden data-tab-load`
+	if page := env.do(t, "GET", "/settings?tab=access", nil).Body.String(); !strings.Contains(page, deferred) {
+		t.Error("the General tab must load on click while its config identity is missing")
+	}
+	if page := env.do(t, "GET", "/settings?tab=general", nil).Body.String(); strings.Contains(page, "data-tab-load") {
+		t.Error("a General tab with its identity needs no second load")
+	}
+}
+
 func TestNativeSettingsDoesNotShowConfigIdentity(t *testing.T) {
 	env := newTestEnv(t, false)
 	if err := env.store.SaveSettings(store.Settings{

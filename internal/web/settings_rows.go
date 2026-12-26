@@ -9,6 +9,12 @@ func (v SettingsView) LocalASNHelp() string {
 	return "Rendered as define LOCAL_ASN and used in the AS-path loop guard."
 }
 
+// IdentityDeferred makes the tab script load the General tab instead of revealing it:
+// only a request for that tab reads the config files.
+func (v SettingsView) IdentityDeferred() bool {
+	return v.AdaptiveMode && v.ConfigIdentity == nil && v.ConfigIdentityErr == ""
+}
+
 func (v SettingsView) KernelSwitchRows() []peerOptionRow {
 	const help = "Exports only the route BIRD selected for each prefix. Routes that cover configured peers or local" +
 		" control-plane addresses are left out. Linux forwarding and the firewall are configured separately."
