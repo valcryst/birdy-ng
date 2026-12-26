@@ -126,7 +126,7 @@ input.control-length { width: calc((14rem - var(--space-2)) / 2); }
 	background: var(--well); color: var(--text-muted); font: var(--fs-sm) var(--font-sans);
 }
 .policy-tile:hover { color: var(--text); }
-.policy-tile[aria-selected="true"] { border-color: var(--primary); box-shadow: inset 0 2px 0 var(--primary); color: var(--text); }
+.policy-tile[aria-selected="true"] { border-color: var(--primary); color: var(--text); }
 .policy-tile.has-error { border-color: var(--danger-deep); }
 .policy-tile-name { font-weight: 500; }
 .policy-tile-summary { font-size: var(--fs-xs); overflow-wrap: anywhere; }
