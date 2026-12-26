@@ -111,13 +111,15 @@ svg.sparkline[data-spark] { cursor: crosshair; }
 .instance-filters input[type=search] { width: 200px; min-height: var(--control-height-sm); padding-block: 3px; font-size: var(--fs-xs); }
 .instances-list, .activity-list { padding: 0 var(--card-gutter) var(--space-2); }
 :is(.instances-list, .activity-list) > .empty { padding-inline: 0; }
+.instances-list { padding-block: var(--space-2) var(--card-gutter); }
+.instances-list > .empty { padding-bottom: 0; }
 /* Fixed tracks keep the status and the group column aligned from row to row. */
 .instance-item {
 	display: grid; grid-template-columns: 9px minmax(0, 1.2fr) 8.5rem minmax(0, 1fr) var(--control-height-sm);
-	align-items: center; gap: var(--space-3); min-height: 60px; padding: 8px 0;
-	border-top: 1px solid var(--line-soft);
+	align-items: center; gap: var(--space-3); min-height: 68px; padding: 12px 14px;
+	border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--well);
 }
-.instance-item:first-child { border-top: 0; }
+.instance-item + .instance-item { margin-top: var(--space-2); }
 .instance-item[hidden] { display: none; }
 .instance-item > .badge { justify-self: start; }
 .instance-rename { display: grid; gap: 2px; min-width: 0; margin: 0; }
@@ -127,7 +129,7 @@ svg.sparkline[data-spark] { cursor: crosshair; }
    beat the base input rule (width:100%, solid border) and its min-height. */
 .instances-list .instance-name-line input[type=text] {
 	field-sizing: content; width: auto; max-width: 100%; min-width: 60px; flex: 0 1 auto; min-height: 0;
-	padding: 4px 8px; font-weight: 600; font-size: var(--fs-sm);
+	padding: 4px 8px; font-weight: 600; font-size: var(--fs-md);
 	margin-left: -9px;
 	background: transparent; border-color: transparent;
 }
