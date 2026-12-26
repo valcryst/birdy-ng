@@ -140,6 +140,31 @@ file and optional parent template. Define shared session options and
 channel rules, then select *Stage template*. Use *BIRD block* for policies
 that the numbered rules can’t represent.
 
+### Adaptive: kernel, device and direct
+
+*Internal* lists the protocols that connect BIRD to the operating system. Each
+one has a form and a *BIRD block* mode. Templates are shown, but can only be
+edited in the config file.
+
+For a kernel protocol, import and export take a named filter or a numbered
+chain. The *Source address* action sets `krt_prefsrc`, the address the router
+uses for its own traffic.
+
+Some kernel options restart the protocol when you apply them: kernel table,
+BIRD table, metric, scan time, learn and merge paths. The editor warns you
+before you stage such a change:
+
+| Running config | What happens to the kernel routes |
+| :--- | :--- |
+| Without `persist` | BIRD removes all routes of the protocol and adds them again. |
+| With `persist` | They stay. After a new metric or kernel table, the old ones stay too, until you delete them. |
+
+BIRD uses the options it was running with, so turning on `persist` in the same
+change does not help. Apply it first.
+
+Birdy also refuses two kernel protocols on the same kernel table and address
+family. BIRD accepts such a config, but starts only the first one.
+
 ### Native: a session
 
 1. Choose a profile for transit, IX route servers, bilateral peering,

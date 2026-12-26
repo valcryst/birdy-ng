@@ -112,17 +112,17 @@ func TestApplyDraftRefusesPipeBodyChanges(t *testing.T) {
 		{
 			name:   "offset inside no block",
 			drafts: []configmap.PipeDraft{{File: anonymous.File, FileHash: anonymous.FileHash, Offset: anonymous.Offset + 1, Body: "  import all;"}},
-			reason: "the config no longer matches the pipe block at this file and offset",
+			reason: "the config no longer matches the block at this file and offset",
 		},
 		{
 			name:   "source changed",
 			drafts: []configmap.PipeDraft{{File: anonymous.File, FileHash: "old", Offset: anonymous.Offset, Body: "  import all;"}},
-			reason: "the config no longer matches the pipe block at this file and offset",
+			reason: "the config no longer matches the block at this file and offset",
 		},
 		{
 			name:   "draft without a file",
 			drafts: []configmap.PipeDraft{{Body: "  import all;"}},
-			reason: "a pipe draft needs the file, its digest and the byte offset of the block",
+			reason: "the draft needs the file, its digest and the byte offset of the block",
 		},
 		{
 			name:   "two drafts for one block",
@@ -142,7 +142,7 @@ func TestApplyDraftRefusesPipeBodyChanges(t *testing.T) {
 		{
 			name:   "delete at an offset inside no block",
 			drafts: []configmap.PipeDraft{{Kind: configmap.ChangeDelete, File: anonymous.File, FileHash: anonymous.FileHash, Offset: anonymous.Offset + 1}},
-			reason: "the config no longer matches the pipe block at this file and offset",
+			reason: "the config no longer matches the block at this file and offset",
 		},
 		{
 			name:   "create without a name",

@@ -42,6 +42,7 @@ func ApplyDraft(parsed *birdcfg.ParsedConfig, draft Draft) ([]birdcfg.Edit, erro
 	builder.applyRPKIServers(draft.RPKIServers)
 	builder.applyBMPStations(draft.BMPStations)
 	builder.applyPipes(draft.Pipes)
+	builder.applyInternal(draft.Internal)
 	edits := builder.finish()
 	builder.refuseSurvivingFunctionReferences(edits)
 	if len(builder.blocked) != 0 {

@@ -11,9 +11,16 @@
 		{{template "topbar" .}}
 		<div class="page">
 			<div class="page-top">
-				<div class="breadcrumb">{{if .Detail}}{{template "breadcrumb-parents" .}}<span class="current mono">{{.Detail.Label}}</span>{{else}}{{template "breadcrumb" .}}{{end}}</div>
+				<div class="breadcrumb">{{if .Edit}}{{template "breadcrumb-parents" .}}<span class="current mono">{{.Edit.Label}}</span>{{else if .Detail}}{{template "breadcrumb-parents" .}}<span class="current mono">{{.Detail.Label}}</span>{{else}}{{template "breadcrumb" .}}{{end}}</div>
 			</div>
-			{{if .Err}}
+			{{if .Flash}}<div class="flash">{{.Flash}} Review the draft under <a href="/changes">Changes</a>.</div>{{end}}
+			{{if .Why}}<div class="card panel-warning"><div class="card-body">{{.Why}}</div></div>{{end}}
+			{{if and .NoDevice (not .Edit)}}
+			<div class="card panel-warning"><div class="card-body">Your config has no <span class="mono">protocol device</span>. Without it BIRD knows no interfaces, and most other protocols do not work.{{if .CanWrite}} <a href="/internal/device/new">Add a device protocol</a>{{end}}</div></div>
+			{{end}}
+			{{if and .Err .Edit}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}
+			{{if .Edit}}{{template "internal-edit" .}}
+			{{else if .Err}}
 			<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>
 			{{else if .Detail}}{{with .Detail}}
 			<div class="page-header">
@@ -21,9 +28,10 @@
 					<h1 class="mono">{{.Label}}</h1>
 					<div class="page-sub">{{template "internal-badges" .}} {{if .Live}}{{sessionBadge .Live.Up .Live.State}} since {{.Live.Since}}{{end}}</div>
 				</div>
-				<div class="page-header-actions"><span class="badge">read-only</span></div>
+				<div class="page-header-actions">{{if and .EditHref $.CanWrite}}<a class="btn" href="{{.EditHref}}">{{template "icon-edit"}}Edit configuration</a>{{else}}<span class="badge">read-only</span>{{end}}</div>
 			</div>
 			{{if .Problem}}<div class="card panel-warning"><div class="card-body">{{.Problem}}</div></div>{{end}}
+			{{if .Conflict}}<div class="card panel-warning"><div class="card-body">{{.Conflict}}</div></div>{{end}}
 			<div class="split">
 				<div class="card">
 					<div class="card-header"><h2 class="card-title">Settings</h2></div>
@@ -43,11 +51,14 @@
 				</div>
 			</div>
 			{{end}}{{else}}
+			<div class="page-header">
+				<div><h1>{{.Kind.Title}}</h1></div>
+				{{if .CanAdd}}<div class="page-header-actions"><a class="btn btn-success" href="/internal/{{.Kind.Key}}/new">{{template "icon-plus"}}Add {{.Kind.Key}} protocol</a></div>{{end}}
+			</div>
 			<div class="card">
-				<div class="card-header"><h1 class="card-title">{{.Kind.Title}}</h1></div>
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>{{.Kind.Moves}}</th><th>Options</th><th>State</th><th>Since</th></tr></thead>
+					<thead><tr><th>Name</th><th>{{.Kind.Moves}}</th><th>Options</th><th>State</th><th>Since</th><th class="num">Actions</th></tr></thead>
 					<tbody data-search-target>
 						{{range .Rows}}
 						<tr>
@@ -56,22 +67,32 @@
 							<td>{{range .Options}}<span class="chip">{{.}}</span> {{end}}</td>
 							<td>{{if .Live}}{{sessionBadge .Live.Up .Live.State}}{{else if not .IsTemplate}}<span class="text-muted">No live state</span>{{end}}</td>
 							<td class="mono">{{if .Live}}{{.Live.Since}}{{end}}</td>
+							<td class="row-actions">{{if and .EditHref $.CanWrite (ne .Pending "pending removal")}}<a class="icon-action a-primary" href="{{.EditHref}}" title="Edit {{.Label}}" aria-label="Edit {{.Label}}">{{template "icon-edit"}}</a><a class="icon-action a-danger" href="{{.EditHref}}?delete=1" title="Remove {{.Label}}" aria-label="Remove {{.Label}}">{{template "icon-trash"}}</a>{{else if .IsTemplate}}<span class="badge">read-only</span>{{end}}</td>
 						</tr>
 						{{else}}
-						<tr><td colspan="5" class="empty">The config files declare no <span class="mono">protocol {{.Kind.Key}}</span>.</td></tr>
+						<tr><td colspan="6" class="empty">The config files declare no <span class="mono">protocol {{.Kind.Key}}</span>.</td></tr>
 						{{end}}
 					</tbody>
 				</table>
 				</div>
+				{{if .PendingCreates}}<div class="card-body">Pending creation: {{range .PendingCreates}}<span class="chip mono">{{.}}</span> {{end}}<a href="/changes">Review draft</a></div>{{end}}
 			</div>
 			{{end}}
 		</div>
 	</div>
 </div>
+{{if .Edit}}{{if not .Edit.ConfirmDelete}}
+<script src="/static/pipe-builder.js?v=4"></script>
+<script src="/static/internal-builder.js?v=1"></script>
+<script src="/static/chain-condition-search.js?v=4"></script>
+<script src="/static/chain-rules.js?v=11"></script>
+<script src="/static/live-preview.js?v=block1"></script>
+<script src="/static/editor-tabs.js?v=1"></script>
+{{end}}{{end}}
 </body>
 </html>
 
-{{define "internal-badges"}}{{if .IsTemplate}}<span class="badge">template</span> {{end}}{{if .Disabled}}<span class="badge badge-warning">disabled</span> {{end}}{{if .Problem}}<span class="badge badge-warning" title="{{.Problem}}">incomplete</span>{{end}}{{end}}
+{{define "internal-badges"}}{{if .IsTemplate}}<span class="badge">template</span> {{end}}{{if .Disabled}}<span class="badge badge-warning">disabled</span> {{end}}{{if .Problem}}<span class="badge badge-warning" title="{{.Problem}}">incomplete</span> {{end}}{{if .Conflict}}<span class="badge badge-warning" title="{{.Conflict}}">table conflict</span> {{end}}{{if .Pending}}<span class="badge badge-warning">{{.Pending}}</span>{{end}}{{end}}
 
 {{define "internal-flows"}}
 {{range .Flows}}<div><span class="mono">{{.From}}</span>{{if .To}} &rarr; <span class="mono">{{.To}}</span>{{end}}{{if .Policy}} <span class="text-muted">&middot; <span class="mono">{{.Policy}}</span></span>{{end}}</div>

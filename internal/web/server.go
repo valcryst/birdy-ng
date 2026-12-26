@@ -316,6 +316,12 @@ func (s *Server) routes() {
 
 	s.mux.Handle("GET /internal/{kind}", s.requireAuth(s.handleInternalList))
 	s.mux.Handle("GET /internal/{kind}/{position}", s.requireAuth(s.handleInternalDetail))
+	s.mux.Handle("GET /internal/{kind}/new", s.requireAuth(s.handleInternalEdit))
+	s.mux.Handle("POST /internal/{kind}/new", s.requireAuth(s.handleInternalEdit))
+	s.mux.Handle("POST /internal/{kind}/new/preview", s.requireAuth(s.handleInternalPreview))
+	s.mux.Handle("GET /internal/{kind}/config/{id}", s.requireAuth(s.handleInternalEdit))
+	s.mux.Handle("POST /internal/{kind}/config/{id}", s.requireAuth(s.handleInternalEdit))
+	s.mux.Handle("POST /internal/{kind}/config/{id}/preview", s.requireAuth(s.handleInternalPreview))
 
 	// Policies
 	s.mux.Handle("GET /policies", s.requireAuth(s.handlePoliciesList))

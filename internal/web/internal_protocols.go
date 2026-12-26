@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // internalKind is one entry of the Internal menu.
@@ -26,18 +28,38 @@ var internalKinds = []internalKind{
 }
 
 type internalPage struct {
-	Active   string
-	ReadOnly bool
-	Err      string
-	Kind     internalKind
-	Rows     []internalRow
-	Detail   *internalRow
+	Active         string
+	ReadOnly       bool
+	Flash          string
+	Err            string
+	Why            string
+	DraftView      string
+	CanWrite       bool
+	Kind           internalKind
+	Rows           []internalRow
+	PendingCreates []string
+	Detail         *internalRow
+	Edit           *internalEditor
+	// NoDevice warns that BIRD would learn no interfaces.
+	NoDevice bool
+
+	source  adaptiveConfig
+	pending configmap.Draft
+}
+
+// CanAdd is false for a second device protocol, which BIRD rejects.
+func (v internalPage) CanAdd() bool {
+	return v.CanWrite && (v.Kind.Key != "device" || len(v.Rows) == 0 && len(v.PendingCreates) == 0)
 }
 
 type internalRow struct {
 	infrastructureCard
 	Href string
 	Live *protoRow
+	// EditHref is empty for a template, which has no form.
+	EditHref string
+	Pending  string
+	Conflict string
 }
 
 func (r internalRow) Label() string {
@@ -65,6 +87,10 @@ func (s *Server) internalPage(kind internalKind) internalPage {
 	v.Rows = internalRows(kind.Key, kind.cards(source.parsed), live)
 	for at := range v.Rows {
 		v.Rows[at].Href = fmt.Sprintf("/internal/%s/%d", kind.Key, at+1)
+	}
+	v.source = source
+	if mode, err := s.configMode(); err == nil && mode == store.ConfigModeAdaptive {
+		s.loadInternalDraft(&v)
 	}
 	return v
 }
@@ -136,7 +162,9 @@ func requestedInternalKind(w http.ResponseWriter, r *http.Request) (internalKind
 
 func (s *Server) handleInternalList(w http.ResponseWriter, r *http.Request) {
 	if kind, ok := requestedInternalKind(w, r); ok {
-		render(w, s.log, "internal.html", s.internalPage(kind))
+		v := s.internalPage(kind)
+		v.Flash = s.flashMsg(w, r)
+		render(w, s.log, "internal.html", v)
 	}
 }
 

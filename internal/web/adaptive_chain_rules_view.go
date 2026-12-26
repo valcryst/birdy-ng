@@ -394,6 +394,7 @@ type chainActionChoiceView struct {
 	Label         string
 	Community     bool
 	Call          bool
+	Address       bool
 	NumberLabel   string
 	ASPlaceholder string
 	OperandHint   string
@@ -475,6 +476,8 @@ func chainActionChoice(kind chainActionKind) chainActionChoiceView {
 		choice.Label, choice.NumberLabel = "Prepend the AS path", "Prepend copies"
 	case chainActionCall:
 		choice.Label, choice.Call = "Call function", true
+	case chainActionSourceAddress:
+		choice.Label, choice.Address = "Source address", true
 	}
 	if kind.scalarAttribute() != "" {
 		choice.NumberLabel = choice.Label

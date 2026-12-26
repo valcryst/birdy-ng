@@ -16,6 +16,9 @@ const (
 	PeerBlock     BlockKind = "protocol bgp"
 	TemplateBlock BlockKind = "template bgp"
 	PipeBlock     BlockKind = "protocol pipe"
+	KernelBlock   BlockKind = "protocol kernel"
+	DeviceBlock   BlockKind = "protocol device"
+	DirectBlock   BlockKind = "protocol direct"
 	NamedFilter   BlockKind = "filter"
 	NamedFunction BlockKind = "function"
 )
@@ -58,10 +61,10 @@ func ReadDeclaredBlock(kind BlockKind, text string) (DeclaredBlock, error) {
 			return DeclaredBlock{}, errors.New("the declaration needs a name")
 		}
 		return block, nil
-	case PipeBlock:
-		// BIRD names an anonymous pipe itself, so a missing name is valid here.
-		if block.Name, block.Template, ok = pipeIdentity(node); !ok {
-			return DeclaredBlock{}, errors.New("write the declaration as protocol pipe NAME from TEMPLATE")
+	case PipeBlock, KernelBlock, DeviceBlock, DirectBlock:
+		// BIRD names an anonymous protocol itself, so a missing name is valid here.
+		if block.Name, block.Template, ok = protocolIdentity(node, kind); !ok {
+			return DeclaredBlock{}, fmt.Errorf("write the declaration as %s NAME from TEMPLATE", kind)
 		}
 		return block, nil
 	}
@@ -82,8 +85,12 @@ func blockKind(node *birdcfg.Node) BlockKind {
 	case birdcfg.NodeFunction:
 		return NamedFunction
 	case birdcfg.NodeProtocol, birdcfg.NodeTemplate:
-		if len(words) > 1 && (words[1] == "bgp" || words[1] == "pipe") {
-			return BlockKind(words[0] + " " + words[1])
+		if len(words) > 1 {
+			kind := BlockKind(words[0] + " " + words[1])
+			switch kind {
+			case PeerBlock, TemplateBlock, PipeBlock, KernelBlock, DeviceBlock, DirectBlock:
+				return kind
+			}
 		}
 	}
 	return ""

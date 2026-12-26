@@ -101,6 +101,7 @@ const (
 	chainActionIGPMetric           chainActionKind = "igp-metric"
 	chainActionPrepend             chainActionKind = "prepend"
 	chainActionCall                chainActionKind = "call"
+	chainActionSourceAddress       chainActionKind = "source-address"
 )
 
 type chainCondition struct {
@@ -170,6 +171,12 @@ func chainConditionLengthLimit(kind chainConditionKind, family string) (int64, b
 	return 0, false
 }
 
+// A kernel route carries no BGP path to change, but krt_* attributes only exist there.
+const (
+	kernelImportActions = "kernel import"
+	kernelExportActions = "kernel export"
+)
+
 func chainActionKindChoices(direction string) []chainActionKind {
 	kinds := []chainActionKind{chainActionAddCommunity, chainActionDeleteCommunity, chainActionClearCommunity, chainActionClearLargeCommunity}
 	switch direction {
@@ -179,6 +186,10 @@ func chainActionKindChoices(direction string) []chainActionKind {
 		return append(kinds, chainActionMED, chainActionPrepend)
 	case "pipe":
 		return append(kinds, chainActionPreference, chainActionLocalPref, chainActionMED, chainActionPrepend)
+	case kernelImportActions:
+		return []chainActionKind{chainActionPreference, chainActionAddCommunity}
+	case kernelExportActions:
+		return []chainActionKind{chainActionSourceAddress}
 	case filterRulesPrefix:
 		return []chainActionKind{chainActionPreference, chainActionLocalPref, chainActionMED, chainActionIGPMetric, chainActionPrepend, chainActionCall}
 	}

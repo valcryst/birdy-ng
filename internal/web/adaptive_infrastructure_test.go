@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
@@ -129,7 +130,15 @@ func TestAdaptiveDirectProtocolSurvivesNeighborEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after := directProtocolCards(reopened.parsed); !reflect.DeepEqual(before, after) {
+	after := directProtocolCards(reopened.parsed)
+	// The define above grew, so only the position may differ.
+	for at := range before {
+		before[at].span = birdcfg.Span{}
+	}
+	for at := range after {
+		after[at].span = birdcfg.Span{}
+	}
+	if !reflect.DeepEqual(before, after) {
 		t.Errorf("direct protocols after reopen = %+v, want %+v", after, before)
 	}
 }

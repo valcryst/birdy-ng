@@ -26,6 +26,7 @@ type Draft struct {
 	RPKIServers  []RPKIServerDraft
 	BMPStations  []BMPStationDraft
 	Pipes        []PipeDraft
+	Internal     []InternalDraft `json:",omitempty"`
 }
 
 // PeerDraft rejects removing a switch set by the template: omission would inherit it.
@@ -104,6 +105,11 @@ type PipeDraft struct {
 
 	// Head works like PeerDraft.Head.
 	Head *string `json:",omitempty"`
+}
+
+type InternalDraft struct {
+	Protocol string
+	PipeDraft
 }
 
 // BGPTemplateDraft keeps source code separate from the peer option model.

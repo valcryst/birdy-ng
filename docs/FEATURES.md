@@ -35,7 +35,8 @@ template and what BIRD is running. You can edit the IPv6 export policy in an
 included file without importing the rest of the router into birdy-ng.
 
 You can also edit templates, filters, functions, prefix and AS sets,
-community definitions, static routes, pipes, RTR servers and BMP stations.
+community definitions, static routes, pipes, RTR servers, BMP stations
+and the kernel, device and direct protocols.
 The editors leave unsupported constructs alone. For example, the prefix set
 editor won’t replace a list if doing so would erase comments inside it.
 

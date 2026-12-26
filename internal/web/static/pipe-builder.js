@@ -24,13 +24,23 @@
 		syncFilter(group);
 	}
 	if (form.hasAttribute('data-pipe-create')) {
-		const tables = [form.elements.table, form.elements.peerTable];
+		const family = form.elements.family;
+		const tables = [family, form.elements.table, form.elements.peerTable].filter(Boolean);
 		function syncSymbols(root) {
 			const nettype = tables.map((table) => table.selectedOptions[0]?.dataset.nettype).find(Boolean);
 			for (const option of root.querySelectorAll('option[data-nettype]')) {
 				const incompatible = option.dataset.nettype !== nettype;
 				option.hidden = option.disabled = incompatible && !option.selected;
 			}
+		}
+		if (family) {
+			const syncTables = () => {
+				const table = form.elements.table;
+				if (table.selectedOptions[0]?.dataset.nettype !== family.value) table.value = '';
+				syncSymbols(table);
+			};
+			family.addEventListener('change', syncTables);
+			syncTables();
 		}
 		for (const root of form.querySelectorAll('[data-rules-prefix]')) {
 			for (const table of tables) table.addEventListener('change', () => syncSymbols(root));

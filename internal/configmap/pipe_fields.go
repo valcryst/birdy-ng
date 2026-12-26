@@ -258,7 +258,7 @@ func ParsePipeOptions(body string) (options []PipeOption, other []string, err er
 
 // ApplyPipeBuilder uses already validated replacements, matched against the source rather than posted offsets.
 func ApplyPipeBuilder(body string, fields PipeFields, replacements map[string]string) (string, error) {
-	return applyPipeFields(body, fields, replacements)
+	return applyPipeFields(body, fields, replacements, "  ")
 }
 
 type pipeEdit struct {
@@ -268,10 +268,10 @@ type pipeEdit struct {
 
 // Splice only the owned directives so applying the form does not rewrite surrounding policy.
 func ApplyPipeFields(body string, fields PipeFields) (string, error) {
-	return applyPipeFields(body, fields, nil)
+	return applyPipeFields(body, fields, nil, "  ")
 }
 
-func applyPipeFields(body string, fields PipeFields, replacements map[string]string) (string, error) {
+func applyPipeFields(body string, fields PipeFields, replacements map[string]string, indent string) (string, error) {
 	view, err := readPipeBodyView(body)
 	if err != nil {
 		return "", err
@@ -314,7 +314,7 @@ func applyPipeFields(body string, fields PipeFields, replacements map[string]str
 		switch {
 		case want.unchanged:
 		case want.text == "":
-			edits = append(edits, removePipeStatement(view.src, want.slot.nodes[0]))
+			edits = append(edits, removePipeStatement(view.src, pipeBodyPrefix, want.slot.nodes[0]))
 		case len(want.slot.nodes) == 0:
 			appended = append(appended, want.text)
 		default:
@@ -322,7 +322,7 @@ func applyPipeFields(body string, fields PipeFields, replacements map[string]str
 			edits = append(edits, pipeEdit{node.Span.Start.Offset, node.Span.End.Offset, want.text})
 		}
 	}
-	return finishPipeBody(view.src, edits, appended), nil
+	return finishPipeBody(view.src, pipeBodyPrefix, edits, appended, indent), nil
 }
 
 // Written is display text only, so it never decides whether a statement changed.
@@ -370,7 +370,7 @@ func pipeFilterStatement(keyword string, filter PipeFilter) string {
 }
 
 // A statement alone on its line takes the line with it, so removing it leaves no blank gap.
-func removePipeStatement(src string, node *birdcfg.Node) pipeEdit {
+func removePipeStatement(src, prefix string, node *birdcfg.Node) pipeEdit {
 	start, end := node.Span.Start.Offset, node.Span.End.Offset
 	lineStart := strings.LastIndexAny(src[:start], "\n") + 1
 	lineEnd := end
@@ -382,7 +382,7 @@ func removePipeStatement(src string, node *birdcfg.Node) pipeEdit {
 		case lineEnd < len(src)-len(pipeBodySuffix) && src[lineEnd] == '\n':
 			return pipeEdit{lineStart, lineEnd + 1, ""}
 		// The newline before the wrapper's closing brace is the wrapper's, so the line goes together with the newline in front of it.
-		case lineEnd == len(src)-len(pipeBodySuffix) && lineStart > len(pipeBodyPrefix):
+		case lineEnd == len(src)-len(pipeBodySuffix) && lineStart > len(prefix):
 			return pipeEdit{lineStart - 1, lineEnd, ""}
 		case lineEnd == len(src)-len(pipeBodySuffix):
 			return pipeEdit{lineStart, lineEnd, ""}
@@ -391,7 +391,7 @@ func removePipeStatement(src string, node *birdcfg.Node) pipeEdit {
 	return pipeEdit{start, end, ""}
 }
 
-func finishPipeBody(src string, edits []pipeEdit, appended []string) string {
+func finishPipeBody(src, prefix string, edits []pipeEdit, appended []string, indent string) string {
 	slices.SortFunc(edits, func(a, b pipeEdit) int { return b.start - a.start })
 	// Removing two neighboring lines can include their shared newline in both spans.
 	lastStart := len(src)
@@ -399,7 +399,7 @@ func finishPipeBody(src string, edits []pipeEdit, appended []string) string {
 		src = src[:edit.start] + edit.text + src[min(edit.end, lastStart):]
 		lastStart = edit.start
 	}
-	body := strings.TrimSuffix(strings.TrimPrefix(src, pipeBodyPrefix), pipeBodySuffix)
+	body := strings.TrimSuffix(strings.TrimPrefix(src, prefix), pipeBodySuffix)
 	if len(edits) > 0 {
 		body = strings.TrimRight(body, "\r\n")
 	}
@@ -411,7 +411,7 @@ func finishPipeBody(src string, edits []pipeEdit, appended []string) string {
 		if body != "" {
 			body += "\n"
 		}
-		body += "  " + statement
+		body += indent + statement
 	}
 	return body
 }

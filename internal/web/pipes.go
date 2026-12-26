@@ -33,6 +33,9 @@ type pipePage struct {
 	pipePending                        configmap.Draft
 	pipePreviewPartial                 bool
 	Tables, Filters                    []string
+	// kernelFamily turns the page into the channel of a kernel protocol, which takes
+	// the same table and policies as a pipe but no peer table.
+	kernelFamily string
 }
 
 type pipeConfigRow struct {

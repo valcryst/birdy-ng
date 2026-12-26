@@ -204,7 +204,7 @@
 		{{range .Kinds}}<option value="{{.Value}}"{{if eq .Value $action.Kind}} selected{{end}}>{{.Label}}</option>{{end}}
 	</select>
 	{{range .Kinds}}
-	{{if or .Community .Call .NumberLabel}}
+	{{if or .Community .Call .Address .NumberLabel}}
 	{{$active := eq $action.Kind .Value}}
 	{{$disabled := or $action.Disabled (not $active)}}
 	<span data-action-kind="{{.Value}}"{{if not $active}} hidden{{end}}>
@@ -213,6 +213,9 @@
 		{{end}}
 		{{if .Call}}
 		<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="Function call" placeholder="my_function(100)" autocomplete="off" spellcheck="false" value="{{if $active}}{{$action.Text}}{{end}}"{{if $disabled}} disabled{{end}}{{if and $active $action.Error}} aria-invalid="true"{{end}}>
+		{{end}}
+		{{if .Address}}
+		<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="Source address" placeholder="own IP of the router" autocomplete="off" spellcheck="false" value="{{if $active}}{{$action.Text}}{{end}}"{{if $disabled}} disabled{{end}}>
 		{{end}}
 		{{if and $active $action.Error}}<div class="field-error" role="alert">{{$action.Error}}</div>{{end}}
 		{{if eq .Value "prepend"}}

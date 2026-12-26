@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -22,6 +23,7 @@ type pipeEditBuilder struct {
 	Import, Export               pipeDirectionView
 	families                     map[string]string
 	tables                       pipeTableResolution
+	fixedFamily                  string
 	reader                       peerChainReader
 }
 
@@ -33,6 +35,7 @@ type pipeDirectionView struct {
 	Rules         chainRulesView
 	spec          chainSpec
 	originalRules []string
+	actions       string
 }
 
 type pipeOptionView struct {
@@ -204,6 +207,8 @@ func (v *pipePage) loadPipeBuilder(parsed *birdcfg.ParsedConfig, offset int) {
 		File:     v.pipeFileLabel(path),
 		families: map[string]string{"master4": "ipv4", "master6": "ipv6"},
 		reader:   peerChainReader{catalog: catalog, file: path},
+
+		fixedFamily: v.kernelFamily,
 	}
 	if ok {
 		b.reader.symbols = catalog.chainSymbolsBefore(order, at)
@@ -232,6 +237,9 @@ func (v *pipePage) loadPipeBuilder(parsed *birdcfg.ParsedConfig, offset int) {
 	b.Export = v.pipeDirection("export", policies[1])
 	for _, option := range options {
 		field := pipeOptionField(option)
+		if v.kernelFamily != "" {
+			field.Help = strings.ReplaceAll(field.Help, "the pipe", "the protocol")
+		}
 		field.ReadOnly = b.Import.Disabled
 		b.Options = append(b.Options, &field)
 		switch option.Key {
@@ -252,6 +260,9 @@ func (v *pipePage) loadPipeBuilder(parsed *birdcfg.ParsedConfig, offset int) {
 }
 
 func (b pipeEditBuilder) family(fields configmap.PipeFields) string {
+	if b.fixedFamily != "" {
+		return b.fixedFamily
+	}
 	primary, peer := b.effectiveTables(fields)
 	if family := b.families[primary]; family != "" {
 		return family
@@ -265,11 +276,14 @@ func (v pipePage) pipeDirection(direction string, policy configmap.PipePolicy) p
 	if v.New {
 		d.UnsetLabel = "Not set (accept all)"
 	}
+	if v.kernelFamily != "" {
+		d.kernelTexts()
+	}
 	d.spec.Default.Decision = chainReject
 	reader := v.Edit.reader
 	family := v.Edit.family(v.Form.Fields)
 	if d.Filter.Kind == configmap.PipeFilterInline {
-		codec := pipeCodec(reader, family, direction)
+		codec := d.codec(reader, family)
 		body, _ := configmap.InlineChainBody(policy.Source, policy.Node)
 		if spec, ok := codec.read(body); ok {
 			d.spec = spec
@@ -289,15 +303,23 @@ func (v pipePage) pipeDirection(direction string, policy configmap.PipePolicy) p
 	return d
 }
 
-func pipeCodec(reader peerChainReader, family, direction string) chainRulesCodec {
-	codec := reader.codec(family, direction)
-	codec.pipe, codec.field = true, "pipe_"+direction+"_chain_box"
+func (d *pipeDirectionView) kernelTexts() {
+	d.actions, d.UnsetLabel, d.Hint = kernelImportActions, "Not set (accept all)", "Kernel routes that enter the BIRD table. Only used while Learn is on."
+	if d.Direction == "export" {
+		d.actions, d.UnsetLabel = kernelExportActions, "Not set (no routes)"
+		d.Hint = "Routes BIRD writes to the kernel. Set a source address for the router’s own traffic with a numbered chain."
+	}
+}
+
+func (d *pipeDirectionView) codec(reader peerChainReader, family string) chainRulesCodec {
+	codec := reader.codec(family, d.Direction)
+	codec.pipe, codec.actions, codec.field = true, d.actions, "pipe_"+d.Direction+"_chain_box"
 	return codec
 }
 
 func (d *pipeDirectionView) rules(reader peerChainReader, family string, create bool) {
 	req := chainRulesRequest{
-		Prefix: "pipe_" + d.Direction, Direction: d.Direction, Family: family, ActionContext: "pipe", Spec: d.spec, Locked: d.Disabled,
+		Prefix: "pipe_" + d.Direction, Direction: d.Direction, Family: family, ActionContext: cmp.Or(d.actions, "pipe"), Spec: d.spec, Locked: d.Disabled,
 		Kinds: append(chainConditionKindChoicesView(), builderChoiceView{Value: string(chainConditionPrefix), Label: chainConditionKindLabel(chainConditionPrefix)}),
 	}
 	if create {
@@ -419,31 +441,8 @@ func (v *pipePage) postPipeBuilder(r *http.Request, partialPreview bool) (string
 			replacements[target.Direction] = text
 		}
 	}
-	for _, option := range base.Options {
-		if option.Written != "" || !r.PostForm.Has(option.Input) {
-			continue
-		}
-		value := r.PostForm.Get(option.Input)
-		if option.Key != "description" {
-			value = strings.TrimSpace(value)
-		}
-		action := strings.TrimSpace(r.PostForm.Get(option.Input + "_action"))
-		// The form hides the action of an empty limit but still posts it.
-		if option.Limit && value == "" {
-			action = ""
-		}
-		if value == option.Value && action == option.Action {
-			continue
-		}
-		option.Value, option.Action = value, action
-		text, err := option.statement()
-		if err != nil {
-			if problem == nil {
-				problem = err
-			}
-		} else {
-			replacements[option.Key] = text
-		}
+	if err := base.postOptions(r, replacements); err != nil && problem == nil {
+		problem = err
 	}
 	row := v.Config
 	name := row.editName()
@@ -482,13 +481,44 @@ func (v *pipePage) postPipeBuilder(r *http.Request, partialPreview bool) (string
 	return configmap.Pipe{Name: name, Template: row.Template, Head: normalizePolicyEditorText(row.Head), Body: body}.BlockText(), nil
 }
 
+func (b *pipeEditBuilder) postOptions(r *http.Request, replacements map[string]string) error {
+	var problem error
+	for _, option := range b.Options {
+		if option.Written != "" || !r.PostForm.Has(option.Input) {
+			continue
+		}
+		value := r.PostForm.Get(option.Input)
+		if option.Key != "description" {
+			value = strings.TrimSpace(value)
+		}
+		action := strings.TrimSpace(r.PostForm.Get(option.Input + "_action"))
+		// The form hides the action of an empty limit but still posts it.
+		if option.Limit && value == "" {
+			action = ""
+		}
+		if value == option.Value && action == option.Action {
+			continue
+		}
+		option.Value, option.Action = value, action
+		text, err := option.statement()
+		if err != nil {
+			if problem == nil {
+				problem = err
+			}
+		} else {
+			replacements[option.Key] = text
+		}
+	}
+	return problem
+}
+
 func (v *pipePage) postPipeDirection(r *http.Request, d *pipeDirectionView, family string, partialPreview bool) (string, bool, error) {
 	old := *d
 	if !r.PostForm.Has(d.Direction + "Mode") {
 		return "", false, nil
 	}
 	d.Filter = pipeFilterPosted(r, d.Direction, old.Filter)
-	codec := pipeCodec(v.Edit.reader, family, d.Direction)
+	codec := d.codec(v.Edit.reader, family)
 	if d.Filter.Kind == configmap.PipeFilterInline {
 		d.spec = parseChainFields(r.PostForm, "pipe_"+d.Direction)
 	}
@@ -510,6 +540,9 @@ func (v *pipePage) postPipeDirection(r *http.Request, d *pipeDirectionView, fami
 		return head + string(d.Filter.Kind) + ";", !same, nil
 	case configmap.PipeFilterNamed:
 		if d.Filter.Name == "" || d.Filter.Name != old.Filter.Name && !slices.Contains(d.Names, d.Filter.Name) {
+			if v.kernelFamily != "" {
+				return fail("choose a filter declared before this protocol.")
+			}
 			return fail("choose a filter declared before this pipe.")
 		}
 		return head + "filter " + d.Filter.Name + ";", !same || d.Filter.Name != old.Filter.Name, nil
@@ -540,7 +573,7 @@ func unfinishedPipeRule(rule chainRule) bool {
 		return c.Text == ""
 	}) || slices.ContainsFunc(rule.Actions, func(a chainAction) bool {
 		return (a.Kind == chainActionPrepend || a.Kind.scalarAttribute() != "") && a.Number == chainMissingNumber ||
-			(a.Kind == chainActionPrepend || a.Kind.communityMethod() != "") && a.Text == ""
+			(a.Kind == chainActionPrepend || a.Kind.communityMethod() != "" || a.Kind == chainActionSourceAddress) && a.Text == ""
 	})
 }
 

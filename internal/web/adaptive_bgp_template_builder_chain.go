@@ -3,10 +3,12 @@ package web
 import (
 	"fmt"
 	"math"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/valcryst/birdy-ng/internal/birdc"
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
 	"github.com/valcryst/birdy-ng/internal/configmap"
 )
@@ -92,13 +94,15 @@ func (r *builderRender) chainBody(family, direction string, d bgpTemplateDirecti
 }
 
 type chainRulesCodec struct {
-	catalog          bgpTemplateCatalog
-	file             string
-	localAS          string
-	family           string
-	direction        string
-	field            string
-	pipe             bool
+	catalog   bgpTemplateCatalog
+	file      string
+	localAS   string
+	family    string
+	direction string
+	field     string
+	pipe      bool
+	// actions overrides the direction as the set of actions the rules may use.
+	actions          string
 	namedFilter      bool
 	validationTables []configmap.TableDeclaration
 	problems         builderProblems
@@ -413,6 +417,8 @@ func (c *chainRulesCodec) actionStatement(action chainAction) (chainActionStatem
 			return chainActionStatement{kind: action.Kind, line: line, copies: 1}, problem
 		}
 		direction = filterRulesPrefix
+	} else if c.actions != "" {
+		direction = c.actions
 	} else if c.pipe {
 		direction = "pipe"
 	}
@@ -432,6 +438,8 @@ func (c *chainRulesCodec) actionStatement(action chainAction) (chainActionStatem
 		statement.line, statement.copies, problem = c.prependActionLine(action)
 	case chainActionCall:
 		statement.line, problem = callActionLine(action.Text)
+	case chainActionSourceAddress:
+		statement.line, problem = c.sourceAddressLine(action.Text)
 	default:
 		statement.line, problem = scalarActionLine(action)
 	}
@@ -472,6 +480,19 @@ func callActionLine(text string) (string, string) {
 	}
 	return line, ""
 }
+
+func (c *chainRulesCodec) sourceAddressLine(text string) (string, string) {
+	addr, err := netip.ParseAddr(text)
+	switch {
+	case err != nil && !birdc.SymbolName(text):
+		return "", "enter one of the router's own IP addresses, or a define."
+	case err == nil && addr.Is4() != (c.family == "ipv4"):
+		return "", "the source address must match the " + c.family + " channel."
+	}
+	return krtSourceAddress + " = " + text + ";", ""
+}
+
+const krtSourceAddress = "krt_prefsrc"
 
 func scalarActionLine(action chainAction) (string, string) {
 	if action.Number < 0 || action.Number > math.MaxUint32 {

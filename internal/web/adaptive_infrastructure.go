@@ -26,6 +26,7 @@ type infrastructureCard struct {
 	Rows    []infrastructureRow
 	// Code is the declaration with its secrets masked, empty when they could not be.
 	Code string
+	span birdcfg.Span
 }
 
 // infrastructureFlow is one direction routes take. To stays empty for a device
@@ -141,7 +142,7 @@ func (b *infrastructureRows) card(parsed *birdcfg.ParsedConfig, protocol configm
 		Kind: protocol.Kind, Name: protocol.Name, IsTemplate: protocol.IsTemplate,
 		Disabled: disabled.Origin != 0 && switchedOn(disabled),
 		Problem:  protocol.Problem, Flows: b.flows, Options: b.options, Rows: b.rows,
-		Code: declarationCode(parsed, protocol.Span),
+		Code: declarationCode(parsed, protocol.Span), span: protocol.Span,
 	}
 }
 

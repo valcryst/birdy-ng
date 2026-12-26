@@ -23,22 +23,24 @@ type Pipe struct {
 	PeerTable string
 }
 
-func (p Pipe) head() string {
-	head := "protocol pipe"
-	if p.Name != "" {
-		head += " " + p.Name
+func protocolHead(kind BlockKind, name, template string) string {
+	head := string(kind)
+	if name != "" {
+		head += " " + name
 	}
-	if p.Template != "" {
-		head += " from " + p.Template
+	if template != "" {
+		head += " from " + template
 	}
 	return head + " {"
 }
 
-// BlockText keeps the head as written while it still states the pipe's name and
+func (p Pipe) BlockText() string { return p.blockText(PipeBlock) }
+
+// blockText keeps the head as written while it still states the protocol's name and
 // template. Otherwise only the comments above the declaration survive.
-func (p Pipe) BlockText() string {
-	head := p.head()
-	if block, err := ReadDeclaredBlock(PipeBlock, p.Head+"\n}"); p.Head != "" && err == nil {
+func (p Pipe) blockText(kind BlockKind) string {
+	head := protocolHead(kind, p.Name, p.Template)
+	if block, err := ReadDeclaredBlock(kind, p.Head+"\n}"); p.Head != "" && err == nil {
 		if block.Name == p.Name && block.Template == p.Template {
 			head = p.Head
 		} else if at := strings.LastIndex(p.Head, "\n"); at >= 0 && strings.HasPrefix(strings.TrimSpace(p.Head[at+1:]), "protocol") {
@@ -48,8 +50,10 @@ func (p Pipe) BlockText() string {
 	return DeclaredBlockText(head, p.Body)
 }
 
-func ParsePipeBlock(text string) (Pipe, bool) {
-	block, err := ReadDeclaredBlock(PipeBlock, text)
+func ParsePipeBlock(text string) (Pipe, bool) { return parseProtocolBlock(PipeBlock, text) }
+
+func parseProtocolBlock(kind BlockKind, text string) (Pipe, bool) {
+	block, err := ReadDeclaredBlock(kind, text)
 	if err != nil {
 		return Pipe{}, false
 	}
@@ -57,7 +61,9 @@ func ParsePipeBlock(text string) (Pipe, bool) {
 }
 
 // Templates and brace-less declarations have no body this editor can replace.
-func Pipes(parsed *birdcfg.ParsedConfig) []Pipe {
+func Pipes(parsed *birdcfg.ParsedConfig) []Pipe { return protocolBlocksOf(parsed, PipeBlock) }
+
+func protocolBlocksOf(parsed *birdcfg.ParsedConfig, kind BlockKind) []Pipe {
 	if parsed == nil {
 		return nil
 	}
@@ -68,7 +74,7 @@ func Pipes(parsed *birdcfg.ParsedConfig) []Pipe {
 		}
 		var digest string
 		for _, node := range file.Nodes {
-			if pipe, ok := projectPipe(file, node); ok {
+			if pipe, ok := projectPipe(file, node, kind); ok {
 				if digest == "" {
 					digest = pipeFileHash(file.Source.Text)
 				}
@@ -85,8 +91,8 @@ func PipeBodyText(src string, node *birdcfg.Node) (string, bool) {
 	return blockBodyText(src, node)
 }
 
-func projectPipe(file *birdcfg.File, node *birdcfg.Node) (Pipe, bool) {
-	name, template, ok := pipeIdentity(node)
+func projectPipe(file *birdcfg.File, node *birdcfg.Node, kind BlockKind) (Pipe, bool) {
+	name, template, ok := protocolIdentity(node, kind)
 	if !ok {
 		return Pipe{}, false
 	}
@@ -116,14 +122,11 @@ func projectPipe(file *birdcfg.File, node *birdcfg.Node) (Pipe, bool) {
 	return pipe, true
 }
 
-func pipeIdentity(node *birdcfg.Node) (name, template string, ok bool) {
-	if node.Kind != birdcfg.NodeProtocol {
+func protocolIdentity(node *birdcfg.Node, kind BlockKind) (name, template string, ok bool) {
+	if node.Kind != birdcfg.NodeProtocol || blockKind(node) != kind {
 		return "", "", false
 	}
 	words := statementWords(node)
-	if len(words) < 2 || words[1] != "pipe" {
-		return "", "", false
-	}
 	rest := words[2:]
 	if len(rest) > 0 && rest[0] != "from" {
 		name, rest = rest[0], rest[1:]
@@ -136,19 +139,28 @@ func pipeIdentity(node *birdcfg.Node) (name, template string, ok bool) {
 
 func (u *draftBuilder) applyPipes(pipes []PipeDraft) {
 	for _, draft := range pipes {
-		switch draft.Kind {
-		case ChangeCreate:
-			u.createPipe(draft)
-		case 0, ChangeUpdate, ChangeDelete:
-			u.changePipe(draft)
-		default:
-			u.block("pipe "+draft.File+":"+strconv.Itoa(draft.Offset), "", reasonPipeKind, birdcfg.Span{})
-		}
+		u.applyProtocolBlock(PipeBlock, draft)
 	}
 }
 
-func (u *draftBuilder) changePipe(draft PipeDraft) {
-	object := "pipe " + draft.File + ":" + strconv.Itoa(draft.Offset)
+func (u *draftBuilder) applyProtocolBlock(kind BlockKind, draft PipeDraft) {
+	switch draft.Kind {
+	case ChangeCreate:
+		u.createPipe(kind, draft)
+	case 0, ChangeUpdate, ChangeDelete:
+		u.changePipe(kind, draft)
+	default:
+		u.block(kind.object(draft.File+":"+strconv.Itoa(draft.Offset)), "", reasonPipeKind, birdcfg.Span{})
+	}
+}
+
+// object names the protocol in a refusal: "pipe NAME" for "protocol pipe".
+func (kind BlockKind) object(name string) string {
+	return strings.TrimPrefix(string(kind), "protocol ") + " " + name
+}
+
+func (u *draftBuilder) changePipe(kind BlockKind, draft PipeDraft) {
+	object := kind.object(draft.File + ":" + strconv.Itoa(draft.Offset))
 	if draft.File == "" || draft.FileHash == "" || draft.Offset < 0 {
 		u.block(object, "", reasonPipeIdentity, birdcfg.Span{})
 		return
@@ -161,18 +173,18 @@ func (u *draftBuilder) changePipe(draft PipeDraft) {
 		return
 	}
 	if draft.Kind == ChangeDelete {
-		u.deletePipe(draft, object)
+		u.deletePipe(kind, draft, object)
 		return
 	}
-	u.updatePipe(draft, object)
+	u.updatePipe(kind, draft, object)
 }
 
-func (u *draftBuilder) deletePipe(draft PipeDraft, object string) {
+func (u *draftBuilder) deletePipe(kind BlockKind, draft PipeDraft, object string) {
 	if draft.Body != "" {
 		u.block(object, "body", reasonPipeDeleteBody, birdcfg.Span{})
 		return
 	}
-	refs := u.pipeBlocks(draft)
+	refs := u.pipeBlocks(kind, draft)
 	switch len(refs) {
 	case 0:
 		u.block(object, "", reasonPipeMissing, birdcfg.Span{})
@@ -183,8 +195,8 @@ func (u *draftBuilder) deletePipe(draft PipeDraft, object string) {
 	}
 }
 
-func (u *draftBuilder) createPipe(draft PipeDraft) {
-	object := "pipe " + draft.Name
+func (u *draftBuilder) createPipe(kind BlockKind, draft PipeDraft) {
+	object := kind.object(draft.Name)
 	if draft.SetName != nil {
 		u.block(object, "name", reasonPipeNameKind, birdcfg.Span{})
 		return
@@ -208,22 +220,22 @@ func (u *draftBuilder) createPipe(draft PipeDraft) {
 		u.block(object, "body", reasonMaskedSecret, birdcfg.Span{})
 		return
 	}
-	head, template := Pipe{Name: draft.Name}.head(), ""
+	head, template := protocolHead(kind, draft.Name, ""), ""
 	if draft.Head != nil {
 		head = *draft.Head
-		if block, err := ReadDeclaredBlock(PipeBlock, head+"\n}"); err == nil {
+		if block, err := ReadDeclaredBlock(kind, head+"\n}"); err == nil {
 			template = block.Template
 		}
 	}
-	if problem := pipeBodyProblem(draft.Name, template, head, body); problem != "" {
+	if problem := pipeBodyProblem(kind, draft.Name, template, head, body); problem != "" {
 		u.block(object, "body", problem, birdcfg.Span{})
 		return
 	}
 	u.appendBlock(file, peerBodyBlockText(head, body))
 }
 
-func (u *draftBuilder) updatePipe(draft PipeDraft, object string) {
-	refs := u.pipeBlocks(draft)
+func (u *draftBuilder) updatePipe(kind BlockKind, draft PipeDraft, object string) {
+	refs := u.pipeBlocks(kind, draft)
 	switch len(refs) {
 	case 0:
 		u.block(object, "", reasonPipeMissing, birdcfg.Span{})
@@ -246,7 +258,7 @@ func (u *draftBuilder) updatePipe(draft PipeDraft, object string) {
 		u.block(object, "body", reasonMaskedSecret, ref.node.Span)
 		return
 	}
-	name, template, _ := pipeIdentity(ref.node)
+	name, template, _ := protocolIdentity(ref.node, kind)
 	start := ref.node.Span.Start.Offset
 	head := src[start : open+1]
 	if draft.SetName != nil && *draft.SetName != name {
@@ -264,10 +276,10 @@ func (u *draftBuilder) updatePipe(draft PipeDraft, object string) {
 		name = target
 	}
 	if draft.Head != nil {
-		if !u.writeHead(ref, PipeBlock, name, *draft.Head, body, object) {
+		if !u.writeHead(ref, kind, name, *draft.Head, body, object) {
 			return
 		}
-	} else if problem := pipeBodyProblem(name, template, head, body); problem != "" {
+	} else if problem := pipeBodyProblem(kind, name, template, head, body); problem != "" {
 		u.block(object, "body", problem, ref.node.Span)
 		return
 	}
@@ -287,7 +299,7 @@ func pipeNameEdit(node *birdcfg.Node, name, target string) birdcfg.Edit {
 	return birdcfg.Edit{Span: span, Text: " " + target}
 }
 
-func (u *draftBuilder) pipeBlocks(draft PipeDraft) []blockRef {
+func (u *draftBuilder) pipeBlocks(kind BlockKind, draft PipeDraft) []blockRef {
 	var refs []blockRef
 	fileUses := birdcfg.IncludeUseCounts(u.index.files)
 	for _, file := range u.index.files {
@@ -295,7 +307,7 @@ func (u *draftBuilder) pipeBlocks(draft PipeDraft) []blockRef {
 			continue
 		}
 		for _, node := range file.Nodes {
-			if _, _, ok := pipeIdentity(node); ok && node.Span.Start.Offset == draft.Offset {
+			if _, _, ok := protocolIdentity(node, kind); ok && node.Span.Start.Offset == draft.Offset {
 				refs = append(refs, slices.Repeat([]blockRef{{file: file, node: node}}, max(fileUses[file], 1))...)
 			}
 		}
@@ -304,7 +316,7 @@ func (u *draftBuilder) pipeBlocks(draft PipeDraft) []blockRef {
 }
 
 // An early closing brace must not let a body edit write top-level statements.
-func pipeBodyProblem(name, template, head, body string) string {
+func pipeBodyProblem(kind BlockKind, name, template, head, body string) string {
 	file, diagnostics := birdcfg.ParseFile("draft pipe body", head+"\n"+body+"\n}")
 	if len(diagnostics) != 0 {
 		return reasonPeerBodySyntax
@@ -312,7 +324,7 @@ func pipeBodyProblem(name, template, head, body string) string {
 	if len(file.Nodes) != 1 {
 		return reasonPeerBodyEscape
 	}
-	gotName, gotTemplate, ok := pipeIdentity(file.Nodes[0])
+	gotName, gotTemplate, ok := protocolIdentity(file.Nodes[0], kind)
 	if !ok || gotName != name || gotTemplate != template {
 		return reasonPeerBodyEscape
 	}
@@ -325,11 +337,11 @@ func pipeFileHash(text string) string {
 }
 
 const (
-	reasonPipeIdentity  = "a pipe draft needs the file, its digest and the byte offset of the block"
-	reasonPipeMissing   = "the config no longer matches the pipe block at this file and offset"
-	reasonPipeDuplicate = "the config reads a protocol pipe block at this file and offset more than once"
+	reasonPipeIdentity  = "the draft needs the file, its digest and the byte offset of the block"
+	reasonPipeMissing   = "the config no longer matches the block at this file and offset"
+	reasonPipeDuplicate = "the config reads a block at this file and offset more than once"
 
-	reasonPipeKind         = "a pipe draft is a create, an update or a delete"
+	reasonPipeKind         = "the draft is a create, an update or a delete"
 	reasonPipeNameKind     = "only a create uses Name and only an update uses SetName"
 	reasonPipeDeleteBody   = "a delete carries no body"
 	reasonPipeCreateOffset = "a create appends to the file and has no offset"
