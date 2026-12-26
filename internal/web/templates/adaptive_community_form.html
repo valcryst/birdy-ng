@@ -17,7 +17,6 @@
 			<div class="page-header">
 				<div>
 					<h1>{{if .IsNew}}Add community{{else}}Edit {{.Name}}{{end}}</h1>
-					{{if .IsNew}}<div class="page-sub">A new define goes in front of the first statement of the entry file.</div>{{end}}
 				</div>
 			</div>
 
@@ -49,24 +48,23 @@
 			{{template "editor-bar" "General"}}
 			<form method="post" action="{{if .IsNew}}/library/communities/new{{else}}/library/communities/{{.Name}}/edit{{end}}"{{if .CanSave}} data-editor{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
-			<div class="card">
+			<div class="card library-card">
+				<div class="card-header"><span class="card-title">Community</span></div>
 				<div class="card-body">
-					{{if .IsNew}}
-					<div class="field">
-						<label for="name">Name</label>
-						<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
-						<div class="hint">Becomes a BIRD <code class="mono">define</code>. It has to be a name the config does not declare yet.</div>
-						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
-					</div>
-					{{end}}
-					<div class="field">
-						<label for="value">Community</label>
-						<input type="text" id="value" name="value" class="mono" value="{{.Value}}" placeholder="(65000, 666) or (65000, 1, 2)" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
-						<div class="hint">
-							One tuple as the config spells it: <code class="mono">(ASN, value)</code> for a standard community,
-							<code class="mono">(ASN, x, y)</code> for a large one. A list of several communities is not editable here.
+					<div class="field-row table-row">
+						{{if .IsNew}}
+						<div class="field">
+							<div class="field-label"><label for="name">Name</label>{{template "config-details" (configDetails "name" "Name" "" "The name of the define. Birdy writes it before the first statement of the entry file, so everything below can use it.")}}</div>
+							<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+							{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
-						{{with index .Errs "value"}}<div class="field-error">{{.}}</div>{{end}}
+						{{end}}
+						<div class="field">
+							<div class="field-label"><label for="value">Community</label>{{template "config-details" (configDetails "value" "Community" "" "One community per define. A define with a list of communities can only be changed in the config file.")}}</div>
+							<input type="text" id="value" name="value" aria-describedby="value-hint" class="mono" value="{{.Value}}" placeholder="(65000, 666) or (65000, 1, 2)" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+							<div class="hint" id="value-hint"><code class="mono">(ASN, value)</code> standard, <code class="mono">(ASN, x, y)</code> large.</div>
+							{{with index .Errs "value"}}<div class="field-error">{{.}}</div>{{end}}
+						</div>
 					</div>
 				</div>
 			</div>

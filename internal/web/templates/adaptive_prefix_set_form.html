@@ -17,7 +17,6 @@
 			<div class="page-header">
 				<div>
 					<h1>{{if .IsNew}}Add prefix set{{else}}Edit {{.Name}}{{end}}</h1>
-					{{if .IsNew}}<div class="page-sub">A new set goes in front of the first statement of the entry file.</div>{{end}}
 				</div>
 			</div>
 
@@ -49,23 +48,20 @@
 			{{template "editor-bar" "General"}}
 			<form method="post" action="{{if .IsNew}}/library/prefix-sets/new{{else}}/library/prefix-sets/{{.Name}}/edit{{end}}"{{if .CanSave}} data-editor{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
-			<div class="card">
+			<div class="card library-card">
+				<div class="card-header"><span class="card-title">Prefix set</span></div>
 				<div class="card-body">
 					{{if .IsNew}}
 					<div class="field">
-						<label for="name">Name</label>
+						<div class="field-label"><label for="name">Name</label>{{template "config-details" (configDetails "name" "Name" "" "The name of the define. Birdy writes it before the first statement of the entry file, so everything below can use it.")}}</div>
 						<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
-						<div class="hint">Becomes a BIRD <code class="mono">define</code>. It has to be a name the config does not declare yet.</div>
 						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
 					{{end}}
 					<div class="field">
-						<label for="entries">Prefixes</label>
-						<textarea id="entries" name="entries" rows="14" class="mono" spellcheck="false"{{if not .CanSave}} disabled{{end}}>{{.Entries}}</textarea>
-						<div class="hint">
-							One per line, written the way the config spells them. Blank lines and <code class="mono">#</code> lines are dropped.
-							Saving rewrites the whole list; a comment inside the list is not kept, so a set that carries one is refused.
-						</div>
+						<div class="field-label"><label for="entries">Prefixes</label>{{template "config-details" (configDetails "entries" "Prefixes" "" "+ includes all more-specifics, - all less-specifics, {24,28} only these prefix lengths. A set cannot mix IPv4 and IPv6. Blank lines and # lines are dropped. A list that has comments in the config file cannot be saved here.")}}</div>
+						<textarea id="entries" name="entries" aria-describedby="entries-hint" rows="14" class="mono" spellcheck="false"{{if not .CanSave}} disabled{{end}}>{{.Entries}}</textarea>
+						<div class="hint" id="entries-hint">One per line, for example <code class="mono">192.0.2.0/24+</code>.</div>
 						{{with index .Errs "entries"}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
 				</div>

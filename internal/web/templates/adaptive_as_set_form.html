@@ -17,10 +17,6 @@
 			<div class="page-header">
 				<div>
 					<h1>{{if .IsNew}}Add AS set{{else}}Edit {{.Name}}{{end}}</h1>
-					<div class="page-sub">
-						{{if .IsNew}}A new set goes in front of the first statement of the entry file.{{end}}
-						An IRR AS-SET name, a description and auto-refresh belong to birdy's model; a define in your files carries members only, so the form does not offer them.
-					</div>
 				</div>
 			</div>
 
@@ -52,23 +48,20 @@
 			{{template "editor-bar" "General"}}
 			<form method="post" action="{{if .IsNew}}/library/as-sets/new{{else}}/library/as-sets/{{.Name}}/edit{{end}}"{{if .CanSave}} data-editor{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
-			<div class="card">
+			<div class="card library-card">
+				<div class="card-header"><span class="card-title">AS set</span></div>
 				<div class="card-body">
 					{{if .IsNew}}
 					<div class="field">
-						<label for="name">Name</label>
+						<div class="field-label"><label for="name">Name</label>{{template "config-details" (configDetails "name" "Name" "" "The name of the define. Birdy writes it before the first statement of the entry file, so everything below can use it.")}}</div>
 						<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
-						<div class="hint">Becomes a BIRD <code class="mono">define</code>. It has to be a name the config does not declare yet.</div>
 						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
 					{{end}}
 					<div class="field">
-						<label for="entries">AS numbers</label>
-						<textarea id="entries" name="entries" rows="14" class="mono" spellcheck="false"{{if not .CanSave}} disabled{{end}}>{{.Entries}}</textarea>
-						<div class="hint">
-							One per line, as <code class="mono">64500</code> or as the BIRD range <code class="mono">64501..64510</code>.
-							Blank lines and <code class="mono">#</code> lines are dropped. Saving rewrites the whole list; a comment inside the list is not kept, so an entry that carries one is refused.
-						</div>
+						<div class="field-label"><label for="entries">AS numbers</label>{{template "config-details" (configDetails "entries" "AS numbers" "" "Numbers only, without AS in front. Expand an IRR AS-SET first, the define holds only its members. Blank lines and # lines are dropped. A list that has comments in the config file cannot be saved here.")}}</div>
+						<textarea id="entries" name="entries" aria-describedby="entries-hint" rows="14" class="mono" spellcheck="false"{{if not .CanSave}} disabled{{end}}>{{.Entries}}</textarea>
+						<div class="hint" id="entries-hint">One AS or range per line, for example <code class="mono">64501..64510</code>.</div>
 						{{with index .Errs "entries"}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
 				</div>
