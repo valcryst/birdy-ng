@@ -364,6 +364,85 @@ func TestFilterElseBranchNeedsADecidingThen(t *testing.T) {
 	}
 }
 
+func TestFilterEditsAroundAnElseWriteAFlatChain(t *testing.T) {
+	codec := chainRulesCodec{namedFilter: true}
+	const flat = "  if net.len > 24 then reject;\n  if net.len < 8 then reject;\n  bgp_med = 10;\n  bgp_local_pref = 200;\n  accept;"
+	for name, body := range map[string]string{
+		"open":      "  if net.len > 24 then reject;\n  if net.len < 8 then reject;\n  else\n    bgp_med = 10;\n    bgp_local_pref = 200;\n    accept;",
+		"same line": "  if net.len > 24 then reject;\n  if net.len < 8 then reject; else\n    bgp_med = 10;\n    bgp_local_pref = 200;\n    accept;",
+		"braced":    "  if net.len > 24 then reject;\n  if net.len < 8 then reject;\n  else {\n    bgp_med = 10;\n    bgp_local_pref = 200;\n    accept;\n  }",
+	} {
+		t.Run(name, func(t *testing.T) {
+			layout, ok := readFilterChain(body, codec)
+			if !ok {
+				t.Fatal("could not read the filter")
+			}
+			got, _, ok := layout.withoutElse(body, codec)
+			if got = strings.TrimRight(got, " \n"); !ok || got != flat {
+				t.Fatalf("flat chain = %q", got)
+			}
+		})
+	}
+	const noted = "  if net.len > 24 then reject;\n  else # keep the rest\n    accept;"
+	layout, ok := readFilterChain(noted, codec)
+	if !ok {
+		t.Fatal("could not read the commented filter")
+	}
+	if got, _, ok := layout.withoutElse(noted, codec); !ok || !strings.Contains(got, "# keep the rest\n") {
+		t.Fatalf("the comment behind else was lost: %q", got)
+	}
+}
+
+func TestAdaptiveFilterEditChangesRulesAroundAnElse(t *testing.T) {
+	env := policyEnv(t)
+	if bin := os.Getenv("BIRDY_TEST_BIRD_BINARY"); bin != "" {
+		env.srv.birdBinary = bin
+	}
+	const conf = `router id 192.0.2.1;
+function from_edge(int asn) -> bool { return bgp_path.first = asn; }
+filter edge_in {
+  if net.len > 24 then reject;
+  if net.len < 8 then reject;
+  else
+    bgp_med = 10;
+    accept;
+}
+protocol device {}
+cli "/run/birdy/bird.ctl";
+`
+	writeAdaptiveFile(t, env.confPath, conf)
+	adoptValidAdaptiveConfig(t, env)
+	rule := func(at, kind, op, text string) url.Values {
+		p := "filter_rule_" + at
+		return url.Values{p + "_action": {"reject"}, p + "_cond_0_kind": {kind}, p + "_cond_0_op": {op}, p + "_cond_0_text": {text}}
+	}
+	long, short := rule("0", "prefix-length", ">", "24"), rule("1", "prefix-length", "<", "8")
+	accept := url.Values{"filter_default_action": {"accept"}, "filter_default_act_0_kind": {"med"}, "filter_default_act_0_number": {"10"}}
+	reject := url.Values{"filter_default_action": {"reject"}}
+	for name, tc := range map[string]struct {
+		parts []url.Values
+		want  string
+	}{
+		"add a call":     {[]url.Values{long, short, rule("2", "expression", "", "from_edge(64501)"), accept}, "from_edge(64501)"},
+		"remove a rule":  {[]url.Values{long, accept}, "bgp_med = 10;"},
+		"swap rules":     {[]url.Values{rule("0", "prefix-length", "<", "8"), rule("1", "prefix-length", ">", "24"), accept}, "bgp_med = 10;"},
+		"change default": {[]url.Values{long, short, reject}, "reject;\n}"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			form := url.Values{"policyBuilder": {"1"}, "editMode": {"chain"}, "draftView": {shownDraftView(t, env, filterEditPath)}}
+			for _, part := range tc.parts {
+				for key, value := range part {
+					form[key] = value
+				}
+			}
+			res := policyEditPreview(t, env, filterEditPath, form)
+			if res.Err != "" || !strings.Contains(res.Preview, tc.want) || strings.Contains(res.Preview, "else") {
+				t.Fatalf("preview = %+v", res)
+			}
+		})
+	}
+}
+
 func TestAdaptiveFilterEditKeepsFunctionCallsInNumberedRules(t *testing.T) {
 	env := policyEnv(t)
 	if bin := os.Getenv("BIRDY_TEST_BIRD_BINARY"); bin != "" {

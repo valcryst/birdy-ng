@@ -2,13 +2,14 @@ package web
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
-var errFilterRuleStructure = errors.New("This change would replace an else binding or comments inside a rule. Use BIRD code for that edit.")
+var errFilterRuleStructure = errors.New("This change would replace comments inside a rule. Use BIRD code for that edit.")
 
 func (l filterChainLayout) patch(body string, plans []chainRulePlan, fallback chainRulePlan) (string, error) {
 	rules := make([][]string, len(plans))
@@ -79,6 +80,63 @@ func (l filterChainLayout) patch(body string, plans []chainRulePlan, fallback ch
 	out.WriteString(text)
 	out.WriteString(body[l.fallback.end:])
 	return out.String(), nil
+}
+
+// withoutElse writes the same rules as a flat chain. A then branch in front of an else
+// always ends the filter, so its else changes nothing and only blocks edits around it.
+func (l filterChainLayout) withoutElse(body string, codec chainRulesCodec) (string, filterChainLayout, bool) {
+	flat := body
+	if l.bracedDefault {
+		tail := flat[l.fallback.end:]
+		tokens, _ := birdcfg.LexConfigText("filter else end", tail)
+		for _, token := range slices.Backward(tokens) {
+			if token.Text == "}" {
+				tail = tail[:token.Span.Start.Offset] + tail[token.Span.End.Offset:]
+			}
+		}
+		flat = flat[:l.fallback.end] + tail
+	}
+	for i, slot := range slices.Backward(l.rules) {
+		if !slot.boundElse {
+			continue
+		}
+		next := l.fallback.start
+		if i+1 < len(l.rules) {
+			next = l.rules[i+1].start
+		}
+		flat = dropElse(flat, slot.end, next)
+	}
+	layout, ok := readFilterChain(flat, codec)
+	if flat == body || !ok || !reflect.DeepEqual(layout.spec, l.spec) {
+		return "", filterChainLayout{}, false
+	}
+	return flat, layout, true
+}
+
+func dropElse(body string, end, next int) string {
+	gap, rest := body[end:next], body[next:]
+	tokens, _ := birdcfg.LexConfigText("filter else", gap)
+	at := slices.IndexFunc(tokens, func(t birdcfg.Token) bool { return t.Text == "else" })
+	if at < 0 {
+		return body
+	}
+	before, after := body[:end]+gap[:tokens[at].Span.Start.Offset], gap[tokens[at].Span.End.Offset:]
+	if brace := tokens[at+1]; brace.Text == "{" {
+		from := brace.Span.Start.Offset - tokens[at].Span.End.Offset
+		after = after[:from] + after[from+1:]
+	}
+	if strings.TrimSpace(after) != "" {
+		return before + after + rest
+	}
+	line := strings.LastIndexByte(after, '\n')
+	if line < 0 {
+		return before + rest
+	}
+	inner, outer := after[line:], "\n"+filterIndent(body, len(before))
+	if !strings.HasSuffix(before, outer) {
+		before = strings.TrimRight(before, " \t") + outer
+	}
+	return before + strings.ReplaceAll(rest, inner, outer)
 }
 
 func filterCommandCount(plan chainRulePlan) int {

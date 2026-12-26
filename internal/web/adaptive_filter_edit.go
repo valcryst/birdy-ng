@@ -206,6 +206,11 @@ func (e *adaptiveFilterEdit) read(form url.Values) (string, error) {
 		body = chainRuleIndent + strings.Join(lines, "\n"+chainRuleIndent)
 	} else {
 		body, err = e.base.patch(e.body, plans, fallback)
+		if errors.Is(err, errFilterRuleStructure) {
+			if flat, layout, ok := e.base.withoutElse(e.body, e.codec); ok {
+				body, err = layout.patch(flat, plans, fallback)
+			}
+		}
 	}
 	if err == nil && len(body) > maxRawConfig {
 		err = errors.New("The generated filter exceeds the config editor’s size limit.")
