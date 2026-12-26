@@ -44,18 +44,28 @@
 			</div>
 			{{end}}
 
-			<form method="post" action="/peers/{{.Name}}/edit" data-peer-raw-body{{if .CanSave}} data-preview-url="/peers/{{.Name}}/edit/preview" data-preview-initial data-preview-keep-code data-editor="header"{{end}}>
+			<form method="post" action="/peers/{{.Name}}/edit" data-peer-raw-body{{if .CanSave}} data-preview-url="/peers/{{.Name}}/edit/preview" data-preview-initial data-preview-keep-code data-editor{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			<input type="hidden" name="rawEdited" value="{{if .Raw.Edited}}1{{end}}">
-			<div class="mode-grid" role="radiogroup" aria-label="Editing mode" style="margin:0 0 var(--space-3)">
-				<label class="mode-choice"><input type="radio" name="mode" value="fields" data-mode-radio{{if not .Raw.Source}} checked{{end}}{{if not .CanSave}} disabled{{end}}> Form fields</label>
-				<label class="mode-choice"><input type="radio" name="mode" value="source" data-mode-radio{{if .Raw.Source}} checked{{end}}{{if not .CanSave}} disabled{{end}}> BIRD block</label>
+			<div class="editor-bar">
+				<nav class="page-tabs" role="tablist" aria-label="Sections" data-section-tabs>
+					<a href="#general" data-section-tab="general" role="tab">General</a>
+					{{range .ChannelToggles}}<a href="#channel-{{.Family}}" data-section-tab="channel-{{.Family}}" role="tab">{{.Family}} channel</a>{{end}}
+					<a href="#transport" data-section-tab="transport" role="tab">Transport</a>
+					<a href="#source" data-section-tab="source" role="tab">Code</a>
+				</nav>
+				<div class="editor-bar-actions" data-editor-actions>
+					<div class="mode-switch" role="radiogroup" aria-label="Editor">
+						<label><input type="radio" name="mode" value="fields" data-mode-radio{{if not .Raw.Source}} checked{{end}}{{if not .CanSave}} disabled{{end}}> Builder</label>
+						<label><input type="radio" name="mode" value="source" data-mode-radio{{if .Raw.Source}} checked{{end}}{{if not .CanSave}} disabled{{end}}> BIRD block</label>
+					</div>
+				</div>
 			</div>
 			<div class="split split-chain-editor">
 				<div>
 					<div data-peer-panel="fields"{{if .Raw.Source}} hidden{{end}}>
-					<details class="card collapse-card" name="peer-block" open>
-						<summary class="card-header"><span class="card-title">Block</span></summary>
+					<section class="card" data-section="general">
+						<div class="card-header"><span class="card-title">Peer</span></div>
 						<div class="card-body">
 							<div class="field-row">
 								<div class="field">
@@ -72,10 +82,10 @@
 								</div>
 							</div>
 						</div>
-					</details>
+					</section>
 
-					<details class="card collapse-card" name="peer-setup" open>
-						<summary class="card-header"><span class="card-title">Session</span></summary>
+					<section class="card" data-section="general">
+						<div class="card-header"><span class="card-title">Session</span></div>
 						<div class="card-body">
 							<div class="field-row">
 								<div class="field">
@@ -121,12 +131,12 @@
 								<input type="text" id="rs_client" value="{{.RSClient.Value}}" disabled>
 							</div>
 						</div>
-					</details>
+					</section>
 
 					{{range .ChannelToggles}}
 					{{$family := .Family}}
-					<details class="card collapse-card" name="peer-setup" id="channel-{{.Family}}">
-						<summary class="card-header"><span class="card-title">{{.Family}} channel</span></summary>
+					<section class="card" data-section="channel-{{.Family}}">
+						<div class="card-header"><span class="card-title">{{.Family}} channel</span></div>
 						<div class="card-body">
 							<div class="checks">
 								<label class="check"><input type="checkbox" id="channel_{{.Family}}"{{if not .Inherited}} name="channel_{{.Family}}"{{end}} value="on"{{if .Present}} checked{{end}}{{if or .Inherited .Locked (not $.CanSave)}} disabled{{end}}> Declare {{.Family}}</label>
@@ -221,11 +231,11 @@
 							</div>
 							{{end}}{{end}}
 						</div>
-					</details>
+					</section>
 					{{end}}
 
-					<details class="card collapse-card" name="peer-setup">
-						<summary class="card-header"><span class="card-title">Transport</span></summary>
+					<section class="card" data-section="transport">
+						<div class="card-header"><span class="card-title">Transport</span></div>
 						<div class="card-body">
 							<div class="field">
 								<div class="field-label"><label for="multihop">Multihop</label>{{template "config-details" (configDetails "peer-multihop" "Multihop" .MultihopWhere .MultihopOrigin)}}</div>
@@ -239,10 +249,10 @@
 								<div class="hint">Leave blank to keep the current password.</div>
 							</div>
 						</div>
-					</details>
+					</section>
 					</div>
 
-					<div class="card" data-peer-panel="source"{{if not .Raw.Source}} hidden{{end}}>
+					<div class="card" data-section="source" data-peer-panel="source"{{if not .Raw.Source}} hidden{{end}}>
 						<div class="card-header"><span class="card-title">BIRD block</span></div>
 						<div class="card-body">
 							<div class="field">
@@ -284,8 +294,8 @@
 <script src="/static/chain-condition-search.js?v=4"></script>
 <script src="/static/chain-rules.js?v=11"></script>
 <script src="/static/peer-chain.js?v=chain3"></script>
-<script src="/static/peer-form-accordion.js?v=dev-ui2"></script>
-<script src="/static/peer-raw-body.js?v=raw1"></script>
+<script src="/static/peer-raw-body.js?v=raw2"></script>
 <script src="/static/live-preview.js?v=rule-hint1"></script>
+<script src="/static/editor-tabs.js?v=1"></script>
 </body>
 </html>

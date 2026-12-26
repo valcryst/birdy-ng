@@ -22,6 +22,7 @@
 			</div>
 
 			<form method="post" action="{{if .IsNew}}/bmp/new{{else}}/bmp/{{or .StoredName .Station.Name}}/edit{{end}}" data-editor>
+			{{template "editor-bar" "Station"}}
 			<div class="card">
 				<div class="card-header"><span class="card-title">Station</span></div>
 				<div class="card-body">

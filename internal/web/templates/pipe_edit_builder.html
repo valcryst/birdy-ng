@@ -1,19 +1,30 @@
 {{define "pipe-edit-builder"}}
 {{$writable := and .CanWrite (ne .Config.Pending "pending removal")}}
-<form method="post" action="{{.Edit.URL}}" data-pipe-builder{{if .New}} data-pipe-create{{end}}{{if $writable}} data-editor="header" data-preview-url="{{.Edit.URL}}/preview" data-preview-keep-code{{if .New}} data-preview-partial-rules{{end}}{{end}}>
+<form method="post" action="{{.Edit.URL}}" data-pipe-builder{{if .New}} data-pipe-create{{end}}{{if $writable}} data-editor data-preview-url="{{.Edit.URL}}/preview" data-preview-keep-code{{if .New}} data-preview-partial-rules{{end}}{{end}}>
 	<input type="hidden" name="draftView" value="{{.DraftView}}">
 	{{if .Config.Pending}}<p><span class="badge badge-warning">{{.Config.Pending}}</span></p>{{end}}
 	{{if .Form.Problem}}<p class="hint">{{.Form.Problem}}</p>{{end}}
-	<div class="mode-grid static-builder-modes" role="radiogroup" aria-label="Editing mode">
-		<label class="mode-choice"><input type="radio" name="mode" value="fields" data-mode-radio{{if not .Form.Raw}} checked{{end}}{{if or (not $writable) .Form.Problem}} disabled{{end}}> Builder</label>
-		<label class="mode-choice"><input type="radio" name="mode" value="source" data-mode-radio{{if .Form.Raw}} checked{{end}}{{if not $writable}} disabled{{end}}> BIRD block</label>
+	<div class="editor-bar">
+		<nav class="page-tabs" role="tablist" aria-label="Sections" data-section-tabs>
+			<a href="#general" data-section-tab="general" role="tab">General</a>
+			<a href="#import" data-section-tab="import" role="tab">Import</a>
+			<a href="#export" data-section-tab="export" role="tab">Export</a>
+			<a href="#options" data-section-tab="options" role="tab">Options</a>
+			<a href="#source" data-section-tab="source" role="tab">Code</a>
+		</nav>
+		<div class="editor-bar-actions" data-editor-actions>
+			<div class="mode-switch" role="radiogroup" aria-label="Editor">
+				<label><input type="radio" name="mode" value="fields" data-mode-radio{{if not .Form.Raw}} checked{{end}}{{if or (not $writable) .Form.Problem}} disabled{{end}}> Builder</label>
+				<label><input type="radio" name="mode" value="source" data-mode-radio{{if .Form.Raw}} checked{{end}}{{if not $writable}} disabled{{end}}> BIRD block</label>
+			</div>
+		</div>
 	</div>
 	<div class="split split-chain-editor">
 		<div>
 			{{if not .Form.Problem}}
 			<div class="pipe-builder-sections" data-pipe-panel="fields"{{if .Form.Raw}} hidden{{end}}>
-				<details class="card collapse-card" name="pipe-setup" open>
-					<summary class="card-header"><span class="card-title">Name and tables</span></summary>
+				<section class="card" data-section="general">
+					<div class="card-header"><span class="card-title">Pipe</span></div>
 					<div class="card-body">
 						<div class="field-row">
 							<div class="field">
@@ -47,11 +58,11 @@
 							{{template "pipe-option" .Edit.Debug}}
 						</div>
 					</div>
-				</details>
+				</section>
 				{{template "pipe-edit-direction" .Edit.Import}}
 				{{template "pipe-edit-direction" .Edit.Export}}
-				<details class="card collapse-card" name="pipe-setup">
-					<summary class="card-header"><span class="card-title">Options</span></summary>
+				<section class="card" data-section="options">
+					<div class="card-header"><span class="card-title">Options</span></div>
 					<div class="card-body">
 						<div class="field-row">
 							{{range .Edit.Advanced}}{{template "pipe-option" .}}{{end}}
@@ -61,10 +72,10 @@
 {{end}}</pre></div>
 						{{end}}
 					</div>
-				</details>
+				</section>
 			</div>
 			{{end}}
-			<div class="card" data-pipe-panel="source"{{if not .Form.Raw}} hidden{{end}}>
+			<div class="card" data-section="source" data-pipe-panel="source"{{if not .Form.Raw}} hidden{{end}}>
 				<div class="card-body field">
 					<label for="pipe-block">Pipe configuration</label>
 					<textarea id="pipe-block" name="block" class="mono" rows="16" spellcheck="false"{{if not $writable}} readonly{{end}}>{{.RawBlock}}</textarea>
@@ -87,8 +98,8 @@
 {{end}}
 
 {{define "pipe-edit-direction"}}
-<details class="card collapse-card" name="pipe-setup">
-	<summary class="card-header"><span class="card-title">{{if eq .Direction "import"}}Import{{else}}Export{{end}}</span></summary>
+<section class="card" data-section="{{.Direction}}">
+	<div class="card-header"><span class="card-title">{{if eq .Direction "import"}}Import{{else}}Export{{end}}</span></div>
 	<div class="card-body" data-pipe-filter>
 		{{with .Limit}}
 		<div class="field-row">
@@ -133,7 +144,7 @@
 		<div data-pipe-policy-mode="keep"{{if ne .Filter.Kind "keep"}} hidden{{end}}><pre class="code-block">{{.Kept}}</pre><p class="hint">This policy cannot be edited as a numbered chain. Use BIRD block to change it without replacing it.</p></div>
 		{{end}}
 	</div>
-</details>
+</section>
 {{end}}
 
 {{define "pipe-option"}}

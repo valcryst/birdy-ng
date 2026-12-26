@@ -1,0 +1,22 @@
+{{/* The bar every create and edit form opens with. Pages with several sections or a
+     mode switch write their own tabs inside the same markup. */}}
+{{define "editor-bar"}}
+<div class="editor-bar">
+	<div class="page-tabs"><span class="is-current">{{.}}</span></div>
+	<div class="editor-bar-actions" data-editor-actions></div>
+</div>
+{{end}}
+
+{{define "function-mode-switch"}}
+<nav class="mode-switch" aria-label="Editor">
+	<a href="/policies/functions/new/builder"{{if eq . "builder"}} aria-current="page"{{end}}>Builder</a>
+	<a href="/policies/functions/new"{{if eq . "code"}} aria-current="page"{{end}}>BIRD block</a>
+</nav>
+{{end}}
+
+{{define "adaptive-policy-edit-mode"}}
+<nav class="mode-switch" aria-label="Editor">
+	<a href="{{.Path}}"{{if .Builder}} aria-current="page"{{end}}>Builder</a>
+	<a href="{{.Path}}?mode=code"{{if not .Builder}} aria-current="page"{{end}}>BIRD block</a>
+</nav>
+{{end}}

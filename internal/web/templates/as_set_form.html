@@ -22,6 +22,7 @@
 			</div>
 
 			<form method="post" action="{{if .IsNew}}/library/as-sets/new{{else}}/library/as-sets/{{or .StoredName .Set.Name}}/edit{{end}}" data-preview-url="/library/as-sets/preview" data-editor>
+			{{template "editor-bar" "General"}}
 			<div class="split">
 				<div>
 					<div class="card">

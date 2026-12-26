@@ -413,7 +413,7 @@ func fillPipeBlockChange(r *http.Request, v *pipePage, change *configmap.PipeDra
 	block := strings.ReplaceAll(r.PostForm.Get("block"), "\r\n", "\n")
 	if r.PostForm.Get("mode") == pipeModeFields {
 		if v.Form.Problem != "" {
-			v.Err = "The fields cannot edit this pipe. Use BIRD code."
+			v.Err = "The fields cannot edit this pipe. Use BIRD block."
 			return false
 		}
 		if v.New && len(block) <= maxRawConfig && block != "" {

@@ -123,24 +123,24 @@ func TestAdaptivePeerSaveRefusesAViewOfAnEarlierDraftThatHadTheSameRevision(t *t
 	}
 }
 
-func TestAdaptivePeerFormFoldsItsSectionsIntoOneAccordion(t *testing.T) {
+func TestAdaptivePeerFormSplitsItsSectionsIntoTabs(t *testing.T) {
 	env := localPeerEnv(t)
 
 	for _, path := range []string{"/peers/new", "/peers/AS702_SR3_V4/edit"} {
 		page := env.do(t, "GET", path, nil).Body.String()
-		sections := []string{"Block", "Session", "ipv4 channel", "ipv6 channel", "Transport"}
-		if strings.Contains(page, "Session switches</span></summary>") {
-			t.Errorf("%s: session switches still have a separate accordion section", path)
+		sections := []string{"Peer", "Session", "ipv4 channel", "ipv6 channel", "Transport"}
+		if strings.Contains(page, "Session switches</span></div>") {
+			t.Errorf("%s: session switches still have a separate section", path)
 		}
-		_, session, _ := strings.Cut(page, "Session</span></summary>")
-		session, _, _ = strings.Cut(session, "</details>")
+		_, session, _ := strings.Cut(page, "Session</span></div>")
+		session, _, _ = strings.Cut(session, "</section>")
 		for _, input := range []string{"passive", "bfd", "rrClient", "gtsm"} {
 			if !strings.Contains(session, `name="`+input+`"`) {
 				t.Errorf("%s: %s is missing from Session", path, input)
 			}
 		}
 		for _, name := range sections {
-			_, rest, found := strings.Cut(page, name+"</span></summary>")
+			_, rest, found := strings.Cut(page, name+"</span></div>")
 			if !found {
 				t.Fatalf("%s: missing section %q in order %v", path, name, sections)
 			}

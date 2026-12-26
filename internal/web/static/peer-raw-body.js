@@ -76,11 +76,11 @@
 				source.dispatchEvent(new Event("input", { bubbles: true }));
 				return;
 			}
-			status(data.err || "Fill in the fields above to generate the block, or write it here.");
+			status(data.err || "Fill in the Builder fields to generate the block, or write it here.");
 		}).catch(function (e) {
 			if (e && e.name === "AbortError") return;
 			if (ticket !== loadTicket || activeMode() !== "source" || isRawEdited()) return;
-			status("Could not load the generated block. Write it here or return to Form fields.");
+			status("Could not load the generated block. Write it here or return to Builder.");
 		});
 	}
 

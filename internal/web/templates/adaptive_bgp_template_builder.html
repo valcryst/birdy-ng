@@ -47,8 +47,11 @@
 {{end}}
 
 {{define "builder-channel"}}
-<details class="card collapse-card"{{if .Nested}} name="template-extra-channel"{{else}} name="template-setup"{{end}} data-channel-card="{{.Family}}">
+{{if .Nested}}<details class="card collapse-card" name="template-extra-channel" data-channel-card="{{.Family}}">
 	<summary class="card-header"><span class="card-title">{{.Family}} channel</span></summary>
+{{else}}<section class="card" data-section="channel-{{.Family}}" data-channel-card="{{.Family}}">
+	<div class="card-header"><span class="card-title">{{.Family}} channel</span></div>
+{{end}}
 	<div class="card-body">
 		<div class="checks">
 			{{if .Existing}}
@@ -81,12 +84,12 @@
 		{{if .Export.Prefix}}{{template "builder-direction" .Export}}{{end}}
 		</fieldset>
 	</div>
-</details>
+{{if .Nested}}</details>{{else}}</section>{{end}}
 {{end}}
 
 {{define "builder-channel-compact"}}
-<details class="card collapse-card" name="template-setup" data-channel-card="{{.Family}}">
-	<summary class="card-header"><span class="card-title">{{.Family}} channel</span></summary>
+<section class="card" data-section="channel-{{.Family}}" data-channel-card="{{.Family}}">
+	<div class="card-header"><span class="card-title">{{.Family}} channel</span></div>
 	<div class="card-body">
 		<div class="checks">
 			{{if .Existing}}
@@ -128,19 +131,29 @@
 			{{end}}
 		</fieldset>
 	</div>
-</details>
+</section>
 {{end}}
 
 {{define "bgp-template-builder"}}
 {{with .Builder}}
-<div class="mode-grid" role="radiogroup" aria-label="Editing mode" style="margin:0 0 var(--space-3)">
-	<label class="mode-choice"><input type="radio" name="mode" value="builder" data-mode-radio{{if not .SourceMode}} checked{{end}}{{if or .ReadOnly (and (not $.IsNew) (not .Edit))}} disabled{{end}}> Builder</label>
-	<label class="mode-choice"><input type="radio" name="mode" value="source" data-mode-radio{{if .SourceMode}} checked{{end}}{{if .ReadOnly}} disabled{{end}}> BIRD block</label>
+<div class="editor-bar">
+	<nav class="page-tabs" role="tablist" aria-label="Sections" data-section-tabs>
+		<a href="#general" data-section-tab="general" role="tab">General</a>
+		{{range .ChannelCards}}<a href="#channel-{{.Family}}" data-section-tab="channel-{{.Family}}" role="tab">{{.Family}} channel</a>{{end}}
+		<a href="#more-channels" data-section-tab="more-channels" role="tab">More channel types</a>
+		<a href="#source" data-section-tab="source" role="tab">Code</a>
+	</nav>
+	<div class="editor-bar-actions" data-editor-actions>
+		<div class="mode-switch" role="radiogroup" aria-label="Editor">
+			<label><input type="radio" name="mode" value="builder" data-mode-radio{{if not .SourceMode}} checked{{end}}{{if or .ReadOnly (and (not $.IsNew) (not .Edit))}} disabled{{end}}> Builder</label>
+			<label><input type="radio" name="mode" value="source" data-mode-radio{{if .SourceMode}} checked{{end}}{{if .ReadOnly}} disabled{{end}}> BIRD block</label>
+		</div>
+	</div>
 </div>
 {{end}}
 <div class="split split-chain-editor">
 	<div>
-		<div class="card">
+		<div class="card" data-section="general">
 			<div class="card-header"><span class="card-title">Template</span></div>
 			<div class="card-body">
 				<div class="field-row">
@@ -157,8 +170,8 @@
 		</div>
 
 		<div data-builder-panel="builder"{{if .Builder.SourceMode}} hidden{{end}}>
-			<details class="card collapse-card" name="template-setup" open>
-				<summary class="card-header"><span class="card-title">Session</span></summary>
+			<section class="card" data-section="general">
+				<div class="card-header"><span class="card-title">Session</span></div>
 				<div class="card-body">
 					{{$controls := .Builder.SessionControls}}
 					<div class="field-row peer-session-row">
@@ -179,20 +192,20 @@
 					</fieldset>
 					{{end}}
 				</div>
-			</details>
+			</section>
 
 			{{range .Builder.ChannelCards}}
 			{{if .Compact}}{{template "builder-channel-compact" .}}{{else}}{{template "builder-channel" .}}{{end}}
 			{{end}}
-			<details class="card collapse-card" name="template-setup">
-				<summary class="card-header"><span class="card-title">More channel types</span></summary>
+			<section class="card" data-section="more-channels">
+				<div class="card-header"><span class="card-title">More channel types</span></div>
 				<div class="card-body">
 					{{range .Builder.AdditionalChannelCards}}{{template "builder-channel" .}}{{end}}
 				</div>
-			</details>
+			</section>
 		</div>
 
-		<div class="card" data-builder-panel="source"{{if not .Builder.SourceMode}} hidden{{end}}>
+		<div class="card" data-section="source" data-builder-panel="source"{{if not .Builder.SourceMode}} hidden{{end}}>
 			<div class="card-header"><span class="card-title">BIRD block</span></div>
 			<div class="card-body">
 				<div class="field">

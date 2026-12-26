@@ -158,7 +158,7 @@ func TestPipeWithDuplicateDirectivesOpensInBirdBlockOnly(t *testing.T) {
 	const body = "protocol pipe P_EDGE {\n  table master4;\n  table master6;\n  peer table t_edge;\n}\n"
 	env, editPath, _ := pipeFormEnv(t, body)
 	page := env.do(t, http.MethodGet, editPath, nil).Body.String()
-	if !strings.Contains(page, "Edit it as BIRD code") || !strings.Contains(page, `value="source" data-mode-radio checked`) ||
+	if !strings.Contains(page, "Edit it as BIRD block") || !strings.Contains(page, `value="source" data-mode-radio checked`) ||
 		!strings.Contains(page, `value="fields" data-mode-radio disabled`) {
 		t.Fatalf("editor did not fall back to BIRD block: %s", page)
 	}

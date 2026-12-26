@@ -32,7 +32,7 @@ func TestAdaptivePeerCloneStagesACopyOfTheBlockFromTheRowAction(t *testing.T) {
 
 	form := env.do(t, "GET", "/peers/AS702_SR3_V4/clone", nil).Body.String()
 	for _, want := range []string{
-		`<form method="post" action="/peers/AS702_SR3_V4/clone">`,
+		`<form method="post" action="/peers/AS702_SR3_V4/clone" data-editor>`,
 		`id="name" name="name"`,
 		`id="neighbor" name="neighbor"`,
 		`Inherits from template <span class="mono">verizon</span>.`,

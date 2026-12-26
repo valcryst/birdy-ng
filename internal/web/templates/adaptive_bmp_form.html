@@ -47,7 +47,8 @@
 			{{end}}
 
 			{{if not .Err}}
-			{{if .CanSave}}<form method="post" action="{{if .IsNew}}/bmp/new{{else}}/bmp/{{.PathName}}/edit{{end}}">
+			{{template "editor-bar" "Station"}}
+			{{if .CanSave}}<form method="post" action="{{if .IsNew}}/bmp/new{{else}}/bmp/{{.PathName}}/edit{{end}}" data-editor>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			{{end}}
 			<div class="card">

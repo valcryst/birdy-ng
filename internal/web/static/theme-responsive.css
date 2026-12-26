@@ -51,8 +51,6 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 	.field-row { grid-template-columns: 1fr; }
 	.setup-assistant, .readiness-strip { align-items: stretch; flex-direction: column; }
 	.preset-control { flex: none; width: 100%; }
-	.policy-setup { align-items: stretch; }
-	.policy-setup .preset-control { flex: none; }
 	.readiness-strip ul { justify-content: flex-start; }
 	.config-readiness { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	body.sidebar-collapsed .sidebar { width: 224px; }

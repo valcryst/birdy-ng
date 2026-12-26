@@ -15,6 +15,42 @@
 .page-tabs a[aria-selected="true"], .subnav a.active { color: var(--text); border-bottom-color: var(--text); font-weight: 500; }
 .tab-panel[hidden] { display: none; }
 
+/* ---------- editor bar: the head of every create and edit form ---------- */
+.editor-bar {
+	display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-5);
+	min-height: 48px; margin-bottom: var(--space-4); border-bottom: 1px solid var(--canvas-line);
+}
+.editor-bar .page-tabs { align-self: flex-end; margin-bottom: 0; border-bottom: 0; }
+.page-tabs .is-current {
+	padding: 9px 0; margin-bottom: -1px; border-bottom: 2px solid var(--text);
+	font-size: var(--fs-base); font-weight: 500;
+}
+.page-tabs a[hidden] { display: none; }
+.page-tabs a.has-error { color: var(--danger-deep); }
+.page-tabs a.has-error[aria-selected="true"] { border-bottom-color: var(--danger-deep); }
+.editor-bar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-left: auto; padding-block: var(--space-1); }
+.unsaved-note { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); }
+.unsaved-note[hidden] { display: none; }
+.unsaved-note strong { font-weight: 500; }
+.unsaved-note strong::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; background: var(--warning); }
+.mode-switch { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius-control); background: var(--surface); }
+.mode-switch :is(a, label) {
+	margin: 0; padding: 4px 12px; border-radius: var(--radius-control);
+	color: var(--text-muted); font-size: var(--fs-sm); font-weight: 400; white-space: nowrap; cursor: pointer;
+}
+.mode-switch :is(a, label):hover { color: var(--text); text-decoration: none; }
+.mode-switch :is(a[aria-current="page"], label:has(:checked)) { background: color-mix(in srgb, var(--text) 14%, transparent); color: var(--text); font-weight: 500; }
+.mode-switch label:has(:disabled) { opacity: 0.5; cursor: not-allowed; }
+.mode-switch label:has(:focus-visible) { outline: 2px solid var(--primary); outline-offset: 1px; }
+.mode-switch input { position: absolute; width: 0; height: 0; opacity: 0; }
+[data-section].is-inactive { display: none; }
+/* Without scripts every section stays visible and the tabs have nothing to switch. */
+@media (scripting: none) { [data-section-tabs] { display: none; } }
+/* Keeps the later sections from flashing up before editor-tabs.js has run. */
+@media (scripting: enabled) {
+	.page:not([data-sections-ready]) [data-section] ~ [data-section] { display: none; }
+}
+
 .settings-help .help-button:not(:hover) { color: var(--info-deep); }
 .settings-general .kv dd, .settings-general .token-row > span { overflow-wrap: anywhere; }
 /* max-content, not 1fr: a value as long as Config mode's hint would otherwise

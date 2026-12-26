@@ -112,8 +112,8 @@ func TestAdaptiveFunctionFormOffersBothWaysToCreate(t *testing.T) {
 			t.Errorf("the raw function form lacks %q", want)
 		}
 	}
-	if !strings.Contains(page, "Builder") || !strings.Contains(page, "BIRD code") {
-		t.Error("the raw function form does not offer the Builder and BIRD code views")
+	if !strings.Contains(page, "Builder") || !strings.Contains(page, "BIRD block") {
+		t.Error("the raw function form does not offer the Builder and BIRD block views")
 	}
 }
 

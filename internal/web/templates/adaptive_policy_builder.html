@@ -4,8 +4,8 @@
 {{if not .Callable}}<input type="hidden" name="direction" value="{{if $export}}export{{else}}import{{end}}">{{end}}
 {{template "community-datalist" .Communities}}
 
-<details class="card collapse-card" name="peer-setup" open>
-	<summary class="card-header"><span class="card-title">{{if .Callable}}Function{{else}}Filter{{end}}</span>{{if not .Callable}}<span class="badge">{{if $export}}export{{else}}import{{end}}</span>{{end}}</summary>
+<section class="card" data-section="general">
+	<div class="card-header"><span class="card-title">{{if .Callable}}Function{{else}}Filter{{end}}</span>{{if not .Callable}}<span class="badge">{{if $export}}export{{else}}import{{end}}</span>{{end}}</div>
 	<div class="card-body">
 		{{if not .IsNew}}
 		<div class="mono">{{.BlockName}}</div>
@@ -38,10 +38,10 @@
 		</div>
 		{{end}}
 	</div>
-</details>
+</section>
 
-<details class="card collapse-card" name="peer-setup">
-	<summary class="card-header"><span class="card-title">Prefixes</span></summary>
+<section class="card" data-section="prefixes">
+	<div class="card-header"><span class="card-title">Prefixes</span></div>
 	<div class="card-body">
 		<div class="field-row">
 			<div class="field">
@@ -161,11 +161,11 @@
 		</div>
 		{{end}}
 	</div>
-</details>
+</section>
 
 {{if not $export}}
-<details class="card collapse-card" name="peer-setup">
-	<summary class="card-header"><span class="card-title">RPKI</span></summary>
+<section class="card" data-section="rpki">
+	<div class="card-header"><span class="card-title">RPKI</span></div>
 	<div class="card-body">
 		<div class="field">
 			<label for="rov">Route-origin validation</label>
@@ -214,10 +214,10 @@
 			{{with index .Errs "rovLogTag"}}<div class="field-error">{{.}}</div>{{end}}
 		</div>
 	</div>
-</details>
+</section>
 
-<details class="card collapse-card" name="peer-setup">
-	<summary class="card-header"><span class="card-title">AS path</span></summary>
+<section class="card" data-section="as-path">
+	<div class="card-header"><span class="card-title">AS path</span></div>
 	<div class="card-body">
 		<div class="checks">
 			<label class="check"><input type="checkbox" name="rejectOwnAsn" {{if .RejectOwnASN}}checked{{end}}> Reject routes with our own ASN in the path (a routing loop)</label>
@@ -254,12 +254,12 @@
 			</div>
 		</div>
 	</div>
-</details>
+</section>
 {{end}}
 
 {{if $export}}
-<details class="card collapse-card" name="peer-setup">
-	<summary class="card-header"><span class="card-title">Role marker</span><span class="badge">optional</span></summary>
+<section class="card" data-section="role-marker">
+	<div class="card-header"><span class="card-title">Role marker</span><span class="badge">optional</span></div>
 	<div class="card-body">
 		<div class="field">
 			<label for="roleTag">Local marker communities</label>
@@ -270,11 +270,11 @@
 			{{with index .Errs "roleTag"}}<div class="field-error">{{.}}</div>{{end}}
 		</div>
 	</div>
-</details>
+</section>
 {{end}}
 
-<details class="card collapse-card" name="peer-setup">
-	<summary class="card-header"><span class="card-title">Communities</span></summary>
+<section class="card" data-section="communities">
+	<div class="card-header"><span class="card-title">Communities</span></div>
 	<div class="card-body">
 		<div class="field">
 			<label for="matchCommunity">{{if $export}}Announce routes carrying this community{{else}}Reject routes carrying this community{{end}}</label>
@@ -303,11 +303,11 @@
 			<label class="check"><input type="checkbox" name="clearLargeCommunities" {{if .ClearLargeCommunities}}checked{{end}}> Remove all large communities</label>
 		</div>
 	</div>
-</details>
+</section>
 
 {{if .IsNew}}
-<details class="card collapse-card" name="peer-setup">
-	<summary class="card-header"><span class="card-title">Definition</span><span class="badge">optional</span></summary>
+<section class="card" data-section="definition">
+	<div class="card-header"><span class="card-title">Definition</span><span class="badge">optional</span></div>
 	<div class="card-body">
 		<div class="field-row">
 			<div class="field">
@@ -330,6 +330,6 @@
 		</div>
 		{{end}}
 	</div>
-</details>
+</section>
 {{end}}
 {{end}}

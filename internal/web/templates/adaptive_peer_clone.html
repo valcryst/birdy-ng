@@ -46,7 +46,8 @@
 			</div>
 			{{end}}
 
-			<form method="post" action="/peers/{{.Source}}/clone">
+			{{template "editor-bar" "Session"}}
+			<form method="post" action="/peers/{{.Source}}/clone"{{if .CanSave}} data-editor{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			<div class="card">
 				<div class="card-header"><span class="card-title">Session</span></div>

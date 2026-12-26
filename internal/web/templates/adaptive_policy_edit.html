@@ -14,14 +14,30 @@
 				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="{{.ListPath}}">{{if .Callable}}Functions{{else}}Filters{{end}}</a><span class="sep">/</span><span class="current mono">{{.BlockName}}</span></div>
 			</div>
 			<div class="page-header"><div><h1>{{.Title}}</h1>{{if .PendingCreate}}<div class="page-sub"><span class="badge badge-info">pending new {{if .Callable}}function{{else}}filter{{end}}</span> Saving updates the pending draft.</div>{{end}}</div></div>
-			<div class="setup-assistant policy-setup">{{if and .Callable .IsNew}}{{template "function-mode-switch" "builder"}}{{else}}{{template "adaptive-policy-edit-mode" .ModeSwitch}}{{end}}</div>
-			{{if .IsNew}}<p class="hint">Switching editors starts a fresh form.</p>{{else if not .Callable}}<p class="hint">Builder and BIRD code are separate views. Stage your edits before switching.</p>{{end}}
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 			{{if and .Err (or .IsNew (not .Errs)) (not (and .Filter .Filter.Error (eq .Err .Filter.Error)))}}<div class="card card-danger" role="alert"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}
 			{{if .Why}}<div class="card panel-warning"><div class="card-body">{{.Why}}</div></div>{{end}}
 			{{if .Notice}}<div class="card"><div class="card-body">{{.Notice}}</div></div>{{end}}
+			<div class="editor-bar">
+				<nav class="page-tabs" role="tablist" aria-label="Sections" data-section-tabs>
+					<a href="#general" data-section-tab="general" role="tab">General</a>
+					{{if .Structured}}
+					<a href="#prefixes" data-section-tab="prefixes" role="tab">Prefixes</a>
+					<a href="#rpki" data-section-tab="rpki" role="tab">RPKI</a>
+					<a href="#as-path" data-section-tab="as-path" role="tab">AS path</a>
+					<a href="#role-marker" data-section-tab="role-marker" role="tab">Role marker</a>
+					<a href="#communities" data-section-tab="communities" role="tab">Communities</a>
+					<a href="#definition" data-section-tab="definition" role="tab">Definition</a>
+					{{else}}
+					<a href="#rules" data-section-tab="rules"{{if not .IsNew}} data-section-start{{end}} role="tab">{{if .Callable}}Function{{else}}Filter{{end}} rules</a>
+					<a href="#source" data-section-tab="source" role="tab">Code</a>
+					{{end}}
+				</nav>
+				<div class="editor-bar-actions" data-editor-actions>{{if and .Callable .IsNew}}{{template "function-mode-switch" "builder"}}{{else}}{{template "adaptive-policy-edit-mode" .ModeSwitch}}{{end}}</div>
+			</div>
+			{{if .IsNew}}<p class="hint">Switching editors starts a fresh form.</p>{{else if not .Callable}}<p class="hint">Builder and BIRD block are separate views. Stage your edits before switching.</p>{{end}}
 			{{if .ShowForm}}
-			<form method="post" action="{{.FormAction}}" data-preview-url="{{.PreviewURL}}" data-preview-keep-code data-editor="header"{{if .Rule}} data-preview-validation{{if and .IsNew .Name}} data-preview-initial{{end}}{{end}}{{if .FilterScope}} data-filter-scope="{{.FilterScope}}"{{end}}>
+			<form method="post" action="{{.FormAction}}" data-preview-url="{{.PreviewURL}}" data-preview-keep-code data-editor{{if .Rule}} data-preview-validation{{if and .IsNew .Name}} data-preview-initial{{end}}{{end}}{{if .FilterScope}} data-filter-scope="{{.FilterScope}}"{{end}}>
 				{{if not .IsNew}}<input type="hidden" name="policyBuilder" value="1">{{end}}
 				<input type="hidden" name="editMode" value="{{.BuilderMode}}">
 				<input type="hidden" name="draftView" value="{{.DraftView}}">
@@ -31,7 +47,8 @@
 					{{if and .Callable .IsNew .ShowForm}}
 					{{template "adaptive-new-function-fields" .}}
 					{{else if or .Filter (and .IsNew .CanSave)}}
-					<div class="card">
+					<div class="card" data-section="general">
+						<div class="card-header"><span class="card-title">Filter</span></div>
 						<div class="card-body">
 							<div class="field filter-name-field">
 								<label for="filter-name">Name</label>
@@ -53,15 +70,15 @@
 					</div>
 					{{end}}
 					{{if .Filter}}
-					<details class="card collapse-card filter-builder" open>
-						<summary class="card-header"><span class="card-title">Filter rules</span></summary>
+					<section class="card filter-builder" data-section="rules">
+						<div class="card-header"><span class="card-title">Filter rules</span></div>
 						<div class="card-body">
 							{{template "chain-rules" .Filter.Rules}}
 							{{if .Filter.Error}}<div class="field-error filter-rule-error" role="alert">{{.Filter.Error}}</div>{{end}}
 						</div>
-					</details>
+					</section>
 					{{else if and .IsNew (not .Callable) .CanSave}}
-					<div class="card">
+					<div class="card" data-section="source">
 						<div class="card-body">
 							<div class="field">
 								<label for="filter-body">Filter body</label>
@@ -74,7 +91,7 @@
 					{{if .Structured}}
 					{{template "adaptive-policy-builder" .}}
 					{{else if .Rule}}
-					<section class="card function-flow-card" aria-labelledby="function-rules-title">
+					<section class="card function-flow-card" data-section="rules" aria-labelledby="function-rules-title">
 						<div class="card-header">
 							<h2 id="function-rules-title" class="card-title">Function rules</h2>
 							<div class="card-header-actions" data-function-layout hidden>
@@ -111,6 +128,6 @@
 {{end}}
 {{if and .Rule .ShowForm}}<script src="/static/function-rules.js?v=14"></script>{{end}}
 <script src="/static/live-preview.js?v=rule-hint1"></script>
-<script src="/static/peer-form-accordion.js"></script>
+<script src="/static/editor-tabs.js?v=1"></script>
 </body>
 </html>

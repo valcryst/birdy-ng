@@ -9,7 +9,6 @@
      disabled and pre-filled with the template's value. The server re-applies
      the template on save regardless, so this is presentation, not enforcement. */}}
 {{$inh := and .Peer.TemplateID.Valid (not .IsTemplate)}}
-{{$accordion := and .IsNew (not .IsTemplate)}}
 <div class="app-shell">
 	{{template "sidebar" .}}
 	<div class="main">
@@ -63,11 +62,32 @@
 			</div>
 			{{end}}
 
-			<div class="setup-assistant" id="peer-setup-assistant" {{if $inh}}hidden{{end}}>
+			<form method="post" action="{{if .IsTemplate}}{{if .IsNew}}/peers/templates/new{{else}}/peers/templates/{{or .StoredName .Template.Name}}/edit{{end}}{{else if .IsNew}}/peers/new{{else}}/peers/{{or .StoredName .Peer.Name}}/edit{{end}}" data-preview-url="{{if .IsTemplate}}/peers/templates/preview{{else}}/peers/preview{{end}}" data-editor data-peer-form{{if .IsTemplate}} data-template-form{{end}}>
+			<div class="editor-bar">
+				<nav class="page-tabs" role="tablist" aria-label="Sections" data-section-tabs>
+					<a href="#general" data-section-tab="general" role="tab">General</a>
+					<a href="#policies" data-section-tab="policies" role="tab">Policies</a>
+					<a href="#traffic" data-section-tab="traffic" role="tab">Traffic engineering</a>
+					<a href="#transport" data-section-tab="transport" role="tab">Transport &amp; limits</a>
+				</nav>
+				<div class="editor-bar-actions" data-editor-actions></div>
+			</div>
+			{{if not .IsTemplate}}
+			<div class="readiness-strip" id="peer-readiness" aria-live="polite">
+				<div><span class="readiness-dot"></span><strong id="peer-readiness-title">Incomplete</strong><small id="peer-readiness-copy">Complete the session identity and routing safeguards.</small></div>
+				<ul>
+					<li data-ready-check="identity">Session identity</li>
+					<li data-ready-check="policy">Route policy</li>
+					<li data-ready-check="limit">Import limit</li>
+					<li data-ready-check="transport">Transport</li>
+				</ul>
+			</div>
+			{{end}}
+			<div class="setup-assistant" data-section="general" id="peer-setup-assistant" {{if $inh}}hidden{{end}}>
 				<div>
 					<span class="setup-kicker">Setup assistant</span>
 					<strong>Start from a safe session profile</strong>
-					{{if not $accordion}}<small>Presets fill transport safeguards and route limits. They never choose export policy or save {{if .IsTemplate}}the template{{else}}the peer{{end}}.</small>{{end}}
+					<small>Presets fill transport safeguards and route limits. They never choose export policy or save {{if .IsTemplate}}the template{{else}}the peer{{end}}.</small>
 				</div>
 				<div class="preset-control">
 					<label class="sr-only" for="peer-preset">Peer profile</label>
@@ -82,27 +102,13 @@
 					<button type="button" class="btn btn-primary" id="apply-peer-preset">Apply profile</button>
 				</div>
 			</div>
-
-			{{if not .IsTemplate}}
-			<div class="readiness-strip" id="peer-readiness" aria-live="polite">
-				<div><span class="readiness-dot"></span><strong id="peer-readiness-title">Incomplete</strong><small id="peer-readiness-copy"{{if $accordion}} hidden data-ready-only{{end}}>{{if not $accordion}}Complete the session identity and routing safeguards.{{end}}</small></div>
-				<ul>
-					<li data-ready-check="identity">Session identity</li>
-					<li data-ready-check="policy">Route policy</li>
-					<li data-ready-check="limit">Import limit</li>
-					<li data-ready-check="transport">Transport</li>
-				</ul>
-			</div>
-			{{end}}
-
-			<form method="post" action="{{if .IsTemplate}}{{if .IsNew}}/peers/templates/new{{else}}/peers/templates/{{or .StoredName .Template.Name}}/edit{{end}}{{else if .IsNew}}/peers/new{{else}}/peers/{{or .StoredName .Peer.Name}}/edit{{end}}" data-preview-url="{{if .IsTemplate}}/peers/templates/preview{{else}}/peers/preview{{end}}" data-editor="header" data-peer-form{{if .IsTemplate}} data-template-form{{end}}>
 			{{if and .IsTemplate .LinkSource}}<input type="hidden" name="from" value="{{.LinkSource}}">{{end}}
 			<div class="split">
 				<div>
-					{{if $accordion}}<details class="card collapse-card" name="peer-setup" open>{{else}}<div class="card">{{end}}
-						{{if $accordion}}<summary class="card-header">{{else}}<div class="card-header">{{end}}
-							<span class="card-title">{{if .IsTemplate}}Template{{else}}Session{{end}}</span>
-						{{if $accordion}}</summary>{{else}}</div>{{end}}
+					<section class="card" data-section="general">
+						<div class="card-header">
+							<span class="card-title">{{if .IsTemplate}}Template{{else}}Peer{{end}}</span>
+						</div>
 						<div class="card-body">
 							<div class="field">
 								<label for="name">Name</label>
@@ -187,12 +193,12 @@
 							</div>
 							{{end}}
 						</div>
-					{{if $accordion}}</details>{{else}}</div>{{end}}
+					</section>
 
-					{{if $accordion}}<details class="card collapse-card" name="peer-setup">{{else}}<div class="card">{{end}}
-						{{if $accordion}}<summary class="card-header">{{else}}<div class="card-header">{{end}}
+					<section class="card" data-section="policies">
+						<div class="card-header">
 							<span class="card-title">Policies</span>
-						{{if $accordion}}</summary>{{else}}</div>{{end}}
+						</div>
 						<div class="card-body">
 							{{template "peer-inherit-note" .}}
 							<div class="hint" data-role-only="ibgp" {{if ne .Peer.Role "ibgp"}}hidden{{end}} style="margin-bottom:10px">
@@ -285,12 +291,12 @@
 								</template>
 							</div>
 						</div>
-					{{if $accordion}}</details>{{else}}</div>{{end}}
+					</section>
 
-					{{if $accordion}}<details class="card collapse-card" name="peer-setup" data-role-only="ebgp" {{if eq .Peer.Role "ibgp"}}hidden{{end}}>{{else}}<div class="card" data-role-only="ebgp" {{if eq .Peer.Role "ibgp"}}hidden{{end}}>{{end}}
-						{{if $accordion}}<summary class="card-header">{{else}}<div class="card-header">{{end}}
+					<section class="card" data-section="traffic" data-role-only="ebgp" {{if eq .Peer.Role "ibgp"}}hidden{{end}}>
+						<div class="card-header">
 							<span class="card-title">Traffic engineering</span>
-						{{if $accordion}}</summary>{{else}}</div>{{end}}
+						</div>
 						<div class="card-body">
 							{{template "peer-inherit-note" .}}
 							<div class="field">
@@ -317,12 +323,12 @@
 							</div>
 							{{end}}
 						</div>
-					{{if $accordion}}</details>{{else}}</div>{{end}}
+					</section>
 
-					{{if $accordion}}<details class="card collapse-card" name="peer-setup">{{else}}<div class="card">{{end}}
-						{{if $accordion}}<summary class="card-header">{{else}}<div class="card-header">{{end}}
+					<section class="card" data-section="transport">
+						<div class="card-header">
 							<span class="card-title">Transport &amp; limits</span>
-						{{if $accordion}}</summary>{{else}}</div>{{end}}
+						</div>
 						<div class="card-body">
 							{{template "peer-inherit-note" .}}
 							<div class="field-row">
@@ -465,7 +471,7 @@
 								</div>
 							</div>
 						</div>
-					{{if $accordion}}</details>{{else}}</div>{{end}}
+					</section>
 
 					{{if and .IsTemplate .LinkSource}}
 					<div class="card">
@@ -514,10 +520,10 @@
 </div>
 {{if not .IsTemplate}}<script type="application/json" id="peer-templates-data">{{.TemplateData}}</script>{{end}}
 <script src="/static/policy-chain.js?v=dev-ui13"></script>
-<script src="/static/peer-form.js?v=dev-ui16"></script>
-<script src="/static/peer-form-accordion.js?v=dev-ui1"></script>
+<script src="/static/peer-form.js?v=dev-ui17"></script>
 <script src="/static/live-preview.js?v=dev-ui2"></script>
 <script src="/static/peeringdb.js"></script>
+<script src="/static/editor-tabs.js?v=1"></script>
 </body>
 </html>
 

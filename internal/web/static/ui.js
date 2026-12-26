@@ -93,27 +93,21 @@
 	});
 
 	document.querySelectorAll("form[data-editor]").forEach(function (form) {
+		const actions = form.closest(".page")?.querySelector("[data-editor-actions]");
+		const submit = form.querySelector('button[type="submit"]');
+		if (!actions || !submit) return;
 		var dirty = false;
-		var bar = document.createElement("div");
+		const bar = document.createElement("div");
 		bar.hidden = true;
-		if (form.dataset.editor === "header") {
-			const header = form.closest(".page")?.querySelector(".page-header");
-			const submit = form.querySelector('button[type="submit"]');
-			if (!header || !submit) return;
-			bar.className = "unsaved-header";
-			bar.innerHTML = '<strong role="status">Unsaved changes</strong><button class="btn btn-sm btn-primary" type="button">Save changes</button>';
-			const save = bar.querySelector("button");
-			const sync = () => { save.disabled = submit.disabled; };
-			new MutationObserver(sync).observe(submit, { attributes: true, attributeFilter: ["disabled"] });
-			sync();
-			// Use the original submitter so validation and its name/value still apply.
-			save.addEventListener("click", () => submit.click());
-			(header.querySelector(".page-header-actions") || header).appendChild(bar);
-		} else {
-			bar.className = "unsaved-bar";
-			bar.innerHTML = '<span><strong>Unsaved changes</strong><small>Review your edits before leaving this page.</small></span><button class="btn btn-primary" type="submit">Save changes</button>';
-			form.appendChild(bar);
-		}
+		bar.className = "unsaved-note";
+		bar.innerHTML = '<strong role="status">Unsaved changes</strong><button class="btn btn-sm btn-primary" type="button">Save changes</button>';
+		const save = bar.querySelector("button");
+		const sync = () => { save.disabled = submit.disabled; };
+		new MutationObserver(sync).observe(submit, { attributes: true, attributeFilter: ["disabled"] });
+		sync();
+		// Use the original submitter so validation and its name/value still apply.
+		save.addEventListener("click", () => submit.click());
+		actions.prepend(bar);
 		function markDirty() {
 			dirty = true;
 			bar.hidden = false;

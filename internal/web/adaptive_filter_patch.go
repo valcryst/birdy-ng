@@ -9,7 +9,7 @@ import (
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
-var errFilterRuleStructure = errors.New("This change would replace comments inside a rule. Use BIRD code for that edit.")
+var errFilterRuleStructure = errors.New("This change would replace comments inside a rule. Use BIRD block for that edit.")
 
 func (l filterChainLayout) patch(body string, plans []chainRulePlan, fallback chainRulePlan) (string, error) {
 	rules := make([][]string, len(plans))

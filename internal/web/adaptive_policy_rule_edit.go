@@ -133,7 +133,7 @@ func (v *adaptivePolicyEditView) loadFunctionRuleBody() {
 	}
 	body, err := projectFunctionRules(v.block.Body)
 	if err != nil {
-		v.Notice = "This function could not be opened in the builder. Use BIRD code to edit it."
+		v.Notice = "This function could not be opened in the builder. Use BIRD block to edit it."
 		return
 	}
 	signature, _ := (configmap.Function{Signature: v.block.Signature}).ParsedSignature()

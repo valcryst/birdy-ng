@@ -46,7 +46,8 @@
 			</div>
 			{{end}}
 
-			<form method="post" action="{{if .IsNew}}/library/prefix-sets/new{{else}}/library/prefix-sets/{{.Name}}/edit{{end}}">
+			{{template "editor-bar" "General"}}
+			<form method="post" action="{{if .IsNew}}/library/prefix-sets/new{{else}}/library/prefix-sets/{{.Name}}/edit{{end}}"{{if .CanSave}} data-editor{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			<div class="card">
 				<div class="card-body">

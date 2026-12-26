@@ -105,7 +105,7 @@
 			save.disabled = !data.preview || Boolean(data.err);
 			if (data.preview) source.dispatchEvent(new Event('input', { bubbles: true }));
 		}).catch(() => {
-			if (!request.signal.aborted) note.textContent = 'Could not load generated code. Edit the BIRD block directly or return to Form fields.';
+			if (!request.signal.aborted) note.textContent = 'Could not load generated code. Edit the BIRD block directly or return to Builder.';
 		});
 	}
 

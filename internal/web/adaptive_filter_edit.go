@@ -77,7 +77,7 @@ func (s *Server) loadFilterEditor(v *adaptivePolicyEditView, source adaptivePoli
 	if !draftStagesNothing(source.pending) {
 		candidate, blockers, err := s.adaptiveEdits(parsed, source.pending)
 		if err != nil || len(blockers) != 0 {
-			v.Notice = "The pending draft could not be projected. Use BIRD code to inspect the filter."
+			v.Notice = "The pending draft could not be projected. Use BIRD block to inspect the filter."
 			return
 		}
 		parsed = &birdcfg.ParsedConfig{Files: candidate.parsed.Files, Root: candidate.parsed.Files[0]}
@@ -122,7 +122,7 @@ func (s *Server) loadFilterEditor(v *adaptivePolicyEditView, source adaptivePoli
 	base, ok := readFilterChain(v.block.Body, codec)
 	if !ok {
 		if !v.Structured && v.CanSave {
-			v.Notice = "This filter cannot be represented as numbered rules without changing its control flow or statements. Use BIRD code to edit it."
+			v.Notice = "This filter cannot be represented as numbered rules without changing its control flow or statements. Use BIRD block to edit it."
 		}
 		return
 	}

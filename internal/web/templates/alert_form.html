@@ -19,6 +19,7 @@
 			</div>
 
 			<form method="post" action="{{if .IsNew}}/alerts/new{{else}}/alerts/{{.Dest.ID}}/edit{{end}}" data-editor>
+			{{template "editor-bar" "Destination"}}
 				<div class="card">
 					<div class="card-body">
 						<div class="field-row">

@@ -19,6 +19,7 @@
 			</div>
 
 			<form method="post" action="{{if .IsNew}}/library/static-routes/new{{else}}/library/static-routes/{{.Route.ID}}/edit{{end}}" data-preview-url="/library/static-routes/preview" data-editor>
+			{{template "editor-bar" "General"}}
 			<div class="split">
 				<div>
 					<div class="card">

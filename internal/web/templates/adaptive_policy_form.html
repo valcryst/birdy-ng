@@ -21,8 +21,6 @@
 				</div>
 			</div>
 
-			{{if not .IsNew}}<div class="setup-assistant policy-setup">{{template "adaptive-policy-edit-mode" .ModeSwitch}}</div>{{end}}
-
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 			{{if .Notice}}<div class="card"><div class="card-body">{{.Notice}}</div></div>{{end}}
 			{{if .Err}}<div class="card card-danger"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}
@@ -49,14 +47,22 @@
 			</div>
 			{{end}}
 
-			<form method="post" action="{{if .IsNew}}/policies/new{{else}}/policies/{{.Name}}/edit{{end}}" data-filter-form{{if .CanSave}} data-editor="header"{{end}}>
+			<div class="editor-bar">
+				<nav class="page-tabs" role="tablist" aria-label="Sections" data-section-tabs>
+					<a href="#general" data-section-tab="general" role="tab">General</a>
+					<a href="#source" data-section-tab="source" role="tab">Code</a>
+				</nav>
+				<div class="editor-bar-actions" data-editor-actions>{{if not .IsNew}}{{template "adaptive-policy-edit-mode" .ModeSwitch}}{{end}}</div>
+			</div>
+			<form method="post" action="{{if .IsNew}}/policies/new{{else}}/policies/{{.Name}}/edit{{end}}" data-filter-form{{if .CanSave}} data-editor{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			{{if and .IsNew .CloneFrom}}<input type="hidden" name="clone" value="{{.CloneFrom}}">{{end}}
 			<div class="split">
 				<div>
-					<div class="card">
+					{{if .IsNew}}
+					<div class="card" data-section="general">
+						<div class="card-header"><span class="card-title">Filter</span></div>
 						<div class="card-body">
-							{{if .IsNew}}
 							<div class="field">
 								<label for="name">Name</label>
 								<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off"{{if and .CloneFrom (not .Name)}} autofocus{{end}} required{{if not .CanSave}} disabled{{end}}>
@@ -64,7 +70,11 @@
 								{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							{{with index .Errs "file"}}<div class="field-error">{{.}}</div>{{end}}
-							{{end}}
+						</div>
+					</div>
+					{{end}}
+					<div class="card" data-section="source">
+						<div class="card-body">
 							<div class="field">
 								{{if .IsNew}}
 								<label for="body">Filter body</label>
@@ -104,5 +114,6 @@
 	</div>
 </div>
 <script src="/static/filter-form.js"></script>
+<script src="/static/editor-tabs.js?v=1"></script>
 </body>
 </html>

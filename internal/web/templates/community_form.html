@@ -14,11 +14,17 @@
 				<span class="page-eyebrow">{{if .IsNew}}New community{{else}}Edit community{{end}}</span>
 				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/library/communities">Library</a><span class="sep">/</span><span class="current mono">{{if .IsNew}}new{{else}}{{.Def.Name}}{{end}}</span></div>
 			</div>
+			<div class="page-header">
+				<div>
+					<h1>{{if .IsNew}}Add community{{else}}Edit {{.Def.Name}}{{end}}</h1>
+					{{if .Def.Builtin}}<div class="page-sub">This community ships with birdy. Your edits are kept.</div>{{end}}
+				</div>
+			</div>
 
 			<form method="post" action="{{if .IsNew}}/library/communities/new{{else}}/library/communities/{{or .StoredName .Def.Name}}/edit{{end}}" data-editor>
+			{{template "editor-bar" "General"}}
 			<div class="card">
 				<div class="card-body">
-					{{if .Def.Builtin}}<p class="card-intro">This community ships with birdy. Your edits are kept.</p>{{end}}
 					<div class="field">
 						<label for="name">Name</label>
 						<input type="text" id="name" name="name" class="mono" value="{{.Def.Name}}" autocomplete="off" required>

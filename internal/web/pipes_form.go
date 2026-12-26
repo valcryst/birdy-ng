@@ -22,7 +22,7 @@ type pipeForm struct {
 func pipeFormFromBody(body string) pipeForm {
 	fields, err := configmap.ParsePipeFields(body)
 	if err != nil {
-		return pipeForm{Raw: true, Problem: "The fields cannot show this pipe (" + err.Error() + "). Edit it as BIRD code."}
+		return pipeForm{Raw: true, Problem: "The fields cannot show this pipe (" + err.Error() + "). Edit it as BIRD block."}
 	}
 	return pipeForm{Fields: fields}
 }

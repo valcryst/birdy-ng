@@ -51,11 +51,11 @@ func TestBGPTemplateBuilderGroupsSessionControls(t *testing.T) {
 	for _, path := range []string{"/peers/templates/new", "/peers/templates/verizon/edit"} {
 		t.Run(path, func(t *testing.T) {
 			page := env.do(t, "GET", path, nil).Body.String()
-			start := strings.Index(page, ">Session</span></summary>")
+			start := strings.Index(page, ">Session</span></div>")
 			if start == -1 {
 				t.Fatal("missing Session section")
 			}
-			session, _, _ := strings.Cut(page[start:], "</details>")
+			session, _, _ := strings.Cut(page[start:], "</section>")
 			for _, name := range []string{"localAS", "multihop", "role", "requireRoles", "enforceFirstAS", "deterministicMed", "gracefulRestart", "holdTime", "keepaliveTime", "passive", "bfd", "rrClient", "ttlSecurity"} {
 				if !strings.Contains(session, `name="`+name+`"`) {
 					t.Errorf("Session lacks %s", name)
@@ -83,8 +83,8 @@ func TestBGPTemplateBuilderSeedsEditAndLeavesCloneSeparate(t *testing.T) {
 		`> Remove the ipv4 channel</label>`, `>ipv4 import</label>`, `>ipv4 export</label>`,
 		`>Keep filtered ipv4 routes</label>`, `>ipv4 next hop self</label>`,
 		`>ipv4 import limit</label>`, `>When exceeded</label>`,
-		`name="template-setup" data-channel-card="ipv4"`,
-		`name="template-setup" data-channel-card="ipv6"`,
+		`data-section="channel-ipv4" data-channel-card="ipv4"`,
+		`data-section="channel-ipv6" data-channel-card="ipv6"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("edit page lacks %q", want)

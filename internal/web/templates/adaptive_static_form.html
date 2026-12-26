@@ -10,23 +10,36 @@
 	<div class="main">
 		{{template "topbar" .}}
 		<div class="page">
+			<div class="page-top">
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/library/static-routes">Static routes</a><span class="sep">/</span><span class="current mono">{{if .IsNew}}new{{else}}{{.Block.Label}}{{end}}</span></div>
+			</div>
 			<div class="page-header"><h1>{{if .CloneFrom}}Clone {{.Block.Label}}{{else if .IsNew}}New static protocol{{else}}Edit {{.Block.Label}}{{end}}</h1></div>
 			{{if .Err}}<div class="card card-danger"><div class="card-body error-text" role="alert">{{.Err}}</div></div>{{end}}
 			{{if .Why}}<div class="card panel-warning"><div class="card-body">{{.Why}}</div></div>{{end}}
 			{{if and .Block.FormProblem (not .Block.ReadOnly)}}<div class="card panel-warning"><div class="card-body">{{.Block.FormProblem}}</div></div>{{end}}
 			{{if .CloneFrom}}<div class="card panel-info"><div class="card-body">Give the copy a new name before staging.</div></div>{{end}}
 
-			<form method="post" action="{{.URL}}" data-static-builder{{if .CanSave}} data-preview-url="{{.URL}}/preview" data-preview-keep-code{{end}}>
+			<form method="post" action="{{.URL}}" data-static-builder{{if .CanSave}} data-editor data-preview-url="{{.URL}}/preview" data-preview-keep-code{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			{{if .CloneFrom}}<input type="hidden" name="clone" value="{{.CloneFrom}}">{{end}}
-			<div class="mode-grid static-builder-modes" role="radiogroup" aria-label="Editing mode">
-				<label class="mode-choice"><input type="radio" name="mode" value="fields" data-mode-radio{{if not .Raw}} checked{{end}}{{if .Block.FormProblem}} disabled{{end}}> Form fields</label>
-				<label class="mode-choice"><input type="radio" name="mode" value="source" data-mode-radio{{if .Raw}} checked{{end}}> BIRD block</label>
+			<div class="editor-bar">
+				<nav class="page-tabs" role="tablist" aria-label="Sections" data-section-tabs>
+					<a href="#general" data-section-tab="general" role="tab">General</a>
+					<a href="#routes" data-section-tab="routes" role="tab">Routes</a>
+					<a href="#options" data-section-tab="options" role="tab">Options</a>
+					<a href="#source" data-section-tab="source" role="tab">Code</a>
+				</nav>
+				<div class="editor-bar-actions" data-editor-actions>
+					<div class="mode-switch" role="radiogroup" aria-label="Editor">
+						<label><input type="radio" name="mode" value="fields" data-mode-radio{{if not .Raw}} checked{{end}}{{if .Block.FormProblem}} disabled{{end}}> Builder</label>
+						<label><input type="radio" name="mode" value="source" data-mode-radio{{if .Raw}} checked{{end}}> BIRD block</label>
+					</div>
+				</div>
 			</div>
 			<div class="split split-chain-editor static-builder-columns">
 				<div>
-					<details class="card collapse-card" open{{if not .IsNew}} data-static-panel="fields"{{if .Raw}} hidden{{end}}{{end}}>
-						<summary class="card-header"><span class="card-title">Block</span></summary>
+					<section class="card" data-section="general"{{if not .IsNew}} data-static-panel="fields"{{if .Raw}} hidden{{end}}{{end}}>
+						<div class="card-header"><span class="card-title">Static protocol</span></div>
 						<div class="card-body">
 							<div class="field-row">
 								<div class="field" data-static-panel="fields"{{if .Raw}} hidden{{end}}>
@@ -41,11 +54,11 @@
 								{{end}}
 							</div>
 						</div>
-					</details>
+					</section>
 
 					<div data-static-panel="fields"{{if .Raw}} hidden{{end}}>
-						<details class="card collapse-card" open>
-							<summary class="card-header"><span class="card-title">Channel</span></summary>
+						<section class="card" data-section="general">
+							<div class="card-header"><span class="card-title">Channel</span></div>
 							<div class="card-body">
 								<div class="field-row">
 									<div class="field">
@@ -66,20 +79,20 @@
 									</div>
 								</div>
 							</div>
-						</details>
+						</section>
 
-						<details class="card collapse-card" open>
-							<summary class="card-header"><span class="card-title">Routes</span></summary>
+						<section class="card" data-section="routes">
+							<div class="card-header"><span class="card-title">Routes</span></div>
 							<div class="card-body">
 								<fieldset class="rules static-rules" aria-label="Routes"{{if not .CanSave}} disabled{{end}}>
 									<div data-static-routes>{{range .RouteRows}}{{template "static-builder-route" .}}{{end}}</div>
 									{{if .CanSave}}<div class="rule-footer"><button type="button" class="btn btn-sm" data-static-add>{{template "icon-plus"}}Add route</button></div>{{end}}
 								</fieldset>
 							</div>
-						</details>
+						</section>
 
-						<details class="card collapse-card"{{if or .CheckLink .IGPTable}} open{{end}}>
-							<summary class="card-header"><span class="card-title">Options</span></summary>
+						<section class="card" data-section="options">
+							<div class="card-header"><span class="card-title">Options</span></div>
 							<div class="card-body">
 								<div class="field-row">
 									<div class="field">
@@ -102,10 +115,10 @@
 									</div>
 								</div>
 							</div>
-						</details>
+						</section>
 					</div>
 
-					<div class="card" data-static-panel="source"{{if not .Raw}} hidden{{end}}>
+					<div class="card" data-section="source" data-static-panel="source"{{if not .Raw}} hidden{{end}}>
 						<div class="card-body">
 							<div class="field">
 								<label for="static-code">BIRD block</label>
@@ -141,8 +154,9 @@
 		</div>
 	</div>
 </div>
-<script src="/static/static-block-builder.js?v=2"></script>
+<script src="/static/static-block-builder.js?v=3"></script>
 <script src="/static/live-preview.js?v=peer-channels2"></script>
+<script src="/static/editor-tabs.js?v=1"></script>
 </body>
 </html>
 
