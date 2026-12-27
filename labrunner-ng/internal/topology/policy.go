@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+
+	"github.com/valcryst/birdy-ng/labrunner-ng/internal/feed"
 )
 
 // policy is how a router treats one kind of eBGP neighbor.
@@ -148,6 +150,11 @@ func (t *Topology) defines(r *Router) string {
 	w := &writer{}
 	w.WriteString(header)
 	w.p("define OWNAS = %d;\n", r.ASN)
+	if r.Feed != 0 {
+		m := feed.ASSetMark
+		w.p("# Recorded routes with an AS set, neighbors would reject them (RFC 9774).")
+		w.p("define LC_AS_SET = (%d, %d, %d);\n", m[0], m[1], m[2])
+	}
 	for _, fam := range []int{4, 6} {
 		if own := t.ownPrefixes(r.ASN, fam); len(own) > 0 {
 			w.p("define OWN_NETS%d = [ %s ];", fam, strings.Join(own, ", "))
@@ -292,6 +299,9 @@ func (t *Topology) filters(r *Router) string {
 			w.p("  accept;\n}\n")
 		}
 		w.p("filter export_to_%s {", p.name)
+		if r.Feed != 0 {
+			w.p("  if LC_AS_SET ~ bgp_large_community then reject;")
+		}
 		if p.everything {
 			w.p("  if source !~ [ RTS_BGP, RTS_STATIC ] then reject;")
 		} else {

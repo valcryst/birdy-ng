@@ -15,6 +15,10 @@ import (
 	"slices"
 )
 
+// ASSetMark is the large community on routes whose path has an AS set. The ASN is
+// one for documentation (RFC 5398), so no recorded route has it already.
+var ASSetMark = [3]uint32{65536, 9774, 1}
+
 type Count struct{ V4, V6 int }
 
 const (
@@ -25,6 +29,7 @@ const (
 	maxMessage      = 4096
 	attrASPath      = 2
 	attrMPReach     = 14
+	attrLargeComm   = 32
 	flagTransitive  = 0x40
 	flagOptional    = 0x80
 	flagExtendedLen = 0x10
@@ -228,8 +233,13 @@ func firstOr0(b []byte) byte {
 // normalize returns the attributes as the peer sends them over iBGP: without
 // its own ASN in front, which the lab router adds towards its neighbors. Route
 // servers do not add theirs, so there is nothing to remove.
+//
+// Routes with AS sets get ASSetMark. The lab router keeps them to itself, because
+// its neighbors would only reject them (RFC 9774) and log every single one.
 func normalize(attrs []byte, asn uint32) ([]byte, bool) {
 	out := make([]byte, 0, len(attrs))
+	var communities []byte
+	sets := false
 	c := &cursor{b: attrs}
 	for len(c.b) > 0 {
 		flags, kind := c.u8(), c.u8()
@@ -246,12 +256,37 @@ func normalize(attrs []byte, asn uint32) ([]byte, bool) {
 		if dropped[kind] {
 			continue
 		}
-		if kind == attrASPath {
+		switch kind {
+		case attrASPath:
+			sets = hasSet(value)
 			value = withoutFirst(value, asn)
+		case attrLargeComm:
+			communities = value
+			continue
 		}
 		out = appendAttr(out, flags, kind, value)
 	}
+	if sets {
+		communities = slices.Clone(communities)
+		for _, part := range ASSetMark {
+			communities = binary.BigEndian.AppendUint32(communities, part)
+		}
+	}
+	if len(communities) > 0 {
+		out = appendAttr(out, flagOptional|flagTransitive, attrLargeComm, communities)
+	}
 	return out, true
+}
+
+func hasSet(path []byte) bool {
+	const set = 1
+	for len(path) >= 2 {
+		if path[0] == set {
+			return true
+		}
+		path = path[min(len(path), 2+4*int(path[1])):]
+	}
+	return false
 }
 
 func appendAttr(out []byte, flags, kind byte, value []byte) []byte {

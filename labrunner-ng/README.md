@@ -79,8 +79,9 @@ show route filtered 198.18.9.0/24 all
 The routers of the own network are written by hand in `nodes/`. They do not
 follow changes to `topology.yml`, a new session has to be added in both places.
 The other routers are generated. BIRD 3.3 rejects paths with AS sets by default,
-so a few hundred routes per full table are missing on the own routers, and BIRD
-logs them. Only own, customer and backbone routes are in the kernel.
+so a few hundred routes per full table carry the mark `(65536, 9774, 1)` and are
+only visible on the router that replays them. Only own, customer and backbone routes
+are in the kernel.
 
 ## Terminal UI
 

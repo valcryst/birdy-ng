@@ -73,7 +73,7 @@ func (t *Topology) birdConf(r *Router) string {
 		for _, fam := range []string{"ipv4", "ipv6"} {
 			// The default buffer overflows with thousands of routes, BIRD then
 			// repeats the full sync on every scan.
-			w.p("protocol kernel {\n  scan time 10;\n  netlink rx buffer 33554432;\n  %s { export where %s; import none; };\n}\n", fam, where)
+			w.p("protocol kernel {\n  netlink rx buffer 33554432;\n  %s { export where %s; import none; };\n}\n", fam, where)
 		}
 	}
 	// BIRD only knows symbols that it has already read.

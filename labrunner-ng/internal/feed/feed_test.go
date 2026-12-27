@@ -124,6 +124,35 @@ func TestWriteBuildsUpdates(t *testing.T) {
 	}
 }
 
+func TestRoutesWithASSetsAreMarked(t *testing.T) {
+	set := binary.BigEndian.AppendUint32([]byte{1, 1}, 64501)
+	path := asPath(65551, 64500)
+	path = append(path, set...)
+	path[2] += byte(len(set))
+	large := func(values ...uint32) []byte {
+		out := []byte{flagOptional | flagTransitive, attrLargeComm, byte(4 * len(values))}
+		for _, v := range values {
+			out = binary.BigEndian.AppendUint32(out, v)
+		}
+		return out
+	}
+	community := large(64496, 1, 2)
+
+	kept := append(asPath(64500), set...)
+	kept[2] += byte(len(set))
+	marked := large(65536, 9774, 1)
+	merged := large(64496, 1, 2, 65536, 9774, 1)
+	for name, c := range map[string]struct{ in, want []byte }{
+		"set":                {path, append(bytes.Clone(kept), marked...)},
+		"set with community": {append(bytes.Clone(path), community...), append(bytes.Clone(kept), merged...)},
+		"no set":             {append(asPath(65551, 64500), community...), append(asPath(64500), community...)},
+	} {
+		if got, ok := normalize(c.in, 65551); !ok || !bytes.Equal(got, c.want) {
+			t.Errorf("%s:\ngot  %x\nwant %x", name, got, c.want)
+		}
+	}
+}
+
 func TestLongRunsAreSplit(t *testing.T) {
 	var out bytes.Buffer
 	nlri := bytes.Repeat([]byte{24, 198, 51, 100}, 3000)

@@ -273,6 +273,9 @@ func TestFeedIsAnnouncedToEveryNeighbor(t *testing.T) {
 		"nodes/rs1/templates.conf":      "next hop self;",
 		"nodes/transit1/meta.env":       "LAB_FEED=1",
 		"nodes/transit1/templates.conf": "interpret communities off;",
+		"nodes/transit1/filters.conf":   "if LC_AS_SET ~ bgp_large_community then reject;",
+		"nodes/rs1/filters.conf":        "if LC_AS_SET ~ bgp_large_community then reject;",
+		"nodes/rs1/defines.conf":        "define LC_AS_SET = (65536, 9774, 1);",
 	} {
 		if !strings.Contains(files[file], want) {
 			t.Errorf("%s lacks %q:\n%s", file, want, files[file])
