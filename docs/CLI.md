@@ -109,7 +109,7 @@ a daemon that reports 3.x is refused.
 
 | Flag | Default | Description |
 | :--- | :--- | :--- |
-| `--read-only` | `false` | Block writes to local BIRD and its files. [Remote targets](OPERATIONS.md#remote-control) enforce their own setting. |
+| `--read-only` | `false` | Block writes to local BIRD, its files and the pending draft. [Remote targets](OPERATIONS.md#remote-control) enforce their own setting. |
 | `--apply-timeout` | `60` | Seconds to confirm an applied config before BIRD [rolls it back](CONFIGURATION.md#apply-and-rollback). |
 
 **Polling and history**

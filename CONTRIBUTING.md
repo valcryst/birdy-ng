@@ -60,7 +60,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o birdy ./cmd/birdy
 
 ## Pull requests
 
-- Branch from `main`, keep the PR focused, and write a clear description of the problem and the fix.
+- Branch from `ng`, keep the PR focused, and write a clear description of the problem and the fix.
 - One logical change per PR. Unrelated cleanups are welcome but as separate PRs.
 - Contributions are accepted only under the [Contributor License Agreement](#contributor-license-agreement)
   below. The checkbox in the pull request template confirms it.

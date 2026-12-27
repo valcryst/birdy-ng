@@ -48,4 +48,4 @@ the router.
 
 ## Supported versions
 
-Only the latest release (and `main`) is supported. There are no backports.
+Only the latest release (and the `ng` branch) is supported. There are no backports.

@@ -212,18 +212,28 @@ For example, selecting both static and BGP sources renders
 
 | Direction | Available |
 | :--- | :--- |
-| Import | `bgp_local_pref`, `preference`, add, delete or clear communities. |
-| Export | `bgp_med`, prepend, add, delete or clear communities. |
+| Import | `bgp_local_pref`, `preference`, add, delete or clear communities, call a function. |
+| Export | `bgp_med`, prepend, add, delete or clear communities, call a function. |
 
 Actions run before an accepting rule or an accepting default returns.
 Rejecting rules have no actions.
+
+An attribute takes a number or a change of its own value, such as
+`bgp_local_pref + 10`. A called function can itself accept or reject the
+route. The rules after it then no longer run.
+
+Rules of named filters can do more. *Continue* runs the actions and leaves the
+decision to the next rule. A continuing rule without conditions shows *Always*
+and runs for every route. Named filters can also change extended communities,
+set `igp_metric` and log a message.
 
 ### Existing filters
 
 The builders read inline filters and `where` expressions as numbered chains
 when the logic fits ordered rules and a default. Unchanged filters keep their
 text. Use **BIRD block** for anything the rule editor cannot represent, such
-as `case`, `print`, or actions on `bgp_ext_community`.
+as `case` or `print`. For actions on `bgp_ext_community` or rules that
+continue, use a named filter instead of an inline one.
 
 ### RPKI in rules
 

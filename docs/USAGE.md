@@ -102,6 +102,13 @@ The password prompt displays what you type. Use a private terminal.
 and look up a prefix you know. For another session, repeat just the last
 command. The trial database is separate from the system service.
 
+### Ready-made downloads
+
+The [releases page](https://github.com/valcryst/birdy-ng/releases) has binaries
+for Linux, FreeBSD and macOS and packages for Debian, RPM and Alpine systems.
+`SHA256SUMS.txt` holds their checksums. The same page has
+[labrunner-ng](LABS.md#labs-with-labrunner-ng) in the matching version.
+
 ### Option A: build from source
 
 If you already built the trial binary, skip to `sudo install`. Otherwise,

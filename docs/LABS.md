@@ -28,7 +28,10 @@ always carries the same version as birdy-ng.
 
 ### Start the first lab
 
-Building it from source needs Go 1.27 or later:
+The [releases page](https://github.com/valcryst/birdy-ng/releases) has
+labrunner-ng for Linux, macOS and Windows. Download birdy for Linux as well and
+name it with `labrunner-ng birdy --binary FILE`. Building both from source needs
+Go 1.27 or later:
 
 ```sh
 cd labrunner-ng

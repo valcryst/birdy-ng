@@ -247,5 +247,5 @@ who made the change.
 
 [Check a copy of your router configuration](LABS.md) with its original
 include paths, then test a policy change from both sides of a BGP session.
-The guide also covers the planned small and mesh labs for Docker Compose
-and Podman.
+To try birdy-ng without a router, start a complete lab with
+[labrunner-ng](LABS.md#labs-with-labrunner-ng) in Docker or Podman.
