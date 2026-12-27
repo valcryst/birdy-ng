@@ -176,7 +176,7 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 		message += " source address " + *change.SourceAddress
 	}
 	if change.Multihop != nil {
-		message += fmt.Sprintf(" multihop %d", *change.Multihop)
+		message += " multihop " + multihopText(*change.Multihop)
 	}
 	if change.SetTemplate != nil {
 		if *change.SetTemplate == "" {

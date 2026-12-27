@@ -287,10 +287,12 @@ func projectBFD(src string, node *birdcfg.Node, session *BGPSession) {
 	projectSessionSwitch(src, node, []string{"bfd"}, &session.BFD, session)
 }
 
+// DirectSession is the value of BGPSession.Multihop for a session without extra hops.
+const DirectSession = "direct"
+
 // BIRD stores "direct" and "multihop" in one hop count field.
 func projectDirect(src string, node *birdcfg.Node, session *BGPSession) {
-	session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
-	takeUnreadValue(src, node, &session.Multihop, ReasonDirectSession, session)
+	takeEffectiveValue(&session.Multihop, ModelValue{Value: DirectSession, Origin: OriginLocal, Span: node.Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
 func projectMultihop(src string, node *birdcfg.Node, session *BGPSession) {

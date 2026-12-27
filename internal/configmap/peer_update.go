@@ -302,6 +302,9 @@ func (o valueOption) optionText() (string, string) {
 	if problem := o.valueProblem(); problem != "" {
 		return "", problem
 	}
+	if o.field == "multihop" && *o.value == "0" {
+		return DirectSession + ";", ""
+	}
 	return statementFromWords(o.key...) + " " + renderedValue(o.kind, *o.value) + ";", ""
 }
 
@@ -335,7 +338,7 @@ func (p *peerUpdate) setValueOption(option valueOption) {
 		p.builder.block(p.object, option.field, problem, birdcfg.Span{})
 		return
 	}
-	statements := p.localStatements(option.key)
+	statements := p.optionStatements(option)
 	switch len(statements) {
 	case 0:
 		p.builder.insertStatement(p.ref, statement, p.object, option.field)
@@ -356,7 +359,7 @@ func (p *peerUpdate) setValueOption(option valueOption) {
 // clearOption removes the block's own statement of an option. A shape birdy does not
 // write stays, because it may carry more than the option the draft names.
 func (p *peerUpdate) clearOption(option valueOption) {
-	statements := p.localStatements(option.key)
+	statements := p.optionStatements(option)
 	switch {
 	case len(statements) == 0:
 		return
@@ -379,6 +382,9 @@ func (p *peerUpdate) clearOption(option valueOption) {
 func (o valueOption) statementShape(node *birdcfg.Node) bool {
 	if node.Braced {
 		return false
+	}
+	if o.field == "multihop" && slices.Equal(statementWords(node), []string{DirectSession}) {
+		return true
 	}
 	if statementHasShape(node, len(o.key)+1) {
 		return true
@@ -448,6 +454,16 @@ func (p *peerUpdate) localStatements(key []string) []*birdcfg.Node {
 		if wordsStartWith(statementWords(child), key) {
 			statements = append(statements, child)
 		}
+	}
+	return statements
+}
+
+// optionStatements also finds "direct" for a hop count: beside a new "multihop" it would
+// be a second value for the same field.
+func (p *peerUpdate) optionStatements(option valueOption) []*birdcfg.Node {
+	statements := p.localStatements(option.key)
+	if option.field == "multihop" {
+		statements = append(statements, p.localStatements([]string{DirectSession})...)
 	}
 	return statements
 }

@@ -69,8 +69,15 @@
 
 	const stated = (row) => text(row.dataset.optionRow) || row.dataset.base;
 
+	const inForce = (name, control = name) => form.querySelector(`input[name="${control}"]:checked`)?.value ||
+		rows.find((row) => row.dataset.optionRow === name)?.dataset.base || "";
+
 	function sync() {
 		const kind = sessionKind();
+		// BIRD counts 64 hops for iBGP unless told otherwise, which leaves TTL security little to check.
+		form.querySelectorAll("[data-multihop-ttl]").forEach((note) => {
+			note.hidden = kind !== "ibgp" || inForce("ttlSecurity") !== "on" || inForce("multihop", "multihopMode") !== "";
+		});
 		for (const row of rows) {
 			const { applies, needs } = row.dataset;
 			const other = applies && kind && applies !== kind;

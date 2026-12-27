@@ -27,8 +27,6 @@ type peerOptionRow struct {
 	EmptyChoice string
 	List        string
 	Width       string
-	// AllowDirect offers a template's explicit direct beside a hop count.
-	AllowDirect bool
 }
 
 type peerPasswordRow struct {
@@ -166,7 +164,7 @@ func multihopRow(template string, state peerOptionState) peerOptionRow {
 	row := peerSessionSpec{
 		option: builderOption{Input: multihopField, Label: "Multihop", Kind: builderNumber},
 		hint:   "Default: direct for eBGP, multihop for iBGP.",
-		help:   "1 to 255 hops. BIRD counts networks, so one router in between makes 2. Set a source address as well to keep it stable.",
+		help:   "Direct needs a neighbor in a connected subnet, otherwise the session waits for one. On takes 1 to 255 hops: BIRD counts networks, so one router in between makes 2. Set a source address as well to keep it stable.",
 	}.row(template, state)
 	row.Segmented = true
 	return row

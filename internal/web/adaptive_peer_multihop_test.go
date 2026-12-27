@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -151,7 +152,6 @@ func TestAdaptivePeerMultihopStaysReadOnlyWhenUnsupported(t *testing.T) {
 		hint   string
 	}{
 		{name: "bare multihop", config: adaptivePeerConfBareMultihop, hint: "The multihop statement is one birdy cannot rewrite"},
-		{name: "direct", config: adaptivePeerConfDirect, hint: "The session is direct"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -263,14 +263,12 @@ func TestAdaptivePeerCreateRefusesAMultihopTheTemplateLocks(t *testing.T) {
 		want      string
 		malformed bool
 	}{
-		{name: "direct template", config: newPeerTemplateConf("  direct;\n"), typed: "3", want: "The session is direct"},
 		{name: "bare multihop template", config: newPeerTemplateConf("  multihop;\n"), typed: "3", want: "The multihop statement is one birdy cannot rewrite"},
 		{name: "unresolved template chain", config: "protocol device {}\ntemplate bgp verizon from missing_parent { multihop 2; }\n", typed: "3", want: "The template&#39;s inheritance is not resolved", malformed: true},
 		{name: "hex spelling of the template value", config: newPeerTemplateConf("  multihop 0x2;\n"), typed: "0x2", want: "between 1 and 255"},
 		{name: "include in the template", config: newPeerTemplateConf("  include \"extra.inc\";\n"), typed: "3", included: "direct;\n", want: "The template includes another file"},
 		{name: "compact include in the template", config: newPeerTemplateConf("  include\"extra.inc\";\n"), typed: "3", want: "The template includes another file"},
 		{name: "commented multihop expression", config: newPeerTemplateConf("  multihop/*ttl*/(2+1);\n"), typed: "3", want: "The multihop statement is one birdy cannot rewrite"},
-		{name: "same number on a locked template", config: newPeerTemplateConf("  direct;\n"), typed: "1", want: "The session is direct"},
 		{name: "plus sign on the template value", config: newPeerTemplateConf("  multihop 2;\n"), typed: "+2", want: "between 1 and 255"},
 		{name: "plus sign on another value", config: newPeerTemplateConf("  multihop 2;\n"), typed: "+3", want: "between 1 and 255"},
 		{name: "value out of range", config: newPeerTemplateConf("  multihop 2;\n"), typed: "256", want: "between 1 and 255"},
@@ -298,6 +296,47 @@ func TestAdaptivePeerCreateRefusesAMultihopTheTemplateLocks(t *testing.T) {
 				}
 			}
 			assertNoPeerDraft(t, env, "a locked multihop")
+		})
+	}
+}
+
+func TestAdaptivePeerDirectSessionIsEditable(t *testing.T) {
+	const path = "/peers/AS702_SR3_V4/edit"
+	const direct = `name="multihopMode" value="direct" checked`
+	for _, tt := range []struct {
+		name, config, mode, hops string
+		shown                    bool
+		want                     *int64
+		cleared                  bool
+	}{
+		{name: "unchanged", config: adaptivePeerConfDirect, mode: "direct", shown: true},
+		{name: "to a hop count", config: adaptivePeerConfDirect, mode: "on", hops: "3", shown: true, want: new(int64(3))},
+		{name: "back to the template", config: adaptivePeerConfDirect, mode: "", shown: true, cleared: true},
+		{name: "over the template", config: adaptivePeerConf, mode: "direct", hops: "2", want: new(int64)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			env := localPeerEnv(t)
+			writeAdaptiveFile(t, peerFile(env), tt.config)
+			adoptValidAdaptiveConfig(t, env)
+			if got := strings.Contains(env.do(t, "GET", path, nil).Body.String(), direct); got != tt.shown {
+				t.Errorf("direct shown as chosen is %v, want %v", got, tt.shown)
+			}
+			rec := postAdaptiveForm(t, env, path, url.Values{"neighbor": {"10.77.3.3"}, "multihopMode": {tt.mode}, "multihop": {tt.hops}})
+			if tt.want == nil && !tt.cleared {
+				assertNothingSaved(t, env, rec, "an untouched direct session")
+				return
+			}
+			assertSeeOther(t, rec, tt.name)
+			change := onlyPeerChange(t, storedDraft(t, env))
+			if (change.Multihop == nil) != (tt.want == nil) || tt.want != nil && *change.Multihop != *tt.want {
+				t.Errorf("staged multihop %v, want %v", change.Multihop, tt.want)
+			}
+			if slices.Contains(change.ClearOptions, "multihop") != tt.cleared {
+				t.Errorf("cleared options %v", change.ClearOptions)
+			}
+			if tt.want != nil && *tt.want == 0 && !strings.Contains(env.do(t, "GET", path, nil).Body.String(), direct) {
+				t.Error("the staged direct session is not shown")
+			}
 		})
 	}
 }

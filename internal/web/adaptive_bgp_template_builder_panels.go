@@ -38,9 +38,7 @@ func isTemplateSessionOption(input string) bool {
 }
 
 func (v bgpTemplateBuilderView) MultihopRow() peerOptionRow {
-	row := multihopRow(v.Parent, v.optionState(multihopField, v.State.Session[multihopField]))
-	row.AllowDirect = true
-	return row
+	return multihopRow(v.Parent, v.optionState(multihopField, v.State.Session[multihopField]))
 }
 
 // PasswordRow is nil: the builder neither shows nor writes a template's password.

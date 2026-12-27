@@ -95,7 +95,7 @@ input.control-length { width: calc((14rem - var(--space-2)) / 2); }
 .option-row .hint { margin-top: 0; }
 /* The note says which value applies, which outdates a hint about the default. */
 .option-text:has(> .option-note:not([hidden])) > .hint:not(.option-note) { display: none; }
-.option-row > :is(.field-error, .code-block) { grid-column: 1 / -1; margin: 0; }
+.option-row > :is(.field-error, .code-block, .multihop-ttl-note) { grid-column: 1 / -1; margin: 0; }
 .option-note:not([hidden]) { color: var(--text); }
 .limit-option:has(.control-number:placeholder-shown) select { display: none; }
 .channel-panel:not([data-inherited]):has([data-channel-toggle]:not(:checked)) [data-channel-settings],

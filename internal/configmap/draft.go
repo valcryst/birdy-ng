@@ -66,8 +66,9 @@ type PeerDraft struct {
 	RemoteAS      *int64
 	SourceAddress *string
 	Password      *string
-	Multihop      *int64
-	Description   *string `json:",omitempty"`
+	// Multihop 0 is a direct session, as in BIRD itself.
+	Multihop    *int64
+	Description *string `json:",omitempty"`
 
 	// The bool pointers distinguish explicit off from leaving a switch to the template or BIRD default.
 	Role             *string

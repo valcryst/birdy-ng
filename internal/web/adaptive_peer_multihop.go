@@ -22,8 +22,11 @@ func postedMultihop(r *http.Request) (typed, problem string) {
 	if !r.PostForm.Has("multihopMode") {
 		return typed, ""
 	}
-	if r.PostFormValue("multihopMode") == "" {
+	switch r.PostFormValue("multihopMode") {
+	case "":
 		return "", ""
+	case configmap.DirectSession:
+		return configmap.DirectSession, ""
 	}
 	if typed == "" {
 		return "", "Enter the hop count."
@@ -50,6 +53,12 @@ func adaptiveMultihopOverride(shown, typed string) (*int64, string) {
 	if typed == "" {
 		return nil, ""
 	}
+	if typed == configmap.DirectSession {
+		if shown == configmap.DirectSession {
+			return nil, ""
+		}
+		return new(int64), ""
+	}
 	value, err := strconv.ParseInt(typed, 10, 64)
 	if err != nil || value < 1 || value > 255 {
 		return nil, multihopRangeProblem
@@ -58,6 +67,13 @@ func adaptiveMultihopOverride(shown, typed string) (*int64, string) {
 		return nil, ""
 	}
 	return &value, ""
+}
+
+func multihopText(value int64) string {
+	if value == 0 {
+		return configmap.DirectSession
+	}
+	return strconv.FormatInt(value, 10)
 }
 
 // The model keeps the source text, so a hex hop count is compared by value rather
@@ -75,9 +91,9 @@ func parseHopCount(text string) (int64, bool) {
 	return 0, false
 }
 
-// Birdy rewrites only the numeric statement. Direct and the other unsupported shapes
-// set the same hop count field, so the input stays read-only even when the model
-// projects no number; a staged value must not suggest otherwise.
+// A shape birdy does not rewrite, like a hop count from a define, keeps the input
+// read-only even when the model projects no number; a staged value must not suggest
+// otherwise.
 func adaptivePeerMultihopValue(v *adaptivePeerFormView, peer configmap.BGPSession, staged configmap.PeerDraft) bool {
 	value := peer.Multihop
 	if construct, found := adaptiveUnsupportedMultihop(peer.Unsupported, value.Origin == configmap.OriginLocal); found {
@@ -99,7 +115,7 @@ func adaptivePeerMultihopValue(v *adaptivePeerFormView, peer configmap.BGPSessio
 	}
 	switch {
 	case staged.Multihop != nil:
-		v.Multihop, v.MultihopNote = strconv.FormatInt(*staged.Multihop, 10), adaptiveStagedNote
+		v.Multihop, v.MultihopNote = multihopText(*staged.Multihop), adaptiveStagedNote
 	case slices.Contains(staged.ClearOptions, multihopField):
 		v.Multihop, v.MultihopNote = "", adaptiveStagedNote
 	}
@@ -171,9 +187,6 @@ func isIncludeConstruct(construct configmap.UnsupportedConstruct) bool {
 }
 
 func adaptiveMultihopRefusal(construct configmap.UnsupportedConstruct, value configmap.ModelValue) string {
-	if value.Reason == configmap.ReasonDirectSession {
-		return "The session is direct; birdy does not rewrite that statement, so the hop count stays read-only."
-	}
 	reason := construct.Reason
 	if value.Origin == configmap.OriginUnsupported {
 		reason = value.Reason

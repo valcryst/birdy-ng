@@ -56,10 +56,11 @@
 		<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono control-number" value="{{if not $direct}}{{.Value}}{{end}}" autocomplete="off" placeholder="Hops" aria-label="Hop count"{{if .Disabled}} disabled{{end}}>
 		<div class="mode-switch" role="radiogroup" aria-labelledby="multihop-label" aria-describedby="multihop-hint">
 			<label><input type="radio" name="multihopMode" value=""{{if not (or $on $direct)}} checked{{end}}{{if .Disabled}} disabled{{end}}> Default</label>
-			{{if .AllowDirect}}<label><input type="radio" name="multihopMode" value="direct"{{if $direct}} checked{{end}}{{if .Disabled}} disabled{{end}}> Direct</label>{{end}}
+			<label><input type="radio" name="multihopMode" value="direct"{{if $direct}} checked{{end}}{{if .Disabled}} disabled{{end}}> Direct</label>
 			<label><input type="radio" name="multihopMode" value="on"{{if $on}} checked{{end}}{{if .Disabled}} disabled{{end}}> On</label>
 		</div>
 	</div>
+	<div class="hint multihop-ttl-note" data-multihop-ttl hidden>TTL security accepts iBGP packets from up to 64 hops away. Choose Direct or set the hop count.</div>
 	{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
 </div>
 {{end}}
