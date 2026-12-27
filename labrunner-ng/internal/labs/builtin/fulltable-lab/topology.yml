@@ -1,0 +1,32 @@
+# A regional carrier with everything on one border router. The neighbors are
+# real networks and announce what they sent at DE-CIX Frankfurt.
+# bgw1 is written by hand in nodes/bgw1, new sessions have to be added there too.
+subnet: 10.201.0.0/16
+subnet6: 2001:db8:201::/48
+ui_port: 18200
+routers:
+  - {name: bgw1, asn: 64496, announce: [198.51.100.0/24, "3fff:201::/32"], rov: true, writable: true}
+  - {name: gtt, asn: 3257, feed: 3257}
+  - {name: ntt, asn: 2914, feed: 2914}
+  - {name: decix-rs1, asn: 6695, feed: 6695}
+  - {name: wix-rs1, asn: 50384, feed: 50384}
+  - {name: hurricane, asn: 6939, feed: 6939}
+  - {name: colt, asn: 8220, feed: 8220}
+  - {name: meta, asn: 32934, feed: 32934}
+  - {name: akamai, asn: 20940, feed: 20940}
+  - {name: digitalocean, asn: 14061, feed: 14061}
+  # Its faulty and special announcements are in custom.d/test-cases.conf.
+  - name: stadtwerk
+    asn: 64497
+    announce: [203.0.113.0/24, 198.18.0.0/20, "3fff:301::/32"]
+links:
+  - {name: transit-gtt, type: transit, members: [bgw1], providers: [gtt]}
+  - {name: transit-ntt, type: transit, members: [bgw1], providers: [ntt], multiprotocol: true}
+  - {name: ix-decix, type: ix, members: [bgw1], route_servers: [decix-rs1]}
+  - {name: ix-wix, type: ix, members: [bgw1], route_servers: [wix-rs1]}
+  - {name: peer-hurricane, type: peer, members: [bgw1, hurricane], multiprotocol: true}
+  - {name: peer-colt, type: peer, members: [bgw1, colt]}
+  - {name: pni-meta, type: peer, members: [bgw1, meta], multiprotocol: true}
+  - {name: pni-akamai, type: peer, members: [bgw1, akamai]}
+  - {name: pni-ocean, type: peer, members: [bgw1, digitalocean], multiprotocol: true}
+  - {name: access, type: transit, members: [stadtwerk], providers: [bgw1]}

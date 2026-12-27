@@ -1,0 +1,16 @@
+label: Multi-POP Backbone
+description: Three POPs with OSPF, a transit provider each, peerings and a dual-homed customer, real routes from a RIPE RIS dump
+project: labrunner-backbone
+topology: topology.yml
+compose_files:
+  - compose.yml
+birdy:
+  stage: .build/birdy
+actions:
+  build:
+    kind: engine
+    birdy: true
+    args: [build, -f, image/Dockerfile, -t, "localhost/labrunner-backbone-lab:dev", .]
+  up:
+    kind: compose
+    args: [up, -d, --no-build, --remove-orphans]

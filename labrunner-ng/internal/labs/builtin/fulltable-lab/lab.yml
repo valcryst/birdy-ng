@@ -1,0 +1,16 @@
+label: Full Table Edge
+description: One border router with two full tables, two exchanges, private peerings and a customer, real routes from a RIPE RIS dump
+project: labrunner-fulltable
+topology: topology.yml
+compose_files:
+  - compose.yml
+birdy:
+  stage: .build/birdy
+actions:
+  build:
+    kind: engine
+    birdy: true
+    args: [build, -f, image/Dockerfile, -t, "localhost/labrunner-fulltable-lab:dev", .]
+  up:
+    kind: compose
+    args: [up, -d, --no-build, --remove-orphans]

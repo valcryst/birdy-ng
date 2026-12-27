@@ -1,0 +1,16 @@
+label: Mesh Lab
+description: 13 BIRD 3.3.4 routers with real routes, Routinator and a central Birdy-ng UI
+project: labrunner-mesh
+topology: topology.yml
+compose_files:
+  - compose.yml
+birdy:
+  stage: .build/birdy
+actions:
+  build:
+    kind: engine
+    birdy: true
+    args: [build, -f, image/Dockerfile, -t, "localhost/labrunner-mesh-lab:dev", .]
+  up:
+    kind: compose
+    args: [up, -d, --no-build, --remove-orphans]

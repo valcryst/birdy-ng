@@ -1,0 +1,39 @@
+# An international network with POPs in Frankfurt, Ashburn and Singapore. The
+# neighbors are real networks and announce what they sent at DE-CIX Frankfurt.
+# The POPs are written by hand in nodes/, new sessions have to be added there too.
+subnet: 10.202.0.0/16
+subnet6: 2001:db8:202::/48
+ui_port: 18300
+routers:
+  - {name: fra1, asn: 65550, announce: [203.0.113.0/24, "3fff:550::/32"], rov: true, writable: true}
+  - {name: iad1, asn: 65550, announce: [203.0.113.0/24, "3fff:550::/32"], rov: true, writable: true}
+  - {name: sin1, asn: 65550, announce: [203.0.113.0/24, "3fff:550::/32"], rov: true, writable: true}
+  - {name: sparkle, asn: 6762, feed: 6762}
+  - {name: zayo, asn: 6461, feed: 6461}
+  - {name: sggs, asn: 24482, feed: 24482}
+  - {name: hurricane, asn: 6939, feed: 6939}
+  # AS65549 only has AS65551 as provider, the ASPA of the POPs says so.
+  - name: geant
+    asn: 21320
+    feed: 21320
+    routes:
+      - {prefix: 198.18.9.0/24, as_path: [65549]}
+  - {name: ctg, asn: 23764, feed: 23764}
+  - name: tenant
+    asn: 65551
+    announce: [198.51.100.0/24, "3fff:551::/32"]
+    routes:
+      - {prefix: 198.18.8.0/24, as_path: [65549]}
+links:
+  - {name: wave-fra-iad, type: ibgp, members: [fra1, iad1], multiprotocol: true}
+  - {name: wave-fra-sin, type: ibgp, members: [fra1, sin1], multiprotocol: true}
+  - {name: wave-iad-sin, type: ibgp, members: [iad1, sin1], multiprotocol: true}
+  - {name: fra-sparkle, type: transit, members: [fra1], providers: [sparkle]}
+  - {name: iad-zayo, type: transit, members: [iad1], providers: [zayo], multiprotocol: true}
+  - {name: sin-sggs, type: transit, members: [sin1], providers: [sggs]}
+  # An exchange without route server, everybody peers with everybody.
+  - {name: fra-ix, type: ix, members: [fra1, hurricane, geant]}
+  - {name: iad-hurricane, type: peer, members: [iad1, hurricane], multiprotocol: true}
+  - {name: sin-ctg, type: peer, members: [sin1, ctg]}
+  - {name: fra-tenant, type: transit, members: [tenant], providers: [fra1]}
+  - {name: iad-tenant, type: transit, members: [tenant], providers: [iad1], multiprotocol: true}

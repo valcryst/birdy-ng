@@ -1,0 +1,54 @@
+# r1 to r3 are our network. The real routes of the other routers are in
+# nodes/ROUTER/custom.d/real-routes.conf.
+subnet: 10.200.0.0/16
+subnet6: 2001:db8:200::/48
+ui_port: 18080
+routers:
+  - {name: r1, asn: 64500, announce: [198.51.100.0/24, "3fff:100::/48"], rov: true, writable: true}
+  - {name: r2, asn: 64500, announce: [198.51.100.0/24, "3fff:100::/48"], rov: true, writable: true}
+  - {name: r3, asn: 64500, announce: [198.51.100.0/24, "3fff:100::/48"], rov: true, pipes: true, writable: true}
+  # 203.0.113.0/24 arrives over six different AS paths.
+  - name: e1
+    asn: 64501
+    routes:
+      - {prefix: 203.0.113.0/24, as_path: [64510, 64496]}
+  - {name: e2, asn: 64501}
+  - name: f1
+    asn: 64502
+    routes:
+      - {prefix: 203.0.113.0/24, as_path: [64511, 64496]}
+  - {name: f2, asn: 64502}
+  - name: ua1
+    asn: 64503
+    # RPKI-invalid: the testbed has ROAs for AS1036 and AS222.
+    announce: [10.9.0.0/24, "2001:db8:9::/48"]
+    routes:
+      - {prefix: 203.0.113.0/24, as_path: [64508, 64496]}
+      # RPKI-valid
+      - {prefix: 172.16.0.0/24, as_path: [1037]}
+      - {prefix: "2001:db8::/32", as_path: [222]}
+  - {name: ua2, asn: 64503}
+  - name: ub1
+    asn: 64504
+    routes:
+      - {prefix: 203.0.113.0/24, as_path: [64509, 64496]}
+  - {name: ub2, asn: 64504}
+  # Route servers do not add their own AS, the first one is a made-up member.
+  - name: rr1
+    asn: 64505
+    routes:
+      - {prefix: 203.0.113.0/24, as_path: [64506, 64496]}
+  - name: rr2
+    asn: 64505
+    routes:
+      - {prefix: 203.0.113.0/24, as_path: [64507, 64496]}
+links:
+  - {name: core, type: ibgp, members: [r1, r2, r3]}
+  - {name: ix, type: ix, members: [r1, r2, r3, e1, e2], route_servers: [rr1, rr2]}
+  - {name: peer-e, type: peer, members: [r1, r2, e1, e2]}
+  - {name: peer-f, type: peer, members: [r2, r3, f1, f2], multiprotocol: true}
+  - {name: transit-ua, type: transit, members: [r1, r2], providers: [ua1, ua2]}
+  - {name: transit-ub, type: transit, members: [r2, r3], providers: [ub1, ub2], multiprotocol: true}
+  - {name: e-ub, type: transit, members: [e1, e2], providers: [ub1, ub2]}
+  - {name: f-ua, type: transit, members: [f1, f2], providers: [ua1, ua2]}
+  - {name: f-ub, type: transit, members: [f1, f2], providers: [ub1, ub2]}
