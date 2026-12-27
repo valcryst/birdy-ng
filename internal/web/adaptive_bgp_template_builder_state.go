@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
@@ -91,17 +92,18 @@ const (
 type chainActionKind string
 
 const (
-	chainActionAddCommunity        chainActionKind = "add-community"
-	chainActionDeleteCommunity     chainActionKind = "delete-community"
-	chainActionClearCommunity      chainActionKind = "clear-community"
-	chainActionClearLargeCommunity chainActionKind = "clear-large-community"
-	chainActionLocalPref           chainActionKind = "local-pref"
-	chainActionPreference          chainActionKind = "preference"
-	chainActionMED                 chainActionKind = "med"
-	chainActionIGPMetric           chainActionKind = "igp-metric"
-	chainActionPrepend             chainActionKind = "prepend"
-	chainActionCall                chainActionKind = "call"
-	chainActionSourceAddress       chainActionKind = "source-address"
+	chainActionLocalPref     chainActionKind = "local-pref"
+	chainActionPreference    chainActionKind = "preference"
+	chainActionMED           chainActionKind = "med"
+	chainActionIGPMetric     chainActionKind = "igp-metric"
+	chainActionPrepend       chainActionKind = "prepend"
+	chainActionCall          chainActionKind = "call"
+	chainActionSourceAddress chainActionKind = "source-address"
+	chainActionNextHop       chainActionKind = "next-hop"
+	chainActionOrigin        chainActionKind = "origin"
+	chainActionUnset         chainActionKind = "unset"
+	chainActionBlackhole     chainActionKind = "blackhole"
+	chainActionPathDelete    chainActionKind = "path-delete"
 )
 
 type chainCondition struct {
@@ -179,22 +181,39 @@ const (
 )
 
 func chainActionKindChoices(direction string) []chainActionKind {
-	kinds := []chainActionKind{chainActionAddCommunity, chainActionDeleteCommunity, chainActionClearCommunity, chainActionClearLargeCommunity}
+	kinds := communityActionKinds()
 	switch direction {
-	case "import":
-		return append(kinds, chainActionLocalPref, chainActionPreference, chainActionCall)
+	case "import", "pipe", filterRulesPrefix:
+		return append(kinds, chainActionLocalPref, chainActionPreference, chainActionMED, chainActionIGPMetric,
+			chainActionNextHop, chainActionOrigin, chainActionUnset, chainActionBlackhole,
+			chainActionPrepend, chainActionPathDelete, chainActionCall)
 	case "export":
-		return append(kinds, chainActionMED, chainActionPrepend, chainActionCall)
-	case "pipe":
-		return append(kinds, chainActionPreference, chainActionLocalPref, chainActionMED, chainActionPrepend)
+		// What only decides about our own choice of routes means nothing to a neighbor.
+		return append(kinds, chainActionLocalPref, chainActionMED, chainActionNextHop, chainActionOrigin,
+			chainActionUnset, chainActionPrepend, chainActionPathDelete, chainActionCall)
 	case kernelImportActions:
-		return []chainActionKind{chainActionPreference, chainActionAddCommunity}
+		return append([]chainActionKind{chainActionPreference}, communityActionKinds("add")...)
 	case kernelExportActions:
 		return []chainActionKind{chainActionSourceAddress}
-	case filterRulesPrefix:
-		return []chainActionKind{chainActionPreference, chainActionLocalPref, chainActionMED, chainActionIGPMetric, chainActionPrepend, chainActionCall}
 	}
 	return kinds
+}
+
+// needsText tells which actions say nothing without their operand.
+func (kind chainActionKind) needsText() bool {
+	if community, ok := filterCommunityKind(kind); ok {
+		return community.method != "empty"
+	}
+	return slices.Contains([]chainActionKind{chainActionPrepend, chainActionSourceAddress, chainActionNextHop,
+		chainActionOrigin, chainActionUnset, chainActionPathDelete}, kind)
+}
+
+// repeatable actions add up. A second value for the same attribute would only undo the first.
+func (kind chainActionKind) repeatable() bool {
+	if community, ok := filterCommunityKind(kind); ok {
+		return community.method != "empty"
+	}
+	return slices.Contains([]chainActionKind{chainActionCall, chainActionUnset, chainActionPathDelete}, kind)
 }
 
 func (kind chainActionKind) scalarAttribute() string {
@@ -207,16 +226,6 @@ func (kind chainActionKind) scalarAttribute() string {
 		return "bgp_med"
 	case chainActionIGPMetric:
 		return "igp_metric"
-	}
-	return ""
-}
-
-func (kind chainActionKind) communityMethod() string {
-	switch kind {
-	case chainActionAddCommunity:
-		return "add"
-	case chainActionDeleteCommunity:
-		return "delete"
 	}
 	return ""
 }

@@ -296,8 +296,7 @@ func chainActionValues(posted map[int]chainPostedAction) []chainAction {
 			action.Number = chainActionNumber(action.numberText)
 		} else if action.Kind.scalarAttribute() != "" {
 			action.chainAction = scalarAction(action.Kind, action.numberText)
-		}
-		if action.Kind.communityMethod() != "" {
+		} else if _, ok := filterCommunityKind(action.Kind); ok {
 			action.Text = canonicalCommunityText(action.Text)
 		}
 		actions = append(actions, action.chainAction)

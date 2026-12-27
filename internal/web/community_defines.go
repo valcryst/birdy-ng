@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
@@ -21,9 +22,9 @@ func communityDefines(files []*birdcfg.File, projection *configmap.Projection) [
 	numbers := numberDefines(files)
 	for _, file := range files {
 		for _, node := range file.Nodes {
-			if value, ok := symbolicCommunity(node, numbers); ok {
+			if attribute, value := communityDefine(node, numbers); attribute != "" {
 				communities = append(communities, bgpTemplateCommunity{
-					Name: node.Head[1].Text, Attribute: communityAttributeOf(value), Value: value, span: node.Span,
+					Name: node.Head[1].Text, Attribute: attribute, Value: value, span: node.Span,
 				})
 			}
 		}
@@ -43,32 +44,38 @@ func numberDefines(files []*birdcfg.File) map[string]bool {
 	return numbers
 }
 
-// symbolicCommunity reads a pair or triple in which a define stands for a number. Anything
-// else in a field, like the "rt" of an extended community, makes it another type.
-func symbolicCommunity(node *birdcfg.Node, numbers map[string]bool) (string, bool) {
+// communityDefine reads what the projection does not: extended communities, and pairs or
+// triples in which a define stands for a number.
+func communityDefine(node *birdcfg.Node, numbers map[string]bool) (attribute, value string) {
 	if node.Kind != birdcfg.NodeDefine || len(node.Head) != 8 && len(node.Head) != 10 || node.Head[2].Text != "=" {
-		return "", false
+		return "", ""
 	}
 	tuple := node.Head[3:]
 	if tuple[0].Text != "(" || tuple[len(tuple)-1].Text != ")" {
-		return "", false
+		return "", ""
 	}
 	var fields []string
 	symbolic := false
 	for i, token := range tuple[1 : len(tuple)-1] {
 		if i%2 == 1 {
 			if token.Text != "," {
-				return "", false
+				return "", ""
 			}
 			continue
 		}
-		if token.Kind != birdcfg.TokenNumber {
+		if i == 0 && len(tuple) == 7 && slices.Contains([]string{"rt", "ro", "generic"}, token.Text) {
+			attribute = communityExtendedAttribute
+		} else if token.Kind != birdcfg.TokenNumber {
 			if !numbers[token.Text] {
-				return "", false
+				return "", ""
 			}
 			symbolic = true
 		}
 		fields = append(fields, token.Text)
 	}
-	return "(" + strings.Join(fields, ", ") + ")", symbolic
+	value = "(" + strings.Join(fields, ", ") + ")"
+	if attribute == "" && symbolic {
+		attribute = communityAttributeOf(value)
+	}
+	return attribute, value
 }

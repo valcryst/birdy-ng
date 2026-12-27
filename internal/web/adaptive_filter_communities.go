@@ -28,12 +28,29 @@ func (a filterCommunityAction) kind() chainActionKind {
 }
 
 func (a filterCommunityAction) choice() chainActionChoiceView {
-	label := a.method[:1]
-	label = strings.ToUpper(label) + a.method[1:]
-	if a.method == "empty" {
-		label = "Clear"
+	name, group := a.label+" community", strings.ToUpper(a.label[:1])+a.label[1:]+" communities"
+	if a.attribute == communityAttribute {
+		name, group = "community", "Communities"
 	}
-	return chainActionChoiceView{Value: string(a.kind()), Label: label + " " + a.label + " communities", Community: a.method != "empty", OperandHint: a.example() + " or BIRD expression"}
+	verb := strings.ToUpper(a.method[:1]) + a.method[1:]
+	switch a.method {
+	case "filter":
+		verb, name = "Keep only", strings.ToLower(group)
+	case "empty":
+		verb, name = "Clear all", strings.ToLower(group)
+	}
+	return chainActionChoiceView{Value: string(a.kind()), Label: verb + " " + name, Group: group,
+		Community: a.method != "empty", OperandHint: "name or " + a.operandExample()}
+}
+
+func communityActionKinds(methods ...string) []chainActionKind {
+	var kinds []chainActionKind
+	for _, action := range filterCommunityActions {
+		if len(methods) == 0 || slices.Contains(methods, action.method) {
+			kinds = append(kinds, action.kind())
+		}
+	}
+	return kinds
 }
 
 func filterCommunityKind(kind chainActionKind) (filterCommunityAction, bool) {
@@ -69,7 +86,22 @@ func (a filterCommunityAction) example() string {
 	}
 }
 
+func (a filterCommunityAction) operandExample() string {
+	if a.method == "add" {
+		return a.example()
+	}
+	switch a.attribute {
+	case communityExtendedAttribute:
+		return "[(rt, 64500, *)]"
+	case communityLargeAttribute:
+		return "[(64500, *, *)]"
+	default:
+		return "[(64500, *)]"
+	}
+}
+
 var communityDecimal = regexp.MustCompile(`^[0-9]+$`)
+var communityExtendedLiteral = regexp.MustCompile(`^\(?(rt|ro|generic)\s*[:,]`)
 var communityExtendedKind = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z_0-9]*$`)
 
 func (a filterCommunityAction) operand(text string) (string, string) {
@@ -128,16 +160,57 @@ func (a filterCommunityAction) operand(text string) (string, string) {
 	return literal, ""
 }
 
+// channelStatement also checks what a filter leaves to BIRD: a channel is staged with its
+// peer, so a name that does not fit is worth a message at the rule.
+func (a filterCommunityAction) channelStatement(c chainRulesCodec, text string) (string, string) {
+	text = strings.TrimSpace(text)
+	if a.method == "empty" {
+		return a.statement(text)
+	}
+	if builderSymbolPattern.MatchString(text) {
+		community, declared := c.catalog.community(text)
+		switch {
+		case declared && community.Attribute != a.attribute:
+			return "", text + " is not of this type, choose the action for " + communityTypeName(community.Attribute) + "."
+		case declared:
+			if problem := c.readable(text); problem != "" {
+				return "", problem
+			}
+		case a.method == "add":
+			return "", "not a named community of the config, nor a value like " + a.example() + "."
+		}
+		return a.statement(text)
+	}
+	inner := strings.Trim(text, "()")
+	if !strings.HasPrefix(text, "[") && !strings.ContainsAny(inner, "()") {
+		fields := 3
+		if a.attribute == communityAttribute {
+			fields = 2
+		}
+		if strings.Count(inner, ",") != fields-1 && strings.Count(inner, ":") != fields-1 {
+			return "", "enter a community like " + a.example() + "."
+		}
+	}
+	return a.statement(text)
+}
+
+func communityTypeName(attribute string) string {
+	switch attribute {
+	case communityLargeAttribute:
+		return "large communities"
+	case communityExtendedAttribute:
+		return "extended communities"
+	}
+	return "standard communities"
+}
+
 func (c chainRulesCodec) readTemplateActions(lines []string) ([]chainAction, bool) {
 	if !c.namedFilter {
 		return readActionLines(lines)
 	}
 	var actions []chainAction
 	for _, line := range lines {
-		action, ok := readFilterCommunityAction(line)
-		if !ok {
-			action, ok = readActionLine(line)
-		}
+		action, ok := readActionLine(line)
 		if !ok {
 			return nil, false
 		}

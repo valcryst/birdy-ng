@@ -96,7 +96,7 @@ func TestAdaptivePeerCreateStagesIPv6ChannelRules(t *testing.T) {
 		"name": {"EDGE_V6"}, "localAS": {"65000"}, "neighbor": {"2001:db8::2"}, "remoteAS": {"65001"},
 		"ipv6_import": {"all"}, "ipv6_export": {"chain"}, "ipv6_export_default_action": {"reject"},
 		"ipv6_export_rule_10_action": {"accept"}, "ipv6_export_rule_10_cond_0_kind": {"expression"},
-		"ipv6_export_rule_10_cond_0_text": {"true"}, "ipv6_export_rule_10_act_0_kind": {"add-community"},
+		"ipv6_export_rule_10_cond_0_text": {"true"}, "ipv6_export_rule_10_act_0_kind": {"add-standard-community"},
 		"ipv6_export_rule_10_act_0_text": {"65000:42"},
 		"ipv6_export_rule_2_action":      {"reject"}, "ipv6_export_rule_2_cond_0_kind": {"expression"},
 		"ipv6_export_rule_2_cond_0_text": {"bgp_path.len > 64"},

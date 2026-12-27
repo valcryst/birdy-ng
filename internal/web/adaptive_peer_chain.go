@@ -419,11 +419,11 @@ func readActionLines(lines []string) ([]chainAction, bool) {
 }
 
 func readActionLine(line string) (chainAction, bool) {
-	switch line {
-	case communityAttribute + ".empty;":
-		return chainAction{Kind: chainActionClearCommunity}, true
-	case communityLargeAttribute + ".empty;":
-		return chainAction{Kind: chainActionClearLargeCommunity}, true
+	if action, ok := readFilterCommunityAction(line); ok {
+		return action, true
+	}
+	if action, ok := readAttributeAction(line); ok {
+		return action, true
 	}
 	if as, ok := strings.CutPrefix(line, "bgp_path.prepend("); ok {
 		as, closed := strings.CutSuffix(as, ");")
@@ -436,30 +436,10 @@ func readActionLine(line string) (chainAction, bool) {
 		address, closed := strings.CutSuffix(address, ";")
 		return chainAction{Kind: chainActionSourceAddress, Text: address}, closed
 	}
-	if attribute, argument, ok := strings.Cut(line, "."); ok {
-		return readCommunityAction(attribute, argument)
-	}
 	if action, ok := readScalarAction(line); ok {
 		return action, true
 	}
 	return readCallAction(line)
-}
-
-func readCommunityAction(attribute, call string) (chainAction, bool) {
-	if attribute != communityAttribute && attribute != communityLargeAttribute {
-		return chainAction{}, false
-	}
-	method, argument, _ := strings.Cut(call, "(")
-	text, closed := strings.CutSuffix(argument, ");")
-	if !closed || text == "" {
-		return chainAction{}, false
-	}
-	for _, kind := range []chainActionKind{chainActionAddCommunity, chainActionDeleteCommunity} {
-		if method == kind.communityMethod() {
-			return chainAction{Kind: kind, Text: text}, true
-		}
-	}
-	return chainAction{}, false
 }
 
 func readScalarAction(line string) (chainAction, bool) {

@@ -75,7 +75,7 @@ func TestAdaptivePeerChannelRulesStageExactBody(t *testing.T) {
 		"ipv4_import_rule_1_cond_0_op":     {">"},
 		"ipv4_import_rule_1_cond_0_text":   {"32"},
 		"ipv4_import_default_action":       {"accept"},
-		"ipv4_import_default_act_0_kind":   {"add-community"},
+		"ipv4_import_default_act_0_kind":   {"add-large-community"},
 		"ipv4_import_default_act_0_text":   {"EDGE_TAG"},
 		"ipv4_import_default_act_0_number": {""},
 	}
@@ -122,8 +122,8 @@ func TestAdaptivePeerPreviewPreservesActionOrder(t *testing.T) {
 	form := builderForm(
 		"draftView", shownDraftView(t, env, path), "neighbor", "10.77.3.3",
 		"ipv4_import", "chain", "ipv4_import_default_action", "accept",
-		"ipv4_import_default_act_0_kind", "add-community", "ipv4_import_default_act_0_text", "64500:100",
-		"ipv4_import_default_act_1_kind", "clear-community",
+		"ipv4_import_default_act_0_kind", "add-standard-community", "ipv4_import_default_act_0_text", "64500:100",
+		"ipv4_import_default_act_1_kind", "empty-standard-community",
 	)
 	pr := decodePreview[previewResp](t, env.do(t, "POST", path+"/preview", form).Body.String())
 	if pr.Err != "" || !strings.Contains(pr.Preview, "bgp_community.add((64500, 100));\n      bgp_community.empty;") {
@@ -139,10 +139,9 @@ func TestChainRuleActionRefusals(t *testing.T) {
 		direction, kind, number, decision, at, want string
 		duplicate                                   bool
 	}{
-		{"export", "local-pref", "1000", "accept", "rule_0", "Rule 1, action 1: local preference applies to what we accept.", false},
 		{"export", "preference", "100", "accept", "rule_0", "Rule 1, action 1: route preference applies to what we accept.", false},
-		{"import", "med", "1", "accept", "rule_0", "Rule 1, action 1: MED applies to what we announce.", false},
-		{"import", "prepend", "1", "accept", "rule_0", "Rule 1, action 1: prepending applies to what we announce.", false},
+		{"export", "igp-metric", "1", "accept", "rule_0", "Rule 1, action 1: the IGP metric applies to what we accept.", false},
+		{"export", "blackhole", "", "accept", "rule_0", "Rule 1, action 1: a blackhole applies to what we accept.", false},
 		{"import", "local-pref", "4294967296", "accept", "rule_0", "Rule 1, action 1: enter a number from 0 to 4294967295.", false},
 		{"import", "preference", "-1", "accept", "rule_0", "Rule 1, action 1: enter a number from 0 to 4294967295.", false},
 		{"export", "med", "", "accept", "rule_0", "Rule 1, action 1: enter a number from 0 to 4294967295.", false},
@@ -290,7 +289,7 @@ func TestAdaptivePeerChannelHandWrittenFilterOpensAsRows(t *testing.T) {
 		"ipv4_import_rule_0_action", "reject", "ipv4_import_rule_0_match", "all",
 		"ipv4_import_rule_0_cond_0_kind", "path-length", "ipv4_import_rule_0_cond_0_op", ">",
 		"ipv4_import_rule_0_cond_0_text", "10", "ipv4_import_default_action", "accept",
-		"ipv4_import_default_act_0_kind", "add-community", "ipv4_import_default_act_0_text", "EDGE_TAG",
+		"ipv4_import_default_act_0_kind", "add-large-community", "ipv4_import_default_act_0_text", "EDGE_TAG",
 	)
 	unchanged := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", form)
 	if !strings.Contains(flashOf(unchanged), "changed nothing") {
@@ -399,10 +398,10 @@ func TestAdaptivePeerChannelRulesSurviveARefusedSave(t *testing.T) {
 		"ipv4_import_rule_0_cond_0_text": {"bgp_path.len > 64"},
 		"ipv4_import_rule_0_cond_1_kind": {"expression"},
 		"ipv4_import_rule_0_cond_1_text": {""},
-		"ipv4_import_rule_0_act_0_kind":  {"add-community"},
+		"ipv4_import_rule_0_act_0_kind":  {"add-standard-community"},
 		"ipv4_import_rule_0_act_0_text":  {"65000:300"},
 		"ipv4_import_default_action":     {"reject"},
-		"ipv4_import_default_act_0_kind": {"clear-community"},
+		"ipv4_import_default_act_0_kind": {"empty-standard-community"},
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("refused save: code=%d body=%s", rec.Code, rec.Body.String())
@@ -413,7 +412,7 @@ func TestAdaptivePeerChannelRulesSurviveARefusedSave(t *testing.T) {
 		`<fieldset class="peer-chain" data-chain-panel="ipv4_import" data-peer-channel="ipv4" style=`,
 		`name="ipv4_import_rule_0_cond_0_not" value="1" checked`,
 		`value="bgp_path.len &gt; 64"`,
-		`placeholder="community name, a:b or (65000, 666)" autocomplete="off" value="(65000, 300)"`,
+		`placeholder="name or 64500:100" autocomplete="off" value="(65000, 300)"`,
 		`name="ipv4_import_default_act_0_kind"`,
 	} {
 		if !strings.Contains(page, want) {

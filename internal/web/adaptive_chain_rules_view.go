@@ -401,16 +401,32 @@ type chainActionChoiceView struct {
 	NumberLabel   string
 	ASPlaceholder string
 	OperandHint   string
+	Group         string
+	Options       []string
+	Operand       string
+}
+
+type chainActionGroupView struct {
+	Label string
+	Kinds []chainActionChoiceView
+}
+
+func (v chainActionView) KindGroups() []chainActionGroupView {
+	var groups []chainActionGroupView
+	for _, kind := range v.Kinds {
+		at := slices.IndexFunc(groups, func(g chainActionGroupView) bool { return g.Label == kind.Group })
+		if at < 0 {
+			at = len(groups)
+			groups = append(groups, chainActionGroupView{Label: kind.Group})
+		}
+		groups[at].Kinds = append(groups[at].Kinds, kind)
+	}
+	return groups
 }
 
 func chainActionKindChoicesView(direction string) []chainActionChoiceView {
 	kinds := chainActionKindChoices(direction)
 	choices := make([]chainActionChoiceView, 0, len(kinds))
-	if direction == filterRulesPrefix {
-		for _, a := range filterCommunityActions {
-			choices = append(choices, a.choice())
-		}
-	}
 	for _, kind := range kinds {
 		choice := chainActionChoice(kind)
 		if kind == chainActionPrepend {
@@ -457,16 +473,11 @@ func chainConditionKindLabel(kind chainConditionKind) string {
 }
 
 func chainActionChoice(kind chainActionKind) chainActionChoiceView {
-	choice := chainActionChoiceView{Value: string(kind), Community: kind.communityMethod() != ""}
+	choice := chainActionChoiceView{Value: string(kind), Group: "Route attributes"}
+	if community, ok := filterCommunityKind(kind); ok {
+		return community.choice()
+	}
 	switch kind {
-	case chainActionAddCommunity:
-		choice.Label = "Add community"
-	case chainActionDeleteCommunity:
-		choice.Label = "Delete community"
-	case chainActionClearCommunity:
-		choice.Label = "Clear all communities"
-	case chainActionClearLargeCommunity:
-		choice.Label = "Clear all large communities"
 	case chainActionLocalPref:
 		choice.Label = "Local preference"
 	case chainActionPreference:
@@ -477,8 +488,20 @@ func chainActionChoice(kind chainActionKind) chainActionChoiceView {
 		choice.Label = "IGP metric"
 	case chainActionPrepend:
 		choice.Label, choice.NumberLabel = "Prepend the AS path", "Prepend copies"
+		choice.Group = "AS path"
+	case chainActionPathDelete:
+		choice.Label, choice.Group = "Delete from the AS path", "AS path"
+		choice.Operand, choice.OperandHint = "AS to delete", "AS, define or [64512..65534]"
+	case chainActionNextHop:
+		choice.Label, choice.Operand, choice.OperandHint = "BGP next hop", "Next hop", "IP address or define"
+	case chainActionOrigin:
+		choice.Label, choice.Options = "BGP origin", chainOrigins
+	case chainActionUnset:
+		choice.Label, choice.Options = "Remove attribute", chainUnsetAttributes
+	case chainActionBlackhole:
+		choice.Label = "Blackhole"
 	case chainActionCall:
-		choice.Label, choice.Call = "Call function", true
+		choice.Label, choice.Call, choice.Group = "Call function", true, "Function"
 	case chainActionSourceAddress:
 		choice.Label, choice.Address = "Source address", true
 	}

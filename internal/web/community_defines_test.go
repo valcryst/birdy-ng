@@ -25,7 +25,8 @@ define TWICE = (OWNAS, 1, 2);
 		"TAG_SITE":  "bgp_large_community (OWNAS, 1, SITE)",
 		"TAG_PAIR":  "bgp_community (SITE, 100)",
 		"TAG_PLAIN": "bgp_large_community (65550, 2, 3)",
-		"EXTENDED":  "", "UNKNOWN": "", "TWICE": "",
+		"EXTENDED":  "bgp_ext_community (rt, OWNAS, 1)",
+		"UNKNOWN":   "", "TWICE": "",
 	} {
 		if got[name] != want {
 			t.Errorf("%s = %q, want %q", name, got[name], want)

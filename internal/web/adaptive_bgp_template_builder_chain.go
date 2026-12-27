@@ -374,7 +374,7 @@ func (c *chainRulesCodec) renderActions(at, prefix string, actions []chainAction
 	stated := make(map[chainActionKind]bool, len(actions))
 	for index, action := range actions {
 		statement, message := c.actionStatement(action)
-		if message == "" && stated[action.Kind] && action.Kind.communityMethod() == "" && action.Kind != chainActionCall && !c.namedFilter {
+		if message == "" && stated[action.Kind] && !action.Kind.repeatable() && !c.namedFilter {
 			message = "this action stands at most once in a rule."
 		}
 		if message != "" {
@@ -423,10 +423,6 @@ func (c *chainRulesCodec) chargeActionLines(statements []chainActionStatement, i
 func (c *chainRulesCodec) actionStatement(action chainAction) (chainActionStatement, string) {
 	direction := c.direction
 	if c.namedFilter {
-		if community, ok := filterCommunityKind(action.Kind); ok {
-			line, problem := community.statement(action.Text)
-			return chainActionStatement{kind: action.Kind, line: line, copies: 1}, problem
-		}
 		direction = filterRulesPrefix
 	} else if c.actions != "" {
 		direction = c.actions
@@ -438,19 +434,23 @@ func (c *chainRulesCodec) actionStatement(action chainAction) (chainActionStatem
 	}
 	statement := chainActionStatement{kind: action.Kind, copies: 1}
 	var problem string
+	if community, ok := filterCommunityKind(action.Kind); ok {
+		if c.namedFilter {
+			statement.line, problem = community.statement(action.Text)
+		} else {
+			statement.line, problem = community.channelStatement(*c, action.Text)
+		}
+		return statement, problem
+	}
 	switch action.Kind {
-	case chainActionClearCommunity:
-		statement.line = communityAttribute + ".empty;"
-	case chainActionClearLargeCommunity:
-		statement.line = communityLargeAttribute + ".empty;"
-	case chainActionAddCommunity, chainActionDeleteCommunity:
-		statement.line, problem = c.communityActionLine(action)
 	case chainActionPrepend:
 		statement.line, statement.copies, problem = c.prependActionLine(action)
 	case chainActionCall:
 		statement.line, problem = callActionLine(action.Text)
 	case chainActionSourceAddress:
 		statement.line, problem = c.sourceAddressLine(action.Text)
+	case chainActionNextHop, chainActionOrigin, chainActionUnset, chainActionBlackhole, chainActionPathDelete:
+		statement.line, problem = attributeActionLine(action)
 	default:
 		statement.line, problem = scalarActionLine(action)
 	}
@@ -459,14 +459,12 @@ func (c *chainRulesCodec) actionStatement(action chainAction) (chainActionStatem
 
 func chainActionDirectionProblem(kind chainActionKind) string {
 	switch kind {
-	case chainActionLocalPref:
-		return "local preference applies to what we accept."
 	case chainActionPreference:
 		return "route preference applies to what we accept."
-	case chainActionMED:
-		return "MED applies to what we announce."
-	case chainActionPrepend:
-		return "prepending applies to what we announce."
+	case chainActionIGPMetric:
+		return "the IGP metric applies to what we accept."
+	case chainActionBlackhole:
+		return "a blackhole applies to what we accept."
 	}
 	return "choose an action this channel direction takes."
 }
@@ -528,15 +526,6 @@ func scalarActionLine(action chainAction) (string, string) {
 		return "", chainScalarNumberProblem
 	}
 	return action.Kind.scalarAttribute() + " = " + strconv.FormatInt(action.Number, 10) + ";", ""
-}
-
-func (c *chainRulesCodec) communityActionLine(action chainAction) (string, string) {
-	attribute, operand, problem := c.communityOperand(action.Text,
-		"not a named community of the config, nor a literal a:b or a:b:c, nor a tuple like (65000, 666).")
-	if problem != "" {
-		return "", problem
-	}
-	return attribute + "." + action.Kind.communityMethod() + "(" + operand + ");", ""
 }
 
 func (c *chainRulesCodec) prependActionLine(action chainAction) (string, int64, string) {

@@ -138,24 +138,24 @@ func TestAdaptiveBGPTemplateRulesRenderAndParse(t *testing.T) {
 		"ipv4_import_rule_2_cond_1_kind", "expression", "ipv4_import_rule_2_cond_1_text", "net ~ [ 10.0.0.0/8+ ]",
 		"ipv4_import_default_action", "accept",
 		"ipv4_import_default_act_0_kind", "preference", "ipv4_import_default_act_0_number", "100",
-		"ipv4_import_default_act_1_kind", "clear-large-community",
-		"ipv4_import_default_act_2_kind", "add-community", "ipv4_import_default_act_2_text", "EDGE_TAG",
-		"ipv4_import_default_act_3_kind", "add-community", "ipv4_import_default_act_3_text", "65000:120",
-		"ipv4_import_default_act_4_kind", "add-community", "ipv4_import_default_act_4_text", "(65000, 20, 1)",
-		"ipv4_import_default_act_5_kind", "delete-community", "ipv4_import_default_act_5_text", "65000:300",
-		"ipv4_import_default_act_6_kind", "delete-community", "ipv4_import_default_act_6_text", "EDGE_TAG",
+		"ipv4_import_default_act_1_kind", "empty-large-community",
+		"ipv4_import_default_act_2_kind", "add-large-community", "ipv4_import_default_act_2_text", "EDGE_TAG",
+		"ipv4_import_default_act_3_kind", "add-standard-community", "ipv4_import_default_act_3_text", "65000:120",
+		"ipv4_import_default_act_4_kind", "add-large-community", "ipv4_import_default_act_4_text", "(65000, 20, 1)",
+		"ipv4_import_default_act_5_kind", "delete-standard-community", "ipv4_import_default_act_5_text", "65000:300",
+		"ipv4_import_default_act_6_kind", "delete-large-community", "ipv4_import_default_act_6_text", "EDGE_TAG",
 		"ipv4_import_default_act_7_kind", "local-pref", "ipv4_import_default_act_7_number", "1000",
-		"ipv4_import_default_act_8_kind", "clear-community",
+		"ipv4_import_default_act_8_kind", "empty-standard-community",
 		"ipv4_export_mode", "chain",
 		"ipv4_export_rule_0_action", "accept", "ipv4_export_rule_0_match", "any",
 		"ipv4_export_rule_0_cond_0_kind", "function", "ipv4_export_rule_0_cond_0_text", "ok_v4",
 		"ipv4_export_rule_0_cond_1_kind", "expression", "ipv4_export_rule_0_cond_1_text", "takes_asn(1)",
-		"ipv4_export_rule_0_act_0_kind", "add-community", "ipv4_export_rule_0_act_0_text", "EDGE_STD",
-		"ipv4_export_rule_0_act_1_kind", "add-community", "ipv4_export_rule_0_act_1_text", "(65000, 999)",
+		"ipv4_export_rule_0_act_0_kind", "add-standard-community", "ipv4_export_rule_0_act_0_text", "EDGE_STD",
+		"ipv4_export_rule_0_act_1_kind", "add-standard-community", "ipv4_export_rule_0_act_1_text", "(65000, 999)",
 		"ipv4_export_rule_0_act_2_kind", "prepend", "ipv4_export_rule_0_act_2_text", "OWNAS",
 		"ipv4_export_rule_0_act_2_number", "2",
 		"ipv4_export_rule_0_act_3_kind", "med", "ipv4_export_rule_0_act_3_number", "1",
-		"ipv4_export_rule_0_act_4_kind", "delete-community", "ipv4_export_rule_0_act_4_text", "65000:7:42",
+		"ipv4_export_rule_0_act_4_kind", "delete-large-community", "ipv4_export_rule_0_act_4_text", "65000:7:42",
 		"ipv4_export_default_action", "reject",
 		"ipv6_import_mode", "filter", "ipv6_import_filter", "named_in", "ipv6_export_mode", "none",
 	)
@@ -268,8 +268,8 @@ func directionPrependForm(prefix, text, number string) url.Values {
 
 func TestBGPTemplateBuilderRefusesWhatBIRDWouldMisread(t *testing.T) {
 	catalog, entry := bgpTemplateBuilderCatalog(t)
-	clearTwice := directionActionForm("ipv4_import", "clear-community", "")
-	clearTwice.Set("ipv4_import_rule_0_act_1_kind", "clear-community")
+	clearTwice := directionActionForm("ipv4_import", "empty-standard-community", "")
+	clearTwice.Set("ipv4_import_rule_0_act_1_kind", "empty-standard-community")
 	cases := []struct {
 		name  string
 		form  url.Values
@@ -284,19 +284,19 @@ func TestBGPTemplateBuilderRefusesWhatBIRDWouldMisread(t *testing.T) {
 		{"rules under a named filter", builderForm("ipv4_import_mode", "filter", "ipv4_import_filter", "named_in", "ipv4_import_rule_0_action", "accept"), "ipv4_import_mode", "Rules belong to a chain"},
 		{"rules with a mode that states none", builderForm("ipv4_import_mode", "none", "ipv4_import_rule_0_action", "accept"), "ipv4_import_mode", "only apply to a chain"},
 		{"a rule without a condition", chainForm("ipv4_import_mode", "chain", "ipv4_import_default_action", "accept", "ipv4_import_rule_0_action", "accept"), "ipv4_import_chain_box", "needs at least one condition"},
-		{"a reject default with actions", chainForm("ipv4_import_mode", "chain", "ipv4_import_default_action", "reject", "ipv4_import_default_act_0_kind", "clear-community"), "ipv4_import_chain_box", "a reject default takes no actions"},
+		{"a reject default with actions", chainForm("ipv4_import_mode", "chain", "ipv4_import_default_action", "reject", "ipv4_import_default_act_0_kind", "empty-standard-community"), "ipv4_import_chain_box", "a reject default takes no actions"},
 		{"a function with a parameter", directionRuleForm("ipv4_import", "function", "takes_asn"), "ipv4_import_chain_box", "no parameters and a bool result"},
 		{"a function without a bool result", directionRuleForm("ipv4_import", "function", "terminal_v4"), "ipv4_import_chain_box", "no parameters and a bool result"},
 		{"an expression with a statement", directionRuleForm("ipv4_import", "expression", "true; accept"), "ipv4_import_chain_box", "one condition"},
 		{"an expression closing the condition", directionRuleForm("ipv4_import", "expression", "true) then accept; if (true"), "ipv4_import_chain_box", "parentheses"},
 		{"an expression with a comment", directionRuleForm("ipv4_import", "expression", "true # )"), "ipv4_import_chain_box", "comment"},
 		{"an expression with an open parenthesis", directionRuleForm("ipv4_import", "expression", "(true"), "ipv4_import_chain_box", "parentheses"},
-		{"an unknown community", directionActionForm("ipv4_import", "add-community", "NOT_DEFINED"), "ipv4_import_chain_box", "not a named community"},
-		{"a standard community field that is too large", directionActionForm("ipv4_import", "add-community", "70000:1"), "ipv4_import_chain_box", "parts are each 0–65535"},
-		{"a standard community tuple that is too large", directionActionForm("ipv4_import", "add-community", "(65000, 70000)"), "ipv4_import_chain_box", "0..65535"},
-		{"a tuple of one part", directionActionForm("ipv4_import", "add-community", "(65000)"), "ipv4_import_chain_box", "tuple like (65000, 666)"},
+		{"an unknown community", directionActionForm("ipv4_import", "add-standard-community", "NOT_DEFINED"), "ipv4_import_chain_box", "not a named community"},
+		{"a standard community field that is too large", directionActionForm("ipv4_import", "add-standard-community", "70000:1"), "ipv4_import_chain_box", "numbers from 0 to 65535"},
+		{"a standard community tuple that is too large", directionActionForm("ipv4_import", "add-standard-community", "(65000, 70000)"), "ipv4_import_chain_box", "numbers from 0 to 65535"},
+		{"a tuple of one part", directionActionForm("ipv4_import", "add-standard-community", "(65000)"), "ipv4_import_chain_box", "a community like 64500:100"},
 		{"a clear stated twice", clearTwice, "ipv4_import_chain_box", "stands at most once"},
-		{"a prepend on the receiving side", directionPrependForm("ipv4_import", "65000", "1"), "ipv4_import_chain_box", "what we announce"},
+		{"a blackhole on the sending side", directionActionForm("ipv4_export", "blackhole", ""), "ipv4_export_chain_box", "what we accept"},
 		{"a copy count without a number", directionPrependForm("ipv4_export", "OWNAS", ""), "ipv4_export_chain_box", "how many copies"},
 		{"a copy count that is not a number", directionPrependForm("ipv4_export", "OWNAS", "many"), "ipv4_export_chain_box", "enter a whole number"},
 		{"a copy count past the size limit", directionPrependForm("ipv4_export", "OWNAS", "4294967295"), "ipv4_export_chain_box", "size limit"},

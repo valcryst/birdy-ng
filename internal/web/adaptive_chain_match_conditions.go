@@ -22,6 +22,10 @@ func (c chainRulesCodec) communityOperand(text, unknownNameProblem string) (attr
 		}
 		return community.Attribute, text, c.readable(text)
 	}
+	if communityExtendedLiteral.MatchString(text) {
+		operand, problem := filterCommunityAction{attribute: communityExtendedAttribute, method: "add"}.operand(text)
+		return communityExtendedAttribute, operand, problem
+	}
 	value, problem := adaptiveCommunityLiteral(text)
 	if problem != "" {
 		return "", "", problem
@@ -34,7 +38,7 @@ func (c chainRulesCodec) communityOperand(text, unknownNameProblem string) (attr
 }
 
 func (c chainRulesCodec) readCommunitySourceOrExpression(text string) (chainCondition, bool) {
-	for _, attribute := range []string{communityAttribute, communityLargeAttribute} {
+	for _, attribute := range []string{communityAttribute, communityExtendedAttribute, communityLargeAttribute} {
 		if operand, ok := strings.CutSuffix(text, " ~ "+attribute); ok {
 			return c.readCommunityCondition(text, operand, attribute)
 		}

@@ -92,7 +92,7 @@
     const kind = input.closest('.rule-act')?.querySelector('[data-rule-field="kind"]').value || '';
     if (kind.startsWith('filter-')) return false;
     const type = /-(standard|extended|large)-community$/.exec(kind)?.[1];
-    const attributes = { standard: 'bgp_community', large: 'bgp_large_community' };
+    const attributes = { standard: 'bgp_community', extended: 'bgp_ext_community', large: 'bgp_large_community' };
     return !type || option.dataset.attribute === attributes[type];
   }
 

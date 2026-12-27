@@ -87,11 +87,6 @@ func (c chainRulesCodec) templateActions(src string, nodes []*birdcfg.Node) ([]c
 	if !ok {
 		return nil, false
 	}
-	for i := range actions {
-		if actions[i].Kind.communityMethod() != "" {
-			actions[i].Text = canonicalCommunityText(actions[i].Text)
-		}
-	}
 	var rendered []string
 	for _, action := range actions {
 		statement, problem := c.actionStatement(action)

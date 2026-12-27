@@ -573,7 +573,7 @@ func unfinishedPipeRule(rule chainRule) bool {
 		return c.Text == ""
 	}) || slices.ContainsFunc(rule.Actions, func(a chainAction) bool {
 		return (a.Kind == chainActionPrepend || a.Kind.scalarAttribute() != "") && a.Number == chainMissingNumber ||
-			(a.Kind == chainActionPrepend || a.Kind.communityMethod() != "" || a.Kind == chainActionSourceAddress) && a.Text == ""
+			a.Kind.needsText() && a.Text == ""
 	})
 }
 

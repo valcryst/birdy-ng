@@ -34,7 +34,7 @@ func chainRulesImportSpec() chainSpec {
 			{Match: chainMatchAll, Decision: chainReject, Conditions: []chainCondition{{Kind: chainConditionFunction, Text: "is_ownas_net4"}}},
 			{Match: chainMatchAll, Decision: chainReject, Conditions: []chainCondition{{Kind: chainConditionPathLength, Op: ">", Text: "64"}}},
 		},
-		Default: chainDefault{Decision: chainAccept, Actions: []chainAction{{Kind: chainActionAddCommunity, Text: "(65000, 300)"}}},
+		Default: chainDefault{Decision: chainAccept, Actions: []chainAction{{Kind: "add-standard-community", Text: "(65000, 300)"}}},
 	}
 }
 
@@ -45,7 +45,7 @@ func chainRulesExportSpec() chainSpec {
 			Decision:   chainAccept,
 			Conditions: []chainCondition{{Kind: chainConditionFunction, Text: "ok_v4"}},
 			Actions: []chainAction{
-				{Kind: chainActionAddCommunity, Text: "(65000, 300)"},
+				{Kind: "add-standard-community", Text: "(65000, 300)"},
 				{Kind: chainActionPrepend, Text: "65000", Number: 2},
 			},
 		}},
@@ -88,7 +88,7 @@ func chainActionText(action chainAction) string {
 	switch action.Kind {
 	case chainActionPrepend:
 		return "prepend " + action.Text + "x" + strconv.FormatInt(action.Number, 10)
-	case chainActionAddCommunity:
+	case "add-standard-community":
 		return "add " + action.Text
 	}
 	return string(action.Kind)
@@ -190,12 +190,12 @@ func TestChainRulesRefuseInvalidSpec(t *testing.T) {
 			Rules: []chainRule{{
 				Match: chainMatchAll, Decision: chainReject,
 				Conditions: []chainCondition{expression("true")},
-				Actions:    []chainAction{{Kind: chainActionClearCommunity}},
+				Actions:    []chainAction{{Kind: "empty-standard-community"}},
 			}},
 			Default: chainDefault{Decision: chainAccept},
 		}, "Rule 1: a reject rule takes no actions."},
 		{"a rejecting default with actions", "import", chainSpec{
-			Default: chainDefault{Decision: chainReject, Actions: []chainAction{{Kind: chainActionClearCommunity}}},
+			Default: chainDefault{Decision: chainReject, Actions: []chainAction{{Kind: "empty-standard-community"}}},
 		}, "Default: a reject default takes no actions."},
 		{"a rule without a condition", "import", chainSpec{
 			Rules:   []chainRule{rule(chainAccept)},
@@ -217,19 +217,19 @@ func TestChainRulesRefuseInvalidSpec(t *testing.T) {
 			Rules:   []chainRule{rule(chainReject, expression("(true"))},
 			Default: chainDefault{Decision: chainAccept},
 		}, "the parentheses, brackets or braces of the expression do not match."},
-		{"a prepend on the receiving side", "import", chainSpec{
+		{"a blackhole on the sending side", "export", chainSpec{
 			Rules: []chainRule{{
 				Match: chainMatchAll, Decision: chainAccept,
 				Conditions: []chainCondition{expression("true")},
-				Actions:    []chainAction{{Kind: chainActionPrepend, Text: "65000", Number: 1}},
+				Actions:    []chainAction{{Kind: chainActionBlackhole}},
 			}},
 			Default: chainDefault{Decision: chainReject},
-		}, "Rule 1, action 1: prepending applies to what we announce."},
+		}, "Rule 1, action 1: a blackhole applies to what we accept."},
 		{"a scalar action stated twice", "import", chainSpec{
 			Rules: []chainRule{{
 				Match: chainMatchAll, Decision: chainAccept,
 				Conditions: []chainCondition{expression("true")},
-				Actions:    []chainAction{{Kind: chainActionClearCommunity}, {Kind: chainActionClearCommunity}},
+				Actions:    []chainAction{{Kind: "empty-standard-community"}, {Kind: "empty-standard-community"}},
 			}},
 			Default: chainDefault{Decision: chainAccept},
 		}, "Rule 1, action 2: this action stands at most once in a rule."},
@@ -261,8 +261,8 @@ func TestChainRuleActions(t *testing.T) {
 		direction, kind, input, line string
 		want                         chainAction
 	}{
-		{"import", "delete-community", "65000:300", "bgp_community.delete((65000, 300));", chainAction{Kind: "delete-community", Text: "(65000, 300)"}},
-		{"export", "delete-community", "EDGE_TAG", "bgp_large_community.delete(EDGE_TAG);", chainAction{Kind: "delete-community", Text: "EDGE_TAG"}},
+		{"import", "delete-standard-community", "65000:300", "bgp_community.delete((65000, 300));", chainAction{Kind: "delete-standard-community", Text: "(65000, 300)"}},
+		{"export", "delete-large-community", "EDGE_TAG", "bgp_large_community.delete(EDGE_TAG);", chainAction{Kind: "delete-large-community", Text: "EDGE_TAG"}},
 		{"import", "local-pref", "4294967295", "bgp_local_pref = 4294967295;", chainAction{Kind: "local-pref", Number: 4294967295}},
 		{"import", "preference", "0", "preference = 0;", chainAction{Kind: "preference", Number: 0}},
 		{"export", "med", "0", "bgp_med = 0;", chainAction{Kind: "med", Number: 0}},
@@ -565,7 +565,7 @@ func TestChainRulesKeepTheInternalsOfABody(t *testing.T) {
 			"ipv4_import_rule_0_match":       {"all"},
 			"ipv4_import_rule_0_cond_0_kind": {"function"},
 			"ipv4_import_rule_0_cond_0_text": {"ok_v4"},
-			"ipv4_import_rule_0_act_0_kind":  {"add-community"},
+			"ipv4_import_rule_0_act_0_kind":  {"add-standard-community"},
 			"ipv4_import_rule_0_act_0_text":  {"(65000, 300)"},
 			"ipv4_import_default_action":     {"reject"},
 		})
@@ -648,8 +648,8 @@ func assertChainActionChoices(t *testing.T, page string) {
 		direction    string
 		want, absent []string
 	}{
-		{"import", []string{"add-community", "delete-community", "clear-community", "clear-large-community", "local-pref", "preference"}, []string{"med", "prepend"}},
-		{"export", []string{"add-community", "delete-community", "clear-community", "clear-large-community", "med", "prepend"}, []string{"local-pref", "preference"}},
+		{"import", []string{"add-standard-community", "delete-standard-community", "empty-standard-community", "add-extended-community", "filter-large-community", "empty-large-community", "local-pref", "preference", "med", "igp-metric", "next-hop", "origin", "unset", "blackhole", "prepend", "path-delete", "call"}, []string{"source-address"}},
+		{"export", []string{"add-standard-community", "delete-standard-community", "empty-standard-community", "add-extended-community", "filter-large-community", "empty-large-community", "med", "local-pref", "next-hop", "origin", "unset", "prepend", "path-delete", "call"}, []string{"preference", "igp-metric", "blackhole", "source-address"}},
 	} {
 		_, panel, found := strings.Cut(page, `data-rules-prefix="ipv4_`+tc.direction+`"`)
 		_, action, hasAction := strings.Cut(panel, `<template data-rule-template="action">`)
