@@ -36,6 +36,7 @@
 	<div data-condition-list>
 		{{range .Conditions}}{{template "chain-condition" .}}{{end}}
 	</div>
+	<span class="rule-always" data-rule-always{{if .Conditions}} hidden{{end}}>Always</span>
 	<div class="rule-row-head">
 		<button type="button" class="icon-action" data-rule-command="add-condition" title="Add condition" aria-label="Add condition"{{if .Disabled}} disabled{{end}}>{{template "icon-plus"}}</button>
 		<label class="sr-only" for="{{.Prefix}}_action">Then</label>
@@ -222,7 +223,7 @@
 		<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="AS to prepend" placeholder="{{.ASPlaceholder}}" autocomplete="off" value="{{if $active}}{{$action.Text}}{{end}}"{{if $disabled}} disabled{{end}}>
 		{{end}}
 		{{if .NumberLabel}}
-		<input type="text" data-rule-field="number" name="{{$name}}_number" class="mono" inputmode="numeric" aria-label="{{.NumberLabel}}" placeholder="{{.NumberLabel}}" autocomplete="off" value="{{if $active}}{{$action.Number}}{{end}}"{{if $disabled}} disabled{{end}}>
+		<input type="text" data-rule-field="number" name="{{$name}}_number" class="mono"{{if eq .Value "prepend"}} inputmode="numeric"{{end}} aria-label="{{.NumberLabel}}" placeholder="{{.NumberLabel}}" autocomplete="off" value="{{if $active}}{{$action.Number}}{{end}}"{{if $disabled}} disabled{{end}}>
 		{{end}}
 	</span>
 	{{end}}

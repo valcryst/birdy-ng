@@ -67,7 +67,7 @@
 	{{if .Builder}}{{template "builder-policy" .}}{{else}}
 	<label for="{{.Input}}">{{.Label}} policy</label>
 	{{if .ReadOnly}}
-	<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" disabled>
+	<select id="{{.Input}}" name="{{.Input}}" class="mono" disabled><option value="{{.Value}}" selected>{{.ReadOnlyLabel}}</option></select>
 	{{else}}
 	<select id="{{.Input}}" name="{{.Input}}" class="mono" data-channel-filter{{with .Channel}} data-peer-channel="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}>
 		<option value=""{{if not .Value}} selected{{end}}>Default</option>

@@ -184,6 +184,16 @@ func (v adaptivePeerFormView) ChannelPanels() []peerChannelPanel {
 	return panels
 }
 
+func (p peerPolicyPanel) ReadOnlyLabel() string {
+	switch p.Value {
+	case directionModeChain:
+		return "Numbered chain"
+	case "":
+		return "Default"
+	}
+	return p.Value
+}
+
 func (v adaptivePeerFormView) policyPanel(field adaptiveChannelFilterField, base string) peerPolicyPanel {
 	panel := peerPolicyPanel{
 		Family: field.Family, Direction: field.Direction, Input: field.Input, Label: peerDirectionLabel(field.Direction),

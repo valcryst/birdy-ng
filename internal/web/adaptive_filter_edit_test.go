@@ -494,3 +494,77 @@ cli "/run/birdy/bird.ctl";
 	want := strings.Replace(conf, "tag(MARK,  100)", "tag(MARK,  200)", 1)
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bird.conf", want)
 }
+
+func TestAdaptiveFilterEditStatementsBeforeARule(t *testing.T) {
+	env := policyEnv(t)
+	if bin := os.Getenv("BIRDY_TEST_BIRD_BINARY"); bin != "" {
+		env.srv.birdBinary = bin
+	}
+	const conf = `router id 192.0.2.1;
+define FAR = [ 64500, 64501 ];
+function classify(int asn) { bgp_large_community.add((64496, 1, asn)); }
+filter edge_in {
+  classify(64511);
+  # the shorter path decides about the rest
+  if bgp_path ~ FAR then bgp_local_pref = bgp_local_pref  + 10;
+  accept;
+}
+protocol device {}
+cli "/run/birdy/bird.ctl";
+`
+	writeAdaptiveFile(t, env.confPath, conf)
+	adoptValidAdaptiveConfig(t, env)
+	page := env.do(t, "GET", filterEditPath, nil).Body.String()
+	for _, want := range []string{`name="editMode" value="chain"`, `data-rule-always>Always`, `value="classify(64511)"`, `value="bgp_local_pref &#43; 10"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("builder lacks %q", want)
+		}
+	}
+	form := url.Values{
+		"policyBuilder": {"1"}, "editMode": {"chain"}, "draftView": {shownDraftView(t, env, filterEditPath)},
+		"filter_rule_0_action": {"continue"}, "filter_rule_0_act_0_kind": {"call"}, "filter_rule_0_act_0_text": {"classify(64511)"},
+		"filter_rule_1_action": {"continue"}, "filter_rule_1_cond_0_kind": {"path-set"}, "filter_rule_1_cond_0_text": {"FAR"},
+		"filter_rule_1_act_0_kind": {"local-pref"}, "filter_rule_1_act_0_number": {"bgp_local_pref + 10"},
+		"filter_default_action": {"accept"},
+	}
+	assertSeeOther(t, postAdaptiveForm(t, env, filterEditPath, cloneAdaptivePolicyEditForm(form)), "unchanged filter")
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Fatalf("unchanged filter left a draft (found=%v, err=%v)", ok, err)
+	}
+	for field, value := range map[string]string{"filter_rule_0_action": "accept", "filter_rule_1_act_0_number": "bgp_med + 10"} {
+		refused := cloneAdaptivePolicyEditForm(form)
+		refused.Set(field, value)
+		if res := policyEditPreview(t, env, filterEditPath, refused); res.Err == "" || res.Preview != "" {
+			t.Errorf("%s=%s was accepted: %+v", field, value, res)
+		}
+	}
+
+	conditional := cloneAdaptivePolicyEditForm(form)
+	conditional.Set("filter_rule_0_cond_0_kind", "prefix-length")
+	conditional.Set("filter_rule_0_cond_0_op", "<")
+	conditional.Set("filter_rule_0_cond_0_text", "20")
+	if res := policyEditPreview(t, env, filterEditPath, conditional); res.Err != "" || !strings.Contains(res.Preview, "  if (net.len < 20) then {\n    classify(64511);\n  }\n  # the shorter") {
+		t.Errorf("a new condition should wrap the statement: %+v", res)
+	}
+	always := cloneAdaptivePolicyEditForm(form)
+	for _, name := range []string{"kind", "text"} {
+		always.Del("filter_rule_1_cond_0_" + name)
+	}
+	if res := policyEditPreview(t, env, filterEditPath, always); res.Err != "" || !strings.Contains(res.Preview, "rest\n  bgp_local_pref = bgp_local_pref + 10;\n  accept;") {
+		t.Errorf("a removed condition should leave the bare statement: %+v", res)
+	}
+
+	form.Set("filter_rule_0_act_0_text", "classify(64510)")
+	form.Set("filter_rule_1_act_0_number", "bgp_local_pref-20")
+	assertSeeOther(t, postAdaptiveForm(t, env, filterEditPath, form), "stage both rules")
+	want := strings.NewReplacer("classify(64511)", "classify(64510)", "bgp_local_pref  + 10", "bgp_local_pref  - 20").Replace(conf)
+	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bird.conf", want)
+}
+
+func TestFilterStatementsBehindAnElseStayCode(t *testing.T) {
+	codec := chainRulesCodec{namedFilter: true}
+	body := "if net.len > 24 then reject; else bgp_med = 1; if net.len < 8 then reject; accept;"
+	if _, ok := readFilterChain(body, codec); ok {
+		t.Error("a statement bound to an else became an independent rule")
+	}
+}

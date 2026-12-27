@@ -271,6 +271,18 @@ func chainConditionValues(posted map[int]chainCondition) []chainCondition {
 	return conditions
 }
 
+// scalarAction keeps text that is no number, so a refused form shows it again.
+func scalarAction(kind chainActionKind, text string) chainAction {
+	action := chainAction{Kind: kind, Number: chainActionNumber(text)}
+	if action.Number == chainInvalidNumber {
+		action.Text = text
+		if value, ok := relativeScalarValue(kind, text); ok {
+			action.Text = value
+		}
+	}
+	return action
+}
+
 type chainPostedAction struct {
 	chainAction
 	numberText string
@@ -280,8 +292,10 @@ func chainActionValues(posted map[int]chainPostedAction) []chainAction {
 	actions := make([]chainAction, 0, len(posted))
 	for _, index := range sortedChainIndexes(posted) {
 		action := posted[index]
-		if action.Kind == chainActionPrepend || action.Kind.scalarAttribute() != "" {
+		if action.Kind == chainActionPrepend {
 			action.Number = chainActionNumber(action.numberText)
+		} else if action.Kind.scalarAttribute() != "" {
+			action.chainAction = scalarAction(action.Kind, action.numberText)
 		}
 		if action.Kind.communityMethod() != "" {
 			action.Text = canonicalCommunityText(action.Text)

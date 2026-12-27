@@ -439,7 +439,10 @@ func readActionLine(line string) (chainAction, bool) {
 	if attribute, argument, ok := strings.Cut(line, "."); ok {
 		return readCommunityAction(attribute, argument)
 	}
-	return readScalarAction(line)
+	if action, ok := readScalarAction(line); ok {
+		return action, true
+	}
+	return readCallAction(line)
 }
 
 func readCommunityAction(attribute, call string) (chainAction, bool) {
@@ -467,7 +470,7 @@ func readScalarAction(line string) (chainAction, bool) {
 	}
 	for _, kind := range []chainActionKind{chainActionLocalPref, chainActionPreference, chainActionMED, chainActionIGPMetric} {
 		if attribute == kind.scalarAttribute() {
-			return chainAction{Kind: kind, Number: chainActionNumber(text)}, true
+			return scalarAction(kind, text), true
 		}
 	}
 	return chainAction{}, false
@@ -543,6 +546,9 @@ func chainParens(text string) (string, bool) {
 	return text[tokens[0].Span.End.Offset:tokens[last].Span.Start.Offset], true
 }
 
+// peerChainUnreadable differs from the chain mode, so the page shows no empty rule list.
+const peerChainUnreadable = "inline filter"
+
 const peerChainReadOnly = "This inline filter cannot be represented as numbered rules. Use the BIRD block to change it."
 
 func (p *peerChainPage) chainField(field *adaptiveChannelFilterField, filter configmap.ChannelFilter, staged *configmap.ChannelChainDraft) {
@@ -558,9 +564,12 @@ func (p *peerChainPage) chainField(field *adaptiveChannelFilterField, filter con
 		} else if filter.Mode == configmap.FilterInline && filter.Origin == configmap.OriginLocal {
 			spec, field.ChainBody, ok = p.readChain(codec, filter.Span)
 		}
-		if !ok && field.Editable {
-			field.Origin = peerChainReadOnly
-			field.Editable = false
+		if !ok {
+			field.Value = peerChainUnreadable
+			if field.Editable {
+				field.Origin = peerChainReadOnly
+				field.Editable = false
+			}
 		}
 	}
 	hidden := field.Value != directionModeChain

@@ -117,8 +117,11 @@
     match.querySelector(fieldSelector).disabled = match.hidden;
     setNames(match, prefix);
     syncRows(list, `${prefix}_cond`, 'condition-kind');
+    row.querySelector('[data-rule-always]').hidden = list.children.length > 0;
+    // Without a condition, accept or reject would end the filter for every route.
+    const canRunAlways = row.closest('[data-named-filter]') && head.querySelector('[data-rule-field="action"]').value === 'continue';
     list.querySelectorAll('[data-rule-command="remove-condition"]').forEach((button, index) => {
-      button.disabled = index === 0;
+      button.disabled = index === 0 && !canRunAlways;
     });
     syncActions(row, prefix);
   }

@@ -450,7 +450,8 @@ func TestAdaptivePeerChannelRulesKeepReadOnlyDirectionOnPost(t *testing.T) {
 	page := rec.Body.String()
 	for _, want := range []string{
 		"A neighbor must be a single IPv4 or IPv6 address.",
-		`<input type="text" id="ipv4_import" name="ipv4_import" class="mono" value="chain" disabled>`,
+		`<select id="ipv4_import" name="ipv4_import" class="mono" disabled><option value="inline filter" selected>inline filter</option></select>`,
+		`data-chain-panel="ipv4_import" data-peer-channel="ipv4" hidden disabled`,
 		"cannot be represented as numbered rules",
 		`data-chain-locked disabled`,
 	} {
@@ -494,5 +495,41 @@ func TestAdaptivePeerChannelRulesStagePathMask(t *testing.T) {
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 	if !strings.Contains(page, `<option value="path-pattern" selected>AS path mask</option>`) || !strings.Contains(page, `value="65000"`) {
 		t.Error("the staged path mask should read back without its delimiters")
+	}
+}
+
+func TestAdaptivePeerInlineFilterKeepsFunctionCalls(t *testing.T) {
+	env := localPeerEnv(t)
+	const path = "/peers/AS702_SR3_V4/edit"
+	config := strings.NewReplacer(
+		"function ok_v4() -> bool { return true; }", "function classify(int asn; int kind) { bgp_large_community.add((64496, asn, kind)); }\nfunction announce(int asn) { if net.len > 24 then reject; }",
+		"      if (ok_v4()) then reject;\n      if !(bgp_path.len > 32) then reject;\n      bgp_large_community.add(EDGE_TAG);\n      accept;", "      classify(64511, 3); classify(64510, 4); accept;",
+		"    };\n    export none;", "    };\n    export filter { announce(64511); accept; };",
+	).Replace(adaptivePeerConfRules)
+	writeAdaptiveFile(t, peerFile(env), config)
+	adoptValidAdaptiveConfig(t, env)
+
+	page := env.do(t, "GET", path, nil).Body.String()
+	for _, want := range []string{`value="classify(64511, 3)"`, `value="classify(64510, 4)"`, `value="announce(64511)"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the rules should show %q", want)
+		}
+	}
+	form := builderForm(
+		"neighbor", "10.77.3.3", "ipv4_import", "chain", "ipv4_import_default_action", "accept",
+		"ipv4_import_default_act_0_kind", "call", "ipv4_import_default_act_0_text", "classify(64511, 3)",
+		"ipv4_import_default_act_1_kind", "call", "ipv4_import_default_act_1_text", "classify(64510, 4)",
+		"ipv4_export", "chain", "ipv4_export_default_action", "accept",
+		"ipv4_export_default_act_0_kind", "call", "ipv4_export_default_act_0_text", "announce(64511)",
+	)
+	if unchanged := postAdaptiveForm(t, env, path, form); !strings.Contains(flashOf(unchanged), "changed nothing") {
+		t.Fatalf("flash = %q, want the untouched calls to stage nothing", flashOf(unchanged))
+	}
+	form.Set("ipv4_import_default_act_0_text", "classify(64511, 5)")
+	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "change a call")
+	assertAdaptiveCandidateFile(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf",
+		"    import filter {\n      classify(64511, 5);\n      classify(64510, 4);\n      accept;\n    };\n    export filter { announce(64511); accept; };")
+	if page := env.do(t, "GET", path, nil).Body.String(); !strings.Contains(page, `value="classify(64511, 5)"`) {
+		t.Error("the staged call should open as a rule again")
 	}
 }

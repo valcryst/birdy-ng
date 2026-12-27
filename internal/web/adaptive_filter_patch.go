@@ -179,7 +179,8 @@ func (s filterRuleSource) patch(body string, plan chainRulePlan, lines []string,
 		return "", errFilterRuleStructure
 	}
 	oldStatements, newStatements := s.plan.commands(), plan.commands()
-	if len(newStatements) != len(oldStatements) || len(s.commands) != len(oldStatements) {
+	becomesConditional := (plan.conditions == "") != (s.plan.conditions == "")
+	if conditional && becomesConditional || len(newStatements) != len(oldStatements) || len(s.commands) != len(oldStatements) {
 		if s.comments || s.boundElse {
 			return "", errFilterRuleStructure
 		}

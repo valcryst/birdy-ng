@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,7 +18,7 @@ const (
 	chainPrependLimitProblem = "The generated prepend statements exceed the config editor’s size limit."
 	chainNumberProblem       = "enter a whole number."
 	chainNumberMissing       = "enter how many copies to prepend."
-	chainScalarNumberProblem = "enter a number from 0 to 4294967295."
+	chainScalarNumberProblem = "enter a number from 0 to 4294967295. A change like bgp_med + 10 also works."
 )
 
 const chainRuleIndent = "  "
@@ -157,6 +158,13 @@ func expandChainPlans(rules []chainRulePlan, defaultRule chainRulePlan) []string
 }
 
 func expandChainRule(rule chainRulePlan) []string {
+	if rule.conditions == "" {
+		var lines []string
+		for _, statement := range rule.statements {
+			lines = append(lines, statement.expand()...)
+		}
+		return lines
+	}
 	if len(rule.statements) == 0 {
 		return []string{"if " + rule.conditions + " then " + rule.verdict()}
 	}
@@ -213,7 +221,10 @@ func (c *chainRulesCodec) renderRule(number int, rule chainRule) chainRulePlan {
 	case rule.Decision == chainReject && len(rule.Actions) != 0 && !c.namedFilter:
 		c.refuse(at, "a reject rule takes no actions.")
 	}
-	conditions := c.renderConditions(number, rule.Conditions, rule.Match)
+	var conditions string
+	if always := len(rule.Conditions) == 0 && rule.Decision == chainContinue && c.namedFilter; !always {
+		conditions = c.renderConditions(number, rule.Conditions, rule.Match)
+	}
 	actions := c.renderActions(at, chainRulePrefix(filterRulesPrefix, number-1), rule.Actions)
 	message := c.renderLogMessage(at, rule.Message, rule.LogText)
 	return chainRulePlan{conditions: conditions, decision: rule.Decision, message: message, statements: actions}
@@ -363,7 +374,7 @@ func (c *chainRulesCodec) renderActions(at, prefix string, actions []chainAction
 	stated := make(map[chainActionKind]bool, len(actions))
 	for index, action := range actions {
 		statement, message := c.actionStatement(action)
-		if message == "" && stated[action.Kind] && action.Kind.communityMethod() == "" && !c.namedFilter {
+		if message == "" && stated[action.Kind] && action.Kind.communityMethod() == "" && action.Kind != chainActionCall && !c.namedFilter {
 			message = "this action stands at most once in a rule."
 		}
 		if message != "" {
@@ -494,7 +505,25 @@ func (c *chainRulesCodec) sourceAddressLine(text string) (string, string) {
 
 const krtSourceAddress = "krt_prefsrc"
 
+var chainRelativeValuePattern = regexp.MustCompile(`^([a-z_]+)\s*([+-])\s*([A-Za-z_][A-Za-z0-9_]*|[0-9]+)$`)
+
+// relativeScalarValue takes a change of the attribute itself, nothing else: any other
+// text in the number field is more likely a typo than an expression.
+func relativeScalarValue(kind chainActionKind, text string) (string, bool) {
+	match := chainRelativeValuePattern.FindStringSubmatch(text)
+	if match == nil || match[1] != kind.scalarAttribute() {
+		return "", false
+	}
+	if !builderSymbolPattern.MatchString(match[3]) && builderNumberProblem(match[3], 0, math.MaxUint32, false) != "" {
+		return "", false
+	}
+	return strings.Join(match[1:], " "), true
+}
+
 func scalarActionLine(action chainAction) (string, string) {
+	if value, ok := relativeScalarValue(action.Kind, action.Text); ok {
+		return action.Kind.scalarAttribute() + " = " + value + ";", ""
+	}
 	if action.Number < 0 || action.Number > math.MaxUint32 {
 		return "", chainScalarNumberProblem
 	}

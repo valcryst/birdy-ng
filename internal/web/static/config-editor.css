@@ -40,7 +40,8 @@
 .rule-row > .rule-row-head { grid-column: 3; grid-row: 1; }
 .rule-row > [data-condition-list] { grid-column: 2 / -1; display: contents; }
 .rule-row .rule-cond { grid-column: 2; position: relative; }
-.rule-row .rule-cond:first-child { grid-row: 1; }
+.rule-row .rule-cond:first-child, .rule-row > .rule-always { grid-row: 1; }
+.rule-always { grid-column: 2; line-height: var(--rule-control); color: var(--text-muted); font-size: var(--fs-sm); }
 .rules:has([data-rule-match]:not([hidden])) { --rule-gutter: 3.65rem; }
 .rule-row > [data-rule-match] { grid-column: 1; grid-row: 2; }
 .rules [data-rule-match] select { padding-inline: var(--space-1) 18px; }
@@ -52,6 +53,9 @@
 .rule-row .rule-act {
 	margin-inline-start: calc(2 * (var(--rule-control) + var(--space-1)));
 	grid-template-columns: minmax(0, calc(100% - var(--rule-trailing) - var(--space-1))) minmax(0, 1fr) repeat(3, var(--rule-control));
+}
+.rules:not(.filter-builder *) .rule-default .rule-act:has(> [data-action-kind="call"]:not([hidden])) {
+	grid-template-columns: minmax(0, 2fr) minmax(0, 4fr) repeat(3, var(--rule-control));
 }
 .pipe-builder-sections .rule-row .rule-act {
 	grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr) repeat(3, var(--rule-control));
@@ -117,7 +121,6 @@
 .rule-act > [data-rule-command="up-action"] { grid-column: 3; }
 .rule-act > [data-rule-command="down-action"] { grid-column: 4; }
 .rule-act > [data-rule-command="remove-action"] { grid-column: 5; }
-.rule-cond:first-child > [data-rule-command="remove-condition"],
 .rule-cond > [data-rule-command="remove-condition"]:disabled { display: none; }
 .rules .rule-row-head select { width: auto; }
 .rules .rule-row > .rule-row-head select { width: var(--rule-decision); }
@@ -187,13 +190,13 @@
 		grid-template-columns: var(--rule-gutter) minmax(0, 1fr) var(--filter-rule-tail);
 	}
 	.filter-builder .rule-row > .rule-row-head { grid-column: 2 / -1; flex-wrap: wrap; }
-	.filter-builder .rule-row .rule-cond:first-child { grid-row: 2; }
+	.filter-builder .rule-row :is(.rule-cond:first-child, .rule-always) { grid-row: 2; }
 	.filter-builder .rule-row > [data-rule-match] { grid-row: 3; }
 }
 @container (max-width: 27rem) {
 	.rules .rule-row { --rule-trailing: 10.5rem; }
 	.rule-row > .rule-row-head { grid-column: 2 / -1; flex-wrap: wrap; }
-	.rule-row .rule-cond:first-child { grid-row: 2; }
+	.rule-row :is(.rule-cond:first-child, .rule-always) { grid-row: 2; }
 	.rule-row > [data-rule-match] { grid-row: 3; }
 	.rule-footer:has(.rule-act) { flex-wrap: wrap; }
 }

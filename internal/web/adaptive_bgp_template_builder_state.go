@@ -116,6 +116,7 @@ type chainCondition struct {
 
 type chainAction struct {
 	Kind chainActionKind
+	// Text of an attribute like MED is a relative value and wins over Number.
 	Text string
 	// The full unsigned BIRD range fits in int64, leaving negative values for invalid form input.
 	Number int64
@@ -181,9 +182,9 @@ func chainActionKindChoices(direction string) []chainActionKind {
 	kinds := []chainActionKind{chainActionAddCommunity, chainActionDeleteCommunity, chainActionClearCommunity, chainActionClearLargeCommunity}
 	switch direction {
 	case "import":
-		return append(kinds, chainActionLocalPref, chainActionPreference)
+		return append(kinds, chainActionLocalPref, chainActionPreference, chainActionCall)
 	case "export":
-		return append(kinds, chainActionMED, chainActionPrepend)
+		return append(kinds, chainActionMED, chainActionPrepend, chainActionCall)
 	case "pipe":
 		return append(kinds, chainActionPreference, chainActionLocalPref, chainActionMED, chainActionPrepend)
 	case kernelImportActions:

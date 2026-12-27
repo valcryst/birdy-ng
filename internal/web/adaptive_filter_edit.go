@@ -237,7 +237,29 @@ func readFilterChain(body string, codec chainRulesCodec) (filterChainLayout, boo
 	nodes := file.Nodes[0].Body
 	var layout filterChainLayout
 	var plans []chainRulePlan
-	for len(nodes) > 0 && nodes[0].Kind == birdcfg.NodeIf {
+	for {
+		at := slices.IndexFunc(nodes, func(n *birdcfg.Node) bool { return n.Kind == birdcfg.NodeIf })
+		if at < 0 {
+			break
+		}
+		if at > 0 {
+			// Behind an else, the first of these statements could be its unbraced branch.
+			if len(layout.rules) != 0 && layout.rules[len(layout.rules)-1].boundElse {
+				return filterChainLayout{}, false
+			}
+			actions, ok := codec.templateActions(src, nodes[:at])
+			if !ok {
+				return filterChainLayout{}, false
+			}
+			rule := chainRule{Match: chainMatchAll, Decision: chainContinue, Actions: actions}
+			slot := filterSource(nodes[0], nodes[at-1])
+			slot.plan = codec.renderRule(len(layout.rules)+1, rule)
+			slot.commands = nodes[:at]
+			plans = append(plans, slot.plan)
+			layout.spec.Rules = append(layout.spec.Rules, rule)
+			layout.rules = append(layout.rules, slot)
+			nodes = nodes[at:]
+		}
 		node := nodes[0]
 		terminal, ok := codec.templateTerminal(src, node.Body)
 		if !ok && len(node.Else) == 0 {

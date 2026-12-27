@@ -444,9 +444,9 @@ func assertChannelFilterLocked(t *testing.T, tc lockedChannelCase, staged bool) 
 
 	input := tc.family + "_import"
 	page := env.do(t, "GET", "/peers/"+tc.peer+"/edit", nil).Body.String()
-	field := regexp.MustCompile(`<input[^>]*id="` + input + `"[^>]*>`).FindString(page)
+	field := regexp.MustCompile(`<select[^>]*id="` + input + `"[^>]*>.*?</select>`).FindString(page)
 	if !strings.Contains(field, " disabled>") || strings.Contains(field, `value="none"`) {
-		t.Errorf("input = %q, want it disabled and showing the files' value", field)
+		t.Errorf("select = %q, want it disabled and showing the files' value", field)
 	}
 	if !strings.Contains(page, tc.hint) {
 		t.Errorf("the form should say %q", tc.hint)

@@ -312,6 +312,9 @@ func chainActionViewOf(prefix string, index int, action chainAction, kinds []cha
 }
 
 func chainActionNumberText(action chainAction) string {
+	if action.Kind.scalarAttribute() != "" && action.Text != "" {
+		return action.Text
+	}
 	if action.Number < 0 || (action.Kind != chainActionPrepend && action.Kind.scalarAttribute() == "") {
 		return ""
 	}

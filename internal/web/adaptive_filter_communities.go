@@ -139,9 +139,6 @@ func (c chainRulesCodec) readTemplateActions(lines []string) ([]chainAction, boo
 			action, ok = readActionLine(line)
 		}
 		if !ok {
-			action, ok = readCallAction(line)
-		}
-		if !ok {
 			return nil, false
 		}
 		if action.Kind == chainActionPrepend && len(actions) > 0 {
