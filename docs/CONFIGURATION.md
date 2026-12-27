@@ -122,11 +122,15 @@ TCP-AO keys.
 4. Choose a file BIRD reads after those definitions and before the peers
    that will use the filter. Review the generated code and stage the policy.
 
-[![Import policy editor with the generated BIRD filter](screenshots/policies-dark1.png)](screenshots/policies-dark1.png)
+[![Rules of the filter import_ix_v4 with the BIRD code beside them](screenshots/policies-dark1.png)](screenshots/policies-dark1.png)
 
-The example generates two filters. Both reject the default route, paths
-longer than 64 and RPKI-invalid announcements. Only the IPv4 filter checks
-prefix lengths. For RPKI, select a ROA table for each family. *Log only*
+Existing filters open as numbered rules. This one rejects the default route,
+unwanted prefixes and RPKI-invalid announcements. For all other routes it
+deletes our own large communities, calls `learned_from()` and accepts.
+Statements in front of the first `if` appear as a rule that always runs. A
+filter that doesn’t fit numbered rules opens as BIRD code.
+
+For RPKI in a generated filter, select a ROA table for each family. *Log only*
 also needs a community to mark invalid routes.
 
 Creating a filter doesn’t assign it to a peer. Select it on the peer’s
@@ -230,7 +234,7 @@ sections under `birdy.d/`.
 If the candidate would remove live sessions or has serious lint findings,
 resolve them or explicitly acknowledge the risk before applying.
 
-[![Changes view with syntax checks and the lines that would be removed](screenshots/changes-dark1.png)](screenshots/changes-dark1.png)
+[![Changes view with the syntax check and the one line that changes in filters.conf](screenshots/changes-dark1.png)](screenshots/changes-dark1.png)
 
 ## Apply and rollback
 

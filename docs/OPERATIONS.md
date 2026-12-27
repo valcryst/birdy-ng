@@ -75,21 +75,21 @@ Select the router first. The *Routes* tab queries its BIRD daemon directly.
 
 | Query | Input | Use it to |
 | :--- | :--- | :--- |
-| Prefix / IP | `43.170.27.0/24` or an address | Compare the routes BIRD holds for it. |
+| Prefix / IP | `203.0.113.0/24` or an address | Compare the routes BIRD holds for it. |
 | Origin AS | `64496` | See what a network originates. |
 | Intermediate AS | `64500` | Find routes that cross a transit. |
 | Imported | Peer name | List routes accepted from the peer. |
 | Exported | Peer name | Check what passes the export policy. |
 | Rejected on export | Peer name | Find routes the policy rejects. |
 
-A prefix lookup for `43.170.27.0/24` returns two routes in this example.
-They have the same AS path, `64501 293 6453 139341`, but the Protocol column
-shows one learned from the eBGP peer and one over iBGP from R2. Compare *Best*,
-*Pref* and *Next hop* to see why BIRD chose one.
+`203.0.113.0/24` has seven routes in this example: from a private peer, two
+transit providers, two IX route servers and over iBGP from R2 and R3. In the
+prefix lookup, compare *Best*, *Pref* and *Next hop* to see why BIRD chose one.
+The AS-path trace draws the same routes:
 
-[![Prefix lookup with the selected path highlighted](screenshots/looking-glass-dark2.png)](screenshots/looking-glass-dark2.png)
+[![AS-path trace of 203.0.113.0/24 with the selected path highlighted](screenshots/looking-glass-dark2.png)](screenshots/looking-glass-dark2.png)
 
-Run the same lookup with *Exclude transit ASN* set to `6453` to look for
+Run the same lookup with *Exclude transit ASN* set to `64510` to look for
 alternatives. This option applies only to prefix and IP queries.
 
 Use *Address family* to restrict the query to IPv4 or IPv6. The route type,
@@ -106,7 +106,7 @@ paths converge before you act on one transit.
 | Transit ASN | Optional. Applies to an ASN query only. |
 | Routing table | Defaults to BIRD’s own tables. Pick a table such as `master4`. |
 
-R1 holds 48 paths to AS2856 through AS5400. Select a link in the graph to list
+R1 holds 13 paths to AS2856 through AS5400. Select a link in the graph to list
 the routes that use it. *Best only* hides everything BIRD didn’t select. *Fit*
 and *Expand* resize the graph.
 

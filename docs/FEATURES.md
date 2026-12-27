@@ -70,15 +70,14 @@ its default for either mode. It selects the BIRD 3.3.x control socket dialect.
 
 ### Channel rules in Adaptive
 
-On the IX route server session `RR1_V4`, the import rule accepts a route
-only if it carries large community `6695:1912:0` and `is_ownas_net4()` returns
-false. It adds `64500:6695` to accepted routes. Everything else is rejected.
+On the IX route server session `RR1_V4`, the first import rule rejects
+a route if `is_unwanted_v4()` or `is_rpki_invalid_v4()` returns true. The second
+rejects AS paths longer than 20. All other routes are marked by a call to
+`learned_from()`, get local preference 150 and are accepted.
 
-[![RR1_V4 channel rules and the generated import and export filters in bgp.d/sessions.conf](screenshots/peer-form-dark1.png)](screenshots/peer-form-dark1.png)
+[![RR1_V4 channel rules and the generated import filter in bgp.conf](screenshots/peer-form-dark1.png)](screenshots/peer-form-dark1.png)
 
-The export rule calls the same function. This time it accepts only our own
-prefixes, clears standard and large communities, then adds `6695:0:0` and
-`6695:913:276`.
+The export side uses the filter `export_to_ix`, inherited from the template.
 
 Build rules in evaluation order for each IPv4 or IPv6 channel. Combine
 conditions with AND, OR and negation. You can match an AS path mask, call a
@@ -98,10 +97,9 @@ and its downstreams.
 For a customer using RTBH, the builder can accept RFC 7999 blackhole requests
 within the allowed address space.
 
-The [import policy builder](screenshots/policies-dark1.png) generates a
-separate filter for each selected family. In the example, both filters reject
-the default route and RPKI-invalid announcements. Only IPv4 has a prefix
-length check, from /8 through /24.
+The import policy builder generates a separate filter for each selected family.
+Existing filters open as [numbered rules](screenshots/policies-dark1.png), as
+long as their statements fit.
 
 In Adaptive, creating a filter and assigning it to a channel are separate
 edits. You can stage both in one draft. Before changing an existing filter
@@ -145,16 +143,16 @@ other end.
 | What does this network originate? | Search by origin AS, optionally restricting the result to IPv4 or IPv6. |
 | Which routes cross that AS on the way to another origin? | Search by intermediate AS. |
 
-The [two routes to `43.170.27.0/24`](screenshots/looking-glass-dark2.png)
-have the same AS path. The protocol column distinguishes the eBGP route from
-the one learned over iBGP from R2.
+R1 has [seven routes to `203.0.113.0/24`](screenshots/looking-glass-dark2.png).
+The trace highlights the one BIRD selected and shows which session each of the
+others came from.
 
 For a reachability check from the router itself, the Diagnostics tab runs
 `ping` or `traceroute` when installed and enabled.
 
 ## AS-path trace
 
-Trace an origin ASN to see where its paths converge. R1 has 48 paths to
+Trace an origin ASN to see where its paths converge. R1 has 13 paths to
 AS2856 through AS5400 in this example. Select a link to see which routes use
 it, or switch to *Best only* to see which paths BIRD selected.
 
@@ -211,8 +209,8 @@ modes are local operations.
 
 [Changes](screenshots/changes-dark1.png) shows the file diff, the result of
 `bird -p` and any live BGP sessions the candidate would remove. In this
-Adaptive draft, deleting the filter removes 12 lines from
-`bgp.d/sessions.conf`. The other three files stay untouched.
+Adaptive draft, one line changes in `filters.conf`: the local preference for
+routes from the exchange. The other seven files stay untouched.
 
 On apply, birdy-ng backs up the affected configuration, writes the candidate
 and asks the running daemon to check it. BIRD then loads it with a rollback

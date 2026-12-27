@@ -10,13 +10,71 @@ You can check a copy of your BIRD configuration with birdy-ng without
 connecting to the router. In a running lab, you can also check what reaches
 the other end of each session.
 
-The offline checks below work now. The [lab launcher](#planned-lab-launcher)
-and bundled topologies are planned.
+labrunner-ng starts complete labs in containers. The offline checks work
+without one.
 
+- [Labs with labrunner-ng](#labs-with-labrunner-ng)
 - [Check your own files](#check-your-own-files)
 - [Test a policy change](#test-a-policy-change)
 - [Mesh examples](#mesh-examples)
-- [Planned lab launcher](#planned-lab-launcher)
+
+## Labs with labrunner-ng
+
+labrunner-ng runs BGP labs with Docker or Podman. Every router is a container
+with BIRD 3.3.4 and birdy-ng. It has a terminal UI and a command line, and
+always carries the same version as birdy-ng.
+
+[![labrunner-ng with the mesh lab running and a map of its BGP sessions](screenshots/labrunner-overview.png)](screenshots/labrunner-overview.png)
+
+### Start the first lab
+
+Building it from source needs Go 1.27 or later:
+
+```sh
+cd labrunner-ng
+make local
+bin/labrunner-ng birdy --source ..    # where the labs get birdy-ng from
+bin/labrunner-ng rebuild mesh-lab     # build and start
+```
+
+The central UI is at `https://127.0.0.1:18080`, user `admin`, password
+`birdy-lab`. The certificate is self-signed.
+
+| Built-in lab | What it shows | Memory |
+| :--- | :--- | :--- |
+| `mesh-lab` | 13 routers with iBGP, an exchange, private peers and two transit providers | about 2.5 GB |
+| `fulltable-lab` | One border router with two full tables and a customer that sends faulty routes | about 4 GB |
+| `backbone-lab` | Three POPs with OSPF, large communities and ASPA | about 7 GB |
+
+The first build of the last two downloads a RIPE RIS dump of about 330 MB.
+
+### Terminal UI
+
+`labrunner-ng` without a command opens it. `enter` on a lab lists everything you
+can do with it, `tab` leads to its containers, topology and logs, and `?` shows
+all keys.
+
+| Actions of a lab | Sessions of a router |
+| --- | --- |
+| [![Menu with all actions of the mesh lab](screenshots/labrunner-menu.png)](screenshots/labrunner-menu.png) | [![Topology tab with the BGP sessions of the route server rr1](screenshots/labrunner-topology.png)](screenshots/labrunner-topology.png) |
+
+### Commands
+
+| Command | Effect |
+| :--- | :--- |
+| `labrunner-ng status [LAB]` | Show all labs, or the containers of one |
+| `labrunner-ng up LAB` | Start a lab |
+| `labrunner-ng down LAB` | Stop it and remove its containers, the data stays |
+| `labrunner-ng rebuild LAB` | Stop, build and start |
+| `labrunner-ng logs LAB` | Show the logs |
+| `labrunner-ng new LAB` | Create a lab from a BGP topology |
+| `labrunner-ng topology edit LAB` | Change routers, links and routes |
+| `labrunner-ng add PATH` | Add a lab from existing Compose files |
+| `labrunner-ng restore LAB` | Reset a built-in lab |
+
+`--dry-run` prints the commands of an action instead of running them. The
+[labrunner-ng README](../labrunner-ng/README.md) describes the topology file, the
+configuration and the labs with full tables.
 
 ## Check your own files
 
@@ -106,9 +164,9 @@ lab. The lab runs 13 BIRD routers. Three routers in AS64500 peer over iBGP.
 Two transit providers, two peering partners and a pair of IX route servers
 give them several paths to the same destinations.
 
-A central panel connects to all 13 routers. R1 runs Adaptive on a writable
-copy of its files. The other routers run read-only, so you can change a
-policy on R1 and check the result from a neighbor’s Looking Glass.
+A central panel connects to all 13 routers. R1, R2 and R3 are writable, the
+other routers run read-only. You can change a policy on R1 and check the
+result from a neighbor’s Looking Glass.
 
 ### Where did the route server go?
 
@@ -126,31 +184,16 @@ path hop at AS64506.
 
 ### What happens to an invalid route?
 
-The mesh uses a test RTR feed. On R1, the IPv4 filter tags invalid routes
-and keeps them. The IPv6 filter rejects them. Both call `roa_check()`.
+The mesh uses a test RTR feed. The import filters on R1 reject invalid routes
+and mark all others with their validation state (RFC 8097).
 
 | Route from UA1 | Expected result on R1 |
 | :--- | :--- |
 | `172.16.0.0/24`, origin AS1037 | Valid. The ROA authorizes AS1037. |
-| `10.9.0.0/24`, origin AS64503 | Invalid. The ROA names AS1036. R1 keeps the route with the invalid marker. |
+| `10.9.0.0/24`, origin AS64503 | Invalid. The ROA names AS1036. R1 rejects the route. |
 | `2001:db8::/32`, origin AS222 | Valid. R1 accepts the route. |
 | `2001:db8:9::/48`, origin AS64503 | Invalid. The covering ROA allows AS222 up to /32. R1 rejects the route. |
 
-On the RPKI page, follow the import filters to `is_v4_rpki_invalid()` and
-`is_v6_rpki_invalid()`. Compare their return values for `ROA_INVALID` with
-the routes R1 actually imports. For the rejected /48, check UA1’s exports
-as well to establish that UA1 offered it.
-
-## Planned lab launcher
-
-The planned Go terminal UI will let you create a lab for Docker Compose or
-Podman, starting from your own files or one of two bundled topologies:
-
-- **Small lab:** a compact topology for trying a policy change and checking
-  its effect on a neighboring router.
-- **Mesh lab:** multiple routers and exchanges, modeled on the Birdy mesh
-  above, for comparing paths and policies across the network.
-
-For a custom lab, the launcher will collect each router’s configuration
-from a separate input directory. The `input/r1` layout above is an example
-for the offline commands, not a required launcher layout.
+On the RPKI page, follow the import filters to `is_rpki_invalid_v4()` and
+`is_rpki_invalid_v6()`. For the rejected routes, check UA1’s exports as well to
+establish that UA1 offered them.

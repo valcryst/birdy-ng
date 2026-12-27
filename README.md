@@ -46,9 +46,9 @@ with one generated from its database.
 If you maintain `bird.conf` by hand, choose **Adaptive**. It edits supported
 entries in `bird.conf` and its includes, including filters and functions.
 
-| Import policy and generated filter | Function rule builder with live BIRD code |
+| Filter as numbered rules | Function rule builder with live BIRD code |
 | --- | --- |
-| [![Import policy editor with the generated BIRD filter](docs/screenshots/policies-dark1.png)](docs/screenshots/policies-dark1.png) | [![Function rule builder for is_v4_rpki_invalid with the generated BIRD code beside it](docs/screenshots/policies-function-dark1.png)](docs/screenshots/policies-function-dark1.png) |
+| [![Rules of the filter import_ix_v4 with the BIRD code beside them](docs/screenshots/policies-dark1.png)](docs/screenshots/policies-dark1.png) | [![Function rule builder for is_rpki_invalid_v4 with the generated BIRD code beside it](docs/screenshots/policies-function-dark1.png)](docs/screenshots/policies-function-dark1.png) |
 
 birdy-ng checks the syntax and shows you the diff before you apply a change.
 If you don’t confirm it in time, BIRD rolls back on its own, even if you’ve
@@ -56,15 +56,24 @@ lost access to the router.
 
 ## Looking Glass
 
-BIRD learned `43.170.27.0/24` twice, once from an eBGP peer and once over
-iBGP from R2. Both routes follow the same AS path: `64501 293 6453 139341`.
+R1 has seven routes to `203.0.113.0/24`: from a private peer, two transit
+providers, two IX route servers and its own routers R2 and R3. The path
+through the private peer, `64501 64510 64496`, wins.
 
 The Looking Glass shows which route BIRD chose. You can also look up an origin
 AS and narrow the results to paths through a particular transit AS.
 
-| Two routes to the same prefix | 48 paths to AS2856 via AS5400 |
+| Seven routes to the same prefix | 13 paths to AS2856 via AS5400 |
 | --- | --- |
-| [![Prefix lookup with the selected path highlighted](docs/screenshots/looking-glass-dark2.png)](docs/screenshots/looking-glass-dark2.png) | [![AS-path graph for 48 paths to AS2856 through AS5400](docs/screenshots/looking-glass-dark1.png)](docs/screenshots/looking-glass-dark1.png) |
+| [![AS-path trace of 203.0.113.0/24 with the selected path highlighted](docs/screenshots/looking-glass-dark2.png)](docs/screenshots/looking-glass-dark2.png) | [![AS-path graph for 13 paths to AS2856 through AS5400](docs/screenshots/looking-glass-dark1.png)](docs/screenshots/looking-glass-dark1.png) |
+
+## Labs
+
+[labrunner-ng](docs/LABS.md#labs-with-labrunner-ng) starts complete BGP labs in
+Docker or Podman, each router with BIRD 3.3.4 and birdy-ng. Use a built-in one,
+such as a mesh of 13 routers, or describe your own topology.
+
+[![labrunner-ng with the mesh lab running and a map of its BGP sessions](docs/screenshots/labrunner-overview.png)](docs/screenshots/labrunner-overview.png)
 
 ## Documentation
 
@@ -73,6 +82,7 @@ AS and narrow the results to paths through a particular transit AS.
 | **Installation** | [Requirements](docs/USAGE.md#1-requirements) · [Read-only trial](docs/USAGE.md#read-only-trial) · [Build from source](docs/USAGE.md#option-a-build-from-source) · [Docker](docs/USAGE.md#option-b-docker) · [First run](docs/USAGE.md#4-first-run) |
 | **Configuration** | [Adaptive and Native](docs/CONFIGURATION.md#configuration-modes) · [Peers](docs/PEERING.md#peer-parameters) · [Policies](docs/PEERING.md#policy-parameters) · [Prefix and AS sets](docs/PEERING.md#library) |
 | **Operations** | [RPKI](docs/OPERATIONS.md#rpki) · [BMP](docs/OPERATIONS.md#bmp-monitoring) · [Alerts](docs/OPERATIONS.md#alerts) · [CLI reference](docs/CLI.md) |
+| **Labs** | [labrunner-ng](docs/LABS.md#labs-with-labrunner-ng) · [Check your own files](docs/LABS.md#check-your-own-files) · [Mesh examples](docs/LABS.md#mesh-examples) |
 | **Security** | [HTTPS and SSH tunnels](docs/SECURITY.md#network-access-and-https) · [Read-only mode](docs/SECURITY.md#read-only-mode-and-audit-log) · [Report a vulnerability](SECURITY.md) |
 
 ---
