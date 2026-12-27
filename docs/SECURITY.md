@@ -63,8 +63,9 @@ The peer form leaves existing passwords blank, and config diffs mask them.
 ## Read-only mode and audit log
 
 Start birdy-ng with `--read-only` on each router you want to monitor without
-allowing changes to BIRD. This also blocks writes from other panels to that
-router. It does not stop the local panel from issuing commands to a writable
+allowing changes to BIRD. In adaptive mode, you can open every object but not
+stage a change. This also blocks writes from other panels to that router. It
+does not stop the local panel from issuing commands to a writable
 [remote router](OPERATIONS.md#remote-control).
 
 The timeline records the account behind each peer or policy edit, apply

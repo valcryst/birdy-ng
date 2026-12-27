@@ -79,7 +79,8 @@ func (s *Server) handleAdaptiveFunctionForm(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	v.Flash = s.flashMsg(w, r)
-	if !v.IsNew && r.URL.Query().Get("mode") != "code" {
+	// The rule diagram only exists as an editor, so a locked function shows its code.
+	if !v.IsNew && v.CanSave && r.URL.Query().Get("mode") != "code" {
 		s.renderAdaptivePolicyEdit(w, s.functionEdit(v))
 		return
 	}

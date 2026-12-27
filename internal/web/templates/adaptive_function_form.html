@@ -52,7 +52,7 @@
 					<a href="#general" data-section-tab="general" role="tab">General</a>
 					<a href="#source" data-section-tab="source" role="tab">Code</a>
 				</nav>
-				<div class="editor-bar-actions" data-editor-actions>{{if not .IsNew}}{{template "adaptive-policy-edit-mode" .ModeSwitch}}{{else if not .CloneFrom}}{{template "function-mode-switch" "code"}}{{end}}</div>
+				<div class="editor-bar-actions" data-editor-actions>{{if not .IsNew}}{{if .CanSave}}{{template "adaptive-policy-edit-mode" .ModeSwitch}}{{end}}{{else if not .CloneFrom}}{{template "function-mode-switch" "code"}}{{end}}</div>
 			</div>
 			<form method="post" action="{{if .IsNew}}/policies/functions/new{{else}}/policies/functions/{{.Name}}/edit{{end}}"{{if .CanSave}} data-editor{{end}}>
 			<input type="hidden" name="draftView" value="{{.DraftView}}">

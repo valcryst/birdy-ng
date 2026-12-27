@@ -155,7 +155,7 @@ func (s *Server) handleAdaptiveRPKIList(w http.ResponseWriter, r *http.Request) 
 		v.Draft = &held.Status
 	}
 	v.DraftView = held.Status.ViewToken
-	v.CanEdit = draftErr == nil && adaptiveObjectRefusal(v.Draft) == ""
+	v.CanEdit = !v.ReadOnly && draftErr == nil && adaptiveObjectRefusal(v.Draft) == ""
 	servers := configmap.ProjectConfig(source.parsed).RPKIServers
 	rtr, polled := s.adaptiveRPKIState()
 	v.Polled = polled
@@ -338,7 +338,7 @@ func adaptiveRPKIFormDraft(s *Server, v *adaptiveRPKIFormView, source adaptiveCo
 	if v.Why == "" && staged.Kind == configmap.ChangeDelete {
 		v.Why = adaptiveRPKIPendingRemoval
 	}
-	v.CanSave = v.Why == ""
+	v.CanSave = !v.ReadOnly && v.Why == ""
 	v.NameEditable = v.CanSave && server.Name == ""
 	v.HostEditable = v.CanSave && hostEditable
 	v.PortEditable = v.CanSave && portEditable

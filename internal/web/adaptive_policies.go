@@ -85,7 +85,7 @@ func (s *Server) handleAdaptivePolicyForm(w http.ResponseWriter, r *http.Request
 	v.Flash = s.flashMsg(w, r)
 	if !v.IsNew && r.URL.Query().Get("mode") != "code" {
 		edit := s.filterEdit(v)
-		if edit.BuilderMode() != "" {
+		if edit.Filter != nil || edit.CanSave && edit.BuilderMode() != "" {
 			s.renderAdaptivePolicyEdit(w, edit)
 			return
 		}

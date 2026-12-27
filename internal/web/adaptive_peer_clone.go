@@ -152,7 +152,7 @@ func (s *Server) adaptivePeerCloneForm(source string) (adaptivePeerCloneView, er
 	if v.Why == "" {
 		v.Why = adaptiveObjectRefusal(v.Draft)
 	}
-	v.CanSave = v.Why == ""
+	v.CanSave = !v.ReadOnly && v.Why == ""
 	return v, nil
 }
 

@@ -362,7 +362,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	if v.Why == "" {
 		v.Why = adaptiveObjectRefusal(v.Draft)
 	}
-	v.CanSave = v.Why == ""
+	v.CanSave = !v.ReadOnly && v.Why == ""
 	v.NeighborEditable = v.CanSave && local
 	v.RemoteASEditable = v.CanSave && remoteAS
 	v.LocalASEditable = v.CanSave && localAS

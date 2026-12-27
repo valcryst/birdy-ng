@@ -53,7 +53,7 @@
 						{{range $index, $row := .Functions}}
 						<tr>
 							<td class="mono">
-								{{if and $.CanEdit (not .ReadOnlyReason) (not .PendingRemoval)}}<a href="/policies/functions/{{.Name}}/edit">{{.Name}}</a>{{else}}{{.Name}}{{end}}
+								{{if and (not .ReadOnlyReason) (not .PendingRemoval)}}<a href="/policies/functions/{{.Name}}/edit">{{.Name}}</a>{{else}}{{.Name}}{{end}}
 								{{if .PendingCreate}}<div><span class="badge badge-info" title="Only the pending draft declares this function">pending new</span></div>
 								{{else if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this function">pending removal</span></div>
 								{{else if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this function">pending edit</span></div>{{end}}
@@ -71,7 +71,8 @@
 									<button type="submit" class="icon-action a-danger" title="Stage the removal of {{.Name}}" aria-label="Remove {{.Name}}">{{template "icon-trash"}}</button>
 								</form>{{end}}
 								{{else if .PendingRemoval}}<span class="badge badge-danger" title="A pending draft removes this function">pending removal</span>
-								{{else}}<span class="badge" title="{{if .ReadOnlyReason}}{{.ReadOnlyReason}}{{else}}birdy may not save to these files here, so the page stays read-only.{{end}}">read-only</span>{{end}}
+								{{else if .ReadOnlyReason}}<span class="badge" title="{{.ReadOnlyReason}}">read-only</span>
+								{{else}}<a class="badge" href="/policies/functions/{{.Name}}/edit" title="birdy may not save to these files here, so the page stays read-only.">read-only</a>{{end}}
 							</td>
 						</tr>
 						{{else}}
@@ -90,7 +91,7 @@
 						{{range $index, $row := .Filters}}
 						<tr>
 							<td class="mono">
-								{{if and $.CanEdit (not .ReadOnlyReason)}}<a href="/policies/{{.Name}}/edit">{{.Name}}</a>{{else}}{{.Name}}{{end}}
+								{{if not .ReadOnlyReason}}<a href="/policies/{{.Name}}/edit">{{.Name}}</a>{{else}}{{.Name}}{{end}}
 								{{if .PendingCreate}}<div><span class="badge badge-info" title="Only the pending draft declares this filter">pending new</span></div>
 								{{else if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this filter">pending removal</span></div>
 								{{else if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this filter">pending edit</span></div>{{end}}
@@ -109,7 +110,8 @@
 									<input type="hidden" name="draftView" value="{{$.DraftView}}">
 									<button type="submit" class="icon-action a-danger" title="Stage the removal of {{.Name}}" aria-label="Remove {{.Name}}">{{template "icon-trash"}}</button>
 								</form>{{end}}
-								{{else}}<span class="badge" title="{{if .ReadOnlyReason}}{{.ReadOnlyReason}}{{else}}birdy may not save to these files here, so the page stays read-only.{{end}}">read-only</span>{{end}}
+								{{else if .ReadOnlyReason}}<span class="badge" title="{{.ReadOnlyReason}}">read-only</span>
+								{{else}}<a class="badge" href="/policies/{{.Name}}/edit" title="birdy may not save to these files here, so the page stays read-only.">read-only</a>{{end}}
 							</td>
 						</tr>
 						{{end}}

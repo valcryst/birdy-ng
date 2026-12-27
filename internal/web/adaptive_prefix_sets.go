@@ -86,7 +86,7 @@ func (s *Server) handleAdaptivePrefixSetsList(w http.ResponseWriter, r *http.Req
 		v.Draft = &held.Status
 	}
 	v.DraftView = held.Status.ViewToken
-	v.CanEdit = err == nil && adaptiveObjectRefusal(v.Draft) == ""
+	v.CanEdit = !v.ReadOnly && err == nil && adaptiveObjectRefusal(v.Draft) == ""
 	staged := stagedSetDrafts(held.Pending.PrefixSets)
 	var rows []adaptivePrefixSetRow
 	for _, set := range configmap.ProjectConfig(source.parsed).PrefixSets {
@@ -254,7 +254,7 @@ func (s *Server) adaptivePrefixSetForm(name string) (adaptivePrefixSetFormView, 
 	if v.Why == "" && v.PendingRemoval {
 		v.Why = "A pending draft removes this prefix set. Apply or discard that draft under Changes first."
 	}
-	v.CanSave = v.Why == ""
+	v.CanSave = !v.ReadOnly && v.Why == ""
 	return v, nil
 }
 

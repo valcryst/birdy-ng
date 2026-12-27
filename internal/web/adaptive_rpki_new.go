@@ -73,7 +73,7 @@ func (s *Server) adaptiveRPKINewForm() adaptiveRPKIFormView {
 	if v.Why == "" && len(v.ROAChannels[0].Choices) == 0 && len(v.ROAChannels[1].Choices) == 0 {
 		v.Why = adaptiveRPKINoROATable
 	}
-	v.CanSave = v.Err == "" && v.Why == ""
+	v.CanSave = !v.ReadOnly && v.Err == "" && v.Why == ""
 	return v
 }
 

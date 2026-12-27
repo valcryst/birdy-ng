@@ -60,7 +60,7 @@
 						{{range .Stations}}
 						<tr>
 							<td class="mono">
-								{{if and $.CanEdit (not .EditReason)}}<a href="/bmp/{{.PathName}}/edit">{{if .Name}}{{.Name}}{{else}}unnamed{{end}}</a>
+								{{if not .EditReason}}<a href="/bmp/{{.PathName}}/edit">{{if .Name}}{{.Name}}{{else}}unnamed{{end}}</a>
 								{{else if .Name}}{{.Name}}{{else}}<span class="text-muted">unnamed</span>{{end}}
 								{{if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this station">pending removal</span></div>
 								{{else if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this station">pending edit</span></div>{{end}}
@@ -93,7 +93,8 @@
 										<button type="submit" class="icon-action a-danger" title="Stage the removal of {{if .Name}}{{.Name}}{{else}}the unnamed protocol bmp block{{end}}" aria-label="Stage the removal of {{if .Name}}{{.Name}}{{else}}the unnamed protocol bmp block{{end}}">{{template "icon-trash"}}</button>
 									</form>
 									{{end}}
-								{{else}}<span class="badge">read-only</span>{{end}}
+								{{else if .EditReason}}<span class="badge" title="{{.EditReason}}">read-only</span>
+								{{else}}<a class="badge" href="/bmp/{{.PathName}}/edit" title="birdy may not save to these files here, so the page stays read-only.">read-only</a>{{end}}
 							</td>
 						</tr>
 						{{else}}

@@ -115,7 +115,7 @@ func (s *Server) handleAdaptiveBMPList(w http.ResponseWriter, r *http.Request) {
 		v.Draft = &held.Status
 	}
 	v.DraftView = held.Status.ViewToken
-	v.CanEdit = draftErr == nil && adaptiveObjectRefusal(v.Draft) == ""
+	v.CanEdit = !v.ReadOnly && draftErr == nil && adaptiveObjectRefusal(v.Draft) == ""
 	v.Live, v.Polled = s.adaptiveBMPLive()
 
 	stations := configmap.ProjectConfig(source.parsed).BMPStations
@@ -437,7 +437,7 @@ func (v *adaptiveBMPFormView) applyBMPFormRefusals(source adaptiveConfig, draftO
 		v.Why = adaptiveBMPPendingRemoval
 		v.CanDelete = false
 	}
-	v.CanSave = v.Err == "" && v.Why == ""
+	v.CanSave = !v.ReadOnly && v.Err == "" && v.Why == ""
 }
 
 // fillNewBMPStation sets what a new block starts from: the conventional BMP port and

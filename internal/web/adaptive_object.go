@@ -55,6 +55,9 @@ type adaptiveObjectDraft struct {
 // form was rendered with. It answers the refusal itself and returns ok=false;
 // otherwise finish releases both locks and shown is the view token to stage against.
 func (s *Server) beginAdaptiveObjectWrite(w http.ResponseWriter, r *http.Request, reload string) (finish func(), shown string, ok bool) {
+	if !s.writeGuard(w) {
+		return nil, "", false
+	}
 	s.applyMu.Lock()
 	release, locked := s.lockConfigOperation(w, r)
 	if !locked {
