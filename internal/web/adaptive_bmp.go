@@ -390,7 +390,7 @@ func (s *Server) adaptiveBMPForm(name string, isNew bool) (adaptiveBMPFormView, 
 	draftOK := s.readBMPFormDraft(source, &v)
 	if v.IsNew {
 		v.fillNewBMPStation()
-		v.applyBMPFormRefusals(source, draftOK)
+		v.applyBMPFormRefusals(draftOK)
 		return v, nil
 	}
 	station, count := adaptiveBMPStationByName(source, name)
@@ -402,7 +402,7 @@ func (s *Server) adaptiveBMPForm(name string, isNew bool) (adaptiveBMPFormView, 
 		v.Why = adaptiveBMPDuplicateReason(name)
 		return v, nil
 	}
-	v.applyBMPFormRefusals(source, draftOK)
+	v.applyBMPFormRefusals(draftOK)
 	return v, nil
 }
 
@@ -424,7 +424,7 @@ func (s *Server) readBMPFormDraft(source adaptiveConfig, v *adaptiveBMPFormView)
 // applyBMPFormRefusals decides whether the page may save or delete. The station
 // statement's own shape is already in Why; it blocks a save but not a removal,
 // which addresses the whole block.
-func (v *adaptiveBMPFormView) applyBMPFormRefusals(source adaptiveConfig, draftOK bool) {
+func (v *adaptiveBMPFormView) applyBMPFormRefusals(draftOK bool) {
 	global := ""
 	if draftOK {
 		global = adaptiveObjectRefusal(v.Draft)

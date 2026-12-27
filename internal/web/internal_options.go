@@ -92,7 +92,6 @@ func (o internalOptionView) Row() peerOptionRow {
 		row.Choices = peerOptionChoices(builderSwitchChoices)
 	case internalLearn:
 		row.Choices = peerOptionChoices([]string{"on", "off", "all"})
-	case internalText:
 	}
 	if len(row.Choices) == 0 {
 		return row

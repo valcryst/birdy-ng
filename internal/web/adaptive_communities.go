@@ -19,7 +19,6 @@ var errAdaptiveCommunityMissing = errors.New("adaptive community not found")
 type adaptiveCommunityRow struct {
 	Name  string
 	Value string
-	Where string
 	// Pending changes; the community shown is still the one the files declare.
 	PendingEdit    bool
 	PendingRemoval bool
@@ -47,7 +46,6 @@ type adaptiveCommunityFormView struct {
 	Name     string
 	// SetName is the name in the edit field; Name stays the one the files declare.
 	SetName        string
-	Where          string
 	Value          string
 	PendingRemoval bool
 	// Err means the files cannot be read; Why leaves the page readable.
@@ -83,7 +81,7 @@ func (s *Server) handleAdaptiveCommunitiesList(w http.ResponseWriter, r *http.Re
 	staged := stagedCommunities(held.Pending)
 	var rows []adaptiveCommunityRow
 	for _, community := range configmap.ProjectConfig(source.parsed).Communities {
-		row := adaptiveCommunityRow{Name: community.Name, Value: community.Value.Value, Where: community.Span.String()}
+		row := adaptiveCommunityRow{Name: community.Name, Value: community.Value.Value}
 		if change, changed := staged[community.Name]; changed {
 			row.PendingEdit = true
 			row.PendingRemoval = change.Kind == configmap.ChangeDelete
@@ -220,7 +218,6 @@ func (s *Server) adaptiveCommunityForm(name string) (adaptiveCommunityFormView, 
 		case !found:
 			return v, errAdaptiveCommunityMissing
 		default:
-			v.Where = community.Span.String()
 			v.Value = community.Value.Value
 		}
 		if change, changed := v.staged[name]; changed {

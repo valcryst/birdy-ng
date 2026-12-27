@@ -17,15 +17,12 @@ func adaptivePeerSourceAddressValue(v *adaptivePeerFormView, value configmap.Mod
 		return false
 	case configmap.OriginLocal:
 		v.SourceAddress = value.Value
-		v.SourceAddressWhere = value.Span.String()
 	case configmap.OriginIncluded:
 		v.SourceAddress = value.Value
 		v.SourceAddressOrigin = adaptiveIncludedNote
-		v.SourceAddressWhere = value.Span.String()
 	case configmap.OriginInherited:
 		v.SourceAddress = value.Value
 		v.SourceAddressOrigin = "Comes from template " + value.InheritedFrom + "."
-		v.SourceAddressWhere = value.Span.String()
 	default:
 		v.SourceAddressOrigin = "No source address is stated, so BIRD uses the local end of the interface to the neighbor. An address entered here adds a source address statement."
 	}

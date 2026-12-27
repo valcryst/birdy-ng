@@ -12,7 +12,6 @@ import (
 type adaptiveRPKIASPASummary struct {
 	Present bool
 	Table   string
-	Where   string
 	Problem string
 }
 
@@ -20,7 +19,6 @@ type adaptiveRPKIChannelField struct {
 	Family         string
 	Table          string
 	Choices        []string
-	Where          string
 	Note           string
 	Problem        string
 	RemovalProblem string
@@ -47,7 +45,7 @@ func (v *adaptiveRPKIFormView) fillExistingRPKIChannels(parsed *birdcfg.ParsedCo
 func rpkiASPASummary(server configmap.RPKIServer) adaptiveRPKIASPASummary {
 	channel := server.ASPA
 	summary := adaptiveRPKIASPASummary{
-		Present: channel.Span.File != "", Table: channel.Table.Value, Where: channel.Span.String(),
+		Present: channel.Span.File != "", Table: channel.Table.Value,
 		Problem: channel.Problem,
 	}
 	if inherited := rpkiHeadReason(server.Unsupported); inherited != "" {
@@ -60,7 +58,7 @@ func rpkiEditChannel(family string, channel configmap.RPKIChannel, staged *strin
 	visible []configmap.TableDeclaration) adaptiveRPKIChannelField {
 	field := adaptiveRPKIChannelField{
 		Family: family, Problem: channel.Problem, RemovalProblem: channel.RemovalProblem,
-		Present: channel.Span.File != "", Where: channel.Span.String(),
+		Present: channel.Span.File != "",
 	}
 	for _, table := range visible {
 		if table.Family == family && slices.Contains(choices, table.Name) {
@@ -72,7 +70,7 @@ func rpkiEditChannel(family string, channel configmap.RPKIChannel, staged *strin
 		field.Table, field.Present = *staged, *staged != ""
 		field.Note = "Staged in the pending draft."
 	case channel.Table.Origin != 0:
-		field.Table, field.Where = channel.Table.Value, channel.Table.Span.String()
+		field.Table = channel.Table.Value
 	case field.Present && field.Problem == "":
 		for _, table := range visible {
 			if table.Family == family {

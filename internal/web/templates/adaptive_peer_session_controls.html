@@ -2,7 +2,7 @@
 <div class="option-text">
 	<div class="field-label">
 		{{if .Segmented}}<span class="option-label" id="{{.Input}}-label">{{.Label}}</span>{{else}}<label for="{{.Input}}">{{.Label}}</label>{{end}}
-		{{template "config-details" (configDetails (printf "%s-help" .Input) .Label "" .Help)}}
+		{{template "config-details" (configDetails (printf "%s-help" .Input) .Label .Help)}}
 	</div>
 	{{with .Hint}}<div class="hint" id="{{$.Input}}-hint">{{.}}</div>{{end}}
 	<div class="hint option-note" data-option-note{{if .NoteFixed}} data-note-fixed{{end}}{{if not .Note}} hidden{{end}}>{{.Note}}</div>
@@ -34,7 +34,7 @@
 {{define "switch-row"}}
 <div class="field option-row">
 	<div class="option-text">
-		<div class="field-label"><span class="option-label" id="{{.Input}}-label">{{.Label}}</span>{{template "config-details" (configDetails (printf "%s-help" .Input) .Label "" .Help)}}</div>
+		<div class="field-label"><span class="option-label" id="{{.Input}}-label">{{.Label}}</span>{{template "config-details" (configDetails (printf "%s-help" .Input) .Label .Help)}}</div>
 		<div class="hint" id="{{.Input}}-hint">{{.Hint}}</div>
 	</div>
 	<div class="option-control">
@@ -91,7 +91,7 @@
 		{{with .PasswordRow}}
 		<div class="field option-row">
 			<div class="option-text">
-				<div class="field-label"><label for="password">Password</label>{{template "config-details" (configDetails "password-help" "Password" "" .Help)}}</div>
+				<div class="field-label"><label for="password">Password</label>{{template "config-details" (configDetails "password-help" "Password" .Help)}}</div>
 				<div class="hint" id="password-hint">{{.Hint}}</div>
 			</div>
 			<div class="option-control"><input type="password" id="password" name="password" class="control-secret" value="" autocomplete="new-password" aria-describedby="password-hint"{{if .Disabled}} disabled{{end}}></div>

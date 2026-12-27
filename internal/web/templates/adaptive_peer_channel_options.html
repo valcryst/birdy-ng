@@ -18,7 +18,7 @@
 			{{with .ImportTable}}
 			<div class="field option-row">
 				<div class="option-text">
-					<div class="field-label"><span class="option-label">Import table</span>{{template "config-details" (configDetails (printf "%s-import-table" .Family) "Import table" "" .Origin)}}</div>
+					<div class="field-label"><span class="option-label">Import table</span>{{template "config-details" (configDetails (printf "%s-import-table" .Family) "Import table" .Origin)}}</div>
 					<div class="hint">Adj-RIB-In. Change it in the BIRD block.</div>
 				</div>
 				<div class="option-control"><span class="read-value" data-import-table>{{.Value}}</span></div>

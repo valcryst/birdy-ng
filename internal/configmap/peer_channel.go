@@ -336,8 +336,6 @@ func indentContinuation(statement, prefix string) string {
 	return strings.ReplaceAll(statement, "\n", "\n"+prefix)
 }
 
-// setFilter writes one direction of a channel: the option that names a filter, not
-// the "import limit" or "import keep filtered" statement beside it.
 func (c *channelEdit) setFilter(direction string, ref *ChannelFilterRef) bool {
 	if ref == nil {
 		return true
@@ -353,11 +351,10 @@ func (c *channelEdit) setFilter(direction string, ref *ChannelFilterRef) bool {
 	}) {
 		return false
 	}
-	return c.writePolicy(direction, direction+" "+text+";", field)
+	c.writePolicy(direction, direction+" "+text+";", field)
+	return true
 }
 
-// setChain writes one direction of a channel from an inline chain: the statement the
-// draft rendered replaces the one the channel states, or is added when it states none.
 func (c *channelEdit) setChain(direction string, chain *ChannelChainDraft) bool {
 	if chain == nil {
 		return true
@@ -378,7 +375,8 @@ func (c *channelEdit) setChain(direction string, chain *ChannelChainDraft) bool 
 			statement = where
 		}
 	}
-	return c.writePolicy(direction, statement, field)
+	c.writePolicy(direction, statement, field)
+	return true
 }
 
 func isWhereStatement(node *birdcfg.Node) bool {
@@ -386,16 +384,13 @@ func isWhereStatement(node *birdcfg.Node) bool {
 	return len(words) > 1 && words[1] == "where"
 }
 
-// writePolicy writes one direction's option: over the statement the channel states
-// itself, or as a statement the channel block gains.
-func (c *channelEdit) writePolicy(direction, statement, field string) bool {
+func (c *channelEdit) writePolicy(direction, statement, field string) {
 	nodes := c.policyStatements(direction)
 	if len(nodes) == 0 {
 		c.added = append(c.added, statement)
-		return true
+		return
 	}
 	c.replaceStatement(nodes[0], statement, field)
-	return true
 }
 
 // directionsWritable checks the directions a draft changes, and only those: the

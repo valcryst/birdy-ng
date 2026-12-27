@@ -94,7 +94,6 @@ func (v adaptivePolicyBuilderView) LengthRow() policyLengthRow {
 	row.Hint, row.Help = "Shortest and longest accepted.", "Rejects routes whose prefix length is below the minimum or above the maximum. Leave both empty to skip the check."
 	if v.FamilyV6 && !v.FamilyV4 {
 		low, high = v.MinLenV6, v.MaxLenV6
-		row.Help = "Rejects routes whose prefix length is below the minimum or above the maximum. Leave both empty to skip the check."
 	}
 	row.Err = v.Errs[v.familyField("lenV4", "lenV6")]
 	if low != 0 || high != 0 {

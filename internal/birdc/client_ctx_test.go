@@ -35,7 +35,7 @@ func hangAfterBanner(t *testing.T) string {
 }
 
 func TestCommandContextCancel(t *testing.T) {
-	c, err := Dial(hangAfterBanner(t), 30*time.Second)
+	c, err := DialWithMode(hangAfterBanner(t), Mode2, 30*time.Second)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
@@ -56,7 +56,7 @@ func TestCommandContextCancel(t *testing.T) {
 }
 
 func TestCommandContextDeadline(t *testing.T) {
-	c, err := Dial(hangAfterBanner(t), 30*time.Second)
+	c, err := DialWithMode(hangAfterBanner(t), Mode2, 30*time.Second)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
@@ -124,7 +124,7 @@ func echoServer(t *testing.T, onRacy func()) string {
 func TestCommandRecoversAfterCancelRacingReply(t *testing.T) {
 	cancels := make(chan context.CancelFunc, 1)
 	path := echoServer(t, func() { (<-cancels)() })
-	c, err := Dial(path, 5*time.Second)
+	c, err := DialWithMode(path, Mode2, 5*time.Second)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}

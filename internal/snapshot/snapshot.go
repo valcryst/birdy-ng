@@ -55,7 +55,7 @@ func FileName(t time.Time) string {
 // DownloadName is the file name to offer a browser for a snapshot streamed
 // right now — the retained-snapshot naming, since a temporary snapshot's own
 // on-disk name is random.
-func (m *Manager) DownloadName() string {
+func (*Manager) DownloadName() string {
 	return FileName(time.Now())
 }
 

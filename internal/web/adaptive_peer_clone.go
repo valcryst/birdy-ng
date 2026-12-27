@@ -23,7 +23,6 @@ type adaptivePeerCloneView struct {
 	// CanSave reports whether the files allow a draft at all.
 	CanSave  bool
 	Source   string
-	Where    string
 	Template string
 	// Submitted values, so a refused save re-renders the form instead of emptying it.
 	Name     string
@@ -139,7 +138,6 @@ func (s *Server) adaptivePeerCloneForm(source string) (adaptivePeerCloneView, er
 	case !found:
 		return v, errAdaptivePeerMissing
 	}
-	v.Where = peer.Span.String()
 	v.Template = peer.Template
 	status, _, ok, err := s.adaptiveStoredDraft(files)
 	switch {

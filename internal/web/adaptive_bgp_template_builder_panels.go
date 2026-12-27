@@ -132,7 +132,7 @@ func (v bgpTemplateBuilderView) channelPanel(channel bgpTemplateChannel, existin
 		card := v.directionCard(channel, direction.name, direction.value)
 		base := v.Base[card.Prefix]
 		policy := peerPolicyPanel{
-			Family: family, Direction: direction.name, Input: card.Prefix, Label: peerDirectionLabel(direction.name),
+			Input: card.Prefix, Label: peerDirectionLabel(direction.name),
 			Value: card.Value, Base: base, BaseFrom: v.Base[policyOriginInput(card.Prefix)], Note: peerTemplateNote(v.Parent, base), Builder: &card,
 		}
 		if card.Unmodeled {

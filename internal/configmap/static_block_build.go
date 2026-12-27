@@ -266,34 +266,22 @@ func (e *staticBlockEdit) applyFields(existing StaticBlock, name, family, table,
 }
 
 func (e *staticBlockEdit) setName(name string) error {
-	current, inherited, ok := staticProtocolHead(e.node)
-	if !ok || inherited {
-		return errors.New("static block build: " + reasonStaticBlockInherited)
-	}
+	current, _, _ := staticProtocolHead(e.node)
 	if name == current {
 		return nil
 	}
 	tokens := statementTokens(e.node)
 	switch {
 	case current == "":
-		if len(tokens) != 2 {
-			return errors.New("static block build: " + reasonStaticBlockOptionShape)
-		}
 		offset := tokens[1].Span.End.Offset
 		e.addEdit(editSpan(e.file.Source.Path, offset, offset), " "+name)
 	case name == "":
-		if len(tokens) < 3 {
-			return errors.New("static block build: " + reasonStaticBlockOptionShape)
-		}
 		gapStart, nameEnd := tokens[1].Span.End.Offset, tokens[2].Span.End.Offset
 		if strings.TrimSpace(e.source[gapStart:tokens[2].Span.Start.Offset]) != "" {
 			return errors.New("static block build: " + reasonStaticBlockComment)
 		}
 		e.addEdit(editSpan(e.file.Source.Path, gapStart, nameEnd), "")
 	default:
-		if len(tokens) < 3 {
-			return errors.New("static block build: " + reasonStaticBlockOptionShape)
-		}
 		e.addEdit(tokens[2].Span, name)
 	}
 	return nil
@@ -312,13 +300,7 @@ func staticBlockChannels(src string, node *birdcfg.Node) []staticChannel {
 
 func (e *staticBlockEdit) applyChannel(family, table string) error {
 	channels := staticBlockChannels(e.source, e.node)
-	if len(channels) != 1 {
-		return errors.New("static block build: " + reasonStaticBlockNoChannel)
-	}
 	channel := channels[0]
-	if channel.kind != "ipv4" && channel.kind != "ipv6" {
-		return errors.New("static block build: " + reasonStaticBlockReadOnly)
-	}
 	if channel.kind == family && channel.table == table {
 		return nil
 	}
@@ -327,9 +309,6 @@ func (e *staticBlockEdit) applyChannel(family, table string) error {
 	}
 	if channel.kind != family {
 		tokens := statementTokens(channel.node)
-		if len(tokens) == 0 {
-			return errors.New("static block build: " + reasonStaticBlockOptionShape)
-		}
 		e.addEdit(tokens[0].Span, family)
 	}
 	if channel.table == table {
@@ -351,20 +330,11 @@ func (e *staticBlockEdit) collapseChannelToBare(channel staticChannel, family, t
 
 func (e *staticBlockEdit) applyChannelTable(channel staticChannel, table string) error {
 	if channel.table != "" && table != "" {
-		if channel.tableNode == nil {
-			return errors.New("static block build: " + reasonStaticBlockOptionShape)
-		}
 		tokens := statementTokens(channel.tableNode)
-		if len(tokens) != 2 {
-			return errors.New("static block build: " + reasonStaticBlockOptionShape)
-		}
 		e.addEdit(tokens[1].Span, table)
 		return nil
 	}
 	if channel.table != "" {
-		if carriesComment(e.source, channel.tableNode.Span) {
-			return errors.New("static block build: " + reasonStaticBlockComment)
-		}
 		e.edits = append(e.edits, deleteStatement(blockRef{file: e.file, node: channel.tableNode}))
 		return nil
 	}
@@ -433,8 +403,7 @@ func beforeNodeAnchor(file *birdcfg.File, node *birdcfg.Node) insertAnchor {
 
 func (e *staticBlockEdit) applyCheckLink(desired string) error {
 	nodes := e.optionNodes("check", "link")
-	switch len(nodes) {
-	case 0:
+	if len(nodes) == 0 {
 		if desired == "" {
 			return nil
 		}
@@ -444,35 +413,27 @@ func (e *staticBlockEdit) applyCheckLink(desired string) error {
 		}
 		e.insertAt(anchor, "check link "+desired+";")
 		return nil
-	case 1:
-		return e.rewriteCheckLink(nodes[0], desired)
 	}
-	return errors.New("static block build: " + reasonDuplicateOption)
+	return e.rewriteCheckLink(nodes[0], desired)
 }
 
 func (e *staticBlockEdit) rewriteCheckLink(node *birdcfg.Node, desired string) error {
 	if desired == "" {
-		if carriesComment(e.source, node.Span) {
-			return errors.New("static block build: " + reasonStaticBlockComment)
-		}
 		e.edits = append(e.edits, deleteStatement(blockRef{file: e.file, node: node}))
 		return nil
 	}
 	tokens := statementTokens(node)
-	switch len(tokens) {
-	case 2:
+	if len(tokens) == 2 {
 		if desired == "on" {
 			return nil
 		}
 		return e.addValueBeforeSemicolon(node, tokens[1], desired)
-	case 3:
-		if canonicalCheckLink(tokens[2].Text) == desired {
-			return nil
-		}
-		e.addEdit(tokens[2].Span, desired)
+	}
+	if canonicalCheckLink(tokens[2].Text) == desired {
 		return nil
 	}
-	return errors.New("static block build: " + reasonStaticBlockOptionShape)
+	e.addEdit(tokens[2].Span, desired)
+	return nil
 }
 
 func (e *staticBlockEdit) addValueBeforeSemicolon(node *birdcfg.Node, last birdcfg.Token, value string) error {
@@ -490,8 +451,7 @@ func (e *staticBlockEdit) addValueBeforeSemicolon(node *birdcfg.Node, last birdc
 
 func (e *staticBlockEdit) applyIGPTable(desired string) error {
 	nodes := e.optionNodes("igp", "table")
-	switch len(nodes) {
-	case 0:
+	if len(nodes) == 0 {
 		if desired == "" {
 			return nil
 		}
@@ -501,24 +461,16 @@ func (e *staticBlockEdit) applyIGPTable(desired string) error {
 		}
 		e.insertAt(anchor, "igp table "+desired+";")
 		return nil
-	case 1:
-		return e.rewriteIGPTable(nodes[0], desired)
 	}
-	return errors.New("static block build: " + reasonDuplicateOption)
+	return e.rewriteIGPTable(nodes[0], desired)
 }
 
 func (e *staticBlockEdit) rewriteIGPTable(node *birdcfg.Node, desired string) error {
 	if desired == "" {
-		if carriesComment(e.source, node.Span) {
-			return errors.New("static block build: " + reasonStaticBlockComment)
-		}
 		e.edits = append(e.edits, deleteStatement(blockRef{file: e.file, node: node}))
 		return nil
 	}
 	tokens := statementTokens(node)
-	if len(tokens) != 3 {
-		return errors.New("static block build: " + reasonStaticBlockOptionShape)
-	}
 	e.addEdit(tokens[2].Span, desired)
 	return nil
 }
@@ -588,9 +540,7 @@ func (e *staticBlockEdit) applyRouteGap(existing []staticRouteNode, desired []St
 	for offset := 0; offset < pairs; offset++ {
 		old := existing[fromExisting+offset]
 		next := desired[fromDesired+offset]
-		if err := e.changeRoute(old, next); err != nil {
-			return err
-		}
+		e.changeRoute(old, next)
 	}
 	for at := fromExisting + pairs; at < toExisting; at++ {
 		e.edits = append(e.edits, deleteStatement(blockRef{file: e.file, node: existing[at].node}))
@@ -615,7 +565,7 @@ func (e *staticBlockEdit) routeInsertAnchor(existing []staticRouteNode, next int
 	return bodyInsertAnchor(blockRef{file: e.file, node: e.node})
 }
 
-func (e *staticBlockEdit) changeRoute(old staticRouteNode, next StaticBlockRoute) error {
+func (e *staticBlockEdit) changeRoute(old staticRouteNode, next StaticBlockRoute) {
 	if old.route.Prefix != next.Prefix {
 		e.addEdit(old.prefixToken.Span, next.Prefix)
 	}
@@ -626,7 +576,6 @@ func (e *staticBlockEdit) changeRoute(old staticRouteNode, next StaticBlockRoute
 		}
 		e.addEdit(editSpan(e.file.Source.Path, old.clauseStart, old.clauseEnd), clause)
 	}
-	return nil
 }
 
 func (e *staticBlockEdit) finish(name, family, table, igpTable, checkLink string, desired []StaticBlockRoute) (string, error) {

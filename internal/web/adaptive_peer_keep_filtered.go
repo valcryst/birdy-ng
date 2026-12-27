@@ -7,8 +7,8 @@ import (
 )
 
 type adaptiveChannelKeepFilteredField struct {
-	Family, Input, Origin, Value, Base string
-	Editable, ChannelOff               bool
+	Family, Input, Origin, Value string
+	Editable, ChannelOff         bool
 }
 
 func adaptiveChannelKeepFilteredFields(peer configmap.BGPSession, staged []configmap.ChannelDraft, canSave bool) []adaptiveChannelKeepFilteredField {
@@ -23,9 +23,7 @@ func adaptiveChannelKeepFilteredFields(peer configmap.BGPSession, staged []confi
 			Family: channel.Family, Input: channel.Family + "_keep_filtered", Editable: canSave,
 			ChannelOff: !adaptiveChannelPresent(peer.Channels, channel.Family, draft),
 		}
-		if value.InheritedFrom != "" {
-			field.Base = value.Value
-		} else {
+		if value.InheritedFrom == "" {
 			field.Value = value.Value
 		}
 		table := peer.EffectiveImportTable(channel.Family)

@@ -134,7 +134,7 @@ func TestApplyProducesSplitLayout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("birdy.d not created: %v", err)
 	}
-	var haveHeader, havePeer bool
+	var haveHeader bool
 	for _, e := range entries {
 		if !strings.HasSuffix(e.Name(), ".conf") {
 			t.Errorf("unexpected file in birdy.d: %s", e.Name())
@@ -142,14 +142,10 @@ func TestApplyProducesSplitLayout(t *testing.T) {
 		if strings.Contains(e.Name(), "header") {
 			haveHeader = true
 		}
-		if strings.Contains(e.Name(), "peers-") {
-			havePeer = true
-		}
 	}
 	if !haveHeader {
 		t.Error("birdy.d should contain a header section file")
 	}
-	_ = havePeer // peers are optional depending on the seeded model
 
 	// bird.conf's includes point into birdy.d.
 	if got := env.srv.birdyIncludes(readFile(t, env.confPath)); len(got) != len(entries) {

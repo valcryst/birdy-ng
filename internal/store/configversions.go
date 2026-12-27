@@ -34,7 +34,6 @@ type ConfigVersion struct {
 	Status     string
 	Deadline   time.Time // zero once resolved
 	Message    string
-	ResolvedAt time.Time // zero while pending
 	// BaselineSessions are the BGP sessions established when this was applied.
 	BaselineSessions string
 	// ConfigFiles is the exact on-disk file set this apply wrote, JSON-encoded
@@ -137,15 +136,6 @@ func (s *Store) ResolveConfigVersion(id int64, status, message string) error {
 		return fmt.Errorf("store: resolve config version: %w", err)
 	}
 	return affectedOne(res)
-}
-
-// ConfirmAppliedVersion records a confirmed native apply: it stamps the applied
-// config hash and resolves the version in one transaction, so the hash cannot
-// advance while the version stays pending, which would block the next apply on a
-// change BIRD already ran. It advances no file baseline; an adaptive confirm
-// goes through ConfirmConfigApply.
-func (s *Store) ConfirmAppliedVersion(id int64, hash, status, message string) error {
-	return s.ConfirmConfigApply(ConfigApplyConfirmation{VersionID: id, SHA256: hash, Status: status, Message: message})
 }
 
 // ConfigApplyConfirmation is what a confirm records in one go: the version it
@@ -271,25 +261,6 @@ func (s *Store) ListConfigVersionsPage(limit, offset int) ([]ConfigVersion, erro
 	return out, rows.Err()
 }
 
-func (s *Store) ListConfigVersions(limit int) ([]ConfigVersion, error) {
-	rows, err := s.db.Query(`
-		SELECT id, created_at, sha256, size, config_text, backup_path, status, timeout_deadline, message, resolved_at, baseline_sessions, config_files, mode, file_format, target_version
-		FROM config_versions ORDER BY id DESC LIMIT ?`, limit)
-	if err != nil {
-		return nil, fmt.Errorf("store: list config versions: %w", err)
-	}
-	defer rows.Close()
-	var out []ConfigVersion
-	for rows.Next() {
-		v, err := scanConfigVersion(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	return out, rows.Err()
-}
-
 func scanConfigVersion(sc scanner) (ConfigVersion, error) {
 	var v ConfigVersion
 	var created, deadline, resolved string
@@ -310,8 +281,10 @@ func scanConfigVersion(sc scanner) (ConfigVersion, error) {
 			return ConfigVersion{}, fmt.Errorf("store: parse config version deadline %q: %w", deadline, perr)
 		}
 	}
+	// resolved_at is not exposed on ConfigVersion, but corrupt values must
+	// still fail the read as they did before.
 	if resolved != "" {
-		if v.ResolvedAt, perr = time.Parse(time.RFC3339Nano, resolved); perr != nil {
+		if _, perr = time.Parse(time.RFC3339Nano, resolved); perr != nil {
 			return ConfigVersion{}, fmt.Errorf("store: parse config version resolved_at %q: %w", resolved, perr)
 		}
 	}

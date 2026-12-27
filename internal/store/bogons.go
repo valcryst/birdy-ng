@@ -15,9 +15,7 @@ const (
 	BogonSetV6 = "BOGONS_V6"
 )
 
-// BogonASN is one reserved AS number or range.
 type BogonASN struct {
-	ID      int64
 	Low     int64
 	High    int64
 	Private bool
@@ -120,7 +118,7 @@ func FormatBogonASNs(list []BogonASN) string {
 }
 
 func (s *Store) ListBogonASNs() ([]BogonASN, error) {
-	rows, err := s.db.Query(`SELECT id, asn_low, asn_high, is_private, note FROM bogon_asns ORDER BY position, asn_low`)
+	rows, err := s.db.Query(`SELECT asn_low, asn_high, is_private, note FROM bogon_asns ORDER BY position, asn_low`)
 	if err != nil {
 		return nil, fmt.Errorf("store: list bogon ASNs: %w", err)
 	}
@@ -128,7 +126,7 @@ func (s *Store) ListBogonASNs() ([]BogonASN, error) {
 	var out []BogonASN
 	for rows.Next() {
 		var b BogonASN
-		if err := rows.Scan(&b.ID, &b.Low, &b.High, &b.Private, &b.Note); err != nil {
+		if err := rows.Scan(&b.Low, &b.High, &b.Private, &b.Note); err != nil {
 			return nil, err
 		}
 		out = append(out, b)

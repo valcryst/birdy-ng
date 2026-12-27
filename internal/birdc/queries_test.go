@@ -24,7 +24,7 @@ func TestSetProtocolEnabled(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path, sent := scriptedBird(t, map[string]string{tc.command: tc.reply})
-			c, err := Dial(path, 5*time.Second)
+			c, err := DialWithMode(path, Mode2, 5*time.Second)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -47,7 +47,7 @@ func TestSetProtocolEnabled(t *testing.T) {
 // switch BIRD never confirmed.
 func TestSetProtocolEnabledRefusesAnUnreadableAnswer(t *testing.T) {
 	path, _ := scriptedBird(t, map[string]string{"disable cf": "0000 nothing happened\n"})
-	c, err := Dial(path, 5*time.Second)
+	c, err := DialWithMode(path, Mode2, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,7 +14,7 @@ func TestRoutingTablesListsOnlyRoutingTableSymbols(t *testing.T) {
 		"1010-edge_in\tfilter\n"+
 		"1010-master6\trouting table\n"+
 		"0000 \n")
-	c, err := Dial(srv.path, 5*time.Second)
+	c, err := DialWithMode(srv.path, Mode2, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

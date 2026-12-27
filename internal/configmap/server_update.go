@@ -411,10 +411,6 @@ func (u *draftBuilder) updateTxBufferLimit(ref blockRef, object string, limit *i
 	}
 	if len(nodes) == 0 {
 		text := numberText(limit)
-		if problem := validateDraftValue(valueNumber, *text); problem != "" {
-			u.block(object, "tx buffer limit", problem, birdcfg.Span{})
-			return
-		}
 		u.insertStatement(ref, "tx buffer limit "+*text+";", object, "tx buffer limit")
 		return
 	}

@@ -24,7 +24,7 @@ var templateFS embed.FS
 var staticFS embed.FS
 
 type configDetailsView struct {
-	ID, Label, Where, Note string
+	ID, Label, Note string
 }
 
 var funcs = template.FuncMap{
@@ -32,8 +32,8 @@ var funcs = template.FuncMap{
 	"filterUsers":     policyFilterUsers,
 	"rpkiUsers":       rpkiPolicyUsers,
 	"remoteRPKIUsers": remoteRPKIPolicyUsers,
-	"configDetails": func(id, label, where, note string) configDetailsView {
-		return configDetailsView{ID: "config-details-" + id, Label: label, Where: where, Note: note}
+	"configDetails": func(id, label, note string) configDetailsView {
+		return configDetailsView{ID: "config-details-" + id, Label: label, Note: note}
 	},
 	"breadcrumb": breadcrumb,
 	"remoteView": isRemoteView,
@@ -174,8 +174,6 @@ var funcs = template.FuncMap{
 	// "2600141" is unreadable at a glance. Mirrored by comma() in dashboard.js.
 	// Takes ints and the bare numeric strings BIRD hands back (import limits).
 	"comma": commaVal,
-	// ratio drives the gauge bars on the stat cards. Templates cannot divide.
-	"ratio": ratio,
 	// has reports membership in an id list, for pre-selecting multi-selects.
 	"has":       func(ids []int64, id int64) bool { return slices.Contains(ids, id) },
 	"hasString": slices.Contains[[]string, string],
@@ -321,13 +319,6 @@ func comma(n int) string {
 		b.WriteByte(s[i])
 	}
 	return sign + b.String()
-}
-
-func ratio(part, total int) float64 {
-	if total <= 0 {
-		return 0
-	}
-	return min(float64(part)/float64(total)*100, 100)
 }
 
 var tmpl = template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))

@@ -7,10 +7,7 @@ import (
 	"io/fs"
 )
 
-// Manifest is the previous state of every file a transaction planned to write,
-// in plan order. Restore puts exactly this state back and touches nothing else.
-// The fields carry JSON tags because a pending apply keeps its manifest in its
-// record; the bytes survive the round trip unchanged.
+// Manifest entries follow plan order so partial rollback can use just the written prefix.
 type Manifest struct {
 	Entries []ManifestEntry `json:"entries"`
 }
@@ -24,11 +21,8 @@ type ManifestEntry struct {
 	Mode    fs.FileMode `json:"mode,omitempty"`
 }
 
-// Snapshot captures the current state of every path, so a later Restore can put
-// the tree back as it is now. It is a read: a path that fails validation, is a
-// symlink or is not a regular file refuses the whole snapshot and nothing is
-// written. An empty path list is not an error and yields a manifest with no
-// entries.
+// Snapshot fails as a whole on invalid paths, symlinks, or non-regular files.
+// An empty path list is valid.
 func (t *Tree) Snapshot(paths []string) (*Manifest, error) {
 	manifest := &Manifest{Entries: make([]ManifestEntry, 0, len(paths))}
 	seen := make(map[string]struct{}, len(paths))
@@ -50,25 +44,10 @@ func (t *Tree) Snapshot(paths []string) (*Manifest, error) {
 	return manifest, nil
 }
 
-// Restore puts back what a Snapshot captured: every recorded file gets its
-// previous bytes and mode, and a file that did not exist before is removed. A
-// file that is not in the manifest is never read, written or removed, and a
-// directory a transaction created stays behind: the manifest records files.
-func (t *Tree) Restore(manifest *Manifest) error {
-	_, err := t.RestoreIfUnchanged(manifest, nil)
-	return err
-}
-
-// RestoreIfUnchanged puts back what a Snapshot captured, but only for the files the
-// caller can still tell apart from an edit made since: unchanged is asked about what
-// is on disk right before that file is written, and a file it refuses is left as it is
-// and returned in skipped. nil unchanged accepts every file.
-//
-// A file that already holds its captured state is not written and not reported. A
-// manifest may come from a record, so its paths are validated again; an entry that
-// cannot be read or written is joined into the error and does not stop the others.
-// unchanged reads and the restore writes are separate syscalls, so an edit landing
-// between them is still overwritten: the window is one file wide, not the manifest's.
+// RestoreIfUnchanged only touches recorded files; created directories remain.
+// A nil guard accepts all files. A rejected file is returned in skipped unless
+// it already matches the captured state. Failures are collected across files.
+// The guard and write are not atomic; the race window is one file wide.
 func (t *Tree) RestoreIfUnchanged(manifest *Manifest, unchanged func(current ManifestEntry) bool) (skipped []string, err error) {
 	if manifest == nil {
 		return nil, errors.New("configfs: restore without a manifest")

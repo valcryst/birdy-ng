@@ -25,7 +25,7 @@ func TestHistoryListsAppliedVersions(t *testing.T) {
 	}
 
 	// The single version's detail page shows the config, masked.
-	versions, _ := env.store.ListConfigVersions(10)
+	versions, _ := env.store.ListConfigVersionsPage(10, 0)
 	if len(versions) != 1 {
 		t.Fatalf("want 1 version, got %d", len(versions))
 	}
@@ -43,7 +43,7 @@ func TestReapplyOldVersion(t *testing.T) {
 	env := applyReady(t)
 	env.do(t, "POST", "/apply", nil)
 	env.do(t, "POST", "/apply/confirm", nil)
-	v1, _ := env.store.ListConfigVersions(10)
+	v1, _ := env.store.ListConfigVersionsPage(10, 0)
 	firstID := v1[0].ID
 
 	// Change the model so a fresh apply differs from version 1, then apply it.
@@ -75,10 +75,8 @@ func TestReapplyBlockedInReadOnly(t *testing.T) {
 	env := applyReady(t)
 	env.do(t, "POST", "/apply", nil)
 	env.do(t, "POST", "/apply/confirm", nil)
-	v, _ := env.store.ListConfigVersions(10)
 
 	ro := newTestEnv(t, true) // fresh read-only env; just needs the route to 403
-	_ = v
 	rec := ro.do(t, "POST", "/changes/history/1/reapply", nil)
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("reapply in read-only: code=%d, want 403", rec.Code)
@@ -166,7 +164,7 @@ func TestReapplyIsSoft(t *testing.T) {
 	env := applyReady(t)
 	env.do(t, "POST", "/apply", nil)
 	env.do(t, "POST", "/apply/confirm", nil)
-	v, _ := env.store.ListConfigVersions(10)
+	v, _ := env.store.ListConfigVersionsPage(10, 0)
 
 	// change the model and apply so the old version differs, then re-apply it
 	f := peerForm()
@@ -232,7 +230,7 @@ func TestConcurrentAppliesSerialize(t *testing.T) {
 	}
 	wg.Wait()
 
-	versions, err := env.store.ListConfigVersions(100)
+	versions, err := env.store.ListConfigVersionsPage(100, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -142,7 +142,7 @@ func (c chainRulesCodec) read(body string) (chainSpec, bool) {
 		spec.Rules = append(spec.Rules, rule)
 		at = next
 	}
-	defaultRule, ok := c.readDefault(lines[at:])
+	defaultRule, ok := readChainDefault(lines[at:])
 	if !ok {
 		return chainSpec{}, false
 	}
@@ -414,7 +414,7 @@ func (c chainRulesCodec) readLengthCondition(kind chainConditionKind, pattern *r
 	return chainCondition{Kind: kind, Op: match[1], Text: match[2]}, true
 }
 
-func (c chainRulesCodec) readDefault(lines []string) (chainDefault, bool) {
+func readChainDefault(lines []string) (chainDefault, bool) {
 	if len(lines) == 0 {
 		return chainDefault{}, false
 	}

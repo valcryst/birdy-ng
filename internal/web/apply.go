@@ -54,11 +54,9 @@ type applyCandidate struct {
 	// no config. Adaptive keeps its file manifest in filesJSON instead.
 	backup string
 
-	// mode, format and target are recorded on the version row. They are what tells
-	// a later confirm or rollback which writer put the files there.
+	// Confirm and rollback need to identify the writer even after a mode change.
 	mode   string // store.ConfigModeNative or store.ConfigModeAdaptive
 	format string // store.ConfigFileFormatRendered or store.ConfigFileFormatSource
-	target string // BIRD release line the candidate was checked against, "" if unpinned
 
 	// prepare writes the candidate onto disk in the layout its mode uses and sets
 	// undo. On failure it returns the sentence the operator reads; the caller writes
@@ -410,7 +408,6 @@ func (s *Server) recordArmedApply(w http.ResponseWriter, r *http.Request, c *app
 		ConfigFiles:      c.filesJSON,
 		Mode:             c.mode,
 		FileFormat:       c.format,
-		TargetVersion:    c.target,
 	})
 	if err != nil {
 		s.unrecordedApply(w, r, c, a, err)

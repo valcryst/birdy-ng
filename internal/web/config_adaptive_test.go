@@ -308,7 +308,7 @@ func assertAdaptiveConfirmAdvanced(t *testing.T, env *testEnv, peerPath string) 
 	if !matchesConfigBaseline(settings.ConfigBaseline, current) {
 		t.Error("confirm should advance the file baseline to the confirmed files")
 	}
-	versions, err := env.store.ListConfigVersions(5)
+	versions, err := env.store.ListConfigVersionsPage(5, 0)
 	if err != nil || len(versions) == 0 {
 		t.Fatalf("history: %v %v", versions, err)
 	}
@@ -653,7 +653,7 @@ func TestAdaptiveBlocksReapplyAcrossTheModeBoundary(t *testing.T) {
 	env := applyReady(t)
 	env.do(t, "POST", "/apply", nil)
 	env.do(t, "POST", "/apply/confirm", nil)
-	versions, err := env.store.ListConfigVersions(5)
+	versions, err := env.store.ListConfigVersionsPage(5, 0)
 	if err != nil || len(versions) == 0 {
 		t.Fatalf("history: %v %v", versions, err)
 	}

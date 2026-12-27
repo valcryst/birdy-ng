@@ -95,14 +95,6 @@ func TestUsersAndSessions(t *testing.T) {
 		t.Fatalf("expected no such user, ok=%v err=%v", ok, err)
 	}
 
-	if err := s.SetPassword(id, "hash2"); err != nil {
-		t.Fatal(err)
-	}
-	u, _, _ = s.GetUserByUsername("admin")
-	if u.PasswordHash != "hash2" {
-		t.Fatalf("password not updated: %+v", u)
-	}
-
 	if err := s.CreateSession("tok1", id, time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
@@ -123,10 +115,6 @@ func TestUsersAndSessions(t *testing.T) {
 	}
 	if _, ok, err := s.GetSession("tok1"); err != nil || ok {
 		t.Fatalf("expected deleted session gone, ok=%v err=%v", ok, err)
-	}
-
-	if err := s.PruneExpiredSessions(); err != nil {
-		t.Fatal(err)
 	}
 
 	if err := s.CreateSession("old-a", id, time.Now().Add(time.Hour)); err != nil {

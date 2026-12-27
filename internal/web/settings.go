@@ -16,16 +16,13 @@ import (
 )
 
 type SettingsView struct {
-	Active         string
-	Tab            string
-	ReadOnly       bool
-	Settings       store.Settings
-	SocketPath     string
-	ListenAddr     string
-	LatestSnapshot string
-	Msg            string
-	Err            string
-	IdentityErrs   map[string]string
+	Active       string
+	Tab          string
+	ReadOnly     bool
+	Settings     store.Settings
+	Msg          string
+	Err          string
+	IdentityErrs map[string]string
 	// ConfigIdentity is what the adaptive config files state, not birdy's
 	// database. It is nil outside adaptive mode or when the files cannot be read;
 	// ConfigIdentityErr then carries the failure.
@@ -161,16 +158,9 @@ func (s *Server) loadConfigIdentity(v *SettingsView) {
 	v.ConfigIdentity = &identity
 }
 
-// loadSettingsPanels fills the read-only panels: the snapshot list, the exposure
-// warning and the bogon lists a rejected form did not replace.
 func (s *Server) loadSettingsPanels(v *SettingsView) {
 	v.WideOpen = s.WideOpen()
 	v.TLS = s.tls
-	if s.snap != nil {
-		if p, ok := s.snap.LatestSnapshot(); ok {
-			v.LatestSnapshot = p
-		}
-	}
 	if len(v.BogonErrs) != 0 {
 		return // a rejected bogon edit keeps the text the user typed
 	}

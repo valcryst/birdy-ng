@@ -6,8 +6,8 @@
 	var items = Array.prototype.slice.call(panel.querySelectorAll("a[data-command]"));
 	var active = -1;
 
-	function close() { panel.hidden = true; document.body.classList.remove("palette-open"); active = -1; toggle.focus(); }
-	function open() { panel.hidden = false; document.body.classList.add("palette-open"); input.value = ""; filter(); input.focus(); }
+	function close() { panel.hidden = true; active = -1; toggle.focus(); }
+	function open() { panel.hidden = false; input.value = ""; filter(); input.focus(); }
 	function filter() {
 		var query = input.value.trim().toLowerCase();
 		items.forEach(function (item) { item.hidden = query && item.textContent.toLowerCase().indexOf(query) === -1; });

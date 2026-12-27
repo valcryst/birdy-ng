@@ -124,6 +124,6 @@
 		</div>
 	</div>
 </div>
-<script src="/static/peers.js"></script>
+{{if and (not .Adaptive) .Peers}}<script src="/static/peers.js"></script>{{end}}
 </body>
 </html>

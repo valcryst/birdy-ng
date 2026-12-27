@@ -309,11 +309,6 @@ func ParseRouteCount(r Reply) ([]RouteCountEntry, error) {
 	return out, nil
 }
 
-// ParseRoutes parses any "show route ..." reply using the BIRD 2.x dialect.
-func ParseRoutes(r Reply) ([]RouteTable, error) {
-	return ParseRoutesWithMode(r, Mode2)
-}
-
 // ParseRoutesWithMode parses any "show route ..." reply (plain, protocol,
 // export, noexport, for, with or without "all") in the given dialect. The
 // dialects differ in how a per-route attribute is spelled (BIRD 2 writes

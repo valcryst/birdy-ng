@@ -41,7 +41,6 @@ func pendingRPKIFields(draft configmap.RPKIServerDraft) configmap.RPKIServerDraf
 // an address literal only.
 func adaptiveRPKIHostValue(v *adaptiveRPKIFormView, server configmap.RPKIServer, staged configmap.RPKIServerDraft) bool {
 	if construct, found := rpkiStatementProblem(server.Unsupported, "remote"); found {
-		v.HostWhere = construct.Span.String()
 		v.HostOrigin = "The remote statement is one birdy cannot rewrite: " + construct.Reason
 		return false
 	}
@@ -50,7 +49,6 @@ func adaptiveRPKIHostValue(v *adaptiveRPKIFormView, server configmap.RPKIServer,
 		return false
 	}
 	v.Host = server.Host.Value
-	v.HostWhere = server.Host.Span.String()
 	v.HostOrigin = "IPv4 or IPv6 address of the cache; an unchanged field keeps the current statement."
 	if _, err := netip.ParseAddr(server.Host.Value); err != nil {
 		v.HostOrigin = "The block names " + server.Host.Value + ". birdy writes only an IPv4 or IPv6 address here," +
@@ -72,7 +70,6 @@ func adaptiveRPKIPortValue(v *adaptiveRPKIFormView, server configmap.RPKIServer,
 		return false
 	}
 	if construct, found := rpkiStatementProblem(server.Unsupported, "remote"); found {
-		v.PortWhere = construct.Span.String()
 		v.PortOrigin = "The remote statement is one birdy cannot rewrite: " + construct.Reason
 		return false
 	}
@@ -87,7 +84,6 @@ func adaptiveRPKIPortValue(v *adaptiveRPKIFormView, server configmap.RPKIServer,
 		return false
 	}
 	v.Port = server.Port.Value
-	v.PortWhere = server.Port.Span.String()
 	v.PortOrigin = "TCP port of the cache; an unchanged field keeps the current statement."
 	if staged.Port != nil {
 		v.Port = strconv.FormatInt(*staged.Port, 10)
@@ -97,7 +93,6 @@ func adaptiveRPKIPortValue(v *adaptiveRPKIFormView, server configmap.RPKIServer,
 }
 
 func showStandaloneRPKIPort(v *adaptiveRPKIFormView, server configmap.RPKIServer) {
-	v.PortWhere = server.Port.Span.String()
 	port, known := server.EndpointPort()
 	if !known {
 		v.PortOrigin = "birdy cannot read the port this statement results in."
@@ -158,7 +153,6 @@ func (f *adaptiveRPKITimerField) fill(constructs []configmap.UnsupportedConstruc
 		return
 	}
 	f.Value = f.stated.Value
-	f.Where = f.stated.Span.String()
 	f.Origin = rpkiTimerConstraint(f.Keyword) + " An unchanged field keeps the current statement."
 	f.Editable = true
 	if f.staged != nil {

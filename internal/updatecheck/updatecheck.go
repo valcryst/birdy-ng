@@ -22,14 +22,11 @@ const (
 )
 
 type Result struct {
-	Channel        string
-	CurrentVersion string
-	CurrentCommit  string
-	LatestVersion  string
-	LatestCommit   string
-	URL            string
-	Available      bool
-	CheckedAt      time.Time
+	LatestVersion string
+	LatestCommit  string
+	URL           string
+	Available     bool
+	CheckedAt     time.Time
 }
 
 type cachedResult struct {
@@ -109,10 +106,7 @@ func (c *Client) negativeTTL() time.Duration {
 }
 
 func (c *Client) check(ctx context.Context, channel, currentVersion, currentCommit string) (Result, error) {
-	result := Result{
-		Channel: channel, CurrentVersion: currentVersion,
-		CurrentCommit: currentCommit, CheckedAt: time.Now(),
-	}
+	result := Result{CheckedAt: time.Now()}
 	if channel == ChannelStable {
 		var release struct {
 			TagName string `json:"tag_name"`

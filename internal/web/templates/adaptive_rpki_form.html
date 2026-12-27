@@ -61,7 +61,7 @@
 				<div class="card-body">
 					<div class="field-row endpoint-row">
 						<div class="field">
-							<div class="field-label"><label for="name">Name</label>{{if .IsNew}}{{template "config-details" (configDetails "rtr-name" "Name" "" "Name of the BIRD protocol; shown in show protocols and used by birdc.")}}{{end}}</div>
+							<div class="field-label"><label for="name">Name</label>{{if .IsNew}}{{template "config-details" (configDetails "rtr-name" "Name" "Name of the BIRD protocol; shown in show protocols and used by birdc.")}}{{end}}</div>
 							{{if .IsNew}}
 							<input type="text" id="name" name="name" class="mono" value="{{.NameInput}}" placeholder="rtr_primary" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
 							{{else if .NameEditable}}
@@ -76,14 +76,14 @@
 					<div class="field-row endpoint-row">
 						<div class="field">
 							<div class="field-label">
-								<label for="host">Remote host</label>{{template "config-details" (configDetails "rtr-host" "Remote host" .HostWhere .HostOrigin)}}
+								<label for="host">Remote host</label>{{template "config-details" (configDetails "rtr-host" "Remote host" .HostOrigin)}}
 							</div>
 							<input type="text" id="host" name="host" class="mono" value="{{.Host}}" autocomplete="off"{{if or (not .HostEditable) (not $.CanSave)}} disabled{{end}}>
 							{{with index .Errs "host"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
 						<div class="field">
 							<div class="field-label">
-								<label for="port">Remote port</label>{{template "config-details" (configDetails "rtr-port" "Remote port" .PortWhere .PortOrigin)}}
+								<label for="port">Remote port</label>{{template "config-details" (configDetails "rtr-port" "Remote port" .PortOrigin)}}
 							</div>
 							<input type="text" inputmode="numeric" id="port" name="port" class="mono control-number" value="{{.Port}}" autocomplete="off"{{if or (not .PortEditable) (not $.CanSave)}} disabled{{end}}>
 							{{with index .Errs "port"}}<div class="field-error">{{.}}</div>{{end}}
@@ -99,13 +99,13 @@
 
 			{{if .ROAChannels}}
 			<div class="card" data-section="channels">
-				<div class="card-header"><span class="card-title">RPKI channels{{if .IsNew}}{{template "config-details" (configDetails "rtr-channels" "RPKI channels" "" "BIRD requires at least one channel. Each channel binds the ROA table that receives the records of that family; the menus list the tables the config declares.")}}{{else}}{{template "config-details" (configDetails "rtr-channels" "RPKI channels" "" "roa_check() reads the table bound here. After changing or removing a channel, make sure your filters still point to a table an RTR server feeds.")}}{{end}}</span></div>
+				<div class="card-header"><span class="card-title">RPKI channels{{if .IsNew}}{{template "config-details" (configDetails "rtr-channels" "RPKI channels" "BIRD requires at least one channel. Each channel binds the ROA table that receives the records of that family; the menus list the tables the config declares.")}}{{else}}{{template "config-details" (configDetails "rtr-channels" "RPKI channels" "roa_check() reads the table bound here. After changing or removing a channel, make sure your filters still point to a table an RTR server feeds.")}}{{end}}</span></div>
 				<div class="card-body option-list">
 					{{range .ROAChannels}}
 					<div class="field option-row">
 						<div class="option-text">
 							<div class="field-label">
-								<label for="{{.Family}}">{{.Family}} channel</label>{{template "config-details" (configDetails (printf "rtr-%s" .Family) (printf "%s channel" .Family) .Where .Note)}}
+								<label for="{{.Family}}">{{.Family}} channel</label>{{template "config-details" (configDetails (printf "rtr-%s" .Family) (printf "%s channel" .Family) .Note)}}
 							</div>
 							<div class="hint" id="{{.Family}}-hint">{{if .Problem}}{{.Problem}}{{else if .RemovalProblem}}This channel cannot be removed: {{.RemovalProblem}}.{{else}}Table that receives the {{if eq .Family "roa4"}}IPv4{{else}}IPv6{{end}} ROAs.{{end}}</div>
 						</div>
@@ -141,7 +141,7 @@
 				<div class="card-body">
 					{{range $at, $construct := .Unsupported}}
 					<div class="field">
-						<span class="mono">{{$construct.Text}}</span> <span class="badge">read-only</span>{{template "config-details" (configDetails (printf "unsupported-%d" $at) $construct.Text $construct.Where $construct.Reason)}}
+						<span class="mono">{{$construct.Text}}</span> <span class="badge">read-only</span>{{template "config-details" (configDetails (printf "unsupported-%d" $at) $construct.Text $construct.Reason)}}
 					</div>
 					{{end}}
 				</div>

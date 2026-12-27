@@ -12,7 +12,6 @@ import (
 // already defined" — the whole config, not just the one block.
 type SymbolUse struct {
 	Kind string // "peer", "peer template", "prefix set", "AS set", "community", "RPKI server", "BMP station" or "built-in"
-	ID   int64  // 0 for a built-in
 	Name string
 }
 
@@ -118,11 +117,11 @@ func (s *Store) SymbolUses(name string) ([]SymbolUse, error) {
 		}
 	}
 	for _, st := range symbolTables {
-		var id int64
+		var one int
 		// The table name comes from the fixed list above, never from input.
-		err := s.db.QueryRow(`SELECT id FROM `+st.table+` WHERE name = ?`, name).Scan(&id)
+		err := s.db.QueryRow(`SELECT 1 FROM `+st.table+` WHERE name = ?`, name).Scan(&one)
 		if err == nil {
-			out = append(out, SymbolUse{Kind: st.kind, ID: id, Name: name})
+			out = append(out, SymbolUse{Kind: st.kind, Name: name})
 			continue
 		}
 		if err != sql.ErrNoRows {

@@ -136,7 +136,6 @@ func (s *Server) appliedViewCandidate(source adaptiveConfig, current adaptiveCan
 func (s *Server) fillAdaptiveCandidate(r *http.Request, v *changesView, source adaptiveConfig, candidate adaptiveCandidate) {
 	liveText := birdconf.MaskPasswords(source.logical)
 	masked := birdconf.MaskPasswords(candidate.parsed.Logical)
-	v.Candidate = masked
 	v.CandidateLines = candidateLines(masked)
 	v.CandidateHash = hashBytes([]byte(candidate.parsed.Logical))
 	v.InSync = v.CandidateHash == v.RunningHash

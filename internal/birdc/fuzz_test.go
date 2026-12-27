@@ -30,7 +30,7 @@ func FuzzReadFrameAndParse(f *testing.F) {
 		_, _ = ParseProtocols(reply)
 		_, _ = ParseProtocolDetail(reply)
 		_, _ = ParseRouteCount(reply)
-		_, _ = ParseRoutes(reply)
+		_, _ = ParseRoutesWithMode(reply, Mode2)
 		_, _ = ParseRoutesWithMode(reply, Mode3)
 	})
 }

@@ -377,7 +377,6 @@ func TestDeleteTemplateInUseIsRefusedWithNames(t *testing.T) {
 		t.Error("template must survive a refused delete")
 	}
 	// The policies page still counts the linked peer, and the policy cannot go.
-	sanity, _ := env.store.GetPolicyByName("IMPORT_SANITY")
 	rec = env.do(t, "POST", "/policies/IMPORT_SANITY/delete", nil)
 	if flash := flashOf(rec); !strings.Contains(flash, "1 peer(s) and 1 peer template(s)") {
 		t.Errorf("policy delete should count peers and templates: %q", flash)
@@ -385,7 +384,6 @@ func TestDeleteTemplateInUseIsRefusedWithNames(t *testing.T) {
 	if _, err := env.store.GetPolicyByName("IMPORT_SANITY"); err != nil {
 		t.Errorf("policy must survive: %v", err)
 	}
-	_ = sanity
 }
 
 func TestNewPeerFromTemplateStartsLinked(t *testing.T) {

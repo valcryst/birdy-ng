@@ -96,7 +96,7 @@
 									{{with index .Errs "sourceAddress"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 								<div class="field">
-									<div class="field-label"><label for="localAS">Local AS</label>{{template "config-details" (configDetails "peer-localAS" "Local AS" "" "AS number of this router for the session. Required unless a template sets one.")}}</div>
+									<div class="field-label"><label for="localAS">Local AS</label>{{template "config-details" (configDetails "peer-localAS" "Local AS" "AS number of this router for the session. Required unless a template sets one.")}}</div>
 									<input type="text" id="localAS" name="localAS" class="mono" value="{{.LocalAS}}" autocomplete="off"{{if not .CanSave}} disabled{{end}}>
 									{{with index .Errs "localAS"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
@@ -169,7 +169,7 @@
 <script src="/static/peer-session-options.js?v=7"></script>
 <script src="/static/peer-channel-panel.js?v=4"></script>
 <script src="/static/peer-raw-body.js?v=raw3"></script>
-<script src="/static/live-preview.js?v=block1"></script>
+<script src="/static/live-preview.js?v=block2"></script>
 <script src="/static/editor-tabs.js?v=1"></script>
 </body>
 </html>

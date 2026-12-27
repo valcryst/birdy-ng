@@ -34,7 +34,7 @@
 				<div class="card-body">
 					<div class="field-row endpoint-row">
 						<div class="field">
-							<div class="field-label"><label for="name">Name</label>{{template "config-details" (configDetails "rtr-name" "Name" "" "Name of the BIRD protocol; shown in show protocols and used by birdc.")}}</div>
+							<div class="field-label"><label for="name">Name</label>{{template "config-details" (configDetails "rtr-name" "Name" "Name of the BIRD protocol; shown in show protocols and used by birdc.")}}</div>
 							<input type="text" id="name" name="name" class="mono" value="{{.Server.Name}}" placeholder="rpki_local" autocomplete="off" required>
 							{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
@@ -46,12 +46,12 @@
 					</div>
 					<div class="field-row endpoint-row">
 						<div class="field">
-							<div class="field-label"><label for="host">Host</label>{{template "config-details" (configDetails "rtr-host" "Host" "" "IPv4 or IPv6 address, or hostname, of the RTR cache (validator). BIRD takes one cache per protocol.")}}</div>
+							<div class="field-label"><label for="host">Host</label>{{template "config-details" (configDetails "rtr-host" "Host" "IPv4 or IPv6 address, or hostname, of the RTR cache (validator). BIRD takes one cache per protocol.")}}</div>
 							<input type="text" id="host" name="host" class="mono" value="{{.Server.Host}}" placeholder="rtr.rpki.cloudflare.com" autocomplete="off" required>
 							{{with index .Errs "host"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
 						<div class="field">
-							<div class="field-label"><label for="port">Port</label>{{template "config-details" (configDetails "rtr-port" "Port" "" "TCP port of the cache. BIRD defaults to 323 for plain RTR.")}}</div>
+							<div class="field-label"><label for="port">Port</label>{{template "config-details" (configDetails "rtr-port" "Port" "TCP port of the cache. BIRD defaults to 323 for plain RTR.")}}</div>
 							<input type="text" inputmode="numeric" id="port" name="port" class="mono control-number" value="{{.Server.Port}}" autocomplete="off" required>
 							{{with index .Errs "port"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>

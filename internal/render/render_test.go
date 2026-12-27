@@ -3,17 +3,15 @@ package render
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 func baseInput() Input {
 	return Input{
-		RouterID:  "192.0.2.1",
-		LocalASN:  65551,
-		Version:   "test",
-		Generated: time.Date(2026, 7, 10, 12, 0, 0, 0, time.UTC),
+		RouterID: "192.0.2.1",
+		LocalASN: 65551,
+		Version:  "test",
 	}
 }
 

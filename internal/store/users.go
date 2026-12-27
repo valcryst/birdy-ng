@@ -98,15 +98,6 @@ func (s *Store) HasAnyUser() (bool, error) {
 	return n > 0, nil
 }
 
-// SetPassword updates an existing user's password hash.
-func (s *Store) SetPassword(userID int64, passwordHash string) error {
-	_, err := s.db.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`, passwordHash, userID)
-	if err != nil {
-		return fmt.Errorf("store: set password: %w", err)
-	}
-	return nil
-}
-
 // RotatePasswordSession changes the password, invalidates every existing
 // session for the account, and creates one replacement session atomically.
 func (s *Store) RotatePasswordSession(userID int64, passwordHash, token string, expiresAt time.Time) error {

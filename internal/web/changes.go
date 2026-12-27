@@ -49,9 +49,6 @@ type changesView struct {
 	// applied but are not established now — the signal to roll back.
 	Regressed []string `json:"regressed"`
 
-	// Candidate is the config birdy would write, secrets masked. Its text stays
-	// off the wire; the token read carries the candidate's state.
-	Candidate      string          `json:"-"`
 	CandidateLines []candidateLine `json:"-"`
 	// RenderErr is set when the model cannot produce a valid config at all
 	// (no router id, no local ASN, a peer pointing at a mismatched set). In
@@ -273,7 +270,6 @@ func (s *Server) fillNativeDiff(r *http.Request, v *changesView) error {
 		v.RenderErr = err.Error()
 		return nil
 	}
-	v.Candidate = candidate
 	v.CandidateLines = candidateLines(candidate)
 
 	// bird -p on the masked candidate still proves the syntax: the password is

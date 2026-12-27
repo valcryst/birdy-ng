@@ -201,11 +201,7 @@ func (p Pager) link(index int) string {
 	for k, vs := range p.query {
 		q[k] = vs
 	}
-	param := p.param
-	if param == "" {
-		param = "offset"
-	}
-	q.Set(param, strconv.Itoa(index*p.Limit))
+	q.Set(p.param, strconv.Itoa(index*p.Limit))
 	q.Set("limit", strconv.Itoa(p.Limit))
 	return p.path + "?" + q.Encode()
 }

@@ -508,15 +508,6 @@ func (s *Store) ListPeers() ([]Peer, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) GetPeer(id int64) (Peer, error) {
-	row := s.db.QueryRow(`SELECT `+peerCols+` FROM peers WHERE id = ?`, id)
-	p, err := scanPeer(row)
-	if err == sql.ErrNoRows {
-		return Peer{}, ErrNotFound
-	}
-	return p, err
-}
-
 // GetPeerByName looks a peer up by its BIRD protocol name. Peers are addressed
 // by name throughout the UI: the name is unique, stable and already the thing
 // the operator recognises from BIRD's own output.

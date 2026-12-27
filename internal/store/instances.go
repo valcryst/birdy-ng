@@ -16,12 +16,10 @@ type Instance struct {
 	LastSuccessAt string
 	LastLatencyMS int
 	LastError     string
-	CreatedAt     string
-	UpdatedAt     string
 }
 
 func (s *Store) ListInstances() ([]Instance, error) {
-	rows, err := s.db.Query(`SELECT id, name, base_url, token, group_name, tags, last_check_at, last_success_at, last_latency_ms, last_error, created_at, updated_at FROM instances ORDER BY group_name, name`)
+	rows, err := s.db.Query(`SELECT id, name, base_url, token, group_name, tags, last_check_at, last_success_at, last_latency_ms, last_error FROM instances ORDER BY group_name, name`)
 	if err != nil {
 		return nil, fmt.Errorf("store: list instances: %w", err)
 	}
@@ -29,7 +27,7 @@ func (s *Store) ListInstances() ([]Instance, error) {
 	var out []Instance
 	for rows.Next() {
 		var i Instance
-		if err := rows.Scan(&i.ID, &i.Name, &i.BaseURL, &i.Token, &i.GroupName, &i.Tags, &i.LastCheckAt, &i.LastSuccessAt, &i.LastLatencyMS, &i.LastError, &i.CreatedAt, &i.UpdatedAt); err != nil {
+		if err := rows.Scan(&i.ID, &i.Name, &i.BaseURL, &i.Token, &i.GroupName, &i.Tags, &i.LastCheckAt, &i.LastSuccessAt, &i.LastLatencyMS, &i.LastError); err != nil {
 			return nil, fmt.Errorf("store: scan instance: %w", err)
 		}
 		out = append(out, i)
@@ -89,8 +87,8 @@ func (s *Store) RenameInstance(id int64, name string) error {
 
 func (s *Store) GetInstance(id int64) (Instance, bool, error) {
 	var i Instance
-	err := s.db.QueryRow(`SELECT id, name, base_url, token, group_name, tags, last_check_at, last_success_at, last_latency_ms, last_error, created_at, updated_at FROM instances WHERE id = ?`, id).
-		Scan(&i.ID, &i.Name, &i.BaseURL, &i.Token, &i.GroupName, &i.Tags, &i.LastCheckAt, &i.LastSuccessAt, &i.LastLatencyMS, &i.LastError, &i.CreatedAt, &i.UpdatedAt)
+	err := s.db.QueryRow(`SELECT id, name, base_url, token, group_name, tags, last_check_at, last_success_at, last_latency_ms, last_error FROM instances WHERE id = ?`, id).
+		Scan(&i.ID, &i.Name, &i.BaseURL, &i.Token, &i.GroupName, &i.Tags, &i.LastCheckAt, &i.LastSuccessAt, &i.LastLatencyMS, &i.LastError)
 	if err == sql.ErrNoRows {
 		return Instance{}, false, nil
 	}

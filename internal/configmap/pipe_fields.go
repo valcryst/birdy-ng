@@ -142,10 +142,10 @@ func ParsePipeFields(body string) (PipeFields, error) {
 }
 
 func (v *pipeBodyView) fields() (fields PipeFields, err error) {
-	if fields.Table, err = v.symbolValue(&v.table, 2); err != nil {
+	if fields.Table, err = v.table.symbolValue(2); err != nil {
 		return PipeFields{}, err
 	}
-	if fields.PeerTable, err = v.symbolValue(&v.peer, 3); err != nil {
+	if fields.PeerTable, err = v.peer.symbolValue(3); err != nil {
 		return PipeFields{}, err
 	}
 	fields.Import = v.filterValue(&v.in)
@@ -153,7 +153,7 @@ func (v *pipeBodyView) fields() (fields PipeFields, err error) {
 	return fields, nil
 }
 
-func (v *pipeBodyView) symbolValue(slot *pipeSlot, wordCount int) (string, error) {
+func (slot *pipeSlot) symbolValue(wordCount int) (string, error) {
 	if len(slot.nodes) == 0 {
 		return "", nil
 	}
@@ -264,11 +264,6 @@ func ApplyPipeBuilder(body string, fields PipeFields, replacements map[string]st
 type pipeEdit struct {
 	start, end int
 	text       string
-}
-
-// Splice only the owned directives so applying the form does not rewrite surrounding policy.
-func ApplyPipeFields(body string, fields PipeFields) (string, error) {
-	return applyPipeFields(body, fields, nil, "  ")
 }
 
 func applyPipeFields(body string, fields PipeFields, replacements map[string]string, indent string) (string, error) {

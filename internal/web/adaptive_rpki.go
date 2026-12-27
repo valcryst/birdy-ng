@@ -78,7 +78,6 @@ type adaptiveRPKITimerField struct {
 	Label    string
 	Input    string
 	Value    string
-	Where    string
 	Origin   string
 	Editable bool
 	// stated and staged are what the form was filled from; the template has no use for
@@ -109,11 +108,9 @@ type adaptiveRPKIFormView struct {
 	NameEditable bool
 
 	Host         string
-	HostWhere    string
 	HostOrigin   string
 	HostEditable bool
 	Port         string
-	PortWhere    string
 	PortOrigin   string
 	PortEditable bool
 	Timers       []adaptiveRPKITimerField

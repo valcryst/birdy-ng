@@ -11,18 +11,9 @@ import (
 	"strings"
 )
 
-// Commit writes every change as one transaction and returns the manifest of what
-// the tree looked like before it. All paths are validated and captured before
-// the first byte is written; if a write fails anyway, the captured state is put
-// back, including removing the files this transaction created, and the returned
-// error says whether that restore succeeded. The manifest comes back even when
-// the write failed, so a caller can persist it or retry the restore.
-func (t *Tree) Commit(changes []FileChange) (*Manifest, error) {
-	return t.CommitIfUnchanged(changes, nil)
-}
-
-// CommitIfUnchanged guards each file separately. The check and rename are not atomic.
-// On failure, rollback leaves files that no longer hold the planned bytes alone.
+// CommitIfUnchanged guards each file separately; the check and rename are not atomic.
+// After a write failure the manifest is still available for recovery, and rollback
+// leaves files alone if their contents no longer match the planned bytes.
 func (t *Tree) CommitIfUnchanged(changes []FileChange, unchanged func(current ManifestEntry) bool) (*Manifest, error) {
 	paths := make([]string, len(changes))
 	for i, change := range changes {

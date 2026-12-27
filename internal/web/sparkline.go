@@ -85,10 +85,8 @@ func sparklineHTML(s Series, w, h int) template.HTML {
 		}
 	}
 
-	data, err := json.Marshal(s)
-	if err != nil {
-		data = []byte("[]")
-	}
+	// Point holds only integers, so Marshal cannot fail here.
+	data, _ := json.Marshal(s)
 	svg := fmt.Sprintf(
 		`<svg class="sparkline" viewBox="0 0 %d %d" preserveAspectRatio="none" role="img" aria-label="route-count history"`+
 			` data-spark="%s" data-spark-w="%d" data-spark-h="%d" data-spark-pad="%d">`+

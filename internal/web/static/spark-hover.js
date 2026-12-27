@@ -34,8 +34,8 @@
 		return today ? fmtTime(ms) : fmtDay(ms) + " " + fmtTime(ms);
 	}
 
-	// Mirrors the scales in sparkline.go and dashboard.js, or the marker would sit
-	// beside the line it names.
+	// Mirrors the scales in sparkline.go, or the marker would sit beside the line
+	// it names.
 	function chart(svg) {
 		var c = parsed.get(svg);
 		if (c) return c;
@@ -93,16 +93,6 @@
 		marked = [];
 	}
 
-	function span(c, p) {
-		var node = el("div", "spark-tip-span");
-		var track = el("div", "spark-tip-track");
-		var at = el("i", "");
-		at.style.left = (p.t - c.from) / Math.max(1, c.to - c.from) * 100 + "%";
-		track.appendChild(at);
-		node.append(el("span", "", fmtTime(c.from)), track, el("span", "", fmtTime(c.to)));
-		return node;
-	}
-
 	function show(svg) {
 		var c = chart(svg);
 		if (!c) return hide();
@@ -119,23 +109,17 @@
 		// data-spark can hold a remote instance's history: set it as text, never
 		// parse it as markup.
 		var rows = [];
-		if (group) {
-			group.querySelectorAll("svg.sparkline[data-spark]").forEach(function (other) {
-				var oc = chart(other);
-				if (!oc) return;
-				var op = nearest(oc.points, p.t);
-				mark(other, oc, op);
-				var row = el("div", "spark-tip-row");
-				row.append(el("span", "", other.closest("[data-spark-label]").getAttribute("data-spark-label")),
-					el("span", "spark-tip-count", fmtCount(op.v)));
-				rows.push(row);
-			});
-		} else {
-			mark(svg, c, p);
-			rows.push(el("div", "spark-tip-count", fmtCount(p.v) + " routes"));
-		}
+		group.querySelectorAll("svg.sparkline[data-spark]").forEach(function (other) {
+			var oc = chart(other);
+			if (!oc) return;
+			var op = nearest(oc.points, p.t);
+			mark(other, oc, op);
+			var row = el("div", "spark-tip-row");
+			row.append(el("span", "", other.closest("[data-spark-label]").getAttribute("data-spark-label")),
+				el("span", "spark-tip-count", fmtCount(op.v)));
+			rows.push(row);
+		});
 		rows.push(el("div", "spark-tip-when", fmtWhen(p.t)));
-		if (!group) rows.push(span(c, p));
 		tip.replaceChildren.apply(tip, rows);
 		tip.hidden = false;
 		active = svg;
@@ -144,17 +128,15 @@
 	}
 
 	// Anchored to the sample, not the pointer, so it only moves when the sample does.
-	// Below a single chart it leaves the figure above readable; above a group it
-	// covers none of the charts being compared.
+	// Above the group it covers none of the charts being compared.
 	function place(svg, c, p) {
 		var rect = svg.getBoundingClientRect();
 		var group = svg.closest("[data-spark-group]");
 		var w = tip.offsetWidth, h = tip.offsetHeight;
 		var x = rect.left + c.fraction(p.t) * rect.width - w / 2;
-		var above = (group || svg).getBoundingClientRect().top - h - 8;
+		var above = group.getBoundingClientRect().top - h - 8;
 		var below = rect.bottom + 8;
-		var fitsBelow = below + h + 8 <= window.innerHeight;
-		var y = above >= 8 && (group || !fitsBelow) ? above : below;
+		var y = above >= 8 ? above : below;
 		x = Math.max(8, Math.min(x, document.documentElement.clientWidth - w - 8));
 		tip.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
 	}

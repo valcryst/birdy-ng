@@ -49,11 +49,11 @@ type peerLimitRow struct {
 }
 
 type peerPolicyPanel struct {
-	Family, Direction, Input, Label string
-	Value, Base, BaseFrom, Note     string
-	NoteFixed                       bool
-	Err, ChainErr                   string
-	Choices                         []adaptivePolicyChoice
+	Input, Label                string
+	Value, Base, BaseFrom, Note string
+	NoteFixed                   bool
+	Err, ChainErr               string
+	Choices                     []adaptivePolicyChoice
 	// Custom keeps a value selectable that the config no longer offers.
 	Custom   bool
 	ReadOnly bool
@@ -209,7 +209,7 @@ func (p peerPolicyPanel) ReadOnlyLabel() string {
 
 func (v adaptivePeerFormView) policyPanel(field adaptiveChannelFilterField, base string) peerPolicyPanel {
 	panel := peerPolicyPanel{
-		Family: field.Family, Direction: field.Direction, Input: field.Input, Label: peerDirectionLabel(field.Direction),
+		Input: field.Input, Label: peerDirectionLabel(field.Direction),
 		Value: field.Value, Base: base, Note: field.Origin, NoteFixed: field.Origin != "",
 		Err: v.Errs[field.Input], ChainErr: v.Errs[field.Input+"_chain_box"],
 		Choices: field.Choices(v.PolicyChoices), Custom: field.CustomPolicyChoice(v.PolicyChoices),
@@ -260,7 +260,7 @@ func (v adaptivePeerNewView) policyPanel(templates []configmap.BGPSession, famil
 	input := family + "_" + direction
 	value := v.Filters[input]
 	panel := peerPolicyPanel{
-		Family: family, Direction: direction, Input: input, Label: peerDirectionLabel(direction),
+		Input: input, Label: peerDirectionLabel(direction),
 		Value: value, Base: base, Note: peerTemplateNote(v.Template, base),
 		Err: v.Errs[input], ChainErr: v.Errs[input+"_chain_box"],
 		Choices: adaptivePolicyChoicesFor(v.PolicyChoices, family), Disabled: !v.CanSave, Chain: v.chainCard(family, direction),

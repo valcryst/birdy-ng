@@ -102,8 +102,6 @@ type rpkiPolicyRow struct {
 
 func (r rpkiPolicyRow) Unchecked() bool { return r.Checks == rpkiUnchecked }
 
-func (r rpkiPolicyRow) Validates() bool { return r.ROV == store.ROVLog || r.ROV == store.ROVReject }
-
 // rpkiFeedRow is one RTR session as the RPKI page shows it: whether its data is
 // moving (session, serial and how long that serial has stood still) and how much
 // of it there is. The ROA count is the number to hold against another router on

@@ -97,6 +97,7 @@ func readIdentityLocalASN(parsed *birdcfg.ParsedConfig) (int64, string) {
 	values := make(map[int64]struct{}, 1)
 	sessions := 0
 	unresolved := false
+	var localAS int64
 	for _, file := range parsed.Files {
 		if file == nil || file.Source == nil {
 			continue
@@ -117,6 +118,7 @@ func readIdentityLocalASN(parsed *birdcfg.ParsedConfig) (int64, string) {
 				continue
 			}
 			values[as] = struct{}{}
+			localAS = as
 		}
 	}
 	switch {
@@ -127,10 +129,7 @@ func readIdentityLocalASN(parsed *birdcfg.ParsedConfig) (int64, string) {
 	case len(values) > 1:
 		return 0, reasonIdentityLocalASMultiple
 	}
-	for as := range values {
-		return as, ""
-	}
-	return 0, reasonIdentityLocalASMissing
+	return localAS, ""
 }
 
 func isIdentityBGPProtocol(node *birdcfg.Node) bool {

@@ -31,11 +31,11 @@ func TestCommitRestoresPreviousTreeWhenAWriteFails(t *testing.T) {
 	// fresh.conf is created and entry.conf is replaced before the third write
 	// hits a directory the process cannot write, so both earlier writes stand on
 	// disk when the failure happens.
-	manifest, err := tree.Commit([]configfs.FileChange{
+	manifest, err := tree.CommitIfUnchanged([]configfs.FileChange{
 		{Path: "fresh.conf", Content: []byte("created\n")},
 		{Path: "entry.conf", Content: []byte("entry v2\n")},
 		{Path: "locked/late.conf", Content: []byte("never\n")},
-	})
+	}, nil)
 
 	if err == nil {
 		t.Fatalf("Commit into an unwritable directory error = nil, want the write to fail")
@@ -61,7 +61,7 @@ func TestCommitRefusesPathsOutsideTheTree(t *testing.T) {
 			dir := newTestTreeDir(t)
 			tree := openTestTree(t, dir)
 
-			manifest, err := tree.Commit([]configfs.FileChange{{Path: path, Content: []byte("x\n")}})
+			manifest, err := tree.CommitIfUnchanged([]configfs.FileChange{{Path: path, Content: []byte("x\n")}}, nil)
 
 			if !errors.Is(err, configfs.ErrPathOutsideTree) {
 				t.Fatalf("Commit(%q) error = %v, want ErrPathOutsideTree", path, err)
@@ -85,7 +85,7 @@ func TestCommitRefusesASymlinkedFile(t *testing.T) {
 	}
 	tree := openTestTree(t, dir)
 
-	_, err := tree.Commit([]configfs.FileChange{{Path: "link.conf", Content: []byte("through the link\n")}})
+	_, err := tree.CommitIfUnchanged([]configfs.FileChange{{Path: "link.conf", Content: []byte("through the link\n")}}, nil)
 
 	if !errors.Is(err, configfs.ErrSymlinkFile) {
 		t.Fatalf("Commit(link.conf) error = %v, want ErrSymlinkFile", err)
@@ -113,7 +113,7 @@ func TestCommitRefusesASymlinkedDirectoryThatLeavesTheTree(t *testing.T) {
 	}
 	tree := openTestTree(t, dir)
 
-	manifest, err := tree.Commit([]configfs.FileChange{{Path: "escape/late.conf", Content: []byte("outside the tree\n")}})
+	manifest, err := tree.CommitIfUnchanged([]configfs.FileChange{{Path: "escape/late.conf", Content: []byte("outside the tree\n")}}, nil)
 
 	if err == nil {
 		t.Fatal("Commit through a symlinked directory outside the tree error = nil, want a refusal")
@@ -136,15 +136,15 @@ func TestRestoreAfterPendingWritePutsBackTheConfirmedState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Snapshot of the confirmed state: %v", err)
 	}
-	if _, err := tree.Commit([]configfs.FileChange{
+	if _, err := tree.CommitIfUnchanged([]configfs.FileChange{
 		{Path: "bird.conf", Content: []byte("candidate\n")},
 		{Path: "bgp.d/pending.conf", Content: []byte("new peer\n")},
-	}); err != nil {
+	}, nil); err != nil {
 		t.Fatalf("Commit of the candidate: %v", err)
 	}
 	writeTestFile(t, dir, "bgp.d/operator.conf", "created after the snapshot\n", 0o640)
 
-	if err := tree.Restore(confirmed); err != nil {
+	if _, err := tree.RestoreIfUnchanged(confirmed, nil); err != nil {
 		t.Fatalf("Restore of the confirmed state: %v", err)
 	}
 
@@ -300,10 +300,10 @@ func TestCommitRestoresTheFileWhoseDirectorySyncFailedAfterTheRename(t *testing.
 		}
 	})
 
-	manifest, err := tree.Commit([]configfs.FileChange{
+	manifest, err := tree.CommitIfUnchanged([]configfs.FileChange{
 		{Path: "bgp.d/peer.conf", Content: []byte("peer v2\n")},
 		{Path: "bird.conf", Content: []byte("bird v2\n")},
-	})
+	}, nil)
 
 	if err == nil {
 		t.Fatal("Commit into a directory it cannot sync error = nil, want the sync to fail")

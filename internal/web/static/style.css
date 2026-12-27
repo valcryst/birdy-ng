@@ -99,7 +99,6 @@
 	--space-4: 16px;
 	--space-5: 20px;
 	--space-6: 24px;
-	--space-8: 32px;
 
 	/* A gauge is a row of ticks cut out of a solid bar, so the server and the poll
 	   script only ever set a width. */

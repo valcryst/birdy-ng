@@ -47,7 +47,7 @@
 						{{with .Template}}<p class="hint">Inherits from <span class="mono">{{.}}</span>. The builder shows local settings.</p>{{end}}
 						<div class="field-row table-row">
 							<div class="field">
-								<div class="field-label"><label for="internal-name">Name</label>{{if not .New}}{{template "config-details" (configDetails "internal-name" "Name" "" (printf "Leave blank and BIRD generates a name such as %s1." .Protocol))}}{{end}}</div>
+								<div class="field-label"><label for="internal-name">Name</label>{{if not .New}}{{template "config-details" (configDetails "internal-name" "Name" (printf "Leave blank and BIRD generates a name such as %s1." .Protocol))}}{{end}}</div>
 								<input type="text" id="internal-name" name="name" class="mono" value="{{.Name}}" autocomplete="off" spellcheck="false"{{if not .CanWrite}} disabled{{end}}>
 							</div>
 						</div>
@@ -128,7 +128,7 @@
 		</div>
 		<div class="field option-row">
 			<div class="option-text">
-				<div class="field-label"><label for="internal-table">BIRD table</label>{{template "config-details" (configDetails "internal-table" "BIRD table" "" "The BIRD routing table this kernel channel uses. BIRD exports its routes to the kernel table and imports kernel routes into it when learn is on. Changing it restarts the protocol; unless persist is on, BIRD removes its kernel routes for a moment.")}}</div>
+				<div class="field-label"><label for="internal-table">BIRD table</label>{{template "config-details" (configDetails "internal-table" "BIRD table" "The BIRD routing table this kernel channel uses. BIRD exports its routes to the kernel table and imports kernel routes into it when learn is on. Changing it restarts the protocol; unless persist is on, BIRD removes its kernel routes for a moment.")}}</div>
 				<div class="hint">BIRD default: the master table of the family.</div>
 			</div>
 			<div class="option-control">

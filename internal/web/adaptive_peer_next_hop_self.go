@@ -19,7 +19,6 @@ type adaptiveChannelNextHopSelfField struct {
 	Family     string
 	Input      string
 	Value      string
-	Base       string
 	Origin     string
 	Editable   bool
 	ChannelOff bool
@@ -37,9 +36,7 @@ func adaptiveChannelNextHopSelfFields(peer configmap.BGPSession, staged []config
 			Family: channel.Family, Input: adaptiveNewPeerNextHopSelfInput(channel.Family),
 			ChannelOff: !adaptiveChannelPresent(peer.Channels, channel.Family, draft),
 		}
-		if channel.NextHop.InheritedFrom != "" {
-			field.Base = channel.NextHop.Value
-		} else {
+		if channel.NextHop.InheritedFrom == "" {
 			field.Value = channel.NextHop.Value
 		}
 		if reason, _ := peer.NextHopSelfProblem(channel.Family); reason != "" {

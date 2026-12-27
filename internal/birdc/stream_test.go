@@ -17,7 +17,6 @@ import (
 // exact query its canned reply answers.
 type fakeBirdServer struct {
 	path string
-	ln   net.Listener
 	// cmds buffers the received commands, so a client whose test never reads
 	// them cannot block the server.
 	cmds chan string
@@ -30,7 +29,7 @@ func startFakeBirdServer(t *testing.T, reply string) *fakeBirdServer {
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
-	s := &fakeBirdServer{path: path, ln: ln, cmds: make(chan string, 8)}
+	s := &fakeBirdServer{path: path, cmds: make(chan string, 8)}
 	go func() {
 		for {
 			conn, err := ln.Accept()

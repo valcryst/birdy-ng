@@ -64,15 +64,6 @@ func (s *Store) DeleteSession(token string) error {
 	return nil
 }
 
-// PruneExpiredSessions deletes all sessions past their expiry.
-func (s *Store) PruneExpiredSessions() error {
-	_, err := s.db.Exec(`DELETE FROM sessions WHERE expires_at < ?`, now())
-	if err != nil {
-		return fmt.Errorf("store: prune sessions: %w", err)
-	}
-	return nil
-}
-
 // hashSessionToken is what the sessions table is keyed on. The cookie value is
 // a bearer credential, so — like instance API tokens (HashInstanceAPIToken) —
 // only a SHA-256 digest of it is stored: a leaked database, snapshot or backup

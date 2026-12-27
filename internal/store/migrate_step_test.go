@@ -124,13 +124,12 @@ func TestMigrateExportLimitDefaultsOffFromV45(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	peerID, err := st.CreatePeer(Peer{
+	if _, err := st.CreatePeer(Peer{
 		Name: "edge_v4", Role: RoleUpstream, Enabled: true,
 		NeighborIP: "198.51.100.1", RemoteASN: 64497,
 		ImportLimit: 1000, ImportLimitAction: "restart",
 		ExportLimit: 77, ExportLimitAction: "block",
-	})
-	if err != nil {
+	}); err != nil {
 		t.Fatal(err)
 	}
 	tmplID, err := st.CreatePeerTemplate(PeerTemplate{
@@ -162,7 +161,7 @@ func TestMigrateExportLimitDefaultsOffFromV45(t *testing.T) {
 	}
 	defer st.Close()
 
-	p, err := st.GetPeer(peerID)
+	p, err := st.GetPeerByName("edge_v4")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +180,7 @@ func TestMigrateExportLimitDefaultsOffFromV45(t *testing.T) {
 	if err := st.UpdatePeer(p); err != nil {
 		t.Fatalf("save export limit after migrate: %v", err)
 	}
-	if got, _ := st.GetPeer(peerID); got.ExportLimit != 250000 || got.ExportLimitAction != "warn" {
+	if got, _ := st.GetPeerByName("edge_v4"); got.ExportLimit != 250000 || got.ExportLimitAction != "warn" {
 		t.Errorf("saved export limit = %d/%s, want 250000/warn", got.ExportLimit, got.ExportLimitAction)
 	}
 }

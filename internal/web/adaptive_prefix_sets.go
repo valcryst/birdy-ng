@@ -20,7 +20,6 @@ var errAdaptivePrefixSetMissing = errors.New("adaptive prefix set not found")
 
 type adaptivePrefixSetRow struct {
 	Name    string
-	Where   string
 	Entries int
 	// PendingEdit and PendingRemoval mark what a pending draft stages; the files
 	// still declare the set as it stands.
@@ -50,7 +49,6 @@ type adaptivePrefixSetFormView struct {
 	Name     string
 	// SetName is the name in the edit field; Name stays the one the files declare.
 	SetName string
-	Where   string
 	// Entries is the textarea: what the form showed, or what the refused save posted.
 	Entries        string
 	PendingRemoval bool
@@ -90,7 +88,7 @@ func (s *Server) handleAdaptivePrefixSetsList(w http.ResponseWriter, r *http.Req
 	staged := stagedSetDrafts(held.Pending.PrefixSets)
 	var rows []adaptivePrefixSetRow
 	for _, set := range configmap.ProjectConfig(source.parsed).PrefixSets {
-		row := adaptivePrefixSetRow{Name: set.Name, Where: set.Span.String(), Entries: len(set.Entries)}
+		row := adaptivePrefixSetRow{Name: set.Name, Entries: len(set.Entries)}
 		if change, changed := staged[set.Name]; changed {
 			row.PendingEdit = true
 			row.PendingRemoval = change.Kind == configmap.ChangeDelete
@@ -237,7 +235,6 @@ func (s *Server) adaptivePrefixSetForm(name string) (adaptivePrefixSetFormView, 
 		case !found:
 			return v, errAdaptivePrefixSetMissing
 		default:
-			v.Where = set.Span.String()
 			v.Entries = joinEntryLines(entryValues(set.Entries))
 		}
 		if change, staged := v.staged[name]; staged {

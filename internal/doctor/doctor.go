@@ -196,9 +196,6 @@ func checkSystemd(cfg Config) Result {
 
 func checkDBDir(cfg Config) Result {
 	dir := filepath.Dir(cfg.DBPath)
-	if dir == "" || dir == "." {
-		dir = "."
-	}
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return Result{"database path", Fail, fmt.Sprintf("cannot create %s: %v", dir, err)}
 	}

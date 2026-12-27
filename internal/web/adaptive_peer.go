@@ -77,8 +77,6 @@ type adaptivePeerRow struct {
 type adaptiveConstruct struct {
 	Text   string
 	Reason string
-	Origin string
-	Where  string
 }
 
 type adaptiveDraftStatus struct {
@@ -145,23 +143,19 @@ type adaptivePeerFormView struct {
 	// files declare. Name stays the block the page addresses.
 	SetName string
 
-	Where            string
 	Template         string
 	TemplateChoices  []string
 	ChannelToggles   []adaptiveChannelToggle
 	Neighbor         string
 	NeighborOrigin   string
-	NeighborWhere    string
 	NeighborEditable bool
 
 	RemoteAS         string
 	RemoteASOrigin   string
-	RemoteASWhere    string
 	RemoteASEditable bool
 
 	SourceAddress         string
 	SourceAddressOrigin   string
-	SourceAddressWhere    string
 	SourceAddressEditable bool
 
 	// LocalAS is the AS in force, LocalASField the one the block itself states.
@@ -321,7 +315,6 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	case !found:
 		return v, errAdaptivePeerMissing
 	}
-	v.Where = peer.Span.String()
 	v.Template = peer.Template
 	v.PasswordOrigin = adaptivePeerPasswordOrigin(peer)
 	held, err := s.readAdaptiveObjectDraft(source)
@@ -417,14 +410,11 @@ func adaptivePeerNeighborValue(v *adaptivePeerFormView, value configmap.ModelVal
 	switch value.Origin {
 	case configmap.OriginLocal:
 		v.Neighbor = value.Value
-		v.NeighborWhere = value.Span.String()
 		return true
 	case configmap.OriginIncluded:
 		v.NeighborOrigin = adaptiveIncludedNote
-		v.NeighborWhere = value.Span.String()
 	case configmap.OriginInherited:
 		v.NeighborOrigin = "Comes from template " + value.InheritedFrom + "."
-		v.NeighborWhere = value.Span.String()
 	case configmap.OriginUnsupported:
 		v.NeighborOrigin = "The neighbor statement is one birdy cannot rewrite: " + value.Reason
 	default:
@@ -675,11 +665,6 @@ func adaptiveConstructsOf(constructs []configmap.UnsupportedConstruct) []adaptiv
 		item := adaptiveConstruct{
 			Text:   birdconf.MaskPasswords(construct.Text),
 			Reason: construct.Reason,
-			Where:  construct.Span.String(),
-			Origin: "local",
-		}
-		if construct.Origin == configmap.OriginInherited {
-			item.Origin = construct.InheritedFrom
 		}
 		out = append(out, item)
 	}

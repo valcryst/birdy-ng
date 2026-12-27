@@ -4,8 +4,6 @@
 package renderinput
 
 import (
-	"time"
-
 	"github.com/valcryst/birdy-ng/internal/buildinfo"
 	birdconf "github.com/valcryst/birdy-ng/internal/render"
 	"github.com/valcryst/birdy-ng/internal/store"
@@ -124,7 +122,6 @@ func inputFromModel(settings store.Settings, lists modelLists, mask bool) birdco
 		KernelExportBGPV6: settings.KernelExportBGPV6,
 		RawConfig:         settings.RawConfig,
 		Version:           buildinfo.Version,
-		Generated:         time.Now(),
 		MaskSecrets:       mask,
 
 		KernelNetlinkRxBufferMB: settings.KernelNetlinkRxBufferMB,

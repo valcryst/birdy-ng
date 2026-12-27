@@ -277,8 +277,6 @@
 	background: color-mix(in srgb, var(--primary) 16%, var(--surface-alt));
 }
 .is-hidden { display: none; }
-/* Several chips per table cell, wrapping rather than stretching the column. */
-.chain-cell { display: flex; flex-wrap: wrap; gap: var(--space-1); max-width: 220px; }
 
 /* ---------- lint findings ---------- */
 .lint-list { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }

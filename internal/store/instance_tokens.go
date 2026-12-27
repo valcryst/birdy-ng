@@ -13,7 +13,6 @@ type InstanceToken struct {
 	Scope     string
 	ExpiresAt string
 	Revoked   bool
-	CreatedAt string
 	LastUsed  string
 }
 
@@ -26,7 +25,7 @@ func (s *Store) CreateInstanceToken(name, hash, scope, expiresAt string) (int64,
 }
 
 func (s *Store) ListInstanceTokens() ([]InstanceToken, error) {
-	rows, err := s.db.Query(`SELECT id, name, scope, expires_at, revoked, created_at, last_used FROM instance_tokens ORDER BY id DESC`)
+	rows, err := s.db.Query(`SELECT id, name, scope, expires_at, revoked, last_used FROM instance_tokens ORDER BY id DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("store: list instance tokens: %w", err)
 	}
@@ -34,7 +33,7 @@ func (s *Store) ListInstanceTokens() ([]InstanceToken, error) {
 	var out []InstanceToken
 	for rows.Next() {
 		var token InstanceToken
-		if err := rows.Scan(&token.ID, &token.Name, &token.Scope, &token.ExpiresAt, &token.Revoked, &token.CreatedAt, &token.LastUsed); err != nil {
+		if err := rows.Scan(&token.ID, &token.Name, &token.Scope, &token.ExpiresAt, &token.Revoked, &token.LastUsed); err != nil {
 			return nil, fmt.Errorf("store: scan instance token: %w", err)
 		}
 		out = append(out, token)

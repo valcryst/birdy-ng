@@ -194,7 +194,7 @@ func (s *Server) confirmPendingApply(w http.ResponseWriter, r *http.Request, pen
 	// Write the new config to disk first, so if confirm fails we can roll the
 	// files back and leave nothing half-applied. On success this is what BIRD is
 	// already running from memory.
-	if !s.writePendingCandidate(w, r, pending, files) {
+	if !s.writePendingCandidate(w, r, files) {
 		return
 	}
 	// A dropped connection here must not leave BIRD confirmed while birdy still
@@ -206,7 +206,7 @@ func (s *Server) confirmPendingApply(w http.ResponseWriter, r *http.Request, pen
 		return
 	}
 	if err != nil || !res.OK {
-		s.recordConfirmRefused(w, r, res, pending, err, files)
+		s.recordConfirmRefused(w, r, res, err, files)
 		return
 	}
 	s.recordConfirmedApply(w, r, pending, files.baseline)
@@ -251,7 +251,7 @@ func (s *Server) pendingWriteRefused(w http.ResponseWriter, r *http.Request, pen
 // writePendingCandidate writes a pending apply's files when it is confirmed, and
 // puts the confirmed config back if a file cannot be written: a BIRD restart must
 // not load a mix of both.
-func (s *Server) writePendingCandidate(w http.ResponseWriter, r *http.Request, pending store.ConfigVersion, files pendingWrite) bool {
+func (s *Server) writePendingCandidate(w http.ResponseWriter, r *http.Request, files pendingWrite) bool {
 	if err := files.write(); err != nil {
 		// Some files may already be the new ones; a BIRD restart must not load
 		// that mix. BIRD is untouched and still armed, so the apply stays pending.
@@ -310,7 +310,7 @@ func (s *Server) recordConfirmNothingToDo(w http.ResponseWriter, r *http.Request
 
 // recordConfirmRefused handles BIRD refusing the confirm: the confirmed config goes
 // back on disk, and the apply stays pending so it can be rolled back.
-func (s *Server) recordConfirmRefused(w http.ResponseWriter, r *http.Request, res birdc.ConfigureResult, pending store.ConfigVersion, cause error, files pendingWrite) {
+func (s *Server) recordConfirmRefused(w http.ResponseWriter, r *http.Request, res birdc.ConfigureResult, cause error, files pendingWrite) {
 	if cause != nil {
 		s.log.Error("configure confirm", "error", cause)
 	}

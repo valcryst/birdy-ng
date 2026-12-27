@@ -169,7 +169,7 @@ func (p *Projection) resolvePeerTemplates() {
 		r.resolve(at)
 	}
 	for at := range p.Peers {
-		p.resolvePeerTemplate(&p.Peers[at], &r)
+		r.resolvePeerTemplate(&p.Peers[at])
 	}
 }
 
@@ -212,7 +212,7 @@ func (r *templateResolver) resolveParent(session BGPSession) (BGPSession, string
 	return mergePeerWithTemplate(session, parent), ""
 }
 
-func (p *Projection) resolvePeerTemplate(peer *BGPSession, r *templateResolver) {
+func (r *templateResolver) resolvePeerTemplate(peer *BGPSession) {
 	if peer.Template == "" {
 		return
 	}

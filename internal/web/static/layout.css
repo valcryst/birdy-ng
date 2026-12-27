@@ -186,13 +186,11 @@ body.sidebar-collapsed .nav-status-dot { position:absolute; right:7px; top:7px; 
 .confirm-message { margin: 0 0 18px; line-height: 1.5; }
 .confirm-actions { display: flex; gap: 10px; align-items: center; }
 .confirm-actions form { margin: 0; }
-.profile-name { font-size: var(--fs-sm); font-weight: 500; }
 .profile-panel {
 	position: absolute; right: 0; top: calc(100% + 8px); width: 190px;
 	background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-control);
 	box-shadow: var(--shadow-float); padding: var(--space-2); z-index: 20;
 }
-.profile-panel .profile-user { padding: 6px 8px 10px; border-bottom: 1px solid var(--border); margin-bottom: 6px; font-size: var(--fs-xs); color: var(--text-muted); }
 .profile-panel form { margin: 0; }
 .profile-panel a, .profile-panel button {
 	display: block; box-sizing: border-box; width: 100%; text-align: left; background: none; border: none;

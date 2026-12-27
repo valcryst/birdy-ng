@@ -55,10 +55,7 @@ func adaptiveCommunityLiteral(text string) (store.Community, string) {
 	if !strings.Contains(text, ":") {
 		return store.Community{}, adaptiveBuilderShapeProblem
 	}
-	value, set, problem := store.ParseMatchCommunity(text)
-	if problem == "" && !set {
-		problem = adaptiveBuilderShapeProblem
-	}
+	value, _, problem := store.ParseMatchCommunity(text)
 	return value, problem
 }
 

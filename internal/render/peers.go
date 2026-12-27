@@ -11,13 +11,10 @@ import (
 // MaskedPassword replaces session secrets when rendering for the screen.
 const MaskedPassword = "********"
 
-var roleTag = map[string]struct {
-	value int
-	name  string
-}{
-	store.RoleUpstream: {tagUpstream, "FROM_UPSTREAM"},
-	store.RoleIXPeer:   {tagIX, "FROM_IX"},
-	store.RoleCustomer: {tagCustomer, "FROM_CUSTOMER"},
+var roleTag = map[string]string{
+	store.RoleUpstream: "FROM_UPSTREAM",
+	store.RoleIXPeer:   "FROM_IX",
+	store.RoleCustomer: "FROM_CUSTOMER",
 }
 
 // bgpRoleName maps a peer's relationship role to the RFC 9234 role BIRD sends as
@@ -332,7 +329,7 @@ func writePeerImportFilter(b *strings.Builder, in Input, p store.Peer, fam famil
 	// Only eBGP stamps an origin tag; an iBGP route already carries the one it was
 	// given at the edge, and roleTag has no entry for iBGP.
 	if tag, ok := roleTag[p.Role]; ok {
-		fmt.Fprintf(b, "\tbgp_large_community.add(%s);\n", tag.name)
+		fmt.Fprintf(b, "\tbgp_large_community.add(%s);\n", tag)
 	}
 
 	if honoursBlackholes(p.ImportPolicies, fam) {

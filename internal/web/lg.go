@@ -79,13 +79,13 @@ type LGView struct {
 	Pager Pager `json:"-"`
 }
 
-var lgTypes = map[string]string{
-	"for":      "Route for prefix / IP",
-	"origin":   "Routes originated by an AS",
-	"transit":  "Routes transiting an AS",
-	"protocol": "Imported from peer",
-	"export":   "Exported to peer",
-	"noexport": "Rejected on export to peer",
+var lgTypes = map[string]struct{}{
+	"for":      {},
+	"origin":   {},
+	"transit":  {},
+	"protocol": {},
+	"export":   {},
+	"noexport": {},
 }
 
 func (s *Server) runLookingGlass(r *http.Request) LGView {

@@ -19,11 +19,9 @@ func adaptivePeerRemoteASValue(v *adaptivePeerFormView, value configmap.ModelVal
 		return false
 	case value.Origin == configmap.OriginIncluded:
 		v.RemoteASOrigin = adaptiveIncludedNote
-		v.RemoteASWhere = value.Span.String()
 		return false
 	case value.Origin == configmap.OriginInherited:
 		v.RemoteASOrigin = "Comes from template " + value.InheritedFrom + "."
-		v.RemoteASWhere = value.Span.String()
 		return false
 	case value.Origin != configmap.OriginLocal:
 		v.RemoteASOrigin = "The peer block states no remote AS of its own."
@@ -33,7 +31,6 @@ func adaptivePeerRemoteASValue(v *adaptivePeerFormView, value configmap.ModelVal
 		v.RemoteASOrigin = "The neighbor statement is one birdy cannot rewrite: " + unsupported[i].Reason
 		return false
 	}
-	v.RemoteASWhere = value.Span.String()
 	v.RemoteASOrigin = "BIRD treats the session as iBGP when the remote AS equals the local AS, otherwise as eBGP."
 	if staged != nil {
 		v.RemoteAS = strconv.FormatInt(*staged, 10)

@@ -20,7 +20,6 @@ var errAdaptiveASSetMissing = errors.New("adaptive AS set not found")
 
 type adaptiveASSetRow struct {
 	Name    string
-	Where   string
 	Members int
 	// PendingEdit and PendingRemoval mark what a pending draft stages; the files
 	// still declare the set as it stands.
@@ -50,7 +49,6 @@ type adaptiveASSetFormView struct {
 	Name     string
 	// SetName is the name in the edit field; Name stays the one the files declare.
 	SetName string
-	Where   string
 	// Entries is the textarea: what the form showed, or what the refused save posted.
 	Entries        string
 	PendingRemoval bool
@@ -90,7 +88,7 @@ func (s *Server) handleAdaptiveASSetsList(w http.ResponseWriter, r *http.Request
 	staged := stagedSetDrafts(held.Pending.ASSets)
 	var rows []adaptiveASSetRow
 	for _, set := range configmap.ProjectConfig(source.parsed).ASSets {
-		row := adaptiveASSetRow{Name: set.Name, Where: set.Span.String(), Members: len(set.Entries)}
+		row := adaptiveASSetRow{Name: set.Name, Members: len(set.Entries)}
 		if change, changed := staged[set.Name]; changed {
 			row.PendingEdit = true
 			row.PendingRemoval = change.Kind == configmap.ChangeDelete
@@ -264,7 +262,6 @@ func fillASSetFormSet(v *adaptiveASSetFormView, source adaptiveConfig) error {
 	case !found:
 		return errAdaptiveASSetMissing
 	default:
-		v.Where = set.Span.String()
 		v.Entries = joinEntryLines(entryValues(set.Entries))
 	}
 	if change, staged := v.staged[v.Name]; staged {

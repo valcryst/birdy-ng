@@ -52,7 +52,7 @@ func twoConfirmedVersions(t *testing.T, env *testEnv) store.ConfigVersion {
 	env.do(t, "POST", "/peers/new", f)
 	env.do(t, "POST", "/apply", nil)
 	env.do(t, "POST", "/apply/confirm", nil)
-	versions, err := env.store.ListConfigVersions(10)
+	versions, err := env.store.ListConfigVersionsPage(10, 0)
 	if err != nil || len(versions) != 2 {
 		t.Fatalf("want 2 versions, got %d (%v)", len(versions), err)
 	}

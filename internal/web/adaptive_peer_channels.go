@@ -31,7 +31,6 @@ type adaptiveChannelFilterField struct {
 	// chain stages nothing.
 	Chain     chainRulesView
 	ChainBody string
-	Inline    bool
 }
 
 type adaptivePolicyChoice struct {
@@ -144,7 +143,6 @@ func stagedChannelDraft(staged []configmap.ChannelDraft, family string) configma
 func adaptiveChannelFilterValue(field *adaptiveChannelFilterField, channel configmap.Channel, filter configmap.ChannelFilter, staged *configmap.ChannelFilterRef, stagedChain *configmap.ChannelChainDraft, inheritanceProblem string) {
 	policy := channel.PolicyBlockFor(field.Direction)
 	filesText := chainOptionValue(filter)
-	field.Inline = filter.Mode == configmap.FilterInline
 	switch {
 	case inheritanceProblem != "":
 		field.Value = filesText

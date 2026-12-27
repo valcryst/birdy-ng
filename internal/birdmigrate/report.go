@@ -32,10 +32,6 @@ type Diagnostic struct {
 	Message string
 }
 
-func (d Diagnostic) String() string {
-	return d.Span.String() + ": " + d.Message
-}
-
 // Report lists what a migration changed and what it deliberately did not. Both
 // lists are ordered by file and offset, so two runs on the same config report the
 // same order.

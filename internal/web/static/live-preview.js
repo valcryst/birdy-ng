@@ -169,7 +169,7 @@
 	function run() {
 		if (inflight) inflight.abort();
 		var ticket = ++asked;
-		const hint = form.dataset.previewMissing || (keepCode && !form.hasAttribute('data-preview-partial-rules') ? unfinishedRuleHint() : '');
+		const hint = keepCode && !form.hasAttribute('data-preview-partial-rules') ? unfinishedRuleHint() : '';
 		if (hint) {
 			inflight = null;
 			showPreviewStatus(hint, true, false);

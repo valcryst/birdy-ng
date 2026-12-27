@@ -79,7 +79,6 @@
 			if (iso) el.textContent = relTime(iso);
 		});
 	}
-	window.birdyRelTime = relTime;
 	window.birdyRefreshTimes = refreshTimes;
 	refreshTimes();
 		setInterval(refreshTimes, 60000);

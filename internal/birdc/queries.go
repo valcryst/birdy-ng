@@ -208,33 +208,6 @@ func (c *Client) RoutesFor(ctx context.Context, prefixOrIP string, all bool) ([]
 	return c.runRouteQuery(ctx, cmd)
 }
 
-// RoutesByProtocol runs "show route protocol <name>" — the routes learned
-// (imported) from that protocol/peer.
-func (c *Client) RoutesByProtocol(ctx context.Context, name string) ([]RouteTable, error) {
-	if err := ValidateProtocolName(name); err != nil {
-		return nil, err
-	}
-	return c.runRouteQuery(ctx, fmt.Sprintf("show route protocol %s", name))
-}
-
-// RoutesExport runs "show route export <name>" — the routes that pass the
-// export filter toward that protocol/peer (what is actually being sent).
-func (c *Client) RoutesExport(ctx context.Context, name string) ([]RouteTable, error) {
-	if err := ValidateProtocolName(name); err != nil {
-		return nil, err
-	}
-	return c.runRouteQuery(ctx, fmt.Sprintf("show route export %s", name))
-}
-
-// RoutesNoExport runs "show route noexport <name>" — routes that would be
-// rejected by the export filter toward that protocol/peer.
-func (c *Client) RoutesNoExport(ctx context.Context, name string) ([]RouteTable, error) {
-	if err := ValidateProtocolName(name); err != nil {
-		return nil, err
-	}
-	return c.runRouteQuery(ctx, fmt.Sprintf("show route noexport %s", name))
-}
-
 func (c *Client) runRouteQuery(ctx context.Context, cmd string) ([]RouteTable, error) {
 	r, err := c.Command(ctx, cmd)
 	if err != nil {
@@ -353,9 +326,7 @@ func (c *Client) RoutingTables(ctx context.Context) ([]string, error) {
 	return ParseRoutingTables(r), nil
 }
 
-// RoutesByProtocolPage is the paginated form of RoutesByProtocol. With all=true
-// it requests per-route attributes ("show route protocol X all"), so the caller
-// can see communities and path attributes.
+// RoutesByProtocolPage requires All to include communities and path attributes.
 func (c *Client) RoutesByProtocolPage(ctx context.Context, name string, query RoutePageQuery) (RoutePage, error) {
 	if err := ValidateProtocolName(name); err != nil {
 		return RoutePage{}, err
@@ -363,7 +334,7 @@ func (c *Client) RoutesByProtocolPage(ctx context.Context, name string, query Ro
 	return c.pageRoutes(ctx, fmt.Sprintf("show route protocol %s", name), query)
 }
 
-// RoutesExportPage is the paginated form of RoutesExport.
+// RoutesExportPage reflects the current export filter, not what the peer has received.
 func (c *Client) RoutesExportPage(ctx context.Context, name string, query RoutePageQuery) (RoutePage, error) {
 	if err := ValidateProtocolName(name); err != nil {
 		return RoutePage{}, err
@@ -404,7 +375,7 @@ func (c *Client) RoutesRPKIInvalidCount(ctx context.Context, localASN int64) ([]
 	return ParseRouteCount(r)
 }
 
-// RoutesNoExportPage is the paginated form of RoutesNoExport.
+// RoutesNoExportPage reflects the current export filter, not the peer's routing state.
 func (c *Client) RoutesNoExportPage(ctx context.Context, name string, query RoutePageQuery) (RoutePage, error) {
 	if err := ValidateProtocolName(name); err != nil {
 		return RoutePage{}, err

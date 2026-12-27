@@ -15,7 +15,7 @@
 			</div>
 			<div class="page-header">
 				<div>
-					<h1><span class="mono">{{.Name}}</span> {{template "config-details" (configDetails "peer" .Name .Where "")}}</h1>
+					<h1><span class="mono">{{.Name}}</span> {{template "config-details" (configDetails "peer" .Name "")}}</h1>
 				</div>
 			</div>
 
@@ -91,24 +91,24 @@
 						<div class="card-body">
 							<div class="field-row endpoint-row">
 								<div class="field">
-									<div class="field-label"><label for="sourceAddress">Source address</label>{{template "config-details" (configDetails "peer-sourceAddress" "Source address" .SourceAddressWhere .SourceAddressOrigin)}}</div>
+									<div class="field-label"><label for="sourceAddress">Source address</label>{{template "config-details" (configDetails "peer-sourceAddress" "Source address" .SourceAddressOrigin)}}</div>
 									<input type="text" id="sourceAddress" name="sourceAddress" class="mono" value="{{.SourceAddress}}" autocomplete="off"{{if not .SourceAddressEditable}} disabled{{end}}>
 									{{with index .Errs "sourceAddress"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 								<div class="field">
-									<div class="field-label"><label for="localAS">Local AS</label>{{template "config-details" (configDetails "peer-localAS" "Local AS" "" .LocalASNote)}}</div>
+									<div class="field-label"><label for="localAS">Local AS</label>{{template "config-details" (configDetails "peer-localAS" "Local AS" .LocalASNote)}}</div>
 									<input type="text" id="localAS" name="localAS" class="mono" value="{{.LocalASField}}" placeholder="{{.InheritedLocalAS}}" autocomplete="off"{{if not .LocalASEditable}} disabled{{end}}>
 									{{with index .Errs "localAS"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 							</div>
 							<div class="field-row endpoint-row">
 								<div class="field">
-									<div class="field-label"><label for="neighbor">Neighbor address</label>{{template "config-details" (configDetails "peer-neighbor" "Neighbor address" .NeighborWhere .NeighborOrigin)}}</div>
+									<div class="field-label"><label for="neighbor">Neighbor address</label>{{template "config-details" (configDetails "peer-neighbor" "Neighbor address" .NeighborOrigin)}}</div>
 									<input type="text" id="neighbor" name="neighbor" class="mono" value="{{.Neighbor}}" autocomplete="off" required{{if not .NeighborEditable}} disabled{{end}}>
 									{{with index .Errs "neighbor"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 								<div class="field">
-									<div class="field-label"><label for="remoteAS">Remote AS</label>{{template "config-details" (configDetails "peer-remoteAS" "Remote AS" .RemoteASWhere .RemoteASOrigin)}}</div>
+									<div class="field-label"><label for="remoteAS">Remote AS</label>{{template "config-details" (configDetails "peer-remoteAS" "Remote AS" .RemoteASOrigin)}}</div>
 									<input type="text" inputmode="numeric" id="remoteAS" name="remoteAS" class="mono" value="{{.RemoteAS}}" autocomplete="off"{{if not .RemoteASEditable}} disabled{{end}}>
 									{{with index .Errs "remoteAS"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
@@ -165,7 +165,7 @@
 <script src="/static/peer-session-options.js?v=7"></script>
 <script src="/static/peer-channel-panel.js?v=4"></script>
 <script src="/static/peer-raw-body.js?v=raw3"></script>
-<script src="/static/live-preview.js?v=block1"></script>
+<script src="/static/live-preview.js?v=block2"></script>
 <script src="/static/editor-tabs.js?v=1"></script>
 </body>
 </html>

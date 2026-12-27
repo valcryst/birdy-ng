@@ -25,7 +25,6 @@ func (f *fakeUpdateChecker) Check(_ context.Context, channel, _, _ string) (upda
 
 func TestUpdatesPageShowsAvailableDevelopmentCommit(t *testing.T) {
 	checker := &fakeUpdateChecker{result: updatecheck.Result{
-		Channel:      updatecheck.ChannelDevelopment,
 		LatestCommit: "abcdef1234567890",
 		URL:          "https://github.com/valcryst/birdy-ng/commit/abcdef1234567890",
 		Available:    true,
@@ -53,8 +52,8 @@ func TestUpdatesPageShowsAvailableDevelopmentCommit(t *testing.T) {
 
 func TestUpdatesPageClearlyShowsCurrentBuild(t *testing.T) {
 	checker := &fakeUpdateChecker{result: updatecheck.Result{
-		Channel: updatecheck.ChannelStable, LatestVersion: "0.4.0",
-		URL: "https://github.com/valcryst/birdy-ng/releases/tag/v0.4.0", CheckedAt: time.Now(),
+		LatestVersion: "0.4.0",
+		URL:           "https://github.com/valcryst/birdy-ng/releases/tag/v0.4.0", CheckedAt: time.Now(),
 	}}
 	env := newTestEnv(t, false, func(c *Config) { c.UpdateChecker = checker })
 	body := env.do(t, http.MethodGet, "/updates", nil).Body.String()

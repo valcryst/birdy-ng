@@ -16,27 +16,17 @@ func TestDialWithMode(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		mode    Mode
-		viaDial bool
 		want    Mode
 		wantErr string
 	}{
 		{name: "bird 2", mode: Mode2, want: Mode2},
 		{name: "bird 3", mode: Mode3, want: Mode3},
 		{name: "unset means bird 2", want: Mode2},
-		{name: "Dial keeps bird 2", viaDial: true, want: Mode2},
 		{name: "unsupported mode", mode: Mode(4), wantErr: "unsupported BIRD mode 4"},
 		{name: "negative mode", mode: Mode(-1), wantErr: "unsupported BIRD mode -1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var (
-				c   *Client
-				err error
-			)
-			if tc.viaDial {
-				c, err = Dial(path, 5*time.Second)
-			} else {
-				c, err = DialWithMode(path, tc.mode, 5*time.Second)
-			}
+			c, err := DialWithMode(path, tc.mode, 5*time.Second)
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("err = %v, want one containing %q", err, tc.wantErr)

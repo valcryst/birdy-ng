@@ -170,16 +170,6 @@ func seededAnnounceSetNames() []string {
 	return names
 }
 
-// SeededPrefixSets returns the prefix sets the starter seed plants, in seed order.
-// The family is part of the answer, so a caller need not read it off the name.
-func SeededPrefixSets() []PrefixSet {
-	sets := make([]PrefixSet, 0, len(seededAnnounceSets))
-	for _, set := range seededAnnounceSets {
-		sets = append(sets, PrefixSet{Name: set.Name, Family: set.Family, Description: set.Description})
-	}
-	return sets
-}
-
 func seedPolicies(tx *sql.Tx) error {
 	for _, seeded := range seededPolicies {
 		if err := seedPolicy(tx, seeded); err != nil {

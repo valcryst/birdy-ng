@@ -39,7 +39,6 @@
 
 /* Route-count history sparklines. preserveAspectRatio="none" stretches the line
    to fill the box; a non-scaling stroke keeps it a hairline. */
-.spark-cell { width: 116px; }
 svg.sparkline { display: block; width: 108px; height: 20px; color: var(--text-muted); }
 .spark-empty { font-size: var(--fs-sm); }
 .spark-panel { display: flex; flex-direction: column; gap: 14px; }
@@ -84,10 +83,7 @@ svg.sparkline[data-spark] { cursor: crosshair; }
 .spark-tip[hidden] { display: none; }
 .spark-tip-count { font-size: var(--fs-sm); font-weight: 500; }
 .spark-tip-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-5); }
-.spark-tip-when, .spark-tip-span { color: rgb(255 255 255 / 0.75); font-size: var(--fs-2xs); }
-.spark-tip-span { display: flex; align-items: center; gap: var(--space-2); margin-top: 5px; }
-.spark-tip-track { position: relative; width: 96px; height: 2px; background: rgb(255 255 255 / 0.3); }
-.spark-tip-track i { position: absolute; top: -3px; width: 8px; height: 8px; margin-left: -4px; background: #fff; }
+.spark-tip-when { color: rgb(255 255 255 / 0.75); font-size: var(--fs-2xs); }
 .live-badge {
 	font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0;
 	color: var(--success-deep); background: color-mix(in srgb, var(--success) 18%, transparent);
@@ -300,7 +296,6 @@ svg.sparkline[data-spark] { cursor: crosshair; }
 .panel-info .panel-head { --state: var(--info); }
 .panel-warning .panel-head { --state: var(--warning); }
 .panel-danger .panel-head { --state: var(--danger); }
-.panel-success .panel-head { --state: var(--success); }
 .card-danger .card-body { background: color-mix(in srgb, var(--danger) 13%, transparent); }
 .card-warning .card-body { background: color-mix(in srgb, var(--warning) 12%, transparent); }
 

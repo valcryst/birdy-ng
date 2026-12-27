@@ -18,7 +18,6 @@ func TestLookingGlassUnknownTotalPagerHasNoPageCounts(t *testing.T) {
 	}
 	body := page.Body.String()
 	assertPageStrings(t, body, []string{
-		"data-lg-pager-unknown",
 		`>Page 1</span>`,
 		"rows 1–50 · more available",
 		`data-family="ipv6" data-total=""`,

@@ -30,7 +30,7 @@ func checkConfigReadable(cfg Config) Result {
 	if dir == "" {
 		dir = filepath.Dir(cfg.BirdConfPath)
 	}
-	if dir == "" || dir == "." {
+	if dir == "." {
 		dir = "/etc/bird"
 	}
 	incDir := filepath.Join(dir, "birdy.d")
@@ -45,7 +45,7 @@ func checkConfigReadable(cfg Config) Result {
 	who := "birdy"
 	if euid == 0 {
 		if svc, ok := serviceIdentityFn(); ok {
-			return serviceReadable(name, svc, sockUID, sockGID, incDir, dir)
+			return serviceReadable(name, svc, sockUID, sockGID, incDir)
 		}
 		who = "root"
 	}
@@ -108,7 +108,7 @@ func serviceIdentity() (svcIdentity, bool) {
 // whoever ran doctor. The packaged unit runs birdy with Group=bird, so what
 // matters is that the account is a member of BIRD's group — then its 0640 files
 // are group-readable by BIRD.
-func serviceReadable(name string, svc svcIdentity, sockUID, sockGID int, incDir, dir string) Result {
+func serviceReadable(name string, svc svcIdentity, sockUID, sockGID int, incDir string) Result {
 	if svc.uid == sockUID {
 		return Result{name, OK, fmt.Sprintf("the service runs as %s, which is BIRD's own user, so BIRD reads its 0640 files as owner", svc.name)}
 	}

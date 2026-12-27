@@ -31,33 +31,6 @@ type adaptiveConfig struct {
 	socketPath string
 }
 
-// AdaptiveConfigBaseline parses the config below configDir and returns the baseline
-// an adaptive adoption records: the loader root, the entry file, every resolved
-// include in the order BIRD reads them, each file's SHA-256, and the digest of the
-// logical config they form. root anchors absolute include paths ("/" in
-// production); configDir is the directory writes are relative to. The entry is
-// normalized, so a baseline taken here compares equal to the state readAdaptiveConfig
-// reads later whatever spelling the caller used.
-//
-// It reads more than it must for no one: an adoption records exactly the state the
-// next page would compare against, which is why it comes from the same reader.
-func AdaptiveConfigBaseline(root, configDir, entry string) (store.ConfigBaseline, error) {
-	entry = filepath.Clean(entry)
-	parsed := birdcfg.ParseConfigTree(root, entry)
-	if len(parsed.Diagnostics) != 0 {
-		return store.ConfigBaseline{}, fmt.Errorf("parse %s: %s", entry, parsed.Diagnostics[0].String())
-	}
-	candidate, err := buildAdaptiveCandidate(parsed, filepath.Clean(configDir), nil)
-	if err != nil {
-		return store.ConfigBaseline{}, err
-	}
-	baseline := adaptiveBaselineFromFiles(candidate.set.Files, candidate.parsed.Logical, root, parsedEntryPath(parsed, entry), false)
-	if msg := baseline.Validate(); msg != "" {
-		return store.ConfigBaseline{}, errors.New(msg)
-	}
-	return baseline, nil
-}
-
 // adaptiveBaselineFromFiles is the baseline of one file set: every file's digest in
 // include order and the logical hash of the config they form. byContent picks the
 // candidate bytes over the parsed bytes, which is what a confirm records.

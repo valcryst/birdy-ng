@@ -19,9 +19,9 @@ func TestPeerCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreatePeer: %v", err)
 	}
-	got, err := s.GetPeer(id)
+	got, err := s.GetPeerByName("edge_v4")
 	if err != nil {
-		t.Fatalf("GetPeer: %v", err)
+		t.Fatalf("GetPeerByName: %v", err)
 	}
 	if got.Name != "edge_v4" || got.RemoteASN != 64497 || !got.Enabled {
 		t.Errorf("round trip mismatch: %+v", got)
@@ -33,7 +33,7 @@ func TestPeerCRUD(t *testing.T) {
 	if err := s.UpdatePeer(got); err != nil {
 		t.Fatalf("UpdatePeer: %v", err)
 	}
-	again, _ := s.GetPeer(id)
+	again, _ := s.GetPeerByName("edge_v4")
 	if again.Description != "transit" || again.Enabled || again.TransportEndpoint != "198.51.100.200" {
 		t.Errorf("update did not stick: %+v", again)
 	}
@@ -46,7 +46,7 @@ func TestPeerCRUD(t *testing.T) {
 	if err := s.DeletePeer(id); err != nil {
 		t.Fatalf("DeletePeer: %v", err)
 	}
-	if _, err := s.GetPeer(id); err != ErrNotFound {
+	if _, err := s.GetPeerByName("edge_v4"); err != ErrNotFound {
 		t.Errorf("expected ErrNotFound, got %v", err)
 	}
 	if err := s.DeletePeer(id); err != ErrNotFound {
@@ -220,13 +220,12 @@ func TestPeerBFDTimersPersist(t *testing.T) {
 	s := openTest(t)
 	p := validPeer()
 	p.BFD, p.BFDInterval, p.BFDMultiplier = true, 300, 10
-	id, err := s.CreatePeer(p)
-	if err != nil {
+	if _, err := s.CreatePeer(p); err != nil {
 		t.Fatalf("CreatePeer: %v", err)
 	}
-	got, err := s.GetPeer(id)
+	got, err := s.GetPeerByName("edge_v4")
 	if err != nil {
-		t.Fatalf("GetPeer: %v", err)
+		t.Fatalf("GetPeerByName: %v", err)
 	}
 	if !got.BFD || got.BFDInterval != 300 || got.BFDMultiplier != 10 {
 		t.Errorf("BFD timers did not round-trip: %+v", got)

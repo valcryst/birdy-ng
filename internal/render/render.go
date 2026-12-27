@@ -26,7 +26,6 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/valcryst/birdy-ng/internal/store"
 )
@@ -83,8 +82,7 @@ type Input struct {
 	// shown in the browser; never set for a config destined for disk.
 	MaskSecrets bool
 
-	Version   string
-	Generated time.Time
+	Version string
 }
 
 type family struct {

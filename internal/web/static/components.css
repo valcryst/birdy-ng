@@ -66,7 +66,6 @@ tbody tr:hover td > a:not(.btn, .icon-action), tbody td > a:not(.btn, .icon-acti
 /* Counts and timestamps are figures, not code. Host Grotesk's digits are tabular. */
 td.num.mono, td.event-time.mono, td.mono[data-col="since"] { font-family: var(--font-sans); }
 td.mono { font-size: 0.78125rem; }
-td.source-value { white-space: pre-wrap; }
 .peer-family {
 	display: inline-block;
 	width: 3px;
@@ -239,11 +238,9 @@ tr:has(+ .route-attrs) td { border-bottom: 0; }
 }
 .icon-action svg { width: 15px; height: 15px; }
 .icon-action:hover { background: var(--surface-alt); text-decoration: none; }
-.icon-action:is(.a-primary, .a-secondary, .a-danger, .a-success):not(:hover, :focus-visible) { color: var(--text-muted); }
+.icon-action:is(.a-primary, .a-danger, .a-success):not(:hover, :focus-visible) { color: var(--text-muted); }
 .a-primary { color: var(--primary-deep); }
 .a-primary:hover { background: color-mix(in srgb, var(--primary) 12%, var(--surface)); }
-.a-secondary { color: var(--secondary-deep); }
-.a-secondary:hover { background: color-mix(in srgb, var(--secondary) 12%, var(--surface)); }
 .a-danger { color: var(--danger-deep); }
 .a-danger:hover { background: color-mix(in srgb, var(--danger) 12%, var(--surface)); }
 .a-success { color: var(--success-deep); }

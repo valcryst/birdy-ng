@@ -52,7 +52,7 @@ func TestConfigVersionLifecycle(t *testing.T) {
 	}
 
 	// A resolved version is no longer "expired" even past its old deadline.
-	versions, err := st.ListConfigVersions(10)
+	versions, err := st.ListConfigVersionsPage(10, 0)
 	if err != nil || len(versions) != 1 {
 		t.Fatalf("want 1 version, got %d (err %v)", len(versions), err)
 	}

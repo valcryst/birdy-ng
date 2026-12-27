@@ -262,7 +262,7 @@ func TestPreview(t *testing.T) {
 	changesIn := birdconf.Input{
 		RouterID: "192.0.2.1", LocalASN: 65551, PrefixSets: sets, Policies: allPolicies,
 		Peers: []store.Peer{modelPeer, customer, disabled}, MaskSecrets: true,
-		Version: "0.3.0", Generated: now,
+		Version: "0.3.0",
 	}
 	candidate, err := birdconf.Config(changesIn)
 	if err != nil {
@@ -273,7 +273,7 @@ func TestPreview(t *testing.T) {
 	hunks := birdconf.Diff(oldCfg, candidate, 3)
 	added, removed := birdconf.Stat(hunks)
 	changesV := changesView{
-		Active: "changes/candidate", Tab: "config", Candidate: candidate,
+		Active: "changes/candidate", Tab: "config",
 		CandidateLines: candidateLines(candidate),
 		LivePath:       "/etc/bird/bird.conf",
 		Hunks:          hunks, Added: added, Removed: removed, Warnings: birdconf.Lint(changesIn),
@@ -288,10 +288,9 @@ func TestPreview(t *testing.T) {
 			LocalASN:       sql.NullInt64{Int64: 65551, Valid: true},
 			BirdSocketPath: "/run/bird/bird.ctl", ListenAddr: "0.0.0.0:8080",
 		},
-		LatestSnapshot: "/var/lib/birdy/snapshots/2026-07-10.db",
-		BogonsV4:       defaultBogonText(store.FamilyV4),
-		BogonsV6:       defaultBogonText(store.FamilyV6),
-		BogonASNs:      store.FormatBogonASNs(store.DefaultBogonASNs()),
+		BogonsV4:  defaultBogonText(store.FamilyV4),
+		BogonsV6:  defaultBogonText(store.FamilyV6),
+		BogonASNs: store.FormatBogonASNs(store.DefaultBogonASNs()),
 		Destinations: []store.Destination{
 			{ID: 1, Name: "noc-slack", Type: store.AlertSlack, Enabled: true, URL: "https://hooks.slack.com/services/T00/B00/xxx"},
 			{ID: 2, Name: "oncall-email", Type: store.AlertEmail, Enabled: true, SMTPHost: "smtp.example.com", SMTPTo: "noc@example.com"},

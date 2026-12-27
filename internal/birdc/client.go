@@ -60,12 +60,6 @@ type Client struct {
 	r    *bufio.Reader
 }
 
-// Dial connects to the BIRD control socket at path, reads the welcome banner,
-// and marks the client as BIRD 2.x.
-func Dial(path string, timeout time.Duration) (*Client, error) {
-	return DialWithMode(path, Mode2, timeout)
-}
-
 // DialWithMode connects to the control socket and marks the client with an
 // explicit dialect. Mode2, Mode3 and the unset zero value (Mode2) are accepted;
 // anything else is refused rather than treated as the legacy path.

@@ -29,9 +29,8 @@ func ClonePeerDraft(request PeerCloneRequest) PeerDraft {
 }
 
 type cloneSource struct {
-	block    blockRef
-	name     birdcfg.Span
-	template string
+	block blockRef
+	name  birdcfg.Span
 }
 
 func (u *draftBuilder) clonePeer(draft PeerDraft) {
@@ -108,7 +107,7 @@ func (u *draftBuilder) cloneSourceOf(name string) (cloneSource, bool) {
 		u.block(object, headKey(secret), reasonCloneKeys, secret.Span)
 		return cloneSource{}, false
 	}
-	return cloneSource{block: ref, name: nameSpan, template: template}, true
+	return cloneSource{block: ref, name: nameSpan}, true
 }
 
 func cloneSourceRef(index *configIndex, name string) (blockRef, string, birdcfg.Span) {

@@ -43,7 +43,7 @@
 
 						<div class="control-text" data-alert-kind="webhook" {{if .Dest.IsEmail}}hidden{{end}}>
 							<div class="field">
-								<div class="field-label"><label for="url">Webhook URL</label>{{template "config-details" (configDetails "url" "Webhook URL" "" "Slack: the URL of an Incoming Webhook. Discord: the Webhook URL of a channel. Webhook: any endpoint that accepts a JSON POST.")}}</div>
+								<div class="field-label"><label for="url">Webhook URL</label>{{template "config-details" (configDetails "url" "Webhook URL" "Slack: the URL of an Incoming Webhook. Discord: the Webhook URL of a channel. Webhook: any endpoint that accepts a JSON POST.")}}</div>
 								<input type="url" id="url" name="url" class="mono" value="{{.Dest.URL}}" placeholder="https://hooks.slack.com/services/…" autocomplete="off">
 								{{with index .Errs "url"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>

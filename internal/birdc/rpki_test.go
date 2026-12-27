@@ -49,7 +49,7 @@ func scriptedBird(t *testing.T, replies map[string]string) (string, <-chan strin
 func TestRestartProtocol(t *testing.T) {
 	// The wire bytes BIRD 2.17.5 sends for "restart cf".
 	path, sent := scriptedBird(t, map[string]string{"restart cf": "0012-cf: restarted\n0000 \n"})
-	c, err := Dial(path, 5*time.Second)
+	c, err := DialWithMode(path, Mode2, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestRestartProtocol(t *testing.T) {
 
 func TestRestartProtocolUnknown(t *testing.T) {
 	path, _ := scriptedBird(t, map[string]string{})
-	c, err := Dial(path, 5*time.Second)
+	c, err := DialWithMode(path, Mode2, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestRestartProtocolUnknown(t *testing.T) {
 // not an error code, so "no error code" alone is not success.
 func TestRestartProtocolDisabled(t *testing.T) {
 	path, _ := scriptedBird(t, map[string]string{"restart cf": "0008-cf: already disabled\n0000 \n"})
-	c, err := Dial(path, 5*time.Second)
+	c, err := DialWithMode(path, Mode2, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestProtocolCommandsRefuseAll(t *testing.T) {
 	path, sent := scriptedBird(t, map[string]string{
 		"restart all": "0012-edge1: restarted\n0012-edge2: restarted\n0000 \n",
 	})
-	c, err := Dial(path, 5*time.Second)
+	c, err := DialWithMode(path, Mode2, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,8 +108,8 @@ func TestProtocolCommandsRefuseAll(t *testing.T) {
 	if _, err := c.ProtocolDetail(ctx, "all"); err == nil {
 		t.Error("ProtocolDetail(all) returned nil")
 	}
-	if _, err := c.RoutesByProtocol(ctx, "all"); err == nil {
-		t.Error("RoutesByProtocol(all) returned nil")
+	if _, err := c.RoutesByProtocolPage(ctx, "all", RoutePageQuery{}); err == nil {
+		t.Error("RoutesByProtocolPage(all) returned nil")
 	}
 	if _, err := c.SetProtocolEnabled(ctx, "all", false); err == nil {
 		t.Error("SetProtocolEnabled(all) returned nil: it disabled every protocol")

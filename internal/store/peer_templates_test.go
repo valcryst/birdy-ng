@@ -116,10 +116,10 @@ func TestTemplateSaveRewritesEveryLinkedPeer(t *testing.T) {
 	own1 := mk("own_v4", "198.51.100.12", false, "")
 
 	// The override kept rs2's own limit through the link.
-	if got, _ := s.GetPeer(rs2.ID); got.ImportLimit != 1 || got.ImportLimitAction != "warn" {
+	if got, _ := s.GetPeerByName(rs2.Name); got.ImportLimit != 1 || got.ImportLimitAction != "warn" {
 		t.Fatalf("override should keep the peer's own limit, got %d/%s", got.ImportLimit, got.ImportLimitAction)
 	}
-	if got, _ := s.GetPeer(rs1.ID); got.ImportLimit != 50000 || got.Role != RoleIXPeer || got.TemplateName != "IX_PEERS" || !got.TemplateID.Valid {
+	if got, _ := s.GetPeerByName(rs1.Name); got.ImportLimit != 50000 || got.Role != RoleIXPeer || got.TemplateName != "IX_PEERS" || !got.TemplateID.Valid {
 		t.Fatalf("linked peer should carry the template's shape and name, got %+v", got)
 	}
 
@@ -135,15 +135,15 @@ func TestTemplateSaveRewritesEveryLinkedPeer(t *testing.T) {
 		t.Errorf("expected 2 linked peers rewritten, got %d", n)
 	}
 
-	for _, id := range []int64{rs1.ID, rs2.ID} {
-		got, err := s.GetPeer(id)
+	for _, linked := range []Peer{rs1, rs2} {
+		got, err := s.GetPeerByName(linked.Name)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got.GTSM || !got.BFD || got.Role != RoleIXPeer {
 			t.Errorf("%s: governed fields not rewritten: %+v", got.Name, got)
 		}
-		imports, exports, err := s.PeerPolicies(id)
+		imports, exports, err := s.PeerPolicies(linked.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -155,14 +155,14 @@ func TestTemplateSaveRewritesEveryLinkedPeer(t *testing.T) {
 			t.Errorf("%s: identity must not change on a template save: %+v", got.Name, got)
 		}
 	}
-	if got, _ := s.GetPeer(rs1.ID); got.ImportLimit != 75000 {
+	if got, _ := s.GetPeerByName(rs1.Name); got.ImportLimit != 75000 {
 		t.Errorf("rs1 should take the new limit, got %d", got.ImportLimit)
 	}
-	if got, _ := s.GetPeer(rs2.ID); got.ImportLimit != 1 || !got.Drained {
+	if got, _ := s.GetPeerByName(rs2.Name); got.ImportLimit != 1 || !got.Drained {
 		t.Errorf("rs2 should keep its overridden limit and drain flag, got limit=%d drained=%v", got.ImportLimit, got.Drained)
 	}
 	// The unlinked peer is untouched.
-	if got, _ := s.GetPeer(own1.ID); got.ImportLimit != 1 || got.Role != RoleUpstream || got.TemplateID.Valid {
+	if got, _ := s.GetPeerByName(own1.Name); got.ImportLimit != 1 || got.Role != RoleUpstream || got.TemplateID.Valid {
 		t.Errorf("unlinked peer must not be touched: %+v", got)
 	}
 	if imports, _, _ := s.PeerPolicies(own1.ID); len(imports) != 0 {
@@ -189,7 +189,7 @@ func TestLinkPeerToTemplateCopiesShapeAndDetachKeepsIt(t *testing.T) {
 	if err := s.LinkPeerToTemplate(id, tmpl.ID); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.GetPeer(id)
+	got, err := s.GetPeerByName(p.Name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestLinkPeerToTemplateCopiesShapeAndDetachKeepsIt(t *testing.T) {
 	if err := s.UpdatePeer(got); err != nil {
 		t.Fatal(err)
 	}
-	got, _ = s.GetPeer(id)
+	got, _ = s.GetPeerByName(p.Name)
 	if got.TemplateID.Valid || got.TemplateName != "" || got.ImportLimit != 50000 || got.Role != RoleIXPeer {
 		t.Errorf("detach should keep the values and drop the link: %+v", got)
 	}
@@ -215,7 +215,7 @@ func TestLinkPeerToTemplateCopiesShapeAndDetachKeepsIt(t *testing.T) {
 	if n, err := s.UpdatePeerTemplate(tmpl, []int64{sanity.ID}, nil); err != nil || n != 0 {
 		t.Fatalf("detached peer must not be rewritten: n=%d err=%v", n, err)
 	}
-	if got, _ = s.GetPeer(id); got.ImportLimit != 50000 {
+	if got, _ = s.GetPeerByName(p.Name); got.ImportLimit != 50000 {
 		t.Errorf("detached peer changed on template save: %+v", got)
 	}
 	if err := s.LinkPeerToTemplate(id, 999); err != ErrNotFound {
@@ -336,7 +336,7 @@ func TestMigratePeerTemplatesFromV37(t *testing.T) {
 	if err := st.LinkPeerToTemplate(peers[0].ID, id); err != nil {
 		t.Fatalf("link on a migrated database: %v", err)
 	}
-	if got, _ := st.GetPeer(peers[0].ID); !got.TemplateID.Valid || got.TemplateName != "T" {
+	if got, _ := st.GetPeerByName(peers[0].Name); !got.TemplateID.Valid || got.TemplateName != "T" {
 		t.Errorf("link not recorded: %+v", got)
 	}
 	var version int
@@ -368,7 +368,7 @@ func TestTemplateCarriesBFDTimersToLinkedPeers(t *testing.T) {
 	if err := s.LinkPeerToTemplate(id, tmpl.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.GetPeer(id); !got.BFD || got.BFDInterval != 300 || got.BFDMultiplier != 10 {
+	if got, _ := s.GetPeerByName("edge_v4"); !got.BFD || got.BFDInterval != 300 || got.BFDMultiplier != 10 {
 		t.Errorf("link should copy the BFD timers: %+v", got)
 	}
 
@@ -376,7 +376,7 @@ func TestTemplateCarriesBFDTimersToLinkedPeers(t *testing.T) {
 	if n, err := s.UpdatePeerTemplate(tmpl, []int64{sanity.ID}, nil); err != nil || n != 1 {
 		t.Fatalf("template save: n=%d err=%v", n, err)
 	}
-	if got, _ := s.GetPeer(id); got.BFDInterval != 1000 || got.BFDMultiplier != 3 {
+	if got, _ := s.GetPeerByName("edge_v4"); got.BFDInterval != 1000 || got.BFDMultiplier != 3 {
 		t.Errorf("template save should rewrite the linked peer's BFD timers: %+v", got)
 	}
 }
@@ -537,7 +537,7 @@ func TestTemplatePathsClearDrainWhenThePeerBecomesIBGP(t *testing.T) {
 	if err := s.LinkPeerToTemplate(pid, id); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.GetPeer(pid); got.Role != RoleIBGP || got.Drained {
+	if got, _ := s.GetPeerByName(p.Name); got.Role != RoleIBGP || got.Drained {
 		t.Errorf("linking to an iBGP template should clear the drain: %+v", got)
 	}
 
@@ -552,7 +552,7 @@ func TestTemplatePathsClearDrainWhenThePeerBecomesIBGP(t *testing.T) {
 	if err := s.LinkPeerToTemplate(qid, ix.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.GetPeer(qid); !got.Drained {
+	if got, _ := s.GetPeerByName(q.Name); !got.Drained {
 		t.Fatalf("an eBGP template should leave the drain alone: %+v", got)
 	}
 	ix.Role = RoleIBGP
@@ -562,7 +562,7 @@ func TestTemplatePathsClearDrainWhenThePeerBecomesIBGP(t *testing.T) {
 	if _, err := s.UpdatePeerTemplate(ix, []int64{sanity.ID}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.GetPeer(qid); got.Drained {
+	if got, _ := s.GetPeerByName(q.Name); got.Drained {
 		t.Errorf("a template turned iBGP should clear its peers' drain: %+v", got)
 	}
 }
@@ -573,6 +573,7 @@ func TestAttachPeersIsAllOrNothing(t *testing.T) {
 	s := openTest(t)
 	tmpl, _, _, _ := seedTemplateFixture(t, s)
 	var ids []int64
+	var names []string
 	for _, name := range []string{"rs1_v4", "rs2_v4"} {
 		p := validPeer()
 		p.Name, p.ImportLimit = name, 7
@@ -581,28 +582,29 @@ func TestAttachPeersIsAllOrNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 		ids = append(ids, id)
+		names = append(names, name)
 	}
 
 	if err := s.AttachPeers([]int64{ids[0], 9999}, tmpl.ID); err != ErrNotFound {
 		t.Fatalf("attaching a missing peer should be ErrNotFound, got %v", err)
 	}
-	if p, _ := s.GetPeer(ids[0]); p.TemplateID.Valid || p.ImportLimit != 7 {
+	if p, _ := s.GetPeerByName(names[0]); p.TemplateID.Valid || p.ImportLimit != 7 {
 		t.Errorf("a failed bulk attach must not have linked anyone: %+v", p)
 	}
 
 	if err := s.AttachPeers(ids, tmpl.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range ids {
-		if p, _ := s.GetPeer(id); !p.TemplateID.Valid || p.ImportLimit != 50000 {
+	for _, name := range names {
+		if p, _ := s.GetPeerByName(name); !p.TemplateID.Valid || p.ImportLimit != 50000 {
 			t.Errorf("both peers should be linked with the template's shape: %+v", p)
 		}
 	}
 	if err := s.AttachPeers(ids, 0); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range ids {
-		if p, _ := s.GetPeer(id); p.TemplateID.Valid || p.ImportLimit != 50000 {
+	for _, name := range names {
+		if p, _ := s.GetPeerByName(name); p.TemplateID.Valid || p.ImportLimit != 50000 {
 			t.Errorf("detaching keeps the values and drops the link: %+v", p)
 		}
 	}
@@ -649,7 +651,7 @@ func TestLinkingToTemplateZeroIsNotADetach(t *testing.T) {
 	if err := s.LinkPeerToTemplate(id, 0); err != ErrNotFound {
 		t.Errorf("linking to template 0 should be ErrNotFound, got %v", err)
 	}
-	if p, _ := s.GetPeer(id); !p.TemplateID.Valid {
+	if p, _ := s.GetPeerByName("edge_v4"); !p.TemplateID.Valid {
 		t.Error("a failed link must leave the peer linked as it was")
 	}
 }
@@ -674,7 +676,7 @@ func TestSavePeerAppliesTheTemplateAsItStandsWhenSaving(t *testing.T) {
 	}
 
 	// The form handler loads the peer and the template, and applies it...
-	posted, err := s.GetPeer(id)
+	posted, err := s.GetPeerByName(p.Name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -695,7 +697,7 @@ func TestSavePeerAppliesTheTemplateAsItStandsWhenSaving(t *testing.T) {
 	if _, err := s.SavePeer(posted, PolicyIDs(stale.ImportPolicies), PolicyIDs(stale.ExportPolicies)); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.GetPeer(id)
+	got, err := s.GetPeerByName(p.Name)
 	if err != nil {
 		t.Fatal(err)
 	}
