@@ -32,7 +32,7 @@ func (o internalOption) input() string { return "opt_" + strings.ReplaceAll(o.Ke
 
 const mergePathsLimit = "merge paths limit"
 
-const kernelRestartHelp = " Changing it restarts the protocol. Without persist, BIRD then removes all its kernel routes for a moment."
+const kernelRestartHelp = " Changing it restarts the protocol; unless persist is on, BIRD removes its kernel routes for a moment."
 
 var disabledOption = internalOption{Key: "disabled", Label: "Disabled", Hint: "BIRD default: off.",
 	Help: "On keeps the protocol in the config, but BIRD does not start it."}
@@ -44,35 +44,35 @@ var internalOptions = map[string][]internalOption{
 	"kernel": {
 		descriptionOption,
 		{Key: "kernel table", Label: "Kernel table", Kind: internalNumber, Min: 1, Max: math.MaxUint32, Hint: "BIRD default: 254 (main).",
-			Help: "The number of the Linux routing table. Each kernel protocol needs its own." + kernelRestartHelp},
+			Help: "Linux kernel routing table number for this protocol. Two kernel protocols of the same address family cannot share it; BIRD starts only the first one." + kernelRestartHelp},
 		{Key: "persist", Label: "Persist", Hint: "BIRD default: off.",
-			Help: "Leaves the routes in the kernel when BIRD exits or restarts this protocol. Turn it on and apply that first if you want to change an option that restarts the protocol."},
+			Help: "Leaves BIRD's kernel routes in the kernel when BIRD exits or the protocol stops, instead of removing them. Turn it on and apply it first before changing an option that restarts the protocol."},
 		{Key: "metric", Label: "Metric", Kind: internalNumber, Max: math.MaxUint32, Hint: "BIRD default: 32.",
-			Help: "The kernel prefers the lower metric when it has several routes to a network." + kernelRestartHelp + " With persist, the routes with the old metric stay until you delete them."},
+			Help: "Kernel metric (priority) for all routes BIRD installs; the lower value wins when several routes exist for a network. Metric 0 leaves the metric undefined, so the OS default or a per-route krt_metric applies." + kernelRestartHelp + " With persist, routes with the old metric stay until you delete them."},
 		{Key: "merge paths", Label: "Merge paths (ECMP)", Hint: "BIRD default: off.",
-			Help: "Sends equally good routes to the kernel as one route with several next hops. ECMP needs it." + kernelRestartHelp},
+			Help: "Exports the best route and equivalent non-best routes as one ECMP route with several next hops. Default: off." + kernelRestartHelp},
 		{Key: mergePathsLimit, Label: "ECMP next hops", Kind: internalNumber, Min: 1, Max: 255, Hint: "BIRD default: 16. Used while merge paths is on.",
-			Help: "The most next hops one merged route can have, 1 to 255."},
+			Help: "Maximum number of next hops in one merged route, 1 to 255."},
 		{Key: "learn", Label: "Learn", Kind: internalLearn, Hint: "BIRD default: off.",
-			Help: "On imports routes that other programs or an administrator added. All also imports the routes the kernel creates itself." + kernelRestartHelp},
+			Help: "Imports routes added to the kernel by other routing daemons or the administrator. All also imports routes the kernel created itself." + kernelRestartHelp},
 		{Key: "scan time", Label: "Scan time (s)", Kind: internalNumber, Max: math.MaxInt32, Hint: "BIRD default: 60. 0 scans only at startup.",
-			Help: "How often BIRD compares the kernel table with its own." + kernelRestartHelp},
+			Help: "Time in seconds between two scans of the kernel routing table." + kernelRestartHelp},
 		{Key: "graceful restart", Label: "Graceful restart", Hint: "BIRD default: off.",
-			Help: "During a graceful restart BIRD waits until the recovery is over before it changes kernel routes."},
+			Help: "During graceful restart recovery BIRD defers kernel table synchronization until recovery ends. Import of kernel routes into BIRD continues."},
 		{Key: "netlink rx buffer", Label: "Netlink buffer (bytes)", Kind: internalNumber, Min: 1, Max: math.MaxUint32, Hint: "Default: from the operating system.",
-			Help: "Raise it if BIRD logs that the kernel dropped netlink messages."},
+			Help: "Size in bytes of the netlink socket receive buffer. The default is set by the OS; raise it if BIRD logs dropped netlink messages."},
 		disabledOption,
 	},
 	"device": {
 		descriptionOption,
 		{Key: "scan time", Label: "Scan time (s)", Kind: internalNumber, Max: math.MaxInt32, Hint: "BIRD default: 60. 0 scans only at startup.",
-			Help: "How often BIRD reads the interface list. Linux also reports changes at once."},
+			Help: "Time in seconds between scans of the interface list. Linux reports changes asynchronously, so scanning only covers lost notifications."},
 		disabledOption,
 	},
 	"direct": {
 		descriptionOption,
 		{Key: "check link", Label: "Check link", Hint: "BIRD default: off.",
-			Help: "On withdraws the route of an interface while its link is down, for example with the cable unplugged. Changing it restarts the protocol."},
+			Help: "Generates a route only while the interface link is up and withdraws it when the link goes down, for example with the cable unplugged. Changing it restarts the protocol."},
 		disabledOption,
 	},
 }

@@ -39,7 +39,7 @@
 				{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 			</div>
 			<div class="field">
-				<div class="field-label"><label for="function-file">File</label>{{template "config-details" (configDetails "function-file" "File" "" "BIRD must read this function after the declarations it uses and before anything that calls it.")}}</div>
+				<div class="field-label"><label for="function-file">File</label>{{template "config-details" (configDetails "function-file" "File" "" "BIRD resolves declarations in config order: functions this function calls must be read before it, and filters or functions calling it must be read after it. A placement BIRD rejects is refused when you save.")}}</div>
 				<select id="function-file" name="file" required{{if index .Errs "file"}} aria-invalid="true"{{end}}>
 					{{if not .PreviewFile}}<option value="" selected>Choose a file</option>{{end}}
 					{{range .Files}}<option value="{{.Path}}"{{if eq $.File .Path}} selected{{end}}>{{.Label}}</option>{{end}}

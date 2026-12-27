@@ -369,16 +369,16 @@ func pipeOptionField(option configmap.PipeOption) pipeOptionView {
 	switch option.Key {
 	case "import limit":
 		v.Limit, v.Label = true, "Import limit"
-		v.Hint, v.Help = "Routes the import filter accepts.", "A route count, a BIRD expression or off. Without an action BIRD disables the pipe when the limit is hit."
+		v.Hint, v.Help = "Routes the import filter accepts.", "Maximum number of routes accepted by the import filter: a route count, a BIRD expression or off. Without an action BIRD disables the pipe when the limit is hit. Default: off."
 	case "export limit":
 		v.Limit, v.Label = true, "Export limit"
-		v.Hint, v.Help = "Routes the export filter accepts.", "A route count, a BIRD expression or off. Without an action BIRD disables the pipe when the limit is hit. Experimental in BIRD: a reload can exceed the limit for a moment without triggering it."
+		v.Hint, v.Help = "Routes the export filter accepts.", "Maximum number of routes exported by the pipe: a route count, a BIRD expression or off. Without an action BIRD disables the pipe when the limit is hit. Experimental in BIRD: a reload can exceed the limit for a moment without triggering it. Default: off."
 	case "max generation":
 		v.Label, v.Hint, v.Width = "Max generation", "BIRD default: 16.", "control-number"
-		v.Help = "How many pipes a route may pass, 1 to 254. Accepts a BIRD integer expression."
+		v.Help = "Maximum route generation that may pass through this pipe; each pipe on the path increases it by one. Accepts a BIRD integer expression from 1 to 254."
 	case "rpki reload", "disabled":
 		v.Label, v.Hint = "RPKI reload", "BIRD default: on."
-		v.Help = "Reloads the affected routes when a ROA or ASPA table changes. Only applies if a filter uses roa_check() or aspa_check()."
+		v.Help = "Automatically reloads the affected routes after a ROA or ASPA table update. BIRD ignores it unless a filter uses roa_check() or aspa_check()."
 		if option.Key == "disabled" {
 			v.Label, v.Hint, v.Help = "Disabled", "BIRD default: off.", "On keeps the pipe in the config, but BIRD does not start it."
 		}
@@ -405,7 +405,7 @@ func pipeOptionField(option configmap.PipeOption) pipeOptionView {
 		v.Label, v.Hint, v.Width = "Debug", "all, off or a set such as { states, routes }.", "control-choice"
 	case "restart time":
 		v.Label, v.Hint, v.Width = "Restart time", "BIRD default: 5 s.", "control-choice"
-		v.Help = "If a limit with the restart action is hit again within this time after a start, BIRD disables the pipe."
+		v.Help = "Guards against too frequent restarts: if a limit with the restart action is hit within this time after the protocol started or last restarted, BIRD disables the pipe. Manual restarts and reconfiguration do not count."
 	}
 	return v
 }

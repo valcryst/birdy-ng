@@ -51,7 +51,7 @@ func adaptiveRPKIHostValue(v *adaptiveRPKIFormView, server configmap.RPKIServer,
 	}
 	v.Host = server.Host.Value
 	v.HostWhere = server.Host.Span.String()
-	v.HostOrigin = "An IPv4 or IPv6 address; an unchanged field keeps it."
+	v.HostOrigin = "IPv4 or IPv6 address of the cache; an unchanged field keeps the current statement."
 	if _, err := netip.ParseAddr(server.Host.Value); err != nil {
 		v.HostOrigin = "The block names " + server.Host.Value + ". birdy writes only an IPv4 or IPv6 address here," +
 			" so the field stays read-only."
@@ -88,7 +88,7 @@ func adaptiveRPKIPortValue(v *adaptiveRPKIFormView, server configmap.RPKIServer,
 	}
 	v.Port = server.Port.Value
 	v.PortWhere = server.Port.Span.String()
-	v.PortOrigin = "An unchanged field keeps it."
+	v.PortOrigin = "TCP port of the cache; an unchanged field keeps the current statement."
 	if staged.Port != nil {
 		v.Port = strconv.FormatInt(*staged.Port, 10)
 		v.PortOrigin = "Staged in the pending draft; the files still spell " + server.Port.Value + "."
@@ -105,6 +105,16 @@ func showStandaloneRPKIPort(v *adaptiveRPKIFormView, server configmap.RPKIServer
 	}
 	v.Port = strconv.Itoa(port)
 	v.PortOrigin = "Set outside the remote statement; birdy shows it read-only."
+}
+
+func rpkiTimerConstraint(keyword string) string {
+	switch keyword {
+	case "retry":
+		return "BIRD accepts 1 to 7200 seconds."
+	case "refresh":
+		return "BIRD accepts 1 to 86400 seconds."
+	}
+	return "BIRD accepts 600 to 172800 seconds, and expire must stay above refresh."
 }
 
 // adaptiveRPKITimerFields fills the three timers in the order BIRD's manual reads them.
@@ -138,8 +148,9 @@ func (f *adaptiveRPKITimerField) fill(constructs []configmap.UnsupportedConstruc
 		return
 	}
 	if f.stated.Origin == 0 {
-		f.Origin = "The block states no " + f.Keyword + "; BIRD uses its default, and birdy only rewrites a" +
-			" statement the block already carries."
+		f.Origin = "The block states no " + f.Keyword + "; BIRD uses its default of " +
+			strconv.FormatInt(rpkiTimerDefault(f.Keyword), 10) +
+			", and birdy only rewrites a statement the block already carries."
 		if inherited := rpkiHeadReason(constructs); inherited != "" {
 			f.Origin = "The block declares from a template or another protocol, so the " + f.Keyword +
 				" it runs is not readable here; birdy only rewrites a statement this block carries."
@@ -148,7 +159,7 @@ func (f *adaptiveRPKITimerField) fill(constructs []configmap.UnsupportedConstruc
 	}
 	f.Value = f.stated.Value
 	f.Where = f.stated.Span.String()
-	f.Origin = "Seconds; an unchanged field keeps it."
+	f.Origin = rpkiTimerConstraint(f.Keyword) + " An unchanged field keeps the current statement."
 	f.Editable = true
 	if f.staged != nil {
 		f.Value = strconv.FormatInt(*f.staged, 10)

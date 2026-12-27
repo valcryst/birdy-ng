@@ -52,12 +52,12 @@
 				<div class="card-header"><span class="card-title">AS set</span></div>
 				<div class="card-body">
 					<div class="field">
-						<div class="field-label"><label for="name">Name</label>{{if .IsNew}}{{template "config-details" (configDetails "name" "Name" "" "The name of the define. Birdy writes it before the first statement of the entry file, so everything below can use it.")}}{{else}}{{template "config-details" (configDetails "name" "Name" "" "Filters, functions and peers that use this name are changed along with it.")}}{{end}}</div>
+						<div class="field-label"><label for="name">Name</label>{{if .IsNew}}{{template "config-details" (configDetails "name" "Name" "" "Name of the BIRD define. Birdy writes it before the first statement of the entry file, so statements below can use it.")}}{{else}}{{template "config-details" (configDetails "name" "Name" "" "Renaming changes every filter, function and peer that refers to this name.")}}{{end}}</div>
 						<input type="text" id="name" name="name" class="mono" value="{{.SetName}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
 						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
 					<div class="field">
-						<div class="field-label"><label for="entries">AS numbers</label>{{template "config-details" (configDetails "entries" "AS numbers" "" "Numbers only, without AS in front. Expand an IRR AS-SET first, the define holds only its members. Blank lines and # lines are dropped. A list that has comments in the config file cannot be saved here.")}}</div>
+						<div class="field-label"><label for="entries">AS numbers</label>{{template "config-details" (configDetails "entries" "AS numbers" "" "AS numbers or ranges (64501..64510), one per line, without an AS prefix. BIRD stores them as an int set. Blank lines and # comments are ignored; a list that has comments in the config file cannot be saved here.")}}</div>
 						<textarea id="entries" name="entries" aria-describedby="entries-hint" rows="14" class="mono" spellcheck="false"{{if not .CanSave}} disabled{{end}}>{{.Entries}}</textarea>
 						<div class="hint" id="entries-hint">One AS or range per line, for example <code class="mono">64501..64510</code>.</div>
 						{{with index .Errs "entries"}}<div class="field-error">{{.}}</div>{{end}}

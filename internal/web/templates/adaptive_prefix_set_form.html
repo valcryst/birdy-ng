@@ -52,12 +52,12 @@
 				<div class="card-header"><span class="card-title">Prefix set</span></div>
 				<div class="card-body">
 					<div class="field">
-						<div class="field-label"><label for="name">Name</label>{{if .IsNew}}{{template "config-details" (configDetails "name" "Name" "" "The name of the define. Birdy writes it before the first statement of the entry file, so everything below can use it.")}}{{else}}{{template "config-details" (configDetails "name" "Name" "" "Filters, functions and peers that use this name are changed along with it.")}}{{end}}</div>
+						<div class="field-label"><label for="name">Name</label>{{if .IsNew}}{{template "config-details" (configDetails "name" "Name" "" "Name of the BIRD define. Birdy writes it before the first statement of the entry file, so statements below can use it.")}}{{else}}{{template "config-details" (configDetails "name" "Name" "" "Renaming changes every filter, function and peer that refers to this name.")}}{{end}}</div>
 						<input type="text" id="name" name="name" class="mono" value="{{.SetName}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
 						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
 					<div class="field">
-						<div class="field-label"><label for="entries">Prefixes</label>{{template "config-details" (configDetails "entries" "Prefixes" "" "+ includes all more-specifics, - all less-specifics, {24,28} only these prefix lengths. A set cannot mix IPv4 and IPv6. Blank lines and # lines are dropped. A list that has comments in the config file cannot be saved here.")}}</div>
+						<div class="field-label"><label for="entries">Prefixes</label>{{template "config-details" (configDetails "entries" "Prefixes" "" "Prefix patterns, one per line: + includes all more-specifics, - all less-specifics, {24,28} only those prefix lengths. A set cannot mix IPv4 and IPv6. Blank lines and # comments are ignored; a list that has comments in the config file cannot be saved here.")}}</div>
 						<textarea id="entries" name="entries" aria-describedby="entries-hint" rows="14" class="mono" spellcheck="false"{{if not .CanSave}} disabled{{end}}>{{.Entries}}</textarea>
 						<div class="hint" id="entries-hint">One per line, for example <code class="mono">192.0.2.0/24+</code>.</div>
 						{{with index .Errs "entries"}}<div class="field-error">{{.}}</div>{{end}}

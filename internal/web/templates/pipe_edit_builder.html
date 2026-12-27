@@ -28,7 +28,7 @@
 					<div class="card-body">
 						<div class="field-row table-row">
 							<div class="field">
-								<div class="field-label"><label for="pipe-name">Name</label>{{if not .New}}{{template "config-details" (configDetails "pipe-name" "Name" "" "Leave blank to let BIRD assign a name.")}}{{end}}</div>
+								<div class="field-label"><label for="pipe-name">Name</label>{{if not .New}}{{template "config-details" (configDetails "pipe-name" "Name" "" "Leave blank and BIRD generates a name such as pipe1.")}}{{end}}</div>
 								<input type="text" id="pipe-name" name="name" class="mono" value="{{.Form.Name}}" autocomplete="off" spellcheck="false"{{if not $writable}} disabled{{end}}>
 							</div>
 						</div>
@@ -48,14 +48,14 @@
 						{{if .Config.Template}}<p class="hint">Inherits from <span class="mono">{{.Config.Template}}</span>. The builder shows local settings.</p>{{end}}
 						<div class="field-row table-row">
 							<div class="field">
-								<div class="field-label"><label for="pipe-table">Primary table</label>{{template "config-details" (configDetails "pipe-table" "Primary table" "" "The table the pipe is connected to. The export filter controls which of its routes go to the peer table.")}}</div>
+								<div class="field-label"><label for="pipe-table">Primary table</label>{{template "config-details" (configDetails "pipe-table" "Primary table" "" "Primary table of the pipe. Routes pass from this table to the peer table through the export filter and back through the import filter.")}}</div>
 								<select id="pipe-table" name="table"{{if not $writable}} disabled{{end}}>
 									<option value="">{{.PipeTableLabel true}}</option>
 									{{range .EditTableNames .Form.Fields.Table}}<option value="{{.Value}}"{{if $.New}} data-nettype="{{.Family}}"{{end}}{{if eq .Value $.Form.Fields.Table}} selected{{end}}>{{.Label}}</option>{{end}}
 								</select>
 							</div>
 							<div class="field">
-								<div class="field-label"><label for="pipe-peer-table">Peer table</label>{{template "config-details" (configDetails "pipe-peer-table" "Peer table" "" "The secondary table at the other end of the pipe. The import filter controls which of its routes go to the primary table. Both tables must have the same network type.")}}</div>
+								<div class="field-label"><label for="pipe-peer-table">Peer table</label>{{template "config-details" (configDetails "pipe-peer-table" "Peer table" "" "Secondary table of the pipe. Both tables must have the same network type; routes from this table to the primary table pass through the import filter.")}}</div>
 								<select id="pipe-peer-table" name="peerTable"{{if not $writable}} disabled{{end}}>
 									<option value="">{{.PipeTableLabel false}}</option>
 									{{range .EditTableNames .Form.Fields.PeerTable}}<option value="{{.Value}}"{{if $.New}} data-nettype="{{.Family}}"{{end}}{{if eq .Value $.Form.Fields.PeerTable}} selected{{end}}>{{.Label}}</option>{{end}}

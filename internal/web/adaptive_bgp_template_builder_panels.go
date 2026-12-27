@@ -49,7 +49,7 @@ func (v bgpTemplateBuilderView) LocalASRow() peerOptionRow {
 	state.base = asLabel(v.parentLocalAS, v.asDefines)
 	row := peerSessionSpec{
 		option: templateSessionOption("localAS"),
-		help:   "A number or a define. Leave it empty when each peer states its own.",
+		help:   "AS number or a define that resolves to one. Leave it empty when each peer states its own local AS.",
 	}.row(v.Parent, state)
 	row.Empty = "Not set"
 	if _, known := v.asDefines[state.value]; known {
@@ -113,7 +113,7 @@ func (v bgpTemplateBuilderView) channelPanel(channel bgpTemplateChannel, existin
 			row = peerSessionSpec{
 				option: option,
 				hint:   "Default: the source address of the session.",
-				help:   "Announced as the next hop wherever BIRD would use our own address.",
+				help:   "Address BIRD announces as next hop wherever it would use our own local address. Default: the session's source address, or the preferred interface address.",
 			}.row(v.Parent, state)
 			row.Width = "control-symbol"
 		}

@@ -78,12 +78,12 @@ func (v adaptivePolicyBuilderView) BogonRow() peerOptionRow {
 func (v adaptivePolicyBuilderView) AnnounceRows() []peerOptionRow {
 	all := v.switchRow("announceEverything", "Full table", v.AnnounceEverything)
 	all.Hint = "Only for customers buying transit."
-	all.Help = "Announcing the full table to an upstream or an IX peer is a route leak."
+	all.Help = "Announces every route not rejected by the bogon prefix check; no prefix set, role marker or community is needed. A full table toward an upstream or IX peer is a route leak."
 	fallback := v.switchRow("announceDefault", "Default route", v.AnnounceDefault)
 	fallback.Hint = "Announces the default route as well."
 	own := v.prefixRow("announceV4", "announceV6", "Our prefixes", v.AnnounceV4, v.AnnounceV6, "None")
 	own.Hint = "Announces routes inside this set."
-	own.Help = "The filter permits nothing until a set here, a role marker or a community match names what to announce."
+	own.Help = "Announces routes whose prefix is in this set. An export policy accepts nothing unless a prefix set here, the default route, a role marker or a community match names it."
 	return []peerOptionRow{own, fallback, all}
 }
 
@@ -91,10 +91,10 @@ func (v adaptivePolicyBuilderView) LengthRow() policyLengthRow {
 	low, high := v.MinLenV4, v.MaxLenV4
 	row := policyLengthRow{MaxInput: v.familyField("maxLenV4", "maxLenV6")}
 	row.Input, row.Label = v.familyField("minLenV4", "minLenV6"), "Prefix length"
-	row.Hint, row.Help = "Shortest and longest accepted.", "Leave both empty to skip the check. A common window is /8 to /24."
+	row.Hint, row.Help = "Shortest and longest accepted.", "Rejects routes whose prefix length is below the minimum or above the maximum. Leave both empty to skip the check."
 	if v.FamilyV6 && !v.FamilyV4 {
 		low, high = v.MinLenV6, v.MaxLenV6
-		row.Help = "Leave both empty to skip the check. A common window is /12 to /48."
+		row.Help = "Rejects routes whose prefix length is below the minimum or above the maximum. Leave both empty to skip the check."
 	}
 	row.Err = v.Errs[v.familyField("lenV4", "lenV6")]
 	if low != 0 || high != 0 {
@@ -118,10 +118,10 @@ func (v adaptivePolicyBuilderView) AcceptRows() []peerOptionRow {
 	allow.Hint = "Rejects routes outside this set."
 	origin := v.selectRow("originASSet", "Origin AS", v.OriginASSet, "Any", v.ASSets)
 	origin.Hint = "Accepts only origins in this AS set."
-	origin.Help = "Checks the last AS in the path. This enforces an expanded IRR AS-SET: customers may announce their own prefixes and those of their downstreams. AS sets are managed under Library."
+	origin.Help = "Checks that the last AS in the AS path (bgp_path.last) is in this AS set. AS sets are managed under Library."
 	blackhole := v.switchRow("acceptBlackhole", "Customer blackholing", v.AcceptBlackhole)
 	blackhole.Hint = "RFC 7999, needs an allow-list."
-	blackhole.Help = "A host route tagged 65535:666 becomes a discard. The length and RPKI checks do not apply to it, all others do. The allow-list has to cover the hosts, for example 192.0.2.0/24+."
+	blackhole.Help = "Honours RFC 7999 blackhole requests: accepts a host route tagged 65535:666 as a discard. The allow-list must cover the host route, for example 192.0.2.0/24+; the prefix-length and ROV checks do not apply."
 	return []peerOptionRow{allow, origin, blackhole}
 }
 
@@ -129,7 +129,7 @@ func (v adaptivePolicyBuilderView) ROVRows() []peerOptionRow {
 	mode := peerOptionRow{
 		Input: "rov", Label: "Origin validation", EmptyChoice: "Off", Segmented: true, Err: v.Errs["rov"],
 		Hint:    "Applies to invalid routes only.",
-		Help:    "Log tags invalid routes and keeps using them, Reject drops them. Invalid means a ROA exists and disagrees. Routes without a ROA are never dropped.",
+		Help:    "Uses roa_check() with bgp_path.last. Log tags invalid routes and keeps using them; Reject drops them. Invalid means a covering ROA exists but its ASN or max length does not match; routes without a covering ROA are unknown and never dropped.",
 		Choices: []builderChoiceView{{Value: store.ROVLog, Label: "Log"}, {Value: store.ROVReject, Label: "Reject"}},
 	}
 	if v.ROV != store.ROVOff {
@@ -149,7 +149,7 @@ func (v adaptivePolicyBuilderView) ROVRows() []peerOptionRow {
 func (v adaptivePolicyBuilderView) communityRow(input, label, value string) peerOptionRow {
 	return peerOptionRow{
 		Input: input, Label: label, Value: value, Empty: "None", Width: "control-symbol", List: "community-names", Err: v.Errs[input],
-		Help: "A community such as 64496:100 or 64496:1:100, or the name of a community from the Library.",
+		Help: "Standard community such as 64496:100, large community such as 64496:1:100, or the name of a community from the Library.",
 	}
 }
 
@@ -160,7 +160,7 @@ func (v adaptivePolicyBuilderView) ASPathRows() []peerOptionRow {
 	local.Hint = "Required for Reject own AS."
 	reserved := v.selectRow("bogonASSet", "Reserved AS numbers", v.BogonASSet, "No check", v.ASSets)
 	reserved.Hint = "Rejects paths containing an AS of this set."
-	reserved.Help = "If the peer itself uses a private AS, a set that contains it rejects every route the peer sends."
+	reserved.Help = "Rejects routes whose AS path contains any AS number in this set. If the peer itself uses a private AS in the set, every route from that peer is rejected."
 	length := v.numberRow("maxAsPathLen", "Maximum path length", int64(v.MaxASPathLen), "No limit")
 	length.Hint = "Up to 255."
 	return []peerOptionRow{loop, local, reserved, length}

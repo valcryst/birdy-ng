@@ -81,8 +81,8 @@ func (v *adaptiveRPKIFormView) fillNewRPKIServer(parsed *birdcfg.ParsedConfig) {
 	defaults := store.DefaultRPKIServer()
 	v.Port = strconv.Itoa(defaults.Port)
 	v.HostEditable, v.PortEditable = true, true
-	v.HostOrigin = "The address of the RTR cache; birdy writes an IPv4 or IPv6 address literal."
-	v.PortOrigin = "The port the cache listens on; RTR over TCP is " + strconv.Itoa(defaults.Port) + "."
+	v.HostOrigin = "IPv4 or IPv6 address of the RTR cache. birdy writes only an address literal; BIRD also accepts a quoted hostname."
+	v.PortOrigin = "TCP port of the cache. BIRD defaults to " + strconv.Itoa(defaults.Port) + " for plain RTR."
 	v.Timers = newRPKITimerFields(defaults)
 	roa4, roa6, problems := adaptiveRPKIChannelChoices(parsed)
 	v.ROATableProblems = problems
@@ -106,15 +106,25 @@ func newRPKITimerFields(defaults store.RPKIServer) []adaptiveRPKITimerField {
 	}
 }
 
-func newRPKITimerOrigin(keyword string) string {
-	fallback := adaptiveRPKIExpireDefault
+func rpkiTimerDefault(keyword string) int64 {
 	switch keyword {
 	case "retry":
-		fallback = adaptiveRPKIRetryDefault
+		return adaptiveRPKIRetryDefault
 	case "refresh":
-		fallback = adaptiveRPKIRefreshDefault
+		return adaptiveRPKIRefreshDefault
 	}
-	return "Seconds; an empty field keeps BIRD's default of " + strconv.FormatInt(fallback, 10) + "."
+	return adaptiveRPKIExpireDefault
+}
+
+func newRPKITimerOrigin(keyword string) string {
+	defaultValue := strconv.FormatInt(rpkiTimerDefault(keyword), 10)
+	switch keyword {
+	case "retry":
+		return "Seconds between a failed query and the next attempt. Empty keeps BIRD's default of " + defaultValue + "; BIRD accepts 1 to 7200 seconds."
+	case "refresh":
+		return "Seconds between polls of the cache. Empty keeps BIRD's default of " + defaultValue + "; BIRD accepts 1 to 86400 seconds."
+	}
+	return "Seconds without a successful refresh before BIRD deletes the received records. Empty keeps BIRD's default of " + defaultValue + "; BIRD accepts 600 to 172800 seconds, and expire must stay above refresh."
 }
 
 func adaptiveRPKIChannelChoices(parsed *birdcfg.ParsedConfig) (roa4, roa6, problems []string) {

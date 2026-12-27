@@ -59,7 +59,7 @@
 			<div class="card-body">
 				<div class="field-row identity-row">
 					{{if .IsNew}}
-					<div class="field" data-builder-panel="builder"{{if .Builder.SourceMode}} hidden{{end}}><div class="field-label"><label for="name">Name</label>{{template "config-details" (configDetails "template-name" "Name" "" "Letters, digits, underscore.")}}</div><input type="text" id="name" name="name" class="mono" value="{{.Name}}" required autocomplete="off"{{if .ReadOnly}} disabled{{end}}></div>
+					<div class="field" data-builder-panel="builder"{{if .Builder.SourceMode}} hidden{{end}}><div class="field-label"><label for="name">Name</label>{{template "config-details" (configDetails "template-name" "Name" "" "BIRD symbol name: starts with a letter or underscore, followed by letters, digits or underscores.")}}</div><input type="text" id="name" name="name" class="mono" value="{{.Name}}" required autocomplete="off"{{if .ReadOnly}} disabled{{end}}></div>
 					<div class="field"><label for="file">Config file</label><select id="file" name="file"{{if .ReadOnly}} disabled{{end}}>{{range .Files}}<option value="{{.Path}}"{{if eq .Path $.File}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
 					{{else}}
 					<div class="field"><label for="name">Name</label><input type="text" id="name" name="name" class="mono" value="{{.SetName}}" required autocomplete="off"{{if .ReadOnly}} disabled{{end}}>{{with index .Builder.Errs "name"}}<div class="field-error">{{.}}</div>{{end}}</div>

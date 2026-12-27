@@ -104,7 +104,7 @@ func TestNativeSettingsDoesNotShowConfigIdentity(t *testing.T) {
 	if strings.Contains(page, "From your config files") {
 		t.Error("the native settings page must not show an adaptive config identity")
 	}
-	if !strings.Contains(page, "The router ID and ASN open every rendered config") {
+	if !strings.Contains(page, "Router ID and local AS number written at the top of the generated config") {
 		t.Error("the native identity text should be unchanged")
 	}
 }

@@ -54,7 +54,7 @@ func (v *adaptivePeerFormView) setLocalAS(value string) {
 }
 
 func (v adaptivePeerFormView) localASNote() string {
-	note := "Required, unless the template sets one."
+	note := "AS number of this router for the session. Required unless a template sets one."
 	if template := v.SessionContext.Templates[v.Template]; template.LocalAS != "" {
 		note = "Leave it empty to use " + v.InheritedLocalAS() + " from template " + template.LocalASFrom + "."
 	}

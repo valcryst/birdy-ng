@@ -34,7 +34,7 @@ func adaptivePeerRemoteASValue(v *adaptivePeerFormView, value configmap.ModelVal
 		return false
 	}
 	v.RemoteASWhere = value.Span.String()
-	v.RemoteASOrigin = "Changing to or from the local AS switches between iBGP and eBGP."
+	v.RemoteASOrigin = "BIRD treats the session as iBGP when the remote AS equals the local AS, otherwise as eBGP."
 	if staged != nil {
 		v.RemoteAS = strconv.FormatInt(*staged, 10)
 		v.RemoteASOrigin = "Staged in the pending draft; the same number or an empty field keeps it."

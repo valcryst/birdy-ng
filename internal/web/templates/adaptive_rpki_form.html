@@ -61,7 +61,7 @@
 				<div class="card-body">
 					<div class="field-row endpoint-row">
 						<div class="field">
-							<div class="field-label"><label for="name">Name</label>{{if .IsNew}}{{template "config-details" (configDetails "rtr-name" "Name" "" "Becomes the BIRD protocol name.")}}{{end}}</div>
+							<div class="field-label"><label for="name">Name</label>{{if .IsNew}}{{template "config-details" (configDetails "rtr-name" "Name" "" "Name of the BIRD protocol; shown in show protocols and used by birdc.")}}{{end}}</div>
 							{{if .IsNew}}
 							<input type="text" id="name" name="name" class="mono" value="{{.NameInput}}" placeholder="rtr_primary" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
 							{{else if .NameEditable}}
@@ -99,7 +99,7 @@
 
 			{{if .ROAChannels}}
 			<div class="card" data-section="channels">
-				<div class="card-header"><span class="card-title">RPKI channels{{if .IsNew}}{{template "config-details" (configDetails "rtr-channels" "RPKI channels" "" "At least one channel is required. The menus list the ROA tables the config declares.")}}{{else}}{{template "config-details" (configDetails "rtr-channels" "RPKI channels" "" "If you change or remove a binding, check that your roa_check() filters still use a table fed by an RTR server.")}}{{end}}</span></div>
+				<div class="card-header"><span class="card-title">RPKI channels{{if .IsNew}}{{template "config-details" (configDetails "rtr-channels" "RPKI channels" "" "BIRD requires at least one channel. Each channel binds the ROA table that receives the records of that family; the menus list the tables the config declares.")}}{{else}}{{template "config-details" (configDetails "rtr-channels" "RPKI channels" "" "roa_check() reads the table bound here. After changing or removing a channel, make sure your filters still point to a table an RTR server feeds.")}}{{end}}</span></div>
 				<div class="card-body option-list">
 					{{range .ROAChannels}}
 					<div class="field option-row">

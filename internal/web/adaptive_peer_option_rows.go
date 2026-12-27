@@ -164,7 +164,7 @@ func multihopRow(template string, state peerOptionState) peerOptionRow {
 	row := peerSessionSpec{
 		option: builderOption{Input: multihopField, Label: "Multihop", Kind: builderNumber},
 		hint:   "Default: direct for eBGP, multihop for iBGP.",
-		help:   "Direct needs a neighbor in a connected subnet, otherwise the session waits for one. On takes 1 to 255 hops: BIRD counts networks, so one router in between makes 2. Set a source address as well to keep it stable.",
+		help:   "Direct requires the neighbor address to fall in a directly connected subnet; otherwise the session waits for that interface. Multihop (1 to 255) is for a neighbor reached through other routers; BIRD counts networks, so one router in between is 2 hops. Set a source address for a stable session.",
 	}.row(template, state)
 	row.Segmented = true
 	return row

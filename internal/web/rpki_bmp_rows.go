@@ -38,7 +38,7 @@ func (v adaptiveRPKIFormView) TimerRows() []peerOptionRow {
 func (v rpkiFormView) TimerRows() []peerOptionRow {
 	refresh, retry, expire := rpkiTimerRow("refresh", "Refresh"), rpkiTimerRow("retry", "Retry"), rpkiTimerRow("expire", "Expire")
 	refresh.Value, retry.Value, expire.Value = numberOrEmpty(v.Server.Refresh), numberOrEmpty(v.Server.Retry), numberOrEmpty(v.Server.Expire)
-	expire.Help = "Has to be longer than refresh, or the ROA table times out between updates and every route becomes unknown."
+	expire.Help = "BIRD deletes the received records after this many seconds without a successful refresh; allowed 600 to 172800 seconds, default 7200. Keep it above refresh, or records expire between polls and routes become unknown."
 	rows := []peerOptionRow{retry, refresh, expire}
 	for i := range rows {
 		rows[i].Err = v.Errs[rows[i].Input]
@@ -49,9 +49,8 @@ func (v rpkiFormView) TimerRows() []peerOptionRow {
 func (v rpkiFormView) VersionRow() peerOptionRow {
 	return peerOptionRow{
 		Input: "maxVersion", Label: "Highest RTR version", Value: numberOrEmpty(v.Server.MaxVersion), Err: v.Errs["max_version"],
-		Hint: "By default BIRD offers version 2 and steps down if the cache refuses it.",
-		Help: "Choose 1 if the session never comes up against a cache that only speaks version 1," +
-			" as seen with Cloudflare's public RTR. Needs BIRD 2.16 or later.",
+		Hint:      "By default BIRD offers version 2 and steps down if the cache refuses it.",
+		Help:      "Maximal RTR version BIRD starts with. Default: 2; BIRD downgrades to a lower version the cache announces. Set 1 for a cache that only speaks version 1.",
 		Segmented: true, Choices: []builderChoiceView{{Value: "1", Label: "1"}, {Value: "2", Label: "2"}},
 	}
 }
@@ -87,7 +86,7 @@ func bmpMonitorRows(pre, post bool) []peerOptionRow {
 	return []peerOptionRow{
 		{Input: "monitorPre", Label: "Pre-policy routes", Value: onOrEmpty(pre),
 			Hint: "What the peer sent. Needs the import table on the peer's channel.",
-			Help: "With both views off, the collector still sees sessions go up and down, but no routes."},
+			Help: "Sends the peer's Adj-RIB-In: routes as received before import filters. BIRD keeps them only when the peer's channel has import table on."},
 		{Input: "monitorPost", Label: "Post-policy routes", Value: onOrEmpty(post),
 			Hint: "What the import filters kept."},
 	}
@@ -112,7 +111,7 @@ func bmpTxBufferRow(value string, errs map[string]string) peerOptionRow {
 	return peerOptionRow{
 		Input: "txBufferLimit", Label: "Send buffer limit", Value: value, Empty: "1024",
 		Hint: "Megabytes queued for a slow collector before BIRD restarts the session.",
-		Help: "Empty keeps BIRD's default of 1024 MB.",
+		Help: "Empty keeps BIRD's default of 1024 MB; BIRD accepts at least 1 MB.",
 		Err:  errs["txBufferLimit"], Width: "control-number",
 	}
 }

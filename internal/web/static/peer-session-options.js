@@ -40,7 +40,7 @@
 		const own = context.asn?.[input.value.trim()];
 		document.querySelector("#config-details-peer-localAS p").textContent =
 			(own === undefined ? "" : `${input.value.trim()} is ${own}. `) +
-			(label ? `Leave it empty to use ${label} from template ${localASFrom}.` : "Required, unless the template sets one.");
+			(label ? `Leave it empty to use ${label} from template ${localASFrom}.` : "AS number of this router for the session. Required unless a template sets one.");
 	}
 
 	// A channel the template brings cannot be turned off here; without it the peer decides.

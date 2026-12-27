@@ -54,17 +54,17 @@
 					{{end}}
 					<form method="post" action="/settings/identity">
 					<div class="card">
-						<div class="card-header"><span class="card-title">Router identity{{if not .AdaptiveMode}}{{template "config-details" (configDetails "identity" "Router identity" "" "The router ID and ASN open every rendered config. BIRD will not start without a router ID.")}}{{end}}</span></div>
+						<div class="card-header"><span class="card-title">Router identity{{if not .AdaptiveMode}}{{template "config-details" (configDetails "identity" "Router identity" "" "Router ID and local AS number written at the top of the generated config. BIRD uses the router ID to identify the router and the local ASN in BGP sessions.")}}{{end}}</span></div>
 						<div class="card-body">
 							<div class="field-row table-row">
 								<div class="field">
-									<div class="field-label"><label for="routerLabel">Router label</label>{{template "config-details" (configDetails "routerLabel" "Router label" "" "Names this router in alerts, so you know which one flapped. Never rendered into bird.conf.")}}</div>
+									<div class="field-label"><label for="routerLabel">Router label</label>{{template "config-details" (configDetails "routerLabel" "Router label" "" "Name used in birdy alerts to tell routers apart. Never written to bird.conf.")}}</div>
 									<input type="text" id="routerLabel" name="routerLabel" class="" value="{{.Settings.RouterLabel}}" placeholder="rt1.example.net" autocomplete="off">
 									{{with index .IdentityErrs "routerLabel"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 								{{if not .AdaptiveMode}}
 								<div class="field">
-									<div class="field-label"><label for="routerId">Router ID</label>{{template "config-details" (configDetails "routerId" "Router ID" "" "A 32-bit value, conventionally written as one of your IPv4 addresses.")}}</div>
+									<div class="field-label"><label for="routerId">Router ID</label>{{template "config-details" (configDetails "routerId" "Router ID" "" "BIRD router ID: a 4-byte non-zero value, unique within the AS, written as an IPv4 address.")}}</div>
 									<input type="text" id="routerId" name="routerId" class="mono" value="{{.Settings.RouterID}}" placeholder="192.0.2.1" autocomplete="off">
 									{{with index .IdentityErrs "routerId"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
@@ -76,7 +76,7 @@
 								</div>
 								{{if not .AdaptiveMode}}
 								<div class="field">
-									<div class="field-label"><label for="rrClusterId">Reflector cluster ID</label>{{template "config-details" (configDetails "rrClusterId" "Reflector cluster ID" "" "Used for peers marked as reflector clients. Blank uses the router ID, which is right until you run a second reflector for the same clients.")}}</div>
+									<div class="field-label"><label for="rrClusterId">Reflector cluster ID</label>{{template "config-details" (configDetails "rrClusterId" "Reflector cluster ID" "" "Route reflector cluster ID, a number or IPv4 address. Default: the router ID; set a common value when several reflectors serve the same clients.")}}</div>
 									<input type="text" id="rrClusterId" name="rrClusterId" class="mono" value="{{.Settings.RRClusterID}}" placeholder="Router ID" autocomplete="off">
 									{{with index .IdentityErrs "rrClusterId"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
@@ -197,7 +197,7 @@
 							</div>
 							<div class="control-text">
 								<div class="field">
-									<div class="field-label"><label for="bogonAsns">Bogon AS numbers</label>{{template "config-details" (configDetails "bogonAsns" "Bogon AS numbers" "" "A policy set to \"all except private\" tolerates the ranges marked private. That lets you peer with someone who legitimately uses a private ASN.")}}</div>
+									<div class="field-label"><label for="bogonAsns">Bogon AS numbers</label>{{template "config-details" (configDetails "bogonAsns" "Bogon AS numbers" "" "AS numbers that generated AS-path checks reject. Mark a range private to let the \"all except private\" policy mode tolerate it, for peers that legitimately use a private ASN.")}}</div>
 									<textarea id="bogonAsns" name="bogonAsns" rows="10" class="mono" spellcheck="false">{{.BogonASNs}}</textarea>
 									<div class="hint"><code class="mono">64512</code> or <code class="mono">64512-65534</code>, optionally <code class="mono">private</code> and a <code class="mono">#</code> comment.</div>
 									{{with index .BogonErrs "bogonAsns"}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}

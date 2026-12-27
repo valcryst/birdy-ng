@@ -75,11 +75,11 @@ var peerChannelOptionHints = map[string]string{
 }
 
 var peerChannelOptionHelp = map[string]string{
-	"next_hop_self": "Announce our own address as the next hop. iBGP or eBGP limits this to routes learned from such peers.",
-	"keep_filtered": "BIRD keeps what the import policy rejects in the table, hidden and not propagated. These routes count toward the receive limit.",
-	"import":        "Without an action BIRD disables the session when the limit is hit.",
-	"receive":       "Protects the tables from overflow. With Keep filtered routes on, rejected routes count too.",
-	"export":        "Experimental in BIRD: a reload can exceed the limit for a moment without triggering it.",
+	"next_hop_self": "Announces our own local address as the next hop, overriding the received next hop. With iBGP or eBGP, only for routes learned from peers of that kind. Default: off.",
+	"keep_filtered": "Keeps routes rejected by the import filter in the routing table, hidden and not propagated; show route filtered lists them. They count toward the receive limit. Default: off.",
+	"import":        "Maximum number of routes imported from the peer (accepted routes only). Without an action BIRD disables the session when the limit is hit. Default: off.",
+	"receive":       "Maximum number of routes received and remembered, to protect routing tables from overflow. With Keep filtered routes on, rejected routes count too. Default: off.",
+	"export":        "Maximum number of routes exported to the peer. Without an action BIRD disables the session when the limit is hit. Experimental in BIRD: a reload can exceed the limit for a moment without triggering it. Default: off.",
 }
 
 func peerNextHopRow(family, template string, state peerOptionState) peerOptionRow {

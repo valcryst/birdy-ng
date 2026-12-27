@@ -80,7 +80,7 @@ func rpkiEditChannel(family string, channel configmap.RPKIChannel, staged *strin
 				break
 			}
 		}
-		field.Note = "The channel names no table, so BIRD fills the first " + family + " table the config declares."
+		field.Note = "The channel names no table, so BIRD uses the first " + family + " table the config declares."
 	}
 	if field.Present && field.Table == "" {
 		field.Problem = "The current table binding could not be determined."

@@ -58,7 +58,7 @@
 					<div class="field-row endpoint-row">
 						{{if .IsNew}}
 						<div class="field">
-							<div class="field-label"><label for="name">Name</label>{{template "config-details" (configDetails "bmp-name" "Name" "" "Becomes the BIRD protocol name.")}}</div>
+							<div class="field-label"><label for="name">Name</label>{{template "config-details" (configDetails "bmp-name" "Name" "" "Name of the BIRD protocol; shown in show protocols and used by birdc.")}}</div>
 							<input type="text" id="name" name="name" class="mono" value="{{.Name}}" placeholder="bmp_collector" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
 							{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
@@ -73,12 +73,12 @@
 					</div>
 					<div class="field-row endpoint-row">
 						<div class="field">
-							<div class="field-label"><label for="address">Station address</label>{{template "config-details" (configDetails "bmp-address" "Station address" "" "BIRD's BMP station takes an IP address, not a hostname.")}}</div>
+							<div class="field-label"><label for="address">Station address</label>{{template "config-details" (configDetails "bmp-address" "Station address" "" "IPv4 or IPv6 address of the BMP collector. BIRD takes an address literal, not a hostname.")}}</div>
 							<input type="text" id="address" name="address" class="mono" value="{{.Address}}" placeholder="198.51.100.10" autocomplete="off" required{{if or (not .CanSave) .AddressReadOnly}} disabled{{end}}>
 							{{with index .Errs "address"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
 						<div class="field">
-							<div class="field-label"><label for="port">Port</label>{{template "config-details" (configDetails "bmp-port" "Port" "" "BIRD refuses a station without a port. BMP is 1790 by convention.")}}</div>
+							<div class="field-label"><label for="port">Port</label>{{template "config-details" (configDetails "bmp-port" "Port" "" "TCP port of the BMP collector. BIRD requires it; TCP 1790 is the standard BMP port.")}}</div>
 							<input type="text" inputmode="numeric" id="port" name="port" class="mono control-number" value="{{.Port}}" autocomplete="off" required{{if or (not .CanSave) .PortReadOnly}} disabled{{end}}>
 							{{with .PortReason}}<div class="hint">{{.}}</div>{{end}}
 							{{with index .Errs "port"}}<div class="field-error">{{.}}</div>{{end}}
