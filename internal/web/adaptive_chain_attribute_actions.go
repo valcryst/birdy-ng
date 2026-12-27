@@ -11,9 +11,8 @@ import (
 const chainBlackholeLine = "dest = RTD_BLACKHOLE;"
 
 var (
-	chainOrigins = []string{"ORIGIN_IGP", "ORIGIN_EGP", "ORIGIN_INCOMPLETE"}
-	// bgp_otc is left out on purpose: without it a leaked route is no longer recognized (RFC 9234).
-	chainUnsetAttributes = []string{"bgp_med", "bgp_local_pref", "bgp_atomic_aggr", "igp_metric"}
+	chainOrigins         = []string{"ORIGIN_IGP", "ORIGIN_EGP", "ORIGIN_INCOMPLETE"}
+	chainUnsetAttributes = []string{"bgp_med", "bgp_local_pref", "bgp_atomic_aggr", "bgp_otc", "igp_metric"}
 )
 
 // chainAttributeForms are the actions whose line is their operand between two fixed parts.

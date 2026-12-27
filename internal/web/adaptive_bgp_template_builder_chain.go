@@ -430,7 +430,7 @@ func (c *chainRulesCodec) actionStatement(action chainAction) (chainActionStatem
 		direction = "pipe"
 	}
 	if !slices.Contains(chainActionKindChoices(direction), action.Kind) {
-		return chainActionStatement{}, chainActionDirectionProblem(action.Kind)
+		return chainActionStatement{}, "choose an action this channel direction takes."
 	}
 	statement := chainActionStatement{kind: action.Kind, copies: 1}
 	var problem string
@@ -455,18 +455,6 @@ func (c *chainRulesCodec) actionStatement(action chainAction) (chainActionStatem
 		statement.line, problem = scalarActionLine(action)
 	}
 	return statement, problem
-}
-
-func chainActionDirectionProblem(kind chainActionKind) string {
-	switch kind {
-	case chainActionPreference:
-		return "route preference applies to what we accept."
-	case chainActionIGPMetric:
-		return "the IGP metric applies to what we accept."
-	case chainActionBlackhole:
-		return "a blackhole applies to what we accept."
-	}
-	return "choose an action this channel direction takes."
 }
 
 func callActionLine(text string) (string, string) {

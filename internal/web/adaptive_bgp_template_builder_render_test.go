@@ -296,7 +296,6 @@ func TestBGPTemplateBuilderRefusesWhatBIRDWouldMisread(t *testing.T) {
 		{"a standard community tuple that is too large", directionActionForm("ipv4_import", "add-standard-community", "(65000, 70000)"), "ipv4_import_chain_box", "numbers from 0 to 65535"},
 		{"a tuple of one part", directionActionForm("ipv4_import", "add-standard-community", "(65000)"), "ipv4_import_chain_box", "a community like 64500:100"},
 		{"a clear stated twice", clearTwice, "ipv4_import_chain_box", "stands at most once"},
-		{"a blackhole on the sending side", directionActionForm("ipv4_export", "blackhole", ""), "ipv4_export_chain_box", "what we accept"},
 		{"a copy count without a number", directionPrependForm("ipv4_export", "OWNAS", ""), "ipv4_export_chain_box", "how many copies"},
 		{"a copy count that is not a number", directionPrependForm("ipv4_export", "OWNAS", "many"), "ipv4_export_chain_box", "enter a whole number"},
 		{"a copy count past the size limit", directionPrependForm("ipv4_export", "OWNAS", "4294967295"), "ipv4_export_chain_box", "size limit"},

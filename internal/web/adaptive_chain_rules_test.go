@@ -217,14 +217,6 @@ func TestChainRulesRefuseInvalidSpec(t *testing.T) {
 			Rules:   []chainRule{rule(chainReject, expression("(true"))},
 			Default: chainDefault{Decision: chainAccept},
 		}, "the parentheses, brackets or braces of the expression do not match."},
-		{"a blackhole on the sending side", "export", chainSpec{
-			Rules: []chainRule{{
-				Match: chainMatchAll, Decision: chainAccept,
-				Conditions: []chainCondition{expression("true")},
-				Actions:    []chainAction{{Kind: chainActionBlackhole}},
-			}},
-			Default: chainDefault{Decision: chainReject},
-		}, "Rule 1, action 1: a blackhole applies to what we accept."},
 		{"a scalar action stated twice", "import", chainSpec{
 			Rules: []chainRule{{
 				Match: chainMatchAll, Decision: chainAccept,
@@ -649,7 +641,7 @@ func assertChainActionChoices(t *testing.T, page string) {
 		want, absent []string
 	}{
 		{"import", []string{"add-standard-community", "delete-standard-community", "empty-standard-community", "add-extended-community", "filter-large-community", "empty-large-community", "local-pref", "preference", "med", "igp-metric", "next-hop", "origin", "unset", "blackhole", "prepend", "path-delete", "call"}, []string{"source-address"}},
-		{"export", []string{"add-standard-community", "delete-standard-community", "empty-standard-community", "add-extended-community", "filter-large-community", "empty-large-community", "med", "local-pref", "next-hop", "origin", "unset", "prepend", "path-delete", "call"}, []string{"preference", "igp-metric", "blackhole", "source-address"}},
+		{"export", []string{"add-standard-community", "delete-standard-community", "empty-standard-community", "add-extended-community", "filter-large-community", "empty-large-community", "med", "local-pref", "preference", "igp-metric", "next-hop", "origin", "unset", "blackhole", "prepend", "path-delete", "call"}, []string{"source-address"}},
 	} {
 		_, panel, found := strings.Cut(page, `data-rules-prefix="ipv4_`+tc.direction+`"`)
 		_, action, hasAction := strings.Cut(panel, `<template data-rule-template="action">`)

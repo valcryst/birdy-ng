@@ -139,9 +139,6 @@ func TestChainRuleActionRefusals(t *testing.T) {
 		direction, kind, number, decision, at, want string
 		duplicate                                   bool
 	}{
-		{"export", "preference", "100", "accept", "rule_0", "Rule 1, action 1: route preference applies to what we accept.", false},
-		{"export", "igp-metric", "1", "accept", "rule_0", "Rule 1, action 1: the IGP metric applies to what we accept.", false},
-		{"export", "blackhole", "", "accept", "rule_0", "Rule 1, action 1: a blackhole applies to what we accept.", false},
 		{"import", "local-pref", "4294967296", "accept", "rule_0", "Rule 1, action 1: enter a number from 0 to 4294967295.", false},
 		{"import", "preference", "-1", "accept", "rule_0", "Rule 1, action 1: enter a number from 0 to 4294967295.", false},
 		{"export", "med", "", "accept", "rule_0", "Rule 1, action 1: enter a number from 0 to 4294967295.", false},

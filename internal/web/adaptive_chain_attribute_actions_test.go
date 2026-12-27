@@ -18,36 +18,35 @@ define EXT_TAG = (rt, OWNAS, 1);
 
 func TestChannelActionsReadBackAndPassBIRD(t *testing.T) {
 	reader := chainRulesReaderForFixture(t, attributeActionDefines)
-	both := []string{"import", "export"}
 	for _, tc := range []struct {
-		line       string
-		kind       chainActionKind
-		text       string
-		directions []string
+		line string
+		kind chainActionKind
+		text string
 	}{
-		{"bgp_community.add(TAG);", "add-standard-community", "TAG", both},
-		{"bgp_community.delete([(64500, *)]);", "delete-standard-community", "[(64500, *)]", both},
-		{"bgp_ext_community.add(EXT_TAG);", "add-extended-community", "EXT_TAG", both},
-		{"bgp_ext_community.add((rt, 64500, 100));", "add-extended-community", "(rt, 64500, 100)", both},
-		{"bgp_ext_community.add((generic, 0x80060000, 0));", "add-extended-community", "(generic, 0x80060000, 0)", both},
-		{"bgp_ext_community.delete([(rt, OWNAS, 100..199)]);", "delete-extended-community", "[(rt, OWNAS, 100..199)]", both},
-		{"bgp_ext_community.empty;", "empty-extended-community", "", both},
-		{"bgp_large_community.add(LARGE_TAG);", "add-large-community", "LARGE_TAG", both},
-		{"bgp_large_community.add((OWNAS, 1, 5));", "add-large-community", "(OWNAS, 1, 5)", both},
-		{"bgp_large_community.filter([(OWNAS, *, *)]);", "filter-large-community", "[(OWNAS, *, *)]", both},
-		{"bgp_next_hop = 192.0.2.1;", chainActionNextHop, "192.0.2.1", both},
-		{"bgp_next_hop = SINK;", chainActionNextHop, "SINK", both},
-		{"bgp_origin = ORIGIN_INCOMPLETE;", chainActionOrigin, "ORIGIN_INCOMPLETE", both},
-		{"unset(bgp_med);", chainActionUnset, "bgp_med", both},
-		{"unset(bgp_local_pref);", chainActionUnset, "bgp_local_pref", both},
-		{"unset(bgp_atomic_aggr);", chainActionUnset, "bgp_atomic_aggr", both},
-		{"unset(igp_metric);", chainActionUnset, "igp_metric", both},
-		{"bgp_path.delete(64512);", chainActionPathDelete, "64512", both},
-		{"bgp_path.delete([64512..65534, 4200000000..4294967294]);", chainActionPathDelete, "[64512..65534, 4200000000..4294967294]", both},
-		{"bgp_path.delete(PRIVATE_ASNS);", chainActionPathDelete, "PRIVATE_ASNS", both},
-		{"dest = RTD_BLACKHOLE;", chainActionBlackhole, "", []string{"import"}},
+		{"bgp_community.add(TAG);", "add-standard-community", "TAG"},
+		{"bgp_community.delete([(64500, *)]);", "delete-standard-community", "[(64500, *)]"},
+		{"bgp_ext_community.add(EXT_TAG);", "add-extended-community", "EXT_TAG"},
+		{"bgp_ext_community.add((rt, 64500, 100));", "add-extended-community", "(rt, 64500, 100)"},
+		{"bgp_ext_community.add((generic, 0x80060000, 0));", "add-extended-community", "(generic, 0x80060000, 0)"},
+		{"bgp_ext_community.delete([(rt, OWNAS, 100..199)]);", "delete-extended-community", "[(rt, OWNAS, 100..199)]"},
+		{"bgp_ext_community.empty;", "empty-extended-community", ""},
+		{"bgp_large_community.add(LARGE_TAG);", "add-large-community", "LARGE_TAG"},
+		{"bgp_large_community.add((OWNAS, 1, 5));", "add-large-community", "(OWNAS, 1, 5)"},
+		{"bgp_large_community.filter([(OWNAS, *, *)]);", "filter-large-community", "[(OWNAS, *, *)]"},
+		{"bgp_next_hop = 192.0.2.1;", chainActionNextHop, "192.0.2.1"},
+		{"bgp_next_hop = SINK;", chainActionNextHop, "SINK"},
+		{"bgp_origin = ORIGIN_INCOMPLETE;", chainActionOrigin, "ORIGIN_INCOMPLETE"},
+		{"unset(bgp_med);", chainActionUnset, "bgp_med"},
+		{"unset(bgp_local_pref);", chainActionUnset, "bgp_local_pref"},
+		{"unset(bgp_atomic_aggr);", chainActionUnset, "bgp_atomic_aggr"},
+		{"unset(igp_metric);", chainActionUnset, "igp_metric"},
+		{"bgp_path.delete(64512);", chainActionPathDelete, "64512"},
+		{"bgp_path.delete([64512..65534, 4200000000..4294967294]);", chainActionPathDelete, "[64512..65534, 4200000000..4294967294]"},
+		{"unset(bgp_otc);", chainActionUnset, "bgp_otc"},
+		{"bgp_path.delete(PRIVATE_ASNS);", chainActionPathDelete, "PRIVATE_ASNS"},
+		{"dest = RTD_BLACKHOLE;", chainActionBlackhole, ""},
 	} {
-		for _, direction := range tc.directions {
+		for _, direction := range adaptiveFilterDirections {
 			codec := reader.codec("ipv4", direction)
 			spec, ok := codec.read(tc.line + "\naccept;")
 			if !ok || len(spec.Default.Actions) != 1 {
@@ -89,7 +88,7 @@ func TestChannelActionsRefuseWhatDoesNotFit(t *testing.T) {
 		{"add-extended-community", "rt:64500", "a community like rt:64500:100"},
 		{chainActionNextHop, "192.0.2", "an IP address or a define"},
 		{chainActionOrigin, "", "one of the offered origins"},
-		{chainActionUnset, "bgp_otc", "one of the offered attributes"},
+		{chainActionUnset, "bgp_path", "one of the offered attributes"},
 		{chainActionPathDelete, "64512); reject; (1", "an AS, a define or a set"},
 		{chainActionPathDelete, "", "an AS, a define or a set"},
 	} {

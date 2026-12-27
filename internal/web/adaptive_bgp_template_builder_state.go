@@ -183,14 +183,10 @@ const (
 func chainActionKindChoices(direction string) []chainActionKind {
 	kinds := communityActionKinds()
 	switch direction {
-	case "import", "pipe", filterRulesPrefix:
+	case "import", "export", "pipe", filterRulesPrefix:
 		return append(kinds, chainActionLocalPref, chainActionPreference, chainActionMED, chainActionIGPMetric,
 			chainActionNextHop, chainActionOrigin, chainActionUnset, chainActionBlackhole,
 			chainActionPrepend, chainActionPathDelete, chainActionCall)
-	case "export":
-		// What only decides about our own choice of routes means nothing to a neighbor.
-		return append(kinds, chainActionLocalPref, chainActionMED, chainActionNextHop, chainActionOrigin,
-			chainActionUnset, chainActionPrepend, chainActionPathDelete, chainActionCall)
 	case kernelImportActions:
 		return append([]chainActionKind{chainActionPreference}, communityActionKinds("add")...)
 	case kernelExportActions:
