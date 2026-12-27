@@ -2,7 +2,14 @@
 // one does and decide which editor is on screen, so a long rule chain never buries the
 // other direction.
 (function () {
-	const rulesText = (count) => `Numbered chain, ${count} ${count === 1 ? "rule" : "rules"}`;
+	const counted = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+	function rulesText(panel) {
+		const rules = panel.querySelectorAll("[data-rule-list] > .rule-row").length;
+		// A default of reject hides its actions, they do not run then.
+		const actions = panel.querySelectorAll("[data-default-rule] > [data-rule-actions]:not([hidden]) .rule-act").length;
+		return counted(rules, "rule") + (actions ? `, ${counted(actions, "action")}` : "");
+	}
 
 	// What a folded card still says about itself: the options in force, set here or by the
 	// template.
@@ -67,7 +74,7 @@
 		function summary(panel) {
 			const control = controlOf(panel);
 			if (!control) return "Edit in the BIRD block";
-			if (isBuilding(panel)) return rulesText(panel.querySelectorAll("[data-rule-list] > .rule-row").length);
+			if (isBuilding(panel)) return rulesText(panel);
 			return control.value || panel.dataset.base || "Not set";
 		}
 
