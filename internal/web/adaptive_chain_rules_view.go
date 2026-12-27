@@ -21,6 +21,7 @@ type chainRulesRequest struct {
 	ASNDefines       []builderChoiceView
 	PeerAS           string
 	Communities      []builderChoiceView
+	Operands         []builderChoiceView
 	Hidden           bool
 	Locked           bool
 	Kinds            []builderChoiceView
@@ -46,6 +47,7 @@ type chainRulesView struct {
 	ASNDefines     []builderChoiceView
 	PeerAS         string
 	Communities    []builderChoiceView
+	Operands       []builderChoiceView
 
 	// Hidden reports an option that does not name a chain and Locked a chain the page may
 	// not write; Off is a channel the family switch has turned off.
@@ -74,6 +76,7 @@ func newChainRulesView(req chainRulesRequest) chainRulesView {
 		Functions:      req.Functions,
 		Calls:          req.Calls,
 		Communities:    req.Communities,
+		Operands:       req.Operands,
 		Hidden:         req.Hidden,
 		Locked:         req.Locked,
 		ConditionKinds: req.Kinds,
@@ -404,6 +407,7 @@ type chainActionChoiceView struct {
 	Group         string
 	Options       []string
 	Operand       string
+	Suggest       string
 }
 
 type chainActionGroupView struct {
@@ -492,8 +496,10 @@ func chainActionChoice(kind chainActionKind) chainActionChoiceView {
 	case chainActionPathDelete:
 		choice.Label, choice.Group = "Delete from the AS path", "AS path"
 		choice.Operand, choice.OperandHint = "AS to delete", "AS, define or [64512..65534]"
+		choice.Suggest = operandNumber + " " + operandASSet
 	case chainActionNextHop:
 		choice.Label, choice.Operand, choice.OperandHint = "BGP next hop", "Next hop", "IP address or define"
+		choice.Suggest = operandAddress
 	case chainActionOrigin:
 		choice.Label, choice.Options = "BGP origin", chainOrigins
 	case chainActionUnset:
@@ -506,7 +512,7 @@ func chainActionChoice(kind chainActionKind) chainActionChoiceView {
 		choice.Label, choice.Address = "Source address", true
 	}
 	if kind.scalarAttribute() != "" {
-		choice.NumberLabel = choice.Label
+		choice.NumberLabel, choice.Suggest = choice.Label, operandNumber
 	}
 	return choice
 }

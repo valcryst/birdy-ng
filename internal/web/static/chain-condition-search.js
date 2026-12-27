@@ -4,7 +4,8 @@
 
   const search = '[data-condition-search] input';
   const communitySearch = '[data-community-search]';
-  const searchFields = `${search}, ${communitySearch}`;
+  const operandSearch = '[data-operand-search]';
+  const searchFields = `${search}, ${communitySearch}, ${operandSearch}`;
   const symbolKinds = ['function', 'prefix-set'];
   const searchKinds = [...symbolKinds, 'expression'];
   const popup = document.createElement('div');
@@ -36,7 +37,7 @@
 
   function syncConditionSearch(root) {
     if (activeInput && !activeInput.isConnected) closeConditionOptions();
-    root.querySelectorAll(communitySearch).forEach((input) => {
+    root.querySelectorAll(`${communitySearch}, ${operandSearch}`).forEach((input) => {
       // The browser's own list would open on top of this one.
       input.removeAttribute('list');
       describeSearch(input);
@@ -86,22 +87,35 @@
     return [...findCalls(row, text, query), ...symbols].slice(0, 12);
   }
 
-  // Named filters have one action per community type, elsewhere the define decides.
-  // Filtering takes a set, which a single community is not.
-  function fitsAction(input, option) {
-    const kind = input.closest('.rule-act')?.querySelector('[data-rule-field="kind"]').value || '';
-    if (kind.startsWith('filter-')) return false;
+  function fitsAction(kind, option) {
     const type = /-(standard|extended|large)-community$/.exec(kind)?.[1];
     const attributes = { standard: 'bgp_community', extended: 'bgp_ext_community', large: 'bgp_large_community' };
     return !type || option.dataset.attribute === attributes[type];
   }
 
+  const names = (input, list) => [...input.closest('.rules').querySelectorAll(`[${list}] option`)].filter(visibleConditionOption);
+
+  function matching(text, options) {
+    const query = text.toLowerCase().trim().split(/\s+/);
+    return options.filter((option) => query.every((term) => `${option.value} ${option.label}`.toLowerCase().includes(term)))
+      .map((option) => ({ plain: true, value: option.value, expression: option.value, note: option.label }));
+  }
+
   function findCommunities(input) {
-    const query = input.value.toLowerCase().trim().split(/\s+/);
-    return [...input.closest('.rules').querySelectorAll('[data-rule-communities] option')]
-      .filter((option) => visibleConditionOption(option) && fitsAction(input, option))
-      .filter((option) => query.every((term) => `${option.value} ${option.label}`.toLowerCase().includes(term)))
-      .map((option) => ({ community: true, value: option.value, expression: option.value, note: option.label }));
+    const kind = input.closest('.rule-act')?.querySelector('[data-rule-field="kind"]').value || '';
+    const sets = /^(delete|filter)-/.test(kind) ? names(input, 'data-rule-operands')
+      .filter((option) => option.dataset.operand === 'community-set') : [];
+    return matching(input.value, [...names(input, 'data-rule-communities').filter(() => !kind.startsWith('filter-')), ...sets]
+      .filter((option) => fitsAction(kind, option)));
+  }
+
+  function findOperands(input) {
+    const kinds = input.dataset.operandSearch.split(' ');
+    const options = names(input, 'data-rule-operands').filter((option) => kinds.includes(option.dataset.operand));
+    if (!kinds.includes('function')) return matching(input.value, options);
+    const typed = typedCall(input.value);
+    return matching(typed || input.value, options).filter((match) => !typed || match.value === typed)
+      .map((match) => ({ ...match, call: true, expression: `${match.value}(${match.note})`, note: 'Function' }));
   }
 
   function closeConditionOptions() {
@@ -128,7 +142,8 @@
 
   function showConditionOptions(input) {
     matches = input.matches(communitySearch) ? findCommunities(input) :
-      findConditionSymbols(input.closest('.rule-cond'), input.value);
+      input.matches(operandSearch) ? findOperands(input) :
+        findConditionSymbols(input.closest('.rule-cond'), input.value);
     if (!matches.length) {
       closeConditionOptions();
       return;
@@ -159,28 +174,33 @@
     field.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
+  function setPlainValue(input, value) {
+    input.value = value;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
   function insertCall(input, match) {
     // The option also shows the signature while arguments are typed; keep those.
     if (typedCall(input.value) === match.value) return;
     const args = /\(int \w+\)$/.test(match.expression) ? input.closest('.rules').peerAS() : '';
     const text = `${match.value}(${args})`;
-    setConditionValue(input, 'expression', text);
+    if (match.plain) setPlainValue(input, text);
+    else setConditionValue(input, 'expression', text);
     input.value = text;
     input.setSelectionRange(match.value.length + 1, text.length - 1);
-    if (!args) showConditionOptions(input);
+    if (!args && !match.expression.endsWith('()')) showConditionOptions(input);
   }
 
   function chooseConditionSymbol(index) {
     const input = activeInput;
     const match = matches[index];
     closeConditionOptions();
-    if (match.community) {
-      input.value = match.value;
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      return;
-    }
     if (match.call) {
       insertCall(input, match);
+      return;
+    }
+    if (match.plain) {
+      setPlainValue(input, match.value);
       return;
     }
     setConditionValue(input, match.kind, match.value);

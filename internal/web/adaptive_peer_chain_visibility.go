@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -37,6 +38,15 @@ func (c bgpTemplateCatalog) chainSymbolsBefore(order *readOrder, target int) map
 		if order.before(span, target) {
 			names[name] = true
 		}
+	}
+	for _, function := range slices.Concat(c.Functions, c.Calls) {
+		note(function.Name, function.span)
+	}
+	for _, community := range c.Communities {
+		note(community.Name, community.span)
+	}
+	for _, operand := range c.Operands {
+		note(operand.Name, operand.span)
 	}
 	for _, set := range c.PrefixSets {
 		note(set.Name, set.span)
@@ -106,4 +116,16 @@ func (v adaptivePeerNewView) peerCreateSymbolChoice(name string) (builderChoiceV
 	}
 	return builderChoiceView{Value: name, Label: name, VisibleIn: visible.String(),
 		Hidden: !v.chainTargets[v.Template][name]}, visible.Len() > 1
+}
+
+// peerCreateChoices places choices built elsewhere, keeping what they say about themselves.
+func (v adaptivePeerNewView) peerCreateChoices(choices []builderChoiceView) []builderChoiceView {
+	placed := make([]builderChoiceView, 0, len(choices))
+	for _, choice := range choices {
+		if at, ok := v.peerCreateSymbolChoice(choice.Value); ok {
+			choice.VisibleIn, choice.Hidden = at.VisibleIn, at.Hidden
+			placed = append(placed, choice)
+		}
+	}
+	return placed
 }

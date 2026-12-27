@@ -493,9 +493,12 @@ const krtSourceAddress = "krt_prefsrc"
 
 var chainRelativeValuePattern = regexp.MustCompile(`^([a-z_]+)\s*([+-])\s*([A-Za-z_][A-Za-z0-9_]*|[0-9]+)$`)
 
-// relativeScalarValue takes a change of the attribute itself, nothing else: any other
+// scalarText takes a define or a change of the attribute itself, nothing else: any other
 // text in the number field is more likely a typo than an expression.
-func relativeScalarValue(kind chainActionKind, text string) (string, bool) {
+func scalarText(kind chainActionKind, text string) (string, bool) {
+	if builderSymbolPattern.MatchString(text) {
+		return text, true
+	}
 	match := chainRelativeValuePattern.FindStringSubmatch(text)
 	if match == nil || match[1] != kind.scalarAttribute() {
 		return "", false
@@ -507,7 +510,7 @@ func relativeScalarValue(kind chainActionKind, text string) (string, bool) {
 }
 
 func scalarActionLine(action chainAction) (string, string) {
-	if value, ok := relativeScalarValue(action.Kind, action.Text); ok {
+	if value, ok := scalarText(action.Kind, action.Text); ok {
 		return action.Kind.scalarAttribute() + " = " + value + ";", ""
 	}
 	if action.Number < 0 || action.Number > math.MaxUint32 {

@@ -276,7 +276,7 @@ func scalarAction(kind chainActionKind, text string) chainAction {
 	action := chainAction{Kind: kind, Number: chainActionNumber(text)}
 	if action.Number == chainInvalidNumber {
 		action.Text = text
-		if value, ok := relativeScalarValue(kind, text); ok {
+		if value, ok := scalarText(kind, text); ok {
 			action.Text = value
 		}
 	}

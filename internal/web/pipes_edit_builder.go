@@ -343,6 +343,10 @@ func (d *pipeDirectionView) rules(reader peerChainReader, family string, create 
 			choice.Hidden = !configmap.PolicyFamilyFits(function.Family, family)
 			req.Calls = append(req.Calls, choice)
 		}
+		req.Operands = reader.visible(reader.operandChoices(""))
+		for i := range req.Operands {
+			req.Operands[i].Hidden = !configmap.PolicyFamilyFits(req.Operands[i].Family, family)
+		}
 	}
 	d.Rules = reader.chainRules(req)
 }

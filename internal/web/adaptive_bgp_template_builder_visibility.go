@@ -172,8 +172,12 @@ func declaredBeforePosition(projection *configmap.Projection, order *readOrder, 
 	for _, policy := range projection.Policies {
 		note(policy.Name, policy.Span)
 	}
-	for _, community := range communityDefines(slices.Collect(maps.Values(order.effective)), projection) {
+	files := slices.Collect(maps.Values(order.effective))
+	for _, community := range communityDefines(files, projection) {
 		note(community.Name, community.span)
+	}
+	for _, define := range operandDefines(files) {
+		note(define.Name, define.span)
 	}
 	for _, set := range projection.PrefixSets {
 		note(set.Name, set.Span)

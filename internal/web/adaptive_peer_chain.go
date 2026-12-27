@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
@@ -46,18 +47,16 @@ func (r peerChainReader) chainBody(family, direction string, d bgpTemplateDirect
 
 func (r peerChainReader) chainRules(req chainRulesRequest) chainRulesView {
 	if req.Functions == nil {
-		for _, function := range r.catalog.functionsFor(req.Family) {
-			req.Functions = append(req.Functions, builderChoiceView{Value: function.Name, Label: function.Name + "()"})
-		}
+		req.Functions = r.visible(r.functionChoices(req.Family))
 	}
 	if req.Calls == nil {
-		for _, function := range functionsFitting(r.catalog.Calls, req.Family) {
-			req.Calls = append(req.Calls, builderChoiceView{Value: function.Name, Label: function.choice().Label})
-		}
+		req.Calls = r.visible(r.callChoices(req.Family))
 	}
-	req.Communities = make([]builderChoiceView, 0, len(r.catalog.Communities))
-	for _, community := range r.catalog.Communities {
-		req.Communities = append(req.Communities, builderChoiceView{Value: community.Name, Label: community.Value, Attribute: community.Attribute})
+	if req.Communities == nil {
+		req.Communities = r.visible(r.communityChoices())
+	}
+	if req.Operands == nil {
+		req.Operands = r.visible(r.operandChoices(req.Family))
 	}
 	if req.PrefixSets == nil {
 		for _, set := range r.catalog.prefixSetsFor(req.Family) {
@@ -74,6 +73,49 @@ func (r peerChainReader) chainRules(req chainRulesRequest) chainRulesView {
 	}
 	req.PeerAS = r.peerAS
 	return newChainRulesView(req)
+}
+
+func (r peerChainReader) functionChoices(family string) []builderChoiceView {
+	var choices []builderChoiceView
+	for _, function := range r.catalog.functionsFor(family) {
+		choices = append(choices, builderChoiceView{Value: function.Name, Label: function.Name + "()"})
+	}
+	return choices
+}
+
+func (r peerChainReader) callChoices(family string) []builderChoiceView {
+	var choices []builderChoiceView
+	for _, function := range functionsFitting(r.catalog.Calls, family) {
+		choices = append(choices, builderChoiceView{Value: function.Name, Label: function.choice().Label})
+	}
+	return choices
+}
+
+func (r peerChainReader) communityChoices() []builderChoiceView {
+	var choices []builderChoiceView
+	for _, community := range r.catalog.Communities {
+		choices = append(choices, builderChoiceView{Value: community.Name, Label: community.Value, Attribute: community.Attribute})
+	}
+	return choices
+}
+
+// operandChoices without a family offers functions of both, for forms that pick it later.
+func (r peerChainReader) operandChoices(family string) []builderChoiceView {
+	var choices []builderChoiceView
+	for _, operand := range r.catalog.Operands {
+		if family == "" || configmap.PolicyFamilyFits(operand.Family, family) {
+			choices = append(choices, operand.choice())
+		}
+	}
+	return choices
+}
+
+// visible drops what BIRD has not read yet at this place of the config.
+func (r peerChainReader) visible(choices []builderChoiceView) []builderChoiceView {
+	if r.symbols == nil {
+		return choices
+	}
+	return slices.DeleteFunc(choices, func(choice builderChoiceView) bool { return !r.symbols[choice.Value] })
 }
 
 func (r peerChainReader) symbolChoices(symbols []bgpTemplateASSymbol) []builderChoiceView {

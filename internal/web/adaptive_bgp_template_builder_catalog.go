@@ -21,6 +21,7 @@ type bgpTemplateCatalog struct {
 	ASSets      []bgpTemplateASSymbol
 	ASNDefines  []bgpTemplateASSymbol
 	Tables      []configmap.TableDeclaration
+	Operands    []ruleOperand
 
 	declaredBefore map[string]map[string]bool
 }
@@ -29,6 +30,7 @@ type bgpTemplateFunction struct {
 	Name   string
 	Family string
 	Params string
+	span   birdcfg.Span
 }
 
 func (f bgpTemplateFunction) choice() builderChoiceView {
@@ -77,7 +79,7 @@ func newBGPTemplateCatalog(files []*birdcfg.File) bgpTemplateCatalog {
 		if !ok || declared[function.Name] != 1 {
 			continue
 		}
-		entry := bgpTemplateFunction{Name: function.Name, Family: functionFamilies[function.Name], Params: signature.ParamText}
+		entry := bgpTemplateFunction{Name: function.Name, Family: functionFamilies[function.Name], Params: signature.ParamText, span: function.Span}
 		if signature.Params == 0 {
 			catalog.Functions = append(catalog.Functions, entry)
 		} else {
@@ -107,6 +109,9 @@ func newBGPTemplateCatalog(files []*birdcfg.File) bgpTemplateCatalog {
 	}
 	catalog.ASNDefines = numericASNDefines(files, declared)
 	catalog.Tables = declaredTables(files)
+	catalog.Operands = slices.DeleteFunc(ruleOperands(files, projection, functionFamilies), func(o ruleOperand) bool {
+		return declared[o.Name] != 1 || !builderSymbolPattern.MatchString(o.Name)
+	})
 	return catalog
 }
 

@@ -44,10 +44,14 @@ func (v adaptivePeerNewView) chainCard(family, direction string) chainRulesView 
 	input := builderChannelInput(family, direction)
 	return reader.chainRules(chainRulesRequest{
 		Prefix: input, Family: family, Direction: direction, Spec: v.Chains[input].Rules,
-		PrefixSets: v.peerCreatePrefixSetChoices(family),
-		ASSets:     v.peerCreateSymbolChoices(v.chains.catalog.ASSets),
-		ASNDefines: v.peerCreateSymbolChoices(v.chains.catalog.ASNDefines),
-		Hidden:     v.Filters[input] != directionModeChain, Locked: !v.CanSave,
+		PrefixSets:  v.peerCreatePrefixSetChoices(family),
+		Functions:   v.peerCreateChoices(reader.functionChoices(family)),
+		Calls:       v.peerCreateChoices(reader.callChoices(family)),
+		Communities: v.peerCreateChoices(reader.communityChoices()),
+		Operands:    v.peerCreateChoices(reader.operandChoices(family)),
+		ASSets:      v.peerCreateSymbolChoices(v.chains.catalog.ASSets),
+		ASNDefines:  v.peerCreateSymbolChoices(v.chains.catalog.ASNDefines),
+		Hidden:      v.Filters[input] != directionModeChain, Locked: !v.CanSave,
 	})
 }
 

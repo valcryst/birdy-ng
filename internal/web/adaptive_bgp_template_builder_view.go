@@ -21,6 +21,7 @@ type builderChoiceView struct {
 
 	// Attribute is the BGP attribute a community belongs to.
 	Attribute string
+	Kind      string
 }
 
 type builderDirectionCard struct {
@@ -140,7 +141,7 @@ func (v bgpTemplateBuilderView) directionCard(channel bgpTemplateChannel, direct
 		ChainErr: v.Errs[prefix+"_chain_box"],
 		Chain: newChainRulesView(chainRulesRequest{
 			Prefix: prefix, Family: channel.Family, Direction: direction, Spec: d.Rules,
-			Functions: v.functionChoices(channel.Family), Calls: v.callChoices(channel.Family), Communities: v.communityChoices(),
+			Functions: v.functionChoices(channel.Family), Calls: v.callChoices(channel.Family), Communities: v.communityChoices(), Operands: v.operandChoices(channel.Family),
 			PrefixSets: v.prefixSetChoices(channel.Family),
 			ASSets:     v.chainSymbolChoices(v.Catalog.ASSets),
 			ASNDefines: v.chainSymbolChoices(v.Catalog.ASNDefines),
@@ -209,6 +210,20 @@ func (v bgpTemplateBuilderView) chainSymbolChoice(name string) builderChoiceView
 		choice.VisibleIn = visible.String()
 	}
 	return choice
+}
+
+func (v bgpTemplateBuilderView) operandChoices(family string) []builderChoiceView {
+	var choices []builderChoiceView
+	for _, operand := range v.Catalog.Operands {
+		if !configmap.PolicyFamilyFits(operand.Family, family) {
+			continue
+		}
+		choice := operand.choice()
+		placed := v.choice(operand.Name, operand.Name, "", "")
+		choice.VisibleIn, choice.Hidden = placed.VisibleIn, placed.Hidden
+		choices = append(choices, choice)
+	}
+	return choices
 }
 
 func (v bgpTemplateBuilderView) communityChoices() []builderChoiceView {

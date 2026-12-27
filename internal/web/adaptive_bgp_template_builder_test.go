@@ -36,7 +36,7 @@ func TestBGPTemplateBuilderPageOffersConfigObjectsAndSeedsNothing(t *testing.T) 
 			t.Errorf("new template page lacks %q", want)
 		}
 	}
-	for _, unwanted := range []string{`>takes_asn()</option>`, `value="terminal_v4"`} {
+	for _, unwanted := range []string{`>takes_asn()</option>`, `>terminal_v4()</option>`, `label="terminal_v4(`} {
 		if strings.Contains(page, unwanted) {
 			t.Errorf("new template page offers %q, which is not callable as a condition", unwanted)
 		}
