@@ -18,6 +18,9 @@ type builderChoiceView struct {
 	// declared; empty when the page has no reading order to offer.
 	VisibleIn string
 	Hidden    bool
+
+	// Attribute is the BGP attribute a community belongs to.
+	Attribute string
 }
 
 type builderDirectionCard struct {
@@ -211,7 +214,9 @@ func (v bgpTemplateBuilderView) chainSymbolChoice(name string) builderChoiceView
 func (v bgpTemplateBuilderView) communityChoices() []builderChoiceView {
 	var choices []builderChoiceView
 	for _, community := range v.Catalog.Communities {
-		choices = append(choices, v.choice(community.Name, community.Name, community.Name, ""))
+		choice := v.choice(community.Name, community.Name, community.Value, "")
+		choice.Attribute = community.Attribute
+		choices = append(choices, choice)
 	}
 	return choices
 }

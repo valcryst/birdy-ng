@@ -232,7 +232,7 @@ func assertChainMatchFields(t *testing.T, env *testEnv) {
 	for _, path := range []string{prefixSetPeerEdit, "/peers/new", "/peers/templates/new"} {
 		page := env.do(t, "GET", path, nil).Body.String()
 		for _, want := range []string{
-			`<datalist id="ipv4_import-community-names">`,
+			`<datalist id="ipv4_import-community-names" data-rule-communities>`,
 			`<option value="EDGE_TAG"`,
 			`placeholder="Name or 65000:666" autocomplete="off" list="ipv4_import-community-names"`,
 			`<option value="community">Community match</option>`,

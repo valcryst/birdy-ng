@@ -202,8 +202,6 @@
 .rule-default .rule-row-head { justify-content: end; }
 .rule-default-label { color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
 .rule-default [data-rule-actions] { margin-top: var(--space-1); }
-.rule-help { margin-top: var(--space-1); font-size: var(--fs-xs); color: var(--text-muted); }
-.rule-help summary { cursor: pointer; }
 @container (max-width: 34rem) {
 	.filter-builder .rules .rule-row {
 		--filter-rule-tail: var(--rule-control);

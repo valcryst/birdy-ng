@@ -14,10 +14,9 @@
 		<button type="button" class="btn btn-sm" data-rule-command="add-rule"{{if .Locked}} disabled{{end}}>{{template "icon-plus"}}Add rule</button>
 		{{template "chain-rule-default" .Default}}
 	</div>
-	{{if .Communities}}<details class="rule-help"><summary>Defined communities</summary>{{range .Communities}}<span class="chip mono"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}>{{.Label}}</span> {{end}}</details>{{end}}
 	<template data-rule-template="rule">{{template "chain-rule" .BlankRule}}</template>
-	<datalist id="{{.Prefix}}-community-names">
-		{{range .Communities}}<option value="{{.Value}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}></option>{{end}}
+	<datalist id="{{.Prefix}}-community-names" data-rule-communities>
+		{{range .Communities}}<option value="{{.Value}}" label="{{.Label}}" data-attribute="{{.Attribute}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Hidden}} hidden disabled{{end}}></option>{{end}}
 	</datalist>
 	<datalist data-rule-calls>
 		{{range .Calls}}<option value="{{.Value}}" label="{{.Label}}"{{if .VisibleIn}} data-visible-in="{{.VisibleIn}}"{{end}}{{if .Family}} data-nettype="{{.Family}}"{{end}}{{if .Hidden}} hidden disabled{{end}}></option>{{end}}
@@ -116,7 +115,7 @@
 	</span>
 	{{end}}
 	<span data-condition-kind="community"{{if ne .Kind "community"}} hidden{{end}}>
-		<input type="text" data-rule-field="text" name="{{.Prefix}}_cond_{{.Index}}_text" class="mono" aria-label="Community name or literal" placeholder="Name or 65000:666" autocomplete="off" list="{{.CommunityListID}}" value="{{if eq .Kind "community"}}{{.Text}}{{end}}"{{if or .Disabled (ne .Kind "community")}} disabled{{end}}>
+		<input type="text" data-rule-field="text" name="{{.Prefix}}_cond_{{.Index}}_text" class="mono" data-community-search aria-label="Community name or literal" placeholder="Name or 65000:666" autocomplete="off" list="{{.CommunityListID}}" value="{{if eq .Kind "community"}}{{.Text}}{{end}}"{{if or .Disabled (ne .Kind "community")}} disabled{{end}}>
 	</span>
 	<span class="rule-source-options" data-condition-kind="source"{{if ne .Kind "source"}} hidden{{end}}>
 		<span class="rule-source-fallback">
@@ -210,7 +209,7 @@
 	{{$disabled := or $action.Disabled (not $active)}}
 	<span data-action-kind="{{.Value}}"{{if not $active}} hidden{{end}}>
 		{{if .Community}}
-		<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="Community" placeholder="{{if .OperandHint}}{{.OperandHint}}{{else}}community name, a:b or (65000, 666){{end}}" autocomplete="off" value="{{if $active}}{{$action.Text}}{{end}}"{{if $disabled}} disabled{{end}}{{if and $active $action.Error}} aria-invalid="true"{{end}}>
+		<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" data-community-search aria-label="Community" placeholder="{{if .OperandHint}}{{.OperandHint}}{{else}}community name, a:b or (65000, 666){{end}}" autocomplete="off" value="{{if $active}}{{$action.Text}}{{end}}"{{if $disabled}} disabled{{end}}{{if and $active $action.Error}} aria-invalid="true"{{end}}>
 		{{end}}
 		{{if .Call}}
 		<input type="text" data-rule-field="text" name="{{$name}}_text" class="mono" aria-label="Function call" placeholder="my_function(100)" autocomplete="off" spellcheck="false" value="{{if $active}}{{$action.Text}}{{end}}"{{if $disabled}} disabled{{end}}{{if and $active $action.Error}} aria-invalid="true"{{end}}>

@@ -119,8 +119,8 @@ func (s *Server) newFilterScope(form adaptivePolicyFormView, effective []*birdcf
 	for _, set := range projection.ASSets {
 		note(set.Name, set.Span)
 	}
-	for _, c := range projection.Communities {
-		note(c.Name, c.Span)
+	for _, c := range communityDefines(parsed.Files, projection) {
+		note(c.Name, c.span)
 	}
 	for _, table := range configmap.TableDeclarations(parsed) {
 		note(table.Name, table.Span)

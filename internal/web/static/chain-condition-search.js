@@ -3,13 +3,15 @@
   if (!roots.length || !HTMLElement.prototype.showPopover) return;
 
   const search = '[data-condition-search] input';
+  const communitySearch = '[data-community-search]';
+  const searchFields = `${search}, ${communitySearch}`;
   const symbolKinds = ['function', 'prefix-set'];
   const searchKinds = [...symbolKinds, 'expression'];
   const popup = document.createElement('div');
   popup.id = 'chain-condition-options';
   popup.className = 'chain-condition-options';
   popup.setAttribute('role', 'listbox');
-  popup.setAttribute('aria-label', 'Condition symbols');
+  popup.setAttribute('aria-label', 'Symbols');
   popup.setAttribute('popover', 'manual');
   document.body.append(popup);
 
@@ -25,18 +27,27 @@
     return kind === 'function' ? `${option.value}()` : `net ~ ${option.value}`;
   }
 
+  function describeSearch(input) {
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-controls', popup.id);
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-expanded', String(activeInput === input));
+  }
+
   function syncConditionSearch(root) {
     if (activeInput && !activeInput.isConnected) closeConditionOptions();
+    root.querySelectorAll(communitySearch).forEach((input) => {
+      // The browser's own list would open on top of this one.
+      input.removeAttribute('list');
+      describeSearch(input);
+    });
     root.querySelectorAll(search).forEach((input) => {
       const row = input.closest('.rule-cond');
       const kind = row.querySelector('[data-rule-field="kind"]').value;
       const shown = searchKinds.includes(kind);
       input.parentElement.hidden = !shown;
       if (!shown && activeInput === input) closeConditionOptions();
-      input.setAttribute('role', 'combobox');
-      input.setAttribute('aria-controls', popup.id);
-      input.setAttribute('aria-autocomplete', 'list');
-      input.setAttribute('aria-expanded', String(activeInput === input));
+      describeSearch(input);
       row.classList.toggle('has-condition-search', shown);
       if (!shown) return;
       const field = conditionField(row, kind);
@@ -75,6 +86,24 @@
     return [...findCalls(row, text, query), ...symbols].slice(0, 12);
   }
 
+  // Named filters have one action per community type, elsewhere the define decides.
+  // Filtering takes a set, which a single community is not.
+  function fitsAction(input, option) {
+    const kind = input.closest('.rule-act')?.querySelector('[data-rule-field="kind"]').value || '';
+    if (kind.startsWith('filter-')) return false;
+    const type = /-(standard|extended|large)-community$/.exec(kind)?.[1];
+    const attributes = { standard: 'bgp_community', large: 'bgp_large_community' };
+    return !type || option.dataset.attribute === attributes[type];
+  }
+
+  function findCommunities(input) {
+    const query = input.value.toLowerCase().trim().split(/\s+/);
+    return [...input.closest('.rules').querySelectorAll('[data-rule-communities] option')]
+      .filter((option) => visibleConditionOption(option) && fitsAction(input, option))
+      .filter((option) => query.every((term) => `${option.value} ${option.label}`.toLowerCase().includes(term)))
+      .map((option) => ({ community: true, value: option.value, expression: option.value, note: option.label }));
+  }
+
   function closeConditionOptions() {
     if (!activeInput) return;
     popup.hidePopover();
@@ -92,13 +121,14 @@
     const expression = document.createElement('code');
     expression.textContent = match.expression;
     const kind = document.createElement('span');
-    kind.textContent = match.kind === 'prefix-set' ? 'Prefix set' : 'Function';
+    kind.textContent = match.note || (match.kind === 'prefix-set' ? 'Prefix set' : 'Function');
     option.append(expression, kind);
     return option;
   }
 
   function showConditionOptions(input) {
-    matches = findConditionSymbols(input.closest('.rule-cond'), input.value);
+    matches = input.matches(communitySearch) ? findCommunities(input) :
+      findConditionSymbols(input.closest('.rule-cond'), input.value);
     if (!matches.length) {
       closeConditionOptions();
       return;
@@ -144,6 +174,11 @@
     const input = activeInput;
     const match = matches[index];
     closeConditionOptions();
+    if (match.community) {
+      input.value = match.value;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
     if (match.call) {
       insertCall(input, match);
       return;
@@ -164,7 +199,7 @@
   }
 
   function conditionSearchKey(event) {
-    if (!event.target.matches(search) || event.isComposing) return;
+    if (!event.target.matches(searchFields) || event.isComposing) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       if (!activeInput) showConditionOptions(event.target);
       if (!activeInput) return;
@@ -193,15 +228,15 @@
   roots.forEach((root) => {
     root.addEventListener('rules:renumber', () => syncConditionSearch(root));
     root.addEventListener('focusin', (event) => {
-      if (event.target.matches(search)) showConditionOptions(event.target);
+      if (event.target.matches(searchFields)) showConditionOptions(event.target);
     });
     root.addEventListener('focusout', (event) => {
       if (event.target === activeInput) closeConditionOptions();
     });
     root.addEventListener('input', (event) => {
       const input = event.target;
-      if (!input.matches(search)) return;
-      setConditionValue(input, 'expression', input.value);
+      if (!input.matches(searchFields)) return;
+      if (input.matches(search)) setConditionValue(input, 'expression', input.value);
       showConditionOptions(input);
     });
     root.addEventListener('keydown', conditionSearchKey);

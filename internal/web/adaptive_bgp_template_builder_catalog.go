@@ -43,6 +43,8 @@ type bgpTemplateFilter struct {
 type bgpTemplateCommunity struct {
 	Name      string
 	Attribute string
+	Value     string
+	span      birdcfg.Span
 }
 
 type bgpTemplatePrefixSet struct {
@@ -88,9 +90,9 @@ func newBGPTemplateCatalog(files []*birdcfg.File) bgpTemplateCatalog {
 			catalog.Filters = append(catalog.Filters, bgpTemplateFilter{Name: name, Family: filterFamilies[name]})
 		}
 	}
-	for _, community := range projection.Communities {
-		if attribute := communityAttributeOf(community.Value.Value); attribute != "" && declared[community.Name] == 1 {
-			catalog.Communities = append(catalog.Communities, bgpTemplateCommunity{Name: community.Name, Attribute: attribute})
+	for _, community := range communityDefines(files, projection) {
+		if declared[community.Name] == 1 {
+			catalog.Communities = append(catalog.Communities, community)
 		}
 	}
 	for _, set := range projection.PrefixSets {

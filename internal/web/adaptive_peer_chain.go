@@ -57,7 +57,7 @@ func (r peerChainReader) chainRules(req chainRulesRequest) chainRulesView {
 	}
 	req.Communities = make([]builderChoiceView, 0, len(r.catalog.Communities))
 	for _, community := range r.catalog.Communities {
-		req.Communities = append(req.Communities, builderChoiceView{Value: community.Name, Label: community.Name})
+		req.Communities = append(req.Communities, builderChoiceView{Value: community.Name, Label: community.Value, Attribute: community.Attribute})
 	}
 	if req.PrefixSets == nil {
 		for _, set := range r.catalog.prefixSetsFor(req.Family) {

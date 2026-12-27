@@ -1,6 +1,9 @@
 package web
 
 import (
+	"maps"
+	"slices"
+
 	"github.com/valcryst/birdy-ng/internal/birdcfg"
 	"github.com/valcryst/birdy-ng/internal/configmap"
 )
@@ -169,8 +172,8 @@ func declaredBeforePosition(projection *configmap.Projection, order *readOrder, 
 	for _, policy := range projection.Policies {
 		note(policy.Name, policy.Span)
 	}
-	for _, community := range projection.Communities {
-		note(community.Name, community.Span)
+	for _, community := range communityDefines(slices.Collect(maps.Values(order.effective)), projection) {
+		note(community.Name, community.span)
 	}
 	for _, set := range projection.PrefixSets {
 		note(set.Name, set.Span)

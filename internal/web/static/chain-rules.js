@@ -155,9 +155,6 @@
           option.disabled = option.hidden;
           option.toggleAttribute('data-out-of-scope', outside);
         });
-      root.querySelectorAll('.rule-help .chip').forEach((chip) => {
-        chip.hidden = outsideScope(chip.textContent);
-      });
     };
     file.addEventListener('change', sync);
     root.addEventListener('rules:renumber', sync);

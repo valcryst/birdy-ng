@@ -29,7 +29,7 @@ func TestBGPTemplateBuilderPageOffersConfigObjectsAndSeedsNothing(t *testing.T) 
 	env := builderEnv(t)
 	page := env.do(t, "GET", "/peers/templates/new", nil).Body.String()
 	for _, want := range []string{
-		`data-bgp-template-builder`, `value="ok_v4"`, `value="filter verizon_in"`, `>EDGE_TAG</span>`, `label="takes_asn(int asn)"`,
+		`data-bgp-template-builder`, `value="ok_v4"`, `value="filter verizon_in"`, `<option value="EDGE_TAG" label="(64496, 7, 42)" data-attribute="bgp_large_community"`, `label="takes_asn(int asn)"`,
 		`name="mode" value="builder" data-mode-radio checked`,
 	} {
 		if !strings.Contains(page, want) {
