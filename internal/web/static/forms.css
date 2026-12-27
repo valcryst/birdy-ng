@@ -121,7 +121,7 @@ input.control-length { width: calc((14rem - var(--space-2)) / 2); }
 /* The tile on screen joins the editor below it, so it reads as that editor's title. */
 .policy-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-bottom: var(--space-4); }
 .policy-tile {
-	display: grid; gap: 4px; padding: 12px 14px; text-align: left; cursor: pointer;
+	display: grid; align-content: start; gap: 4px; padding: 12px 14px; text-align: left; cursor: pointer;
 	border: 1px solid var(--border); border-radius: var(--radius-control);
 	background: var(--well); color: var(--text-muted); font: var(--fs-sm) var(--font-sans);
 }
@@ -129,6 +129,8 @@ input.control-length { width: calc((14rem - var(--space-2)) / 2); }
 .policy-tile[aria-selected="true"] { border-color: var(--primary); color: var(--text); }
 .policy-tile.has-error { border-color: var(--danger-deep); }
 .policy-tile-name { font-weight: 500; }
+.policy-tile-origin { font-size: var(--fs-xs); color: var(--text-muted); overflow-wrap: anywhere; }
+.policy-tile-origin:empty { display: none; }
 .policy-tile-summary { font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .policy-panel { margin-bottom: 0; }
 .policy-panel.is-inactive { display: none; }

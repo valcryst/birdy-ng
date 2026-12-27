@@ -135,7 +135,7 @@ func (v bgpTemplateBuilderView) channelPanel(channel bgpTemplateChannel, existin
 		base := v.Base[card.Prefix]
 		policy := peerPolicyPanel{
 			Family: family, Direction: direction.name, Input: card.Prefix, Label: peerDirectionLabel(direction.name),
-			Value: card.Value, Base: base, Note: peerTemplateNote(v.Parent, base), Builder: &card,
+			Value: card.Value, Base: base, BaseFrom: v.Base[policyOriginInput(card.Prefix)], Note: peerTemplateNote(v.Parent, base), Builder: &card,
 		}
 		if card.Unmodeled {
 			policy.Value = "Edit in the BIRD block"

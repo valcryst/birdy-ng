@@ -38,6 +38,7 @@
 				<button type="button" class="policy-tile" role="tab" id="{{.Input}}-tab" data-policy-tab="{{.Input}}" aria-controls="{{.Input}}-panel">
 					<span class="policy-tile-name">{{.Label}}</span>
 					<span class="policy-tile-summary mono" data-policy-summary>{{or .Value .Base "Not set"}}</span>
+					<span class="policy-tile-origin" data-policy-origin>{{if not .Value}}{{with .BaseFrom}}from {{.}}{{end}}{{end}}</span>
 				</button>
 				{{end}}
 			</div>
@@ -63,7 +64,7 @@
 {{end}}
 
 {{define "peer-policy-panel"}}
-<div class="field policy-panel" id="{{.Input}}-panel" role="tabpanel" aria-labelledby="{{.Input}}-tab" data-policy-panel="{{.Input}}" data-option-row="{{.Input}}" data-base="{{.Base}}"{{if .Builder}} data-direction-card{{end}}>
+<div class="field policy-panel" id="{{.Input}}-panel" role="tabpanel" aria-labelledby="{{.Input}}-tab" data-policy-panel="{{.Input}}" data-option-row="{{.Input}}" data-base="{{.Base}}" data-base-from="{{.BaseFrom}}"{{if .Builder}} data-direction-card{{end}}>
 	{{if .Builder}}{{template "builder-policy" .}}{{else}}
 	<label for="{{.Input}}">{{.Label}} policy</label>
 	{{if .ReadOnly}}

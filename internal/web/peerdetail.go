@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
 
@@ -22,6 +23,8 @@ type SessionDetailView struct {
 	Adaptive          bool                 `json:"-"`
 	ConfigUnavailable bool                 `json:"-"`
 	FilterLinks       map[string]string    `json:"-"`
+	// FilterOrigins names the template behind a channel's filter, by policy input.
+	FilterOrigins map[string]string `json:"-"`
 
 	// Imported/Exported are the recent route-count history for this session, drawn
 	// as sparklines. Empty until the poller has recorded at least two samples. Each
@@ -70,9 +73,10 @@ func (s *Server) setSessionConfig(v *SessionDetailView) {
 			v.ConfigUnavailable = true
 			return
 		}
-		_, found, problem := adaptivePeerByName(source, v.Name)
+		peer, found, problem := adaptivePeerByName(source, v.Name)
 		v.Configured = found
 		v.ConfigUnavailable = problem != ""
+		v.FilterOrigins = inheritedFilterOrigins(peer)
 		v.setFilterLinks(func(name string) bool {
 			_, found, _ := adaptivePolicyIn(source, name)
 			return found
@@ -85,6 +89,18 @@ func (s *Server) setSessionConfig(v *SessionDetailView) {
 			return err == nil
 		})
 	}
+}
+
+func inheritedFilterOrigins(peer configmap.BGPSession) map[string]string {
+	origins := map[string]string{}
+	for _, channel := range peer.Channels {
+		for _, direction := range adaptiveFilterDirections {
+			if filter := channelFilter(channel, direction); filter.Origin == configmap.OriginInherited {
+				origins[channel.Family+"_"+direction] = filter.InheritedFrom
+			}
+		}
+	}
+	return origins
 }
 
 func (v *SessionDetailView) setFilterLinks(hasPolicy func(string) bool) {

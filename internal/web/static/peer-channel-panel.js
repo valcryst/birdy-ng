@@ -71,6 +71,11 @@
 			return control.value || panel.dataset.base || "Not set";
 		}
 
+		function origin(panel) {
+			const control = controlOf(panel);
+			return control && !control.value && panel.dataset.baseFrom ? `from ${panel.dataset.baseFrom}` : "";
+		}
+
 		function sync() {
 			const top = card.getBoundingClientRect().top;
 			fold(tabs.some((tab) => tab.getAttribute("aria-selected") === "true" && isBuilding(panelOf(tab))));
@@ -82,6 +87,8 @@
 				const text = summary(panel);
 				const shown = tab.querySelector("[data-policy-summary]");
 				if (shown.textContent !== text) shown.textContent = text;
+				const from = tab.querySelector("[data-policy-origin]");
+				if (from.textContent !== origin(panel)) from.textContent = origin(panel);
 				tab.classList.toggle("has-error", !!panel.querySelector(".field-error"));
 			}
 		}
@@ -100,7 +107,7 @@
 		});
 
 		card.closest("form").addEventListener("change", sync);
-		new MutationObserver(sync).observe(channel, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-base"] });
+		new MutationObserver(sync).observe(channel, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-base", "data-base-from"] });
 		show(tabs.find((tab) => panelOf(tab).querySelector(".field-error")) || tabs[0]);
 	});
 })();

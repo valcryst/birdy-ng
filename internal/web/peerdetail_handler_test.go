@@ -139,6 +139,40 @@ func TestPeerDetailLinksDeclaredChannelFilters(t *testing.T) {
 	}
 }
 
+func TestInheritedPoliciesNameTheirTemplate(t *testing.T) {
+	env, _ := newAdaptiveEnv(t)
+	writeAdaptiveFile(t, env.confPath, `filter base_in { accept; }
+template bgp base {
+  local as 65547;
+  ipv4 { import filter base_in; export none; };
+}
+template bgp child from base {
+  ipv4 { export where source = RTS_BGP; };
+}
+protocol bgp INHERITS from child { neighbor 192.0.2.1 as 65548; }
+protocol bgp OVERRIDES from child { neighbor 192.0.2.2 as 65549; ipv4 { import all; }; }
+`)
+	liveDetail(env)
+	for _, name := range []string{"INHERITS", "OVERRIDES"} {
+		detail := env.fc.details["edge_v4"]
+		detail.Channels = []birdc.ChannelDetail{{AFI: "ipv4", ImportFilter: "base_in", ExportFilter: "(unnamed)"}}
+		env.fc.details[name] = detail
+	}
+	for path, want := range map[string]map[string]bool{
+		"/peers/INHERITS":       {">, from base</span>": true, ">, from child</span>": true},
+		"/peers/OVERRIDES":      {">, from base</span>": false, ">, from child</span>": true},
+		"/peers/INHERITS/edit":  {"data-policy-origin>from base</span>": true, "data-policy-origin>from child</span>": true},
+		"/peers/OVERRIDES/edit": {"data-policy-origin>from base</span>": false, "data-policy-origin>from child</span>": true},
+	} {
+		body := env.do(t, "GET", path, nil).Body.String()
+		for text, shown := range want {
+			if strings.Contains(body, text) != shown {
+				t.Errorf("%s: %q shown is %v, want %v", path, text, !shown, shown)
+			}
+		}
+	}
+}
+
 // An unknown ?tab= is a stale bookmark, not a 404.
 func TestUnknownTabFallsBackToTheFirst(t *testing.T) {
 	env := newTestEnv(t, false)

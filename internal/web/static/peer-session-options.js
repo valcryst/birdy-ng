@@ -88,6 +88,7 @@
 			if (note.hasAttribute("data-note-fixed")) continue;
 			const value = values[row.dataset.optionRow] || "";
 			row.dataset.base = value;
+			if ("baseFrom" in row.dataset) row.dataset.baseFrom = values[`${row.dataset.optionRow}_from`] || "";
 			note.hidden = !value;
 			const action = values[`${row.dataset.optionRow}_action`];
 			note.textContent = value ? `Template ${text("template")} sets ${value}${action ? `, action ${action}` : ""}.` : "";

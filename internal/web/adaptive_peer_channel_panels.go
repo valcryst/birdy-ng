@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -49,7 +50,7 @@ type peerLimitRow struct {
 
 type peerPolicyPanel struct {
 	Family, Direction, Input, Label string
-	Value, Base, Note               string
+	Value, Base, BaseFrom, Note     string
 	NoteFixed                       bool
 	Err, ChainErr                   string
 	Choices                         []adaptivePolicyChoice
@@ -177,11 +178,23 @@ func (v adaptivePeerFormView) ChannelPanels() []peerChannelPanel {
 				continue
 			}
 			policy := v.policyPanel(field, base[field.Input])
+			policy.BaseFrom = base[policyOriginInput(field.Input)]
 			panel.Policies = append(panel.Policies, policy)
 		}
 		panels = append(panels, panel)
 	}
 	return panels
+}
+
+// policyOriginInput is the key of the template that states a policy, which can be a
+// parent of the selected one. peer-session-options.js builds the same key.
+func policyOriginInput(input string) string { return input + "_from" }
+
+func channelFilter(channel configmap.Channel, direction string) configmap.ChannelFilter {
+	if direction == "export" {
+		return channel.Export
+	}
+	return channel.Import
 }
 
 func (p peerPolicyPanel) ReadOnlyLabel() string {
@@ -234,7 +247,9 @@ func (v adaptivePeerNewView) ChannelPanels() []peerChannelPanel {
 				v.Limits[adaptiveLimitActionInputName(family, direction)], base[adaptiveLimitActionInputName(family, direction)], state(input, v.Limits[input])))
 		}
 		for _, direction := range adaptiveFilterDirections {
-			panel.Policies = append(panel.Policies, v.policyPanel(templates, family, direction, base[family+"_"+direction]))
+			policy := v.policyPanel(templates, family, direction, base[family+"_"+direction])
+			policy.BaseFrom = base[policyOriginInput(policy.Input)]
+			panel.Policies = append(panel.Policies, policy)
 		}
 		panels = append(panels, panel)
 	}
@@ -282,7 +297,9 @@ func templateChannelValues(template configmap.BGPSession, values map[string]stri
 		}
 		for _, direction := range adaptiveFilterDirections {
 			if field, ok := adaptiveNewPeerTemplateField(template, channel.Family, direction); ok && field.Editable && field.Value != "" {
-				values[channel.Family+"_"+direction] = peerPolicyText(field.Value)
+				input := channel.Family + "_" + direction
+				values[input] = peerPolicyText(field.Value)
+				values[policyOriginInput(input)] = cmp.Or(channelFilter(channel, direction).InheritedFrom, template.Name)
 			}
 		}
 	}
