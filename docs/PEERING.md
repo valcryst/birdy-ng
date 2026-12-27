@@ -228,9 +228,9 @@ as `case`, `print`, or actions on `bgp_ext_community`.
 ### RPKI in rules
 
 For a rule that rejects when a function returns true, check the function’s
-return value first. In the [mesh lab](LABS.md#what-happens-to-an-invalid-route),
-`is_v4_rpki_invalid()` tags invalid routes but returns false. The example
-below uses a different implementation and requires a populated ROA table.
+return value first. A function that only tags invalid routes and returns false
+never triggers the rule. The example below returns true for invalid routes and
+requires a populated ROA table.
 
 ### Examples
 
@@ -241,11 +241,11 @@ Tag the rest and accept them.
 router id 192.0.2.1;
 roa4 table r4;
 
-function is_v4_rpki_invalid() -> bool {
+function is_rpki_invalid_v4() -> bool {
   return roa_check(r4, net, bgp_path.last) = ROA_INVALID;
 }
 
-function is_ownas_net4() -> bool {
+function is_own_prefix_v4() -> bool {
   return net = 203.0.113.0/24;
 }
 
@@ -254,8 +254,8 @@ protocol bgp example_import {
   neighbor 192.0.2.2 as 65001;
   ipv4 {
     import filter {
-      if (is_v4_rpki_invalid()) then reject;
-      if (is_ownas_net4()) then reject;
+      if (is_rpki_invalid_v4()) then reject;
+      if (is_own_prefix_v4()) then reject;
       if (bgp_path.len > 64) then reject;
       bgp_community.add((65000, 300));
       accept;
