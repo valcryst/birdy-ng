@@ -1,7 +1,7 @@
 BIN       := bin
 PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 COMMANDS  := $(notdir $(wildcard cmd/*))
-# Empty keeps the version Go records from the repository.
+# Empty keeps the version from root.go.
 VERSION   ?=
 LDFLAGS   := -s -w $(if $(VERSION),-X main.version=$(VERSION))
 GOBUILD   := CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)"

@@ -21,7 +21,7 @@ body:
     attributes:
       label: birdy version
       description: Output of `birdy version`.
-      placeholder: "birdy 0.1.0-dev+abc1234"
+      placeholder: "birdy 1.0.0"
     validations:
       required: true
   - type: input

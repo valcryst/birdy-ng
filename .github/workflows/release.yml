@@ -22,6 +22,35 @@ jobs:
         with:
           persist-credentials: false
 
+      # The tag names the release, but source builds and labrunner-ng show the
+      # number from the code. Stop before anything is published if they differ.
+      - name: Compare the tag with the version in the code
+        run: |
+          grep -F "var Version = \"${GITHUB_REF_NAME#v}\"" internal/buildinfo/buildinfo.go
+
+      # labrunner-ng is a module of its own with a newer Go than birdy.
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: labrunner-ng/go.mod
+          cache-dependency-path: labrunner-ng/go.sum
+
+      - name: Test and build labrunner-ng
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          make -C labrunner-ng check
+          make -C labrunner-ng VERSION="${VERSION#v}"
+          mkdir -p dist
+          for bin in labrunner-ng/bin/labrunner-ng-*; do
+            target=${bin##*/labrunner-ng-}
+            exe=labrunner-ng
+            case $target in *.exe) exe=labrunner-ng.exe; target=${target%.exe} ;; esac
+            stage=$(mktemp -d)
+            cp "$bin" "$stage/$exe"
+            cp LICENSE labrunner-ng/README.md "$stage/"
+            tar -C "$stage" -czf "dist/labrunner-ng_${VERSION}_$(echo "$target" | tr - _).tar.gz" "$exe" LICENSE README.md
+          done
+
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: "1.26"

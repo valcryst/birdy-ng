@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime/debug"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -16,8 +15,8 @@ import (
 	"github.com/valcryst/birdy-ng/labrunner-ng/internal/tui"
 )
 
-// Set with -ldflags "-X main.version=...".
-var version = ""
+// Always the version of Birdy-ng. The release sets it with -ldflags "-X main.version=...".
+var version = "1.0.0"
 
 type app struct {
 	configPath string
@@ -31,7 +30,7 @@ func newRoot() *cobra.Command {
 		Use:           "labrunner-ng",
 		Short:         "Birdy Lab: run and manage Birdy-ng labs",
 		Long:          "Birdy Lab: run and manage Birdy-ng labs. Without a command it opens the terminal UI.",
-		Version:       buildVersion(),
+		Version:       version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
@@ -56,16 +55,6 @@ func newRoot() *cobra.Command {
 	root.AddCommand(a.runCommands()...)
 	root.AddCommand(a.manageCommands()...)
 	return root
-}
-
-func buildVersion() string {
-	if version != "" {
-		return version
-	}
-	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
-		return info.Main.Version
-	}
-	return "dev"
 }
 
 func (a *app) paths() error {
