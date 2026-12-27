@@ -185,10 +185,3 @@ func submittedStaticBlock(source, name string) (StaticBlock, string) {
 	}
 	return block, ""
 }
-
-func staticCheckLinkProblem(value string) string {
-	if value == "" || value == "on" || value == "off" {
-		return ""
-	}
-	return reasonValueChoice
-}

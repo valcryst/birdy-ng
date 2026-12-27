@@ -70,7 +70,7 @@ protocol pipe P_EDGE from BASE_PEER {
 `
 
 func TestIncludedPipeTablesFollowReadOrder(t *testing.T) {
-	env, path, file := pipeBuilderEnv(t, "ipv4 table t_spare;\nprotocol pipe P_EDGE {\n  table master4;\n  peer table t_spare;\n}\n")
+	env, _, file := pipeBuilderEnv(t, "ipv4 table t_spare;\nprotocol pipe P_EDGE {\n  table master4;\n  peer table t_spare;\n}\n")
 	dir := filepath.Dir(file)
 	writeAdaptiveFile(t, filepath.Join(dir, "base_tables.inc"), "table master4;\npeer table t_spare;\n")
 	writeAdaptiveFile(t, filepath.Join(dir, "edge_peer.inc"), "peer table t_edge;\n")
@@ -78,7 +78,7 @@ func TestIncludedPipeTablesFollowReadOrder(t *testing.T) {
 	assertBirdParses(t, env.confPath)
 
 	list := env.do(t, http.MethodGet, "/policies/pipes", nil).Body.String()
-	path = regexp.MustCompile(`/policies/pipes/config/[a-f0-9]+`).FindString(tableRowNaming(t, list, "P_EDGE"))
+	path := regexp.MustCompile(`/policies/pipes/config/[a-f0-9]+`).FindString(tableRowNaming(t, list, "P_EDGE"))
 	for _, want := range []string{"master4 &lt;=&gt; t_edge", "table from BASE_TABLE via base_tables.inc, peer table from edge_peer.inc"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("pipe list lacks %q", want)

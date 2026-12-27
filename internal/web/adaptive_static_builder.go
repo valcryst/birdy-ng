@@ -389,7 +389,8 @@ func (v *staticBlockBuilder) actionLines(route int, actions []chainAction) ([]st
 	if len(codec.problems) == 0 {
 		codec.withinActionLimit(nil, chainRulePlan{statements: statements})
 	}
-	for _, problem := range codec.problems {
+	if len(codec.problems) != 0 {
+		problem := codec.problems[0]
 		if problem.Field != "" {
 			v.actionErrors[problem.Field] = problem.Message
 			return nil, errors.New(at + ": " + problem.Message)
