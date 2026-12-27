@@ -20,7 +20,7 @@ BIRD’s control socket and stores settings and history in SQLite.
 > **Native mode replaces the entire configuration on apply.**<br>
 > To edit your existing files, choose [Adaptive](CONFIGURATION.md#configuration-modes).
 >
-> birdy-ng is in beta. Test it in a [lab](LABS.md) and back up your
+> Test birdy-ng in a [lab](LABS.md) and back up your
 > configuration before the first apply.
 
 ## Guides and reference

@@ -6,7 +6,7 @@
 
 # Security Policy
 
-birdy-ng is beta software that manages BGP (a router's control plane) and its database
+birdy-ng manages BGP (a router's control plane) and its database
 stores **BGP MD5 session passwords in the clear** (BIRD needs them that way). Please treat
 a security report here as you would for any infrastructure tool.
 

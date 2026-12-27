@@ -18,7 +18,7 @@ dashboard and Looking Glass read directly from BIRD’s control socket. You can
 [run birdy-ng read-only](docs/USAGE.md#read-only-trial) without importing
 your peers or changing `bird.conf`.
 
-**birdy-ng is in beta.** Test it in a lab before using it on a production router.
+Test birdy-ng in a [lab](docs/LABS.md) before using it on a production router.
 
 ## Peers and routing policy
 
