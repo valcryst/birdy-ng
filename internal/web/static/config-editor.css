@@ -19,16 +19,18 @@
 	--rule-gutter: var(--rule-control);
 }
 .rules legend { padding: 0; font-size: var(--fs-sm); font-weight: 500; }
-.rules .rule-row {
+.rules :is(.rule-row, .rule-footer) {
 	--rule-decision: 4.5rem;
 	--rule-trailing: calc(5 * (var(--rule-control) + var(--space-1)) + var(--rule-decision));
+}
+.rules .rule-row {
 	display: grid; grid-template-columns: var(--rule-gutter) minmax(0, 1fr) var(--rule-trailing);
 	align-items: start; gap: var(--space-1); border-bottom: 1px solid var(--line-soft);
 	padding: var(--space-2) 0;
 }
 /* A wide builder hands part of its width to the decision and the buttons beside it. */
 @container (min-width: 34rem) {
-	.rules:not(.filter-builder *) .rule-row {
+	.rules:not(.filter-builder *) :is(.rule-row, .rule-footer) {
 		--rule-decision: 5.5rem;
 		--rule-extra: min(35cqi - 12rem, 8rem);
 		--rule-trailing: calc(5 * (var(--rule-control) + var(--space-1)) + var(--rule-decision) + max(0px, var(--rule-extra)));
@@ -54,11 +56,30 @@
 	margin-inline-start: calc(2 * (var(--rule-control) + var(--space-1)));
 	grid-template-columns: minmax(0, calc(100% - var(--rule-trailing) - var(--space-1))) minmax(0, 1fr) repeat(3, var(--rule-control));
 }
-.rules:not(.filter-builder *) .rule-default .rule-act:has(> [data-action-kind="call"]:not([hidden])) {
-	grid-template-columns: minmax(0, 2fr) minmax(0, 4fr) repeat(3, var(--rule-control));
+.rules[data-rules-prefix]:not(.filter-builder *) .rule-act {
+	grid-template-columns: minmax(0, min(35%, var(--rule-action-kind, 12rem))) minmax(0, 1fr) repeat(3, var(--rule-control));
 }
-.pipe-builder-sections .rule-row .rule-act {
-	grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr) repeat(3, var(--rule-control));
+.pipe-builder-sections { --rule-action-kind: 16rem; }
+/* The default shares the columns of the rules above it, so decisions and actions line up. */
+@container (min-width: 27.01rem) {
+	.rules[data-rules-prefix]:not(.filter-builder *) {
+		.rule-footer { display: grid; grid-template-columns: var(--rule-gutter) minmax(0, 1fr) var(--rule-trailing); gap: var(--space-1); }
+		.rule-footer > .btn { grid-column: 1 / 3; grid-row: 1; justify-self: start; }
+		.rule-default { display: contents; }
+		.rule-default > .rule-row-head { grid-column: 3; grid-row: 1; justify-content: start; position: relative; }
+		/* The rules have their add-condition button in this place. */
+		.rule-default > .rule-row-head > select {
+			width: var(--rule-decision);
+			margin-inline-start: calc(var(--rule-control) + var(--space-1) + clamp(0px, var(--rule-extra, 0px), var(--space-3)));
+		}
+		.rule-default-label { position: absolute; inset-inline-end: calc(100% - var(--rule-control)); }
+		.rule-default > [data-rule-actions] { grid-column: 2 / -1; margin: 0; }
+		.rule-default .rule-act { margin-inline-start: calc(2 * (var(--rule-control) + var(--space-1))); }
+		/* The value ends below the decision, the buttons stay at the edge of the card. */
+		.rule-act > [data-action-kind] {
+			margin-inline-end: calc(var(--rule-control) + var(--space-1) + max(0px, var(--rule-extra, 0px)) - clamp(0px, var(--rule-extra, 0px), var(--space-3)));
+		}
+	}
 }
 .filter-name-field { max-width: 24rem; margin-bottom: 0; }
 .filter-name-field + .filter-name-field { margin-top: var(--space-3); }
