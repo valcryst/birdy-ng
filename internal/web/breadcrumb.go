@@ -11,6 +11,7 @@ type breadcrumbStep struct {
 // that marks the sidebar entry.
 var breadcrumbTrails = map[string][]breadcrumbStep{
 	"lg":                    {{Label: "Looking Glass", Path: "/lg"}},
+	"lookup":                {{Label: "Network Lookup", Path: "/lookup"}},
 	"timeline":              {{Label: "Timeline", Path: "/timeline"}},
 	"peers/all":             {{Label: "BGP Peers", Path: "/peers"}, {Label: "Peers", Path: "/peers"}},
 	"peers/new":             {{Label: "BGP Peers", Path: "/peers"}, {Label: "Peers", Path: "/peers"}},

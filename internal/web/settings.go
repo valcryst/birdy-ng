@@ -73,8 +73,10 @@ type SettingsView struct {
 	Collection poller.Collection
 	Lookups    store.LookupSettings
 	// IRROffByFlag and IRRMissing are why the IRR switch may have no effect.
-	IRROffByFlag bool
-	IRRMissing   bool
+	IRROffByFlag       bool
+	IRRMissing         bool
+	PeeringDBOffByFlag bool
+	LookupsErr         string
 }
 
 // settingsTabs are the tab keys in display order; the first is the default.
@@ -171,7 +173,8 @@ func (s *Server) loadSettingsPanels(v *SettingsView) {
 	v.Collection = s.poller.Collection()
 	v.IRROffByFlag = s.bgpq4Bin == ""
 	v.IRRMissing = !v.IRROffByFlag && !irr.New(s.bgpq4Bin).Available()
-	if lookups, err := s.store.GetLookupSettings(); err == nil {
+	v.PeeringDBOffByFlag = !s.peeringDB
+	if lookups, err := s.store.GetLookupSettings(); err == nil && v.LookupsErr == "" {
 		v.Lookups = lookups
 	}
 	v.TLS = s.tls

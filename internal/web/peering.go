@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -18,7 +19,11 @@ func (s *Server) handlePeeringDBLookup(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"err": "invalid ASN"})
 		return
 	}
-	net, err := peeringdb.New().Lookup(r.Context(), asn)
+	if !s.lookupServices().PeeringDB {
+		writeJSON(w, map[string]any{"err": "PeeringDB is switched off under Settings, Lookups."})
+		return
+	}
+	net, err := s.peeringDBClient().Lookup(r.Context(), asn)
 	if err != nil {
 		writeJSON(w, map[string]any{"err": err.Error()})
 		return
@@ -30,6 +35,12 @@ func (s *Server) handlePeeringDBLookup(w http.ResponseWriter, r *http.Request) {
 		"maxPrefixV6": net.MaxPrefixV6,
 		"asSet":       net.IRRASSet,
 	})
+}
+
+func (s *Server) peeringDBClient() *peeringdb.Client {
+	client := peeringdb.New()
+	client.BaseURL = cmp.Or(s.peeringDBURL, client.BaseURL)
+	return client
 }
 
 var identCleaner = regexp.MustCompile(`[^A-Za-z0-9_]+`)

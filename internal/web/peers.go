@@ -593,7 +593,7 @@ func (s *Server) handlePeerToggle(w http.ResponseWriter, r *http.Request) {
 // renderPeerForm fills in the live BIRD-code preview and the lint findings
 // before rendering. The preview always masks secrets: it goes to a browser.
 func (s *Server) renderPeerForm(w http.ResponseWriter, v peerFormView) {
-	v.PeeringDB = s.peeringDB
+	v.PeeringDB = s.lookupServices().PeeringDB
 	policies, err := s.store.ListPolicies()
 	if err != nil {
 		s.serverError(w, "list policies", err)

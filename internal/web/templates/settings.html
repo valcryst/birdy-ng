@@ -199,21 +199,31 @@
 					<div class="card">
 						<div class="card-header"><span class="card-title">Outside services</span></div>
 						<div class="card-body option-list">
+							{{range .LookupSwitches}}
 							<div class="field option-row">
 								<div class="option-text">
-									<div class="field-label"><span class="option-label" id="lookup-irr-label">IRR expansion</span>{{template "config-details" (configDetails "lookup-irr-help" "IRR expansion" "Fills prefix sets and AS sets from an AS-SET with bgpq4. The query leaves from this router, so it needs access to an IRR server, by default rr.ntt.net on TCP port 43. Off also stops the scheduled refresh in Native.")}}</div>
-									<div class="hint" id="lookup-irr-hint">{{if .IRROffByFlag}}Turned off by the server flag --bgpq4.{{else if .IRRMissing}}Needs bgpq4, which is not installed on this router. It works as soon as you install it.{{else}}Queries an IRR server when you look up an AS-SET.{{end}}</div>
+									<div class="field-label"><span class="option-label" id="lookup-{{.Name}}-label">{{.Label}}</span>{{template "config-details" (configDetails (printf "lookup-%s-help" .Name) .Label .Help)}}</div>
+									<div class="hint" id="lookup-{{.Name}}-hint">{{.Hint}}</div>
 								</div>
 								<div class="option-control">
-									<div class="mode-switch" role="radiogroup" aria-labelledby="lookup-irr-label" aria-describedby="lookup-irr-hint">
-										<label><input type="radio" name="irr" value="on"{{if and (not .IRROffByFlag) .Lookups.IRR}} checked{{end}}{{if .IRROffByFlag}} disabled{{end}}> On</label>
-										<label><input type="radio" name="irr" value="off"{{if or .IRROffByFlag (not .Lookups.IRR)}} checked{{end}}{{if .IRROffByFlag}} disabled{{end}}> Off</label>
+									<div class="mode-switch" role="radiogroup" aria-labelledby="lookup-{{.Name}}-label" aria-describedby="lookup-{{.Name}}-hint">
+										<label><input type="radio" name="{{.Name}}" value="on"{{if .On}} checked{{end}}{{if .Locked}} disabled{{end}}> On</label>
+										<label><input type="radio" name="{{.Name}}" value="off"{{if not .On}} checked{{end}}{{if .Locked}} disabled{{end}}> Off</label>
 									</div>
 								</div>
 							</div>
+							{{end}}
+							<div class="field option-row">
+								<div class="option-text">
+									<div class="field-label"><label for="irrexplorerUrl">IRR Explorer address</label></div>
+									<div class="hint">Blank uses the public one at irrexplorer.nlnog.net.</div>
+								</div>
+								<div class="option-control"><input type="url" id="irrexplorerUrl" name="irrexplorerUrl" class="mono lookup-url" value="{{.Lookups.IRRExplorerURL}}" placeholder="https://irrexplorer.nlnog.net" autocomplete="off" spellcheck="false"></div>
+								{{with .LookupsErr}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
 						</div>
 					</div>
-					<div class="form-actions"><button type="submit" class="btn btn-primary"{{if .IRROffByFlag}} disabled{{end}}>Save lookups</button></div>
+					<div class="form-actions"><button type="submit" class="btn btn-primary">Save lookups</button></div>
 				</form>
 			</section>
 

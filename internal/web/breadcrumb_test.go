@@ -24,6 +24,7 @@ func TestBreadcrumbFollowsTheSidebar(t *testing.T) {
 	tests := map[string]string{
 		"/lg":                      "Looking Glass",
 		"/timeline":                "Timeline",
+		"/lookup":                  "Network Lookup",
 		"/peers":                   "BGP Peers/Peers",
 		"/peers/new":               "BGP Peers/Peers/new",
 		"/peers/templates":         "BGP Peers/Templates",

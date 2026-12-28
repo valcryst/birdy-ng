@@ -192,3 +192,12 @@ fieldset[data-pipe-policy-mode] { border: 0; padding: 0; margin: 0; min-width: 0
 .interface-row input { flex: 0 1 min(21rem, calc(50% - var(--space-2))); min-width: 0; }
 .interface-row input:has(+ input) { flex-basis: 14rem; }
 @media (max-width: 860px) { .interface-row input { flex-grow: 1; } }
+.lookup-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.lookup-form input { flex: 1 1 16rem; max-width: 28rem; }
+.lookup-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px var(--space-5); margin: 0; font-size: var(--fs-sm); }
+.lookup-facts dt { color: var(--text-muted); }
+.lookup-facts dd { margin: 0; overflow-wrap: anywhere; }
+.lookup-subhead { font-weight: 500; padding-bottom: var(--space-2); }
+.lookup-members { white-space: normal; max-width: 48rem; }
+details > .lookup-facts { margin-top: var(--space-3); }
+input.lookup-url { width: 22rem; max-width: 100%; }

@@ -1,0 +1,176 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - network lookup</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<div class="breadcrumb">{{template "breadcrumb" .}}</div>
+			</div>
+			<div class="page-header">
+				<div>
+					<h1>Network Lookup</h1>
+					<div class="page-sub">What public registries know about a network. Birdy only shows it and changes nothing.</div>
+				</div>
+			</div>
+
+			<div class="card">
+				<div class="card-body">
+					<form method="get" action="/lookup" class="lookup-form">
+						<label class="sr-only" for="lookup-q">AS number, AS-SET or prefix</label>
+						<input type="text" id="lookup-q" name="q" class="mono" value="{{.Input}}" placeholder="AS64500, AS-EXAMPLE or 192.0.2.0/24" autocomplete="off" spellcheck="false" required{{if not .Query.Kind}} autofocus{{end}}>
+						<button type="submit" class="btn btn-primary">Look up</button>
+						{{if .Query.Kind}}
+						{{if and .Actions.Peer (eq .Query.Kind "asn")}}<a class="btn" href="/peers/new?remoteAS={{.Query.ASN}}">New peer</a>{{end}}
+						{{if and .Actions.Sets (ne .Query.Kind "prefix")}}
+						<a class="btn" href="/library/prefix-sets/new?irr={{.Query.Text}}">New prefix set</a>
+						<a class="btn" href="/library/as-sets/new?irr={{.Query.Text}}">New AS set</a>
+						{{end}}
+						{{end}}
+					</form>
+					{{if .Err}}<div class="field-error">{{.Err}}</div>{{end}}
+					{{if .Off}}<div class="hint">Switched off: {{range $i, $name := .Off}}{{if $i}}, {{end}}{{$name}}{{end}}. Turn it on under <a href="/settings?tab=lookups">Settings</a>.</div>{{end}}
+				</div>
+			</div>
+
+			{{range .Panels}}
+			<section class="card" aria-label="{{.Title}}">
+				<div class="card-header"><span class="card-title">{{.Title}}</span></div>
+				<div data-lookup-src="{{.Src}}" aria-live="polite" aria-busy="true"><div class="card-body text-muted">Loading&hellip; Large networks can take a minute.</div></div>
+			</section>
+			{{end}}
+		</div>
+	</div>
+</div>
+{{if .Panels}}<script src="/static/lookup.js?v=1"></script>{{end}}
+</body>
+</html>
+
+{{define "lookup-notes"}}
+{{range .Partial}}<div class="card-body"><span class="badge badge-warning">incomplete</span> {{.}}</div>{{end}}
+{{end}}
+
+{{define "lookup-peeringdb"}}
+{{if .Err}}<div class="card-body error-text">{{.Err}}</div>{{else}}
+{{with .Net}}
+<div class="card-body">
+	<dl class="lookup-facts">
+		<dt>Name</dt><dd>{{.Name}}</dd>
+		{{with .Website}}<dt>Website</dt><dd><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></dd>{{end}}
+		{{with .Policy}}<dt>Peering policy</dt><dd>{{.}}</dd>{{end}}
+		<dt>Max prefixes</dt><dd>{{.MaxPrefixV4}} IPv4, {{.MaxPrefixV6}} IPv6</dd>
+		<dt>AS-SET</dt><dd>{{range $.ASSets}}<a class="mono" href="/lookup?q={{.}}">{{.}}</a> {{else}}{{if .IRRASSet}}<span class="mono">{{.IRRASSet}}</span>{{else}}<span class="text-muted">none given</span>{{end}}{{end}}</dd>
+	</dl>
+</div>
+{{end}}
+{{template "lookup-notes" .}}
+<div class="table-scroll">
+<table>
+	<thead><tr><th>Exchange</th><th>Address</th><th class="num">Port</th><th>Route server</th></tr></thead>
+	<tbody data-search-target>
+		{{range .Exchanges}}
+		<tr>
+			<td>{{.Name}}{{if not .Operational}} <span class="badge badge-warning">not operational</span>{{end}}</td>
+			<td class="mono">{{range .Addresses}}<div>{{.Address}} {{if .Peer}}<a class="badge badge-success" href="/peers/{{.Peer}}">{{.Peer}}</a>{{else if $.Actions.Peer}}<a class="section-link" href="/peers/new?remoteAS={{$.Query.ASN}}&amp;neighbor={{.Address}}">New peer</a>{{end}}</div>{{end}}</td>
+			<td class="num">{{.Speed}}</td>
+			<td>{{if .RouteServer}}yes{{else}}<span class="badge badge-info">bilateral only</span>{{end}}</td>
+		</tr>
+		{{else}}
+		<tr><td colspan="4" class="empty">PeeringDB lists no exchange for this network.</td></tr>
+		{{end}}
+	</tbody>
+</table>
+</div>
+{{end}}
+{{end}}
+
+{{define "lookup-registration"}}
+{{if .Err}}<div class="card-body error-text">{{.Err}}</div>{{else}}
+{{with .Registration}}
+<div class="card-body">
+	<dl class="lookup-facts">
+		<dt>Holder</dt><dd>{{with .Holder}}{{.}}{{else}}<span class="text-muted">not published</span>{{end}}</dd>
+		<dt>AS name</dt><dd class="mono">{{.Name}}</dd>
+		<dt>Registry</dt><dd>{{.Registry}}</dd>
+	</dl>
+</div>
+<div class="table-scroll">
+<table>
+	<thead><tr><th>Role</th><th>Contact</th><th>Email</th><th>Phone</th></tr></thead>
+	<tbody data-search-target>
+		{{range .Contacts}}
+		<tr>
+			<td>{{range $i, $role := .Roles}}{{if $i}}, {{end}}{{$role}}{{end}}</td>
+			<td>{{.Name}}</td>
+			<td class="mono">{{range .Emails}}<div><a href="mailto:{{.}}">{{.}}</a></div>{{end}}</td>
+			<td class="mono">{{range .Phones}}<div>{{.}}</div>{{end}}</td>
+		</tr>
+		{{else}}
+		<tr><td colspan="4" class="empty">The registry publishes no contact for this AS.</td></tr>
+		{{end}}
+	</tbody>
+</table>
+</div>
+{{end}}
+{{end}}
+{{end}}
+
+{{define "lookup-irr"}}
+{{if .Err}}<div class="card-body error-text">{{.Err}}</div>{{else}}
+{{template "lookup-notes" .}}
+{{if .Stale}}<div class="card-body"><span class="badge badge-warning">old data</span> {{range $i, $s := .Stale}}{{if $i}}, {{end}}{{$s.Source}} ({{$s.Updated.Format "2006-01-02"}}){{end}}: IRR Explorer has not updated these registries since.</div>{{end}}
+{{if .Sets}}
+<div class="table-scroll">
+<table>
+	<thead><tr><th>AS-SET</th><th>Registry</th><th class="num">Members</th><th>Direct members</th></tr></thead>
+	<tbody data-search-target>
+		{{range .Sets}}
+		<tr>
+			<td class="mono"><a href="/lookup?q={{.Name}}">{{.Name}}</a></td>
+			<td>{{.Source}}</td>
+			<td class="num">{{.Total}}</td>
+			<td class="mono lookup-members">{{range .Members}}<a href="/lookup?q={{.}}">{{.}}</a> {{end}}{{if gt .Total (len .Members)}}<span class="text-muted">and more</span>{{end}}</td>
+		</tr>
+		{{end}}
+	</tbody>
+</table>
+</div>
+{{end}}
+{{range .Prefixes}}
+<div class="card-body lookup-subhead">{{.Title}} <span class="text-muted">{{.Total}}</span></div>
+<div class="table-scroll">
+<table>
+	<thead><tr><th>Prefix</th><th>Result</th><th>BGP origin</th><th>IRR</th><th>RPKI</th></tr></thead>
+	<tbody data-search-target>
+		{{range .Rows}}
+		<tr>
+			<td class="mono">{{.Prefix}}</td>
+			<td><span class="badge badge-{{.Severity}}">{{.Severity.Label}}</span>{{if .Severity}}{{range .Messages}}<div class="hint">{{.}}</div>{{end}}{{end}}</td>
+			<td class="mono">{{range .BGPOrigins}}<div>AS{{.}}</div>{{else}}<span class="text-muted">not seen</span>{{end}}</td>
+			<td class="mono">{{range .IRR}}<div>{{.Source}}: {{range $i, $asn := .ASNs}}{{if $i}}, {{end}}AS{{$asn}}{{end}}</div>{{else}}<span class="text-muted">none</span>{{end}}</td>
+			<td class="mono">{{range .ROAs}}<div>AS{{.ASN}}{{if .MaxLength}} max /{{.MaxLength}}{{end}}</div>{{else}}<span class="text-muted">no ROA</span>{{end}}</td>
+		</tr>
+		{{else}}
+		<tr><td colspan="5" class="empty">{{.Empty}}</td></tr>
+		{{end}}
+	</tbody>
+</table>
+</div>
+{{if gt .Total (len .Rows)}}<div class="card-body text-muted">Showing {{len .Rows}} of {{.Total}}, problems first.</div>{{end}}
+{{end}}
+{{if .MemberOf}}
+<div class="card-body">
+	<details>
+		<summary>Listed in AS-SETs of {{len .MemberOf}} {{if eq (len .MemberOf) 1}}registry{{else}}registries{{end}}</summary>
+		<dl class="lookup-facts">{{range .MemberOf}}<dt>{{.Source}}</dt><dd class="mono lookup-members">{{range .Sets}}<a href="/lookup?q={{.}}">{{.}}</a> {{end}}</dd>{{end}}</dl>
+	</details>
+</div>
+{{end}}
+{{end}}
+{{end}}

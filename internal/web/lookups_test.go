@@ -67,8 +67,8 @@ func TestIRRSwitchStopsEveryQuery(t *testing.T) {
 	if body := env.do(t, "GET", "/api/irr/asns?source=AS-EXAMPLE", nil).Body.String(); !strings.Contains(body, `"count":1`) {
 		t.Errorf("after switching on: %s", body)
 	}
-	if rec := env.do(t, "POST", "/settings/lookups", url.Values{}); rec.Code != http.StatusBadRequest || !env.srv.irrEnabled() {
-		t.Errorf("a form without a choice got HTTP %d, enabled = %v", rec.Code, env.srv.irrEnabled())
+	if rec := env.do(t, "POST", "/settings/lookups", url.Values{"irr": {"maybe"}}); rec.Code != http.StatusBadRequest || !env.srv.irrEnabled() {
+		t.Errorf("an unknown choice got HTTP %d, enabled = %v", rec.Code, env.srv.irrEnabled())
 	}
 }
 
@@ -106,15 +106,15 @@ func TestAdaptiveSetFormsOfferTheIRRImport(t *testing.T) {
 }
 
 func TestLookupsTabNamesWhyIRRIsUnavailable(t *testing.T) {
-	env := newTestEnv(t, false)
+	env := newTestEnv(t, false, func(c *Config) { c.PeeringDB = true })
 	tab := func() string {
 		page := env.do(t, "GET", "/settings?tab=lookups", nil).Body.String()
 		_, page, _ = strings.Cut(page, `action="/settings/lookups"`)
 		page, _, _ = strings.Cut(page, "</form>")
 		return page
 	}
-	if got := tab(); !strings.Contains(got, "server flag --bgpq4") || strings.Count(got, " disabled") != 3 {
-		t.Errorf("the flag should lock both choices and the save button: %s", got)
+	if got := tab(); !strings.Contains(got, "server flag --bgpq4") || strings.Count(got, " disabled") != 2 {
+		t.Errorf("the flag should lock both choices: %s", got)
 	}
 	env.srv.bgpq4Bin = "definitely-not-bgpq4"
 	if got := tab(); !strings.Contains(got, "not installed on this router") || strings.Contains(got, " disabled") {

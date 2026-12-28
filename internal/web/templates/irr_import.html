@@ -8,7 +8,7 @@
 <div class="field irr-import" data-irr-import data-endpoint="{{.Endpoint}}" data-noun="{{.Noun}}">
 	<div class="field-label"><label for="irr-source">Fill from IRR</label>{{template "config-details" (configDetails "irr-source" "Fill from IRR" "Birdy runs bgpq4 on this router, which asks an IRR server for everything registered under the name. Nothing changes until you take the result over and stage the form. The set does not remember the name and is not refreshed by itself.")}}</div>
 	<div class="irr-import-row">
-		<input type="text" id="irr-source" class="mono" placeholder="AS-EXAMPLE or AS64500" autocomplete="off" spellcheck="false" aria-describedby="irr-status">
+		<input type="text" id="irr-source" class="mono" value="{{.Source}}" placeholder="AS-EXAMPLE or AS64500" autocomplete="off" spellcheck="false" aria-describedby="irr-status">
 		{{if .Families}}
 		<div class="mode-switch" role="radiogroup" aria-label="Address family">
 			<label><input type="radio" form="" name="irrFamily" value="ipv4" data-irr-family checked> IPv4</label>

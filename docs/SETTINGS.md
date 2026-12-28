@@ -108,13 +108,20 @@ Changes apply at once, without a restart. Until you save this page, the
 
 ## Lookups
 
-| Setting | Default | Effect |
-| :--- | :--- | :--- |
-| IRR expansion | On | Fills [prefix sets and AS sets](PEERING.md#library) from an AS-SET with `bgpq4`. Off also stops the scheduled refresh in Native. |
+Each service has its own switch. Queries leave from the router birdy-ng runs
+on, so it needs access to the hosts below.
 
-The query leaves from the router birdy-ng runs on. By default `bgpq4` asks
-`rr.ntt.net` on TCP port 43. The switch is
-locked while [`--bgpq4`](CLI.md#birdy-server) is `off`.
+| Setting | Default | Host | Effect |
+| :--- | :--- | :--- | :--- |
+| IRR expansion | On | `rr.ntt.net`, TCP 43 | Fills [prefix sets and AS sets](PEERING.md#library) from an AS-SET with `bgpq4`. Off also stops the scheduled refresh in Native. |
+| PeeringDB | On | `www.peeringdb.com` | [Network Lookup](OPERATIONS.md#network-lookup) and the peer form in Native. |
+| Registration and contacts | Off | `data.iana.org` and the RDAP servers of the five regional registries | Holder and contacts in Network Lookup. |
+| IRR Explorer | Off | `irrexplorer.nlnog.net` | Compares BGP, IRR and RPKI in Network Lookup. |
+| IRR Explorer address | Blank | | Uses your own IRR Explorer instead of the public one. |
+
+All hosts except the IRR server are queried over HTTPS. While
+[`--bgpq4`](CLI.md#birdy-server) is `off` or `--peeringdb` is `false`, that
+switch is locked.
 
 ## Bogon lists
 

@@ -52,3 +52,18 @@ func TestLookupRefusesOversizedResponse(t *testing.T) {
 		t.Fatalf("an oversized response should be refused, got a %d-byte name", len(n.Name))
 	}
 }
+
+func TestUnknownNetworkIsNoServerError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte(`{"data": [], "meta": {"error": "Entity not found"}}`))
+	}))
+	defer srv.Close()
+	c := &Client{BaseURL: srv.URL, http: srv.Client()}
+	if _, err := c.Lookup(context.Background(), 64500); err == nil || !strings.Contains(err.Error(), "no PeeringDB record for AS64500") {
+		t.Errorf("err = %v", err)
+	}
+	if got, err := c.Exchanges(context.Background(), 64500); err != nil || len(got) != 0 {
+		t.Errorf("exchanges = %v, %v", got, err)
+	}
+}

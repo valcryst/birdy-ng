@@ -145,7 +145,7 @@ A value saved there takes precedence over the flag.
 | Flag | Default | Description |
 | :--- | :--- | :--- |
 | `--metrics` | `true` | Prometheus `/metrics`. It has no login, so it returns 403 until you narrow the [access list](SECURITY.md#ip-allow-list-and-metrics). `--metrics=false` removes it. |
-| `--peeringdb` | `true` | PeeringDB lookups on the peer form. Dials out to peeringdb.com. |
+| `--peeringdb` | `true` | Allows PeeringDB lookups, which can also be switched off under [Settings → Lookups](SETTINGS.md#lookups). Dials out to peeringdb.com. |
 | `--bgpq4` | `auto` | IRR expansion. `auto` uses `bgpq4` once it is installed, without a restart. `off`, `false` or `none` disable it. Any other value is the binary path. |
 | `--irr-refresh-interval` | `24h` | Re-expand auto-refresh sets from IRR. `0` disables. Needs bgpq4. |
 | `--netdiag` | `true` | Diagnostics page (ping, traceroute) when those tools exist. Safe in read-only mode. |

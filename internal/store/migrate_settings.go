@@ -116,3 +116,19 @@ func migrateToSchemaV49(tx *sql.Tx) error {
 	// On, because IRR expansion already ran wherever bgpq4 was installed.
 	return ensureColumn(tx, "settings", "lookup_irr", `ALTER TABLE settings ADD COLUMN lookup_irr INTEGER NOT NULL DEFAULT 1`)
 }
+
+func migrateToSchemaV50(tx *sql.Tx) error {
+	// Services birdy did not query before the upgrade start off: it must not open
+	// connections nobody asked for.
+	for _, column := range []struct{ name, definition string }{
+		{"lookup_peeringdb", "INTEGER NOT NULL DEFAULT 1"},
+		{"lookup_rdap", "INTEGER NOT NULL DEFAULT 0"},
+		{"lookup_irrexplorer", "INTEGER NOT NULL DEFAULT 0"},
+		{"irrexplorer_url", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		if err := ensureColumn(tx, "settings", column.name, `ALTER TABLE settings ADD COLUMN `+column.name+` `+column.definition); err != nil {
+			return err
+		}
+	}
+	return nil
+}

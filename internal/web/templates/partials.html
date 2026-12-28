@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/static/layout.css?v=dev-ui65">
 <link rel="stylesheet" href="/static/cards.css?v=dev-ui70">
 <link rel="stylesheet" href="/static/components.css?v=dev-ui67">
-<link rel="stylesheet" href="/static/forms.css?v=dev-ui84">
+<link rel="stylesheet" href="/static/forms.css?v=dev-ui85">
 <link rel="stylesheet" href="/static/config-editor.css?v=dev-ui88">
 <link rel="stylesheet" href="/static/page-blocks.css?v=dev-ui67">
 <link rel="stylesheet" href="/static/theme-responsive.css?v=dev-ui69">
@@ -32,6 +32,7 @@
 
 {{define "icon-dashboard"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>{{end}}
 {{define "icon-search"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>{{end}}
+{{define "icon-globe"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></svg>{{end}}
 {{define "icon-clock"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 16 14"/></svg>{{end}}
 {{define "icon-settings"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>{{end}}
 {{define "icon-bell"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>{{end}}
@@ -144,6 +145,7 @@
 		<div class="nav-label">Observe</div>
 		{{if remoteLink . "/"}}<a href="/" title="Dashboard" class="{{if eq .Active "dashboard"}}active{{end}}">{{template "icon-dashboard"}}<span class="nav-copy">Dashboard</span></a>{{end}}
 		{{if remoteLink . "/lg"}}<a href="/lg" title="Looking Glass" class="{{if eq .Active "lg"}}active{{end}}">{{template "icon-search"}}<span class="nav-copy">Looking Glass</span></a>{{end}}
+		{{if remoteLink . "/lookup"}}<a href="/lookup" title="Network Lookup" class="{{if eq .Active "lookup"}}active{{end}}">{{template "icon-globe"}}<span class="nav-copy">Network Lookup</span></a>{{end}}
 		{{if remoteLink . "/timeline"}}<a href="/timeline" title="Timeline" class="{{if eq .Active "timeline"}}active{{end}}">{{template "icon-clock"}}<span class="nav-copy">Timeline</span></a>{{end}}
 
 		<div class="nav-label">Manage</div>
@@ -226,6 +228,7 @@
 			{{if remoteLink . "/library/prefix-sets"}}<a href="/library/prefix-sets" data-command>Routing library <span>R</span></a>{{end}}
 			{{if remoteLink . "/internal/kernel"}}<a href="/internal/kernel" data-command>Internal protocols: kernel, device, direct</a>{{end}}
 			{{if remoteLink . "/lg"}}<a href="/lg" data-command>{{if remoteView .}}Route looking glass{{else}}Looking Glass and diagnostics{{end}} <span>L</span></a>{{end}}
+			{{if remoteLink . "/lookup"}}<a href="/lookup" data-command>Network Lookup: AS, AS-SET, contacts</a>{{end}}
 			{{if remoteLink . "/changes"}}<a href="/changes" data-command>Validate and apply changes <span>C</span></a>{{end}}
 			{{if remoteLink . "/timeline"}}<a href="/timeline" data-command>Activity timeline <span>T</span></a>{{end}}
 			{{if remoteLink . "/instances"}}<a href="/instances" data-command>Birdy instances <span>I</span></a>{{end}}

@@ -112,6 +112,7 @@ func (s *Server) handleAdaptiveASSetForm(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	v.Flash = s.flashMsg(w, r)
+	v.IRR.prefill(r)
 	render(w, s.log, "adaptive_as_set_form.html", v)
 }
 

@@ -29,7 +29,7 @@ BIRD’s control socket and stores settings and history in SQLite.
 | :--- | :--- |
 | [Configuration](CONFIGURATION.md) | [Adaptive and Native](CONFIGURATION.md#configuration-modes) · [Builders](CONFIGURATION.md#builders) · [Peer templates](CONFIGURATION.md#peer-templates) · [Apply and rollback](CONFIGURATION.md#apply-and-rollback) |
 | [Peering and routing policy](PEERING.md) | [Peer parameters](PEERING.md#peer-parameters) · [Channel rules](PEERING.md#channel-rules) · [Policies](PEERING.md#policy-parameters) · [Library](PEERING.md#library) |
-| [Operations](OPERATIONS.md) | [Looking Glass](OPERATIONS.md#looking-glass) · [AS-path trace](OPERATIONS.md#as-path-trace) · [RPKI](OPERATIONS.md#rpki) · [BMP](OPERATIONS.md#bmp-monitoring) · [Alerts](OPERATIONS.md#alerts) · [Remote control](OPERATIONS.md#remote-control) |
+| [Operations](OPERATIONS.md) | [Looking Glass](OPERATIONS.md#looking-glass) · [Network Lookup](OPERATIONS.md#network-lookup) · [AS-path trace](OPERATIONS.md#as-path-trace) · [RPKI](OPERATIONS.md#rpki) · [BMP](OPERATIONS.md#bmp-monitoring) · [Alerts](OPERATIONS.md#alerts) · [Remote control](OPERATIONS.md#remote-control) |
 | [Settings](SETTINGS.md) | [Router identity](SETTINGS.md#router-identity) · [Kernel routing](SETTINGS.md#kernel-routing) · [Backups and restore](SETTINGS.md#backups-and-restore) · [Updates](SETTINGS.md#updates) |
 | [CLI reference](CLI.md) | [Server flags](CLI.md#birdy-server) · [Preflight checks](CLI.md#birdy-doctor) · [Offline commands](CLI.md#birdy-config) · [Switching modes](CLI.md#birdy-config-mode) |
 | [Secure deployment](SECURITY.md) | [HTTPS and SSH](SECURITY.md#network-access-and-https) · [Access control](SECURITY.md#ip-allow-list-and-metrics) · [Reverse proxies](SECURITY.md#reverse-proxies) |
@@ -78,7 +78,7 @@ sudo birdc show status
 | [IRR expansion](PEERING.md#library) | `bgpq4` on the service’s `PATH` (`sudo apt install bgpq4` on Debian) |
 | [Origin validation](OPERATIONS.md#rpki) | An RTR cache reachable from BIRD |
 | [Diagnostics](OPERATIONS.md#diagnostics) | `ping` and `traceroute` on the router |
-| PeeringDB lookups | Outbound HTTPS from birdy-ng |
+| [Network Lookup](OPERATIONS.md#network-lookup), PeeringDB | Outbound HTTPS from birdy-ng |
 | [Alerts](OPERATIONS.md#alerts) | SMTP or access to the configured webhook |
 
 ## 3. Installing birdy-ng

@@ -9,6 +9,7 @@
 - [Configuration modes](#configuration-modes)
 - [Peer and policy builders](#peer-and-policy-builders)
 - [Looking Glass](#looking-glass)
+- [Network Lookup](#network-lookup)
 - [AS-path trace](#as-path-trace)
 - [RPKI](#rpki)
 - [Remote control](#remote-control)
@@ -151,6 +152,13 @@ others came from.
 
 For a reachability check from the router itself, the Diagnostics tab runs
 `ping` or `traceroute` when installed and enabled.
+
+## Network Lookup
+
+Before you set up a peer or customer, look up its AS number:
+[contacts, exchange addresses, AS-SETs and prefixes](OPERATIONS.md#network-lookup)
+from PeeringDB, the regional registries and IRR Explorer appear on one page.
+Each service can be switched off.
 
 ## AS-path trace
 

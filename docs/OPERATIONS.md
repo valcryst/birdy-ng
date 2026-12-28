@@ -8,6 +8,7 @@
 
 - [Monitoring](#monitoring)
 - [Looking Glass](#looking-glass)
+- [Network Lookup](#network-lookup)
 - [AS-path trace](#as-path-trace)
 - [RPKI](#rpki)
 - [BMP monitoring](#bmp-monitoring)
@@ -107,6 +108,26 @@ alternatives. This option applies only to prefix and IP queries.
 
 Use *Address family* to restrict the query to IPv4 or IPv6. The route type,
 protocol and best-path filters above the results act on the current page.
+
+## Network Lookup
+
+Looks up an AS number, an AS-SET or a prefix in public registries. Nothing on
+the page changes your router. Choose the services under
+[Settings → Lookups](SETTINGS.md#lookups).
+
+| Panel | Query | Shows |
+| :--- | :--- | :--- |
+| PeeringDB | AS | Peering policy, prefix limits, AS-SET and every exchange with its addresses. *bilateral only* means that the network doesn’t use the route server there. |
+| Registration and contacts | AS | Holder and the admin, technical and abuse contacts the registry publishes. |
+| IRR Explorer | AS, AS-SET, prefix | Prefixes in BGP, IRR and RPKI with problems first, or the members of an AS-SET. Also lists the AS-SETs that contain the network. |
+
+In Adaptive, *New peer*, *New prefix set* and *New AS set* open the form with
+the values filled in. An exchange address that one of your peers already uses
+links to that peer.
+
+Answers stay in memory for ten minutes. *old data* names registries that IRR
+Explorer hasn’t updated for three days or more. Objects registered there since
+then are missing.
 
 ## AS-path trace
 

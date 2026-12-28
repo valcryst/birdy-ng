@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -100,6 +101,12 @@ func (s *Server) handleAdaptivePeerNew(w http.ResponseWriter, r *http.Request) {
 	v := s.adaptivePeerNewForm()
 	if name := r.URL.Query().Get("template"); slices.Contains(v.Templates, name) {
 		v.Template = name
+	}
+	if asn, err := strconv.ParseUint(r.URL.Query().Get("remoteAS"), 10, 32); err == nil && asn != 0 {
+		v.RemoteAS = strconv.FormatUint(asn, 10)
+	}
+	if addr, err := netip.ParseAddr(r.URL.Query().Get("neighbor")); err == nil {
+		v.Neighbor = addr.String()
 	}
 	v.Flash = s.flashMsg(w, r)
 	render(w, s.log, "adaptive_peer_new.html", v)

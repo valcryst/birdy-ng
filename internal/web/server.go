@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/lookup"
 	"github.com/valcryst/birdy-ng/internal/poller"
 	"github.com/valcryst/birdy-ng/internal/snapshot"
 	"github.com/valcryst/birdy-ng/internal/store"
@@ -79,14 +80,18 @@ type Server struct {
 	// notifier delivers apply/rollback events to alert destinations. nil in
 	// tests. metrics gates the unauthenticated Prometheus endpoint; peeringDB
 	// gates the PeeringDB lookup that dials out to a third party.
-	notifier   alertNotifier
-	metrics    bool
-	peeringDB  bool
-	bgpq4Bin   string // non-empty enables IRR expansion via bgpq4
-	netdiag    bool   // enables ping/traceroute reachability diagnostics
-	updates    updateChecker
-	listenAddr string
-	tls        bool
+	notifier  alertNotifier
+	metrics   bool
+	peeringDB bool
+	bgpq4Bin  string // non-empty enables IRR expansion via bgpq4
+	rdap      *lookup.RDAP
+	// peeringDBURL is empty outside tests.
+	peeringDBURL string
+	lookupCache  lookupCache
+	netdiag      bool // enables ping/traceroute reachability diagnostics
+	updates      updateChecker
+	listenAddr   string
+	tls          bool
 
 	// instanceHTTP is the HTTP client remote Birdy instances are read with. nil
 	// everywhere but in tests, which means the federation package's guarded
@@ -226,6 +231,7 @@ func New(cfg Config) *Server {
 		metrics:         cfg.Metrics,
 		peeringDB:       cfg.PeeringDB,
 		bgpq4Bin:        cfg.Bgpq4Bin,
+		rdap:            lookup.NewRDAP(),
 		netdiag:         cfg.NetDiag,
 		updates:         updates,
 		listenAddr:      cfg.ListenAddr,
@@ -417,6 +423,10 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /export/config", s.requireAuth(s.handleConfigExport))
 	s.mux.Handle("GET /lg", s.requireAuth(s.handleLookingGlass))
 	s.mux.Handle("GET /diagnostics", s.requireAuth(s.handleDiagnostics))
+	s.mux.Handle("GET /lookup", s.requireAuth(s.handleLookupPage))
+	s.mux.Handle("GET /lookup/peeringdb", s.requireAuth(s.handleLookupPeeringDB))
+	s.mux.Handle("GET /lookup/registration", s.requireAuth(s.handleLookupRegistration))
+	s.mux.Handle("GET /lookup/irr", s.requireAuth(s.handleLookupIRR))
 	s.mux.Handle("GET /settings", s.requireAuth(s.handleSettingsPage))
 	s.mux.Handle("GET /instances", s.requireAuth(s.handleInstancesPage))
 	s.mux.Handle("GET /instances/{id}", s.requireAuth(s.handleInstanceDetail))
