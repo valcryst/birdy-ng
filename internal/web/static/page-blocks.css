@@ -142,22 +142,3 @@ details.collapse-card:not([open]) > summary.card-header { border-bottom: none; }
 .collapse-hint { font-size: var(--fs-sm); font-weight: 400; letter-spacing: 0; color: var(--text-muted); }
 .collapse-hint::before { content: "show"; }
 details[open] .collapse-hint::before { content: "hide"; }
-
-.collapse-card[name]:has(~ .collapse-card[name]:not([hidden])) {
-	margin-bottom: 1px;
-}
-/* A badge in the summary belongs to the title; only the arrow goes to the far edge. */
-.collapse-card[name] > summary { justify-content: flex-start; }
-.collapse-card[name] > summary:hover { background: var(--surface-alt); }
-.collapse-card[name] > summary:focus-visible { outline-offset: -3px; }
-.collapse-card[name] > summary::after {
-	content: "";
-	width: 7px;
-	height: 7px;
-	margin-inline: auto 4px;
-	border: solid var(--text-muted);
-	border-width: 0 1.5px 1.5px 0;
-	transform: rotate(45deg);
-}
-.collapse-card[name][open] > summary::after { transform: rotate(225deg); }
-.collapse-card[name="template-extra-channel"]:has(.field-error) > summary { color: var(--danger-deep); }

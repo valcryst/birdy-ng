@@ -73,23 +73,14 @@ func (v bgpTemplateBuilderView) SessionContext() peerSessionContext {
 	return peerSessionContext{ASN: v.asDefines, Templates: map[string]peerTemplateContext{}}
 }
 
+// ChannelPanels offers IPv4 and IPv6. Any other channel type shows up only where the
+// template already has it, so the form neither hides nor drops it.
 func (v bgpTemplateBuilderView) ChannelPanels() []peerChannelPanel {
-	return v.channelPanels(true)
-}
-
-// AdditionalChannelPanels are the channel types neither the template nor most sessions use.
-func (v bgpTemplateBuilderView) AdditionalChannelPanels() []peerChannelPanel {
-	return v.channelPanels(false)
-}
-
-func (v bgpTemplateBuilderView) channelPanels(main bool) []peerChannelPanel {
 	var panels []peerChannelPanel
 	for _, channel := range v.State.Channels {
 		existing := v.Edit != nil && v.Edit.channels[channel.Family] != nil
-		if main == (channel.Declared || existing || slices.Contains(adaptiveNewPeerFamilies, channel.Family)) {
-			panel := v.channelPanel(channel, existing)
-			panel.Nested = !main
-			panels = append(panels, panel)
+		if channel.Declared || existing || slices.Contains(adaptiveNewPeerFamilies, channel.Family) {
+			panels = append(panels, v.channelPanel(channel, existing))
 		}
 	}
 	return panels

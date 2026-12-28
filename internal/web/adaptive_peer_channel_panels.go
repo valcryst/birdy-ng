@@ -13,8 +13,6 @@ import (
 type peerChannelPanel struct {
 	Family  string
 	OffNote string
-	// Nested panels share one tab, so they are no tab section of their own.
-	Nested  bool
 	Toggle  peerChannelToggle
 	Options []peerOptionRow
 	// ImportTable is nil on the create form, which does not offer the option.

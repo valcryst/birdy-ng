@@ -42,7 +42,6 @@
 		<a href="#interface" data-section-tab="interface" role="tab">Interface</a>
 		<a href="#routing" data-section-tab="routing" role="tab">Routing</a>
 		{{range .ChannelPanels}}<a href="#channel-{{.Family}}" data-section-tab="channel-{{.Family}}" role="tab">{{.Family}} channel</a>{{end}}
-		<a href="#more-channels" data-section-tab="more-channels" role="tab">More channel types</a>
 		<a href="#source" data-section-tab="source" role="tab">Code</a>
 	</nav>
 	<div class="editor-bar-actions" data-editor-actions>
@@ -76,14 +75,6 @@
 			{{with .Builder}}
 			{{template "peer-session-sections" .}}
 			{{range .ChannelPanels}}{{template "peer-channel-panel" .}}{{end}}
-			<div data-section="more-channels">
-				{{range .AdditionalChannelPanels}}
-				<details class="card collapse-card extra-channel" name="template-extra-channel">
-					<summary class="card-header"><span class="card-title">{{.Family}} channel</span></summary>
-					{{template "peer-channel-panel" .}}
-				</details>
-				{{end}}
-			</div>
 			{{end}}
 		</div>
 

@@ -269,9 +269,9 @@ func TestBGPTemplateBuilderStagesSetLiteralsAgainstRealBIRD(t *testing.T) {
 
 func TestBGPTemplateBuilderOffersTheTablesAChannelCanUse(t *testing.T) {
 	env := localPeerEnv(t)
-	writeAdaptiveFile(t, peerFile(env), "ipv4 table edge4;\nipv6 table edge6;\n"+adaptivePeerConf+"\nipv4 table late4;\n")
+	writeAdaptiveFile(t, peerFile(env), "ipv4 table edge4;\nipv6 table edge6;\n"+adaptivePeerConf+"\ntemplate bgp labelled {\n  ipv4 mpls;\n}\nipv4 table late4;\n")
 	adoptValidAdaptiveConfig(t, env)
-	page := env.do(t, "GET", "/peers/templates/verizon/edit", nil).Body.String()
+	page := env.do(t, "GET", "/peers/templates/labelled/edit", nil).Body.String()
 
 	options := func(family string) string {
 		_, rest, found := strings.Cut(page, `<select id="`+family+`_table"`)

@@ -1,5 +1,5 @@
 {{define "peer-channel-panel"}}
-<div class="channel-panel"{{if not .Nested}} data-section="channel-{{.Family}}"{{end}} data-channel-panel="{{.Family}}" data-channel-card="{{.Family}}"{{if .Toggle.Inherited}} data-inherited{{end}}>
+<div class="channel-panel" data-section="channel-{{.Family}}" data-channel-panel="{{.Family}}" data-channel-card="{{.Family}}"{{if .Toggle.Inherited}} data-inherited{{end}}>
 	<section class="card" data-fold-card>
 		<div class="card-header">
 			<button type="button" class="card-fold" aria-expanded="true" data-fold-toggle><span class="card-title">{{.Family}} channel</span><span class="fold-summary" data-fold-summary></span></button>

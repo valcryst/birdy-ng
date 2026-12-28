@@ -209,16 +209,21 @@ func TestBGPTemplateBuilderOffersOnlyGenericOptionsOnNeighborsAndMpls(t *testing
 		"protocol bgp probe from generated { local as 65000; neighbor range 192.0.2.0/24 external; dynamic name \"probe_\"; }\n",
 		"neighbor table peers;\nmpls table mtab;\n")
 
-	env := builderEnv(t)
-	page := env.do(t, "GET", "/peers/templates/new", nil).Body.String()
-	for _, want := range []string{`name="neighbors_keep_filtered"`, `name="mpls_table"`, `name="ipv4_next_hop_self"`} {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), adaptivePeerConf+"\nmpls table mtab;\nneighbor table peers;\ntemplate bgp labels {\n  mpls;\n  neighbors;\n}\n")
+	adoptValidAdaptiveConfig(t, env)
+	if page := env.do(t, "GET", "/peers/templates/new", nil).Body.String(); strings.Contains(page, `data-channel-card="mpls"`) {
+		t.Error("a new template offers a channel type besides IPv4 and IPv6")
+	}
+	page := env.do(t, "GET", "/peers/templates/labels/edit", nil).Body.String()
+	for _, want := range []string{`href="#channel-mpls"`, `name="neighbors_keep_filtered"`, `name="mpls_table"`, `name="ipv4_next_hop_self"`} {
 		if !strings.Contains(page, want) {
-			t.Errorf("new template page lacks %q", want)
+			t.Errorf("template page lacks %q", want)
 		}
 	}
 	for _, unwanted := range []string{`name="neighbors_next_hop_self"`, `name="neighbors_next_hop_address"`, `name="mpls_next_hop_self"`, `name="mpls_next_hop_address"`} {
 		if strings.Contains(page, unwanted) {
-			t.Errorf("new template page offers %q, which BIRD would reject on that channel", unwanted)
+			t.Errorf("template page offers %q, which BIRD would reject on that channel", unwanted)
 		}
 	}
 }
