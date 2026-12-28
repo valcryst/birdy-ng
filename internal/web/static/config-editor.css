@@ -91,7 +91,7 @@
 }
 .filter-builder .rules .rule-row {
 	--rule-decision: 5.5rem;
-	--rule-trailing: calc(6 * (var(--rule-control) + var(--space-1)) + var(--rule-decision) + var(--filter-decision-inset, 0px));
+	--rule-trailing: calc(6 * (var(--rule-control) + var(--space-1)) + var(--rule-decision));
 	--filter-rule-tail: var(--rule-trailing);
 	--filter-condition-cap: var(--filter-rule-width);
 	grid-template-columns: var(--rule-gutter) minmax(0, var(--filter-condition-cap)) var(--filter-rule-tail);
@@ -99,13 +99,11 @@
 .filter-builder .rule-row .rule-act, .filter-builder .rule-default .rule-act {
 	grid-template-columns: minmax(0, var(--filter-action-kind)) minmax(0, var(--filter-action-value)) repeat(3, var(--rule-control));
 }
-.filter-builder .rule-act:has(> [data-action-kind="call"]:not([hidden])) { --filter-action-value: 26rem; }
-@container (min-width: 50rem) {
-	.filter-builder .rules .rule-row { --filter-decision-inset: calc(var(--rule-control) + 2 * var(--space-1)); }
-	.filter-builder .rule-row > .rule-row-head > select { margin-inline-start: var(--filter-decision-inset); }
+@container (width < 42rem) {
+	.filter-builder .rule-act:has(> [data-action-kind="call"]:not([hidden])) { --filter-action-value: 26rem; }
 }
 .rule-add { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.filter-builder .rule-footer { display: grid; justify-items: start; gap: var(--space-2); }
+.filter-builder .rule-footer { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-2); }
 .filter-builder .rule-default {
 	width: 100%; margin-inline-start: 0; border-top: 1px solid var(--line-soft); padding-top: var(--space-2);
 }
@@ -126,6 +124,32 @@
 	inline-size: calc(var(--filter-rule-width) + var(--rule-control) + 2 * var(--space-1));
 	max-inline-size: calc(100% - var(--filter-condition-leading));
 }
+/* Values and log messages end below the decision, whatever the row holds. */
+@container (min-width: 42rem) {
+	.filter-builder .rules :is(.rule-row, .rule-default) {
+		--filter-condition-cap: 33rem;
+		--filter-decision: 5.5rem;
+		--filter-head: calc(6 * (var(--rule-control) + var(--space-1)) + var(--filter-decision));
+		--filter-decision-end: calc(var(--rule-control) + 2 * var(--space-1) + var(--filter-decision));
+	}
+	.filter-builder .rule-row .rule-act {
+		--filter-action-value: calc(min(var(--filter-condition-cap), 100% + var(--filter-condition-leading) - var(--filter-head) - var(--space-1))
+			+ var(--filter-decision-end) - var(--filter-condition-leading) - var(--filter-action-kind) - var(--space-1));
+	}
+	.filter-builder .rule-default .rule-act {
+		--filter-action-value: calc(min(var(--filter-condition-cap), 100% - var(--rule-gutter) - var(--filter-head) - 2 * var(--space-1))
+			+ var(--rule-gutter) + var(--filter-decision-end) - var(--filter-action-kind));
+	}
+	.filter-builder .rule-row .filter-log {
+		inline-size: calc(min(var(--filter-condition-cap), 100% - var(--filter-head) - var(--space-1))
+			+ var(--filter-decision-end) - var(--filter-condition-leading) + var(--rule-control) + var(--space-1));
+	}
+	.filter-builder .rule-default .filter-log {
+		inline-size: calc(min(var(--filter-condition-cap), 100% - var(--rule-gutter) - var(--filter-head) - 2 * var(--space-1))
+			+ var(--rule-gutter) + var(--filter-decision-end) + var(--rule-control) + 2 * var(--space-1));
+		max-inline-size: 100%;
+	}
+}
 .filter-builder .rule-act [inert] { opacity: 0.65; }
 .filter-builder .rule-cond > :is([data-condition-kind="prefix-length"], [data-condition-kind="path-length"]):not([hidden]) {
 	grid-template-columns: minmax(0, 3.5rem) minmax(0, 5rem);
@@ -135,7 +159,10 @@
 	display: flex; flex-wrap: wrap; gap: var(--space-1);
 }
 .filter-builder .rule-cond > :is([data-condition-kind="roa"], [data-condition-kind="aspa"]) select {
-	width: auto; max-width: 100%;
+	width: auto; max-width: 100%; text-overflow: ellipsis;
+}
+@container (min-width: 42rem) {
+	.filter-builder .rule-cond > :is([data-condition-kind="roa"], [data-condition-kind="aspa"]):not([hidden]) { flex-wrap: nowrap; }
 }
 .rules .rule-act select { text-overflow: ellipsis; }
 .rule-act + .rule-act { margin-top: var(--space-1); }
