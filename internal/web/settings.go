@@ -434,14 +434,6 @@ func routerSettingsChanges(before, after store.Settings) []string {
 // anything approaching this is a sign the model should grow instead.
 const maxRawConfig = 64 << 10
 
-// handleSettingsRaw saves the raw config block, but only if BIRD can still parse
-// the whole file with it in place. birdy understands nothing about what is in
-// here, so `bird -p` is the only gate — and it has to run against the complete
-// rendered config, not the fragment, because a stray brace only shows up in
-// context.
-// handleSettingsRaw validates and stores the raw config block. Adaptive mode has no
-// rendered config to append it to, so the editor is refused there; see
-// rawConfigEditable.
 func (s *Server) handleSettingsRaw(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)

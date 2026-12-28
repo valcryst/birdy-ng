@@ -60,8 +60,6 @@ type birdClient interface {
 	SetProtocolEnabled(ctx context.Context, name string, enabled bool) (bool, error)
 }
 
-// Server is birdy's HTTP handler: it holds the store, the BIRD client, the
-// poller's snapshot and the apply configuration, and serves every route.
 type Server struct {
 	store    *store.Store
 	client   birdClient
@@ -80,13 +78,12 @@ type Server struct {
 	// notifier delivers apply/rollback events to alert destinations. nil in
 	// tests. metrics gates the unauthenticated Prometheus endpoint; peeringDB
 	// gates the PeeringDB lookup that dials out to a third party.
-	notifier  alertNotifier
-	metrics   bool
-	peeringDB bool
-	bgpq4Bin  string // non-empty enables IRR expansion via bgpq4
-	netdiag   bool   // enables ping/traceroute reachability diagnostics
-	updates   updateChecker
-	// listenAddr is where birdy is bound, for the wide-open warning (see access.go).
+	notifier   alertNotifier
+	metrics    bool
+	peeringDB  bool
+	bgpq4Bin   string // non-empty enables IRR expansion via bgpq4
+	netdiag    bool   // enables ping/traceroute reachability diagnostics
+	updates    updateChecker
 	listenAddr string
 	tls        bool
 
@@ -107,7 +104,6 @@ type Server struct {
 	// duplicate up/down alert for a single state transition.
 	refreshMu sync.Mutex
 
-	// login throttles failed logins per client IP.
 	login *loginLimiter
 
 	// drafts is the pending model changes adaptive mode writes into the operator's
@@ -163,7 +159,6 @@ type alertNotifier interface {
 	MailConfig(maskedConfig string)
 }
 
-// Config is the dependency set and options New needs to build a Server.
 type Config struct {
 	Store         *store.Store
 	Client        birdClient

@@ -117,9 +117,6 @@ type Notifier interface {
 	Notify(kind, protocol, message string)
 }
 
-// Poller periodically reads BIRD's control socket into an in-memory snapshot for
-// the dashboard, records session transitions/flaps/limit hits to the timeline,
-// and samples route counts for the history sparklines.
 type Poller struct {
 	client    birdClient
 	store     *store.Store
@@ -164,7 +161,7 @@ type Poller struct {
 	rpkiRefresh   atomic.Bool
 }
 
-// SetNotifier attaches an alert sink. Call before Run.
+// Call before Run.
 func (p *Poller) SetNotifier(n Notifier) { p.notifier = n }
 
 // Call before Run; an empty path falls back to the stored baseline entry.
@@ -330,7 +327,6 @@ func (p *Poller) maybeSample(states map[string]ProtoState, now time.Time) {
 	}
 }
 
-// Snapshot returns a copy of the latest poll result.
 func (p *Poller) Snapshot() Snapshot {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
