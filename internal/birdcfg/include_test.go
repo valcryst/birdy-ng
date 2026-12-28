@@ -141,22 +141,6 @@ var includeErrorCases = []struct {
 		want: "include error: include depth 9 exceeds the limit of 8",
 	},
 	{
-		name: "depth beyond the BIRD limit",
-		files: map[string]string{
-			"bird.conf": "include \"i1.conf\";\n",
-			"i1.conf":   "include \"i2.conf\";\n",
-			"i2.conf":   "include \"i3.conf\";\n",
-			"i3.conf":   "include \"i4.conf\";\n",
-			"i4.conf":   "include \"i5.conf\";\n",
-			"i5.conf":   "include \"i6.conf\";\n",
-			"i6.conf":   "include \"i7.conf\";\n",
-			"i7.conf":   "include \"i8.conf\";\n",
-			"i8.conf":   "include \"i9.conf\";\n",
-			"i9.conf":   "router id 192.0.2.1;\n",
-		},
-		want: "include error: include depth 9 exceeds the limit of 8",
-	},
-	{
 		name:  "path above the root",
 		files: map[string]string{"bird.conf": "include \"../outside.conf\";\n"},
 		want:  `include error: path "../outside.conf" is outside the config root`,

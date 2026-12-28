@@ -113,7 +113,7 @@ func TestInternalFieldsKeepWhatTheFormCannotShow(t *testing.T) {
 
 func TestApplyDraftWritesInternalProtocols(t *testing.T) {
 	const config = "protocol device {}\nprotocol kernel {\n  ipv4 { export all; };\n}\n"
-	parsed, _ := parseConfigFiles(t, birdConf(config))
+	parsed, root := parseConfigFiles(t, birdConf(config))
 	block := configmap.InternalBlocks(parsed, "kernel")[0]
 	change := func(kind configmap.ChangeKind, body string) configmap.Draft {
 		return configmap.Draft{Internal: []configmap.InternalDraft{{Protocol: "kernel", PipeDraft: configmap.PipeDraft{
@@ -133,12 +133,7 @@ func TestApplyDraftWritesInternalProtocols(t *testing.T) {
 		}}}}, config + "\nprotocol direct lan {\n  ipv4;\n}\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			parsed, root := parseConfigFiles(t, birdConf(config))
-			draft := c.draft
-			if at := &draft.Internal[0]; at.File != "" {
-				at.File = configmap.InternalBlocks(parsed, "kernel")[0].File
-			}
-			if got := applyDraft(t, parsed, root, draft)["bird.conf"]; got != c.want {
+			if got := applyDraft(t, parsed, root, c.draft)["bird.conf"]; got != c.want {
 				t.Errorf("config =\n%s\nwant\n%s", got, c.want)
 			}
 		})

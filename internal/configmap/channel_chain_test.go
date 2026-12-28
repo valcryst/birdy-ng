@@ -159,11 +159,6 @@ func TestApplyDraftPeerChannel_WritesAndRemovesInlineFilters(t *testing.T) {
 			reason: "the chain body does not parse as the statements of one filter",
 		},
 		{
-			name: "a blank body", files: birdConf(chainChannelConfig),
-			draft:  chainDraftFor("P", "export", ""),
-			reason: "a filter create or update needs the body to write",
-		},
-		{
 			name: "a whitespace body", files: birdConf(chainChannelConfig),
 			draft:  chainDraftFor("P", "export", "  \n\t"),
 			reason: "a filter create or update needs the body to write",

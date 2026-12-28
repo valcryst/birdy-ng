@@ -1,7 +1,6 @@
 package configmap_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -33,8 +32,7 @@ func TestApplyDraftSetsAndClearsPeerOptions(t *testing.T) {
 			if want := head + tt.want + "}\n"; files["bird.conf"] != want {
 				t.Fatalf("bird.conf = %q, want %q", files["bird.conf"], want)
 			}
-			_, written := parseConfigFiles(t, files)
-			assertEntryParsesInBird(t, filepath.Join(written, "bird.conf"))
+			assertCandidateParsesInBird(t, files["bird.conf"])
 		})
 	}
 }

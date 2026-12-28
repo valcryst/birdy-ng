@@ -15,7 +15,6 @@ func TestProjectChannelPolicy_JudgesEachDirectionOnTokens(t *testing.T) {
 		{"limit, keep filtered and table are no policy", "import limit 100; import keep filtered; import table T_X; export limit 5;", configmap.PolicyIssueNone, configmap.PolicyIssueNone},
 		{"limit with an action and comments", "import /* c */ limit /* d */ 5 action block;", configmap.PolicyIssueNone, configmap.PolicyIssueNone},
 		{"modeled forms beside a limit", "import all; import limit 5; export filter F;", configmap.PolicyIssueNone, configmap.PolicyIssueNone},
-		{"uncommented inline filter", "import filter { accept; };", configmap.PolicyIssueNone, configmap.PolicyIssueNone},
 		{"where filter", "import where net.len < 25;", configmap.PolicyIssueNone, configmap.PolicyIssueNone},
 		{"named filter with a where", "export filter F where true;", configmap.PolicyIssueNone, configmap.PolicyIssueUnmodeled},
 		{"inline filter between comments", "import /* c */ filter /* d */ { accept; };", configmap.PolicyIssueInline, configmap.PolicyIssueNone},
@@ -48,6 +47,7 @@ func TestProjectChannelPolicy_AnUncommentedInlineFilterIsLocalPolicy(t *testing.
 	assertEqual(t, "import mode", channel.Import.Mode, configmap.FilterInline)
 	assertEqual(t, "import origin", channel.Import.Origin, configmap.OriginLocal)
 	assertEqual(t, "import issue", channel.PolicyBlockFor("import").Issue, configmap.PolicyIssueNone)
+	assertEqual(t, "export issue", channel.PolicyBlockFor("export").Issue, configmap.PolicyIssueNone)
 	requireEqual(t, "unsupported", len(channel.Unsupported), 0)
 }
 

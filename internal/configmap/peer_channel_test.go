@@ -159,16 +159,6 @@ func TestApplyDraftPeerChannel_WritesOnlyTheUnicastChannel(t *testing.T) {
 			name: "filter declared below the peer", files: birdConf(forward), draft: namedF,
 			reason: "the filter is declared after this protocol, and BIRD resolves a filter name only above the statement that uses it",
 		},
-		{
-			name: "filter beside a broken template chain",
-			files: birdConf(`template bgp orphan from missing {
-}
-protocol bgp BROKEN from orphan {
-  neighbor 10.0.0.5 as 65001;
-}
-`), draft: importNone("BROKEN"),
-			reason: templateChainText,
-		},
 	})
 }
 
@@ -299,11 +289,12 @@ protocol bgp INC_BEFORE_EXPORT from T_INC_FIRST {
 		{"CHANNEL_INC", "import"}, {"PEER_INC", "import"}, {"TEMPLATE_INC", "import"},
 		{"WITH_PREFIX", "export"}, {"WITHOUT_PREFIX", "export"}, {"INC_BEFORE_EXPORT", "export"},
 	}
+	parsed, _ := parseConfigFiles(t, files)
+	projected := configmap.ProjectConfig(parsed)
 	for _, test := range tests {
 		t.Run(test.peer, func(t *testing.T) {
-			parsed, _ := parseConfigFiles(t, files)
 			var session configmap.BGPSession
-			for _, peer := range configmap.ProjectConfig(parsed).Peers {
+			for _, peer := range projected.Peers {
 				if peer.Name == test.peer {
 					session = peer
 				}

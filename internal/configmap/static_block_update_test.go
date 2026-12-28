@@ -87,7 +87,6 @@ protocol static KEEP6 {
 		t.Errorf("static.conf after create in entry = %q, want unchanged", got)
 	}
 
-	parsed, root = parseConfigFiles(t, files)
 	loadedFile := configmap.StaticBlocks(parsed)[0].File
 	candidate = applyDraft(t, parsed, root, configmap.Draft{StaticBlocks: []configmap.StaticBlockDraft{{
 		Kind: configmap.ChangeCreate, File: loadedFile, Name: "NEW4", Block: newBlock,
