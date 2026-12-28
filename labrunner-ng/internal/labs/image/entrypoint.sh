@@ -16,7 +16,7 @@ case "${1:-}" in
         set -- server --bird-mode=3 --socket /run/bird/bird.ctl \
             --listen "${BIRDY_LISTEN:-0.0.0.0:8080}" \
             --bird-conf "$LAB_BIRD_CONFIG" --bird-binary /usr/sbin/bird \
-            --peeringdb=false --metrics=false --drift-check-interval=0
+            --metrics=false --drift-check-interval=0
         if [ "$LAB_NODE" = central ]; then
             set -- "$@" --tls-cert /var/lib/birdy/ui.crt --tls-key /var/lib/birdy/ui.key
         fi
