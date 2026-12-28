@@ -33,7 +33,7 @@ Then open `http://127.0.0.1:8080` on your workstation.
 
 ## IP allow-list and metrics
 
-Set permitted client IPs or ranges in **Settings → Access control**. Until you
+Set permitted client IPs or ranges in **Settings → Access**. Until you
 set the list, any client can connect. Once set, birdy-ng closes connections from
 unlisted addresses without sending a response. Loopback is always allowed.
 
@@ -43,7 +43,7 @@ permits all clients. Once the list is restricted, permitted clients can scrape i
 ## Allowed host names
 
 For browser requests, birdy-ng accepts IP addresses, `localhost`, and names you
-add in **Settings → Access control → Allowed host names**. This protects against
+add under *Allowed host names* in **Settings → Access**. This protects against
 DNS rebinding. To set up access by name, connect by IP or through an SSH tunnel
 first.
 

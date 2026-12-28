@@ -109,6 +109,18 @@ for Linux, FreeBSD and macOS and packages for Debian and RPM systems.
 `SHA256SUMS.txt` holds their checksums. The same page has
 [labrunner-ng](LABS.md#labs-with-labrunner-ng) in the matching version.
 
+To install a package, use the command for your system:
+
+```sh
+sudo apt install ./birdy_*.deb    # Debian, Ubuntu
+sudo dnf install ./birdy-*.rpm    # Fedora, RHEL
+```
+
+The package installs `/usr/bin/birdy`, the systemd unit and the `birdy` account.
+It adds the account to the group `bird` and gives this group write access to
+`/etc/bird`. The service doesn’t start on its own. Continue with
+[First run](#4-first-run), then run `sudo systemctl enable --now birdy`.
+
 ### Option A: build from source
 
 If you already built the trial binary, skip to `sudo install`. Otherwise,
@@ -214,7 +226,8 @@ sudo -u birdy birdy doctor
 ```
 
 For a foreground session, run `sudo -u birdy birdy server`. To use systemd
-instead, install the unit from the checkout on the router:
+instead, install the unit from the checkout on the router. Packages already
+contain it:
 
 ```sh
 sudo install -m 0644 deploy/birdy.service /etc/systemd/system/birdy.service

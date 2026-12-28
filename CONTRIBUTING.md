@@ -12,11 +12,13 @@ or declined. Please read this first so we don't waste each other's time.
 
 ## Before you start
 
-birdy-ng is **deliberately opinionated**. It does not expose every knob BIRD has; it renders what
-its author believes is good practice (default-deny on export, bogon filtering, large-community
+birdy-ng is **deliberately opinionated**. In Native mode it renders what its author believes is
+good practice (default-deny on export, bogon filtering, large-community
 origin tagging, enforce-first-AS, next-hop-self on iBGP, RPKI invalid drop) and will refuse to
-render a config it thinks is a route leak. It also keeps scope tight: one router, done well; no
-multi-router controller, no interface management, no importing a hand-written `bird.conf`.
+render a config it thinks is a route leak. Adaptive mode edits a hand-written `bird.conf` and leaves
+those decisions to its owner. The scope stays tight: BIRD on one router, done well. A central panel
+can show other instances and apply their changes, but there is no shared configuration for several
+routers and no interface management.
 
 If your change adds a knob, a dependency, or surface area, **open an issue first** and describe
 the use case. A small, focused change that fits the existing grain is far more likely to land

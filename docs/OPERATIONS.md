@@ -34,6 +34,8 @@ as the history is kept. If the imported count drops while a session stays
 established, look for the first low reading and compare its time with the
 [timeline](#timeline) and the most recent apply.
 
+[![Session page of RR1_V4 with the route history, session details and the reload buttons above the channels](screenshots/peer-detail-dark1.png)](screenshots/peer-detail-dark1.png)
+
 - Longer ranges keep the lowest and highest reading of each point, so a short
   drop stays visible.
 - A gap in the line means that the session was down or birdy-ng wasn’t running.
@@ -59,6 +61,30 @@ that, the route browser has three tabs:
 For a missing prefix, compare *Exports* and *Rejected on export*. A route
 in *Exports* doesn’t prove the neighbor received it. Check the neighbor’s
 imports, particularly after a soft reconfigure.
+
+### Reload routes
+
+After a filter change outside birdy-ng, or if a table looks incomplete, you can
+exchange the routes of a session again. The session stays up and the
+configuration doesn’t change.
+
+| Button | BIRD command | Effect |
+| :--- | :--- | :--- |
+| Request routes (in) | `reload bgp in NAME` | Asks the neighbor to send its routes again. |
+| Resend routes (out) | `reload bgp out NAME` | Sends your routes to the neighbor again. |
+| Both | `reload bgp NAME` | Does both. |
+
+The buttons are above the channels on the session page. In Adaptive, the peer
+list has the first two as arrows. They appear only while the session is up and
+not in read-only mode.
+
+Requesting routes needs a neighbor that supports route refresh. If BIRD skips a
+part, birdy-ng shows its reason. With an `import table`, BIRD still asks the
+neighbor instead of using the stored copy. A full table causes load on both
+routers, so reload such sessions one at a time.
+
+The *Soft reload* option on [apply](CONFIGURATION.md#apply-and-rollback) already
+refreshes the routes for changed filters.
 
 ### Timeline
 
@@ -120,6 +146,8 @@ the page changes your router. Choose the services under
 | PeeringDB | AS | Peering policy, prefix limits, AS-SET and every exchange with its addresses. *bilateral only* means that the network doesn’t use the route server there. |
 | Registration and contacts | AS | Holder and the admin, technical and abuse contacts the registry publishes. |
 | IRR Explorer | AS, AS-SET, prefix | Prefixes in BGP, IRR and RPKI with problems first, or the members of an AS-SET. Also lists the AS-SETs that contain the network. |
+
+[![Network Lookup for AS2856 with its PeeringDB entry and exchange addresses](screenshots/lookup-dark1.png)](screenshots/lookup-dark1.png)
 
 In Adaptive, *New peer*, *New prefix set* and *New AS set* open the form with
 the values filled in. An exchange address that one of your peers already uses

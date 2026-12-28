@@ -61,23 +61,8 @@ all keys.
 | --- | --- |
 | [![Menu with all actions of the mesh lab](screenshots/labrunner-menu.png)](screenshots/labrunner-menu.png) | [![Topology tab with the BGP sessions of the route server rr1](screenshots/labrunner-topology.png)](screenshots/labrunner-topology.png) |
 
-### Commands
-
-| Command | Effect |
-| :--- | :--- |
-| `labrunner-ng status [LAB]` | Show all labs, or the containers of one |
-| `labrunner-ng up LAB` | Start a lab |
-| `labrunner-ng down LAB` | Stop it and remove its containers, the data stays |
-| `labrunner-ng rebuild LAB` | Stop, build and start |
-| `labrunner-ng logs LAB` | Show the logs |
-| `labrunner-ng new LAB` | Create a lab from a BGP topology |
-| `labrunner-ng topology edit LAB` | Change routers, links and routes |
-| `labrunner-ng add PATH` | Add a lab from existing Compose files |
-| `labrunner-ng restore LAB` | Reset a built-in lab |
-
-`--dry-run` prints the commands of an action instead of running them. The
-[labrunner-ng README](../labrunner-ng/README.md) describes the topology file, the
-configuration and the labs with full tables.
+The [labrunner-ng README](../labrunner-ng/README.md) lists the commands and
+describes the topology file, the configuration and the labs with full tables.
 
 ## Check your own files
 

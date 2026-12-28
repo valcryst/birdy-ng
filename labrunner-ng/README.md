@@ -1,8 +1,8 @@
 # Birdy Lab (labrunner-ng)
 
 Runs labs for Birdy-ng: three built-in ones, labs generated from a BGP topology, or
-your own Compose stacks. Works with
-Docker and Podman, including Docker contexts and Podman connections.
+your own Compose stacks. Works with Docker and Podman, including Docker contexts
+and Podman connections.
 
 Available now: the terminal UI and the command line. The desktop app is not
 built yet.
@@ -30,6 +30,24 @@ routes each, every one with the view of a real peer at DE-CIX Frankfurt includin
 communities, MED and prepending. `scripts/mesh-routes.py` writes these files from
 a RIPE RIS dump and data from bgp.tools. BIRD cannot set AS sets, `aggregator` and
 `atomic_aggregate`, so those are missing.
+
+## Commands
+
+| Command | Effect |
+| :--- | :--- |
+| `labrunner-ng status [LAB]` | Show all labs, or the containers of one |
+| `labrunner-ng up LAB` | Start a lab |
+| `labrunner-ng down LAB` | Stop it and remove its containers, the data stays |
+| `labrunner-ng rebuild LAB` | Stop, build and start |
+| `labrunner-ng logs LAB` | Show the logs |
+| `labrunner-ng new LAB` | Create a lab from a BGP topology |
+| `labrunner-ng topology edit LAB` | Change routers, links and routes |
+| `labrunner-ng add PATH` | Add a lab from existing Compose files |
+| `labrunner-ng restore LAB` | Reset a built-in lab |
+
+`--dry-run` prints the commands of an action instead of running them.
+
+## Build
 
 `make build` puts stripped binaries for Linux, macOS and Windows into `bin/`.
 `PLATFORMS="linux/amd64 linux/arm64"` limits them, `VERSION=1.2.3` sets the

@@ -43,10 +43,9 @@ The form hides options BIRD rejects for the session, such as a BGP role on
 iBGP or a route reflector client on eBGP. If birdy can’t tell the two apart
 from the AS numbers, it shows them all.
 
-The fields available depend on the block. The form shows the local AS on
-an existing peer but won’t rewrite it. On a new peer, specify the local AS
-unless the template supplies it. See [Builders](CONFIGURATION.md#builders)
-for an example.
+The fields available depend on the block. Leave **Local AS** empty to use the
+one from the template. If the template sets none, it is required. See
+[Builders](CONFIGURATION.md#builders) for an example.
 
 ### Native peer fields
 
@@ -96,7 +95,7 @@ the far router needs them for its own export decisions.
 | :--- | :--- |
 | RFC 9234 role | Advertise a local role of `customer` to an upstream, `provider` to a customer or `peer` to an IX peer. |
 | Require first AS | Match the first AS against the neighbor ASN. Disable for transparent IX route servers. |
-| Origin peer only | Require the peer’s ASN at the end of the path. For downstreams, use an [origin AS set](#import-policies) instead. |
+| Origin peer only | Require the peer’s ASN at the end of the path. For downstreams, use an [origin AS set](#reject-rules) instead. |
 | GTSM | Enables `ttl security`. Set the multihop TTL to match the path. |
 
 Check the negotiated role before changing an established session. A role
@@ -188,6 +187,10 @@ A rule can require all or any of its conditions, and each can be negated.
 | Route source | One or more of 16 route source constants. |
 | Expression | A free BIRD expression. |
 
+Named filters offer three more: an exact prefix, RPKI origin validation
+(`roa_check`) and ASPA path validation. The [function
+builder](CONFIGURATION.md#adaptive-a-function) has its own, longer list.
+
 For example, selecting both static and BGP sources renders
 `source ~ [ RTS_STATIC, RTS_BGP ]`.
 
@@ -211,13 +214,20 @@ For example, selecting both static and BGP sources renders
 
 ### Actions
 
-| Direction | Available |
+Import and export rules offer the same actions:
+
+| Group | Actions |
 | :--- | :--- |
-| Import | `bgp_local_pref`, `preference`, add, delete or clear communities, call a function. |
-| Export | `bgp_med`, prepend, add, delete or clear communities, call a function. |
+| Communities | Add, delete, keep only or clear. Separate for standard, extended and large communities. |
+| Route attributes | Local preference, preference, MED, IGP metric, BGP next hop, BGP origin, remove an attribute, blackhole |
+| AS path | Prepend, delete ASNs |
+| Function | Call a function |
+
+BIRD accepts all of them in both directions, but not all have an effect.
+A neighbor in another AS never sees your local preference, for example.
 
 Actions run before an accepting rule or an accepting default returns.
-Rejecting rules have no actions.
+Rejecting rules on a channel have no actions.
 
 An attribute takes a number or a change of its own value, such as
 `bgp_local_pref + 10`. A called function can itself accept or reject the
@@ -226,16 +236,15 @@ route. The rules after it then no longer run.
 Rules of named filters can do more. *Continue* runs the actions and leaves the
 decision to the next rule. **Add action** below the rules creates a continuing
 rule without conditions. It shows *Always* and runs for every route. Named
-filters can also change extended communities, set `igp_metric` and log a
-message.
+filters can also run actions before a rejection and log a message.
 
 ### Existing filters
 
 The builders read inline filters and `where` expressions as numbered chains
 when the logic fits ordered rules and a default. Unchanged filters keep their
 text. Use **BIRD block** for anything the rule editor cannot represent, such
-as `case` or `print`. For actions on `bgp_ext_community` or rules that
-continue, use a named filter instead of an inline one.
+as `case` or `print`. For rules that continue, use a named filter instead of an
+inline one.
 
 ### RPKI in rules
 
@@ -448,6 +457,10 @@ Each one renders as a BIRD `define`.
 | Prefix | One route per prefix. Host bits must be clear. |
 | Action | `via`, `blackhole`, `unreachable`, `prohibit`. |
 | Next hop | Required for `via`, same family as the prefix. Must not lie inside the route's own prefix, since it would resolve through itself. |
+
+In Adaptive, one form covers a whole `protocol static` block with IPv4, IPv6 or
+ROA entries. A ROA entry has a prefix, a maximum length and an origin AS. Blocks
+with Flowspec, ASPA or MPLS routes open as BIRD code.
 
 A static route is not a prefix set. Filters match against sets, while static
 routes live in the routing table. Whether they reach the kernel is set under

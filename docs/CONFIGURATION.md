@@ -70,7 +70,8 @@ files stay unchanged until apply.
 
 *Enable* and *Disable* act on BIRD immediately. They don’t change the
 draft or the files. A reconfigure or restart can restore the state declared
-in the configuration.
+in the configuration. The two arrows next to them
+[reload the routes](OPERATIONS.md#reload-routes) of a running session.
 
 ## Native
 
@@ -136,6 +137,55 @@ also needs a community to mark invalid routes.
 Creating a filter doesn’t assign it to a peer. Select it on the peer’s
 channel in the same draft or a later one. Before editing a shared filter
 or function, check *Used by* to see who depends on it.
+
+### Adaptive: a function
+
+Under *Policies → Functions*, choose *Add function* or open an existing one. The
+builder draws the function as a flow. Select a box to edit it, or a plus sign
+to insert a rule. The BIRD code beside it follows your changes.
+
+[![Function rule builder for is_rpki_invalid_v4 with the generated BIRD code beside it](screenshots/policies-function-dark1.png)](screenshots/policies-function-dark1.png)
+
+| Rule | Use |
+| :--- | :--- |
+| If | One or more conditions joined with *And* or *Or*, with an optional *Else* |
+| Case | Branches for RPKI origin or ASPA validation, route source, address family or your own expression |
+| For each | Loop over a path, a set or a community list |
+| Action or return | Communities, route attributes, AS path, function calls, variables, log output |
+
+[![Dialog for a new If rule with a prefix length, a community set and the suggestions for its name](screenshots/function-rule-dark1.png)](screenshots/function-rule-dark1.png)
+
+These conditions have their own fields. `!` negates a condition.
+
+| Group | Conditions |
+| :--- | :--- |
+| Prefix | Exact prefix, prefix set, prefix length, address family |
+| AS path | AS path mask, AS set anywhere in path, AS at path position, AS path length |
+| Communities | A single community, or any community from a set |
+| Validation | RPKI origin validation, ASPA path validation |
+| Route | Route source |
+| Other | A function call, or any BIRD expression |
+
+A `bool` function can also return the result of such a condition.
+
+While you type, the fields suggest names from your files. BIRD only knows what
+it has read before the function, so later definitions are left out. If a name
+is missing, move its definition further up or into a file that is included
+earlier.
+
+Parts you don’t change keep their exact text. *BIRD block* shows the whole
+function as code.
+
+### Adaptive: a pipe
+
+*Policies → Pipes* lists the pipes in BIRD and in your files. A pipe copies
+routes between two tables of the same type:
+
+- **Export** passes routes from the primary table to the peer table.
+- **Import** passes them from the peer table to the primary table.
+
+Each direction takes `all`, `none`, a named filter or a
+[numbered chain](PEERING.md#channel-rules). Native shows the live state only.
 
 ### Adaptive: a template
 
