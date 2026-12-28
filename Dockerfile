@@ -11,7 +11,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-ARG VERSION=1.0.0
+ARG VERSION=1.0.1
 # CGO stays off — modernc.org/sqlite is pure Go, so the binary is static and
 # needs nothing from the final image to run.
 RUN CGO_ENABLED=0 go build -trimpath \

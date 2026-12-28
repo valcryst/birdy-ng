@@ -23,10 +23,12 @@ jobs:
           persist-credentials: false
 
       # The tag names the release, but source builds and labrunner-ng show the
-      # number from the code. Stop before anything is published if they differ.
+      # number from the code. Stop before anything is published if they differ or
+      # the release text is missing.
       - name: Compare the tag with the version in the code
         run: |
           grep -F "var Version = \"${GITHUB_REF_NAME#v}\"" internal/buildinfo/buildinfo.go
+          test -s ".github/releases/${GITHUB_REF_NAME}.md"
 
       # labrunner-ng is a module of its own with a newer Go than birdy.
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -105,6 +107,7 @@ jobs:
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           files: dist/*
+          body_path: .github/releases/${{ github.ref_name }}.md
           generate_release_notes: true
 
       # Verify release asset provenance with `gh attestation verify <file> -R valcryst/birdy-ng`.

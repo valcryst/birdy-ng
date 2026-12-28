@@ -16,7 +16,7 @@ import (
 )
 
 // Always the version of Birdy-ng. The release sets it with -ldflags "-X main.version=...".
-var version = "1.0.0"
+var version = "1.0.1"
 
 type app struct {
 	configPath string
