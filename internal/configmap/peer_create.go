@@ -120,6 +120,14 @@ func peerSessionOptions(draft PeerDraft) []valueOption {
 		sessionSwitchOption("ttl security", draft.TTLSecurity),
 		sessionSwitchOption("rr client", draft.RRClient),
 		sessionSwitchOption("rs client", draft.RSClient),
+		{field: "interface", key: []string{"interface"}, kind: valueQuoted, value: draft.Interface},
+		sessionSwitchOption("onlink", draft.Onlink),
+		sessionSwitchOption("check link", draft.CheckLink),
+		sessionSwitchOption("strict bind", draft.StrictBind),
+		sessionSwitchOption("free bind", draft.FreeBind),
+		{field: "connect retry time", key: []string{"connect", "retry", "time"}, kind: valueNumber, value: numberText(draft.ConnectRetryTime)},
+		{field: "rr cluster id", key: []string{"rr", "cluster", "id"}, kind: valueRouterID, value: draft.RRClusterID},
+		{field: allowLocalASField, key: []string{"allow", "local", "as"}, kind: valueNumber, value: draft.AllowLocalAS, bare: LocalASUnlimited},
 	}
 }
 

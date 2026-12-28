@@ -27,7 +27,13 @@ var sessionOptions = map[string]func(string, *birdcfg.Node, *BGPSession){
 	"keepalive":     projectKeepaliveTime,
 	"bfd":           projectBFD,
 	"ttl":           projectTTLSecurity,
-	"rr":            projectRRClient,
+	"rr":            projectRouteReflector,
+	"onlink":        projectOnlink,
+	"check":         projectCheckLink,
+	"strict":        projectStrictBind,
+	"free":          projectFreeBind,
+	"connect":       projectConnectRetryTime,
+	"allow":         projectAllowLocalAS,
 	"rs":            projectRSClient,
 }
 
@@ -117,44 +123,6 @@ func projectPeerChannel(src string, node *birdcfg.Node, session *BGPSession) {
 	session.Channels = append(session.Channels, channel)
 }
 
-func projectNeighbor(src string, node *birdcfg.Node, session *BGPSession) {
-	tokens := statementTokens(node)
-	words := tokenTexts(tokens)
-	if len(words) < 2 || (tokens[1].Kind != birdcfg.TokenIPv4 && tokens[1].Kind != birdcfg.TokenIPv6) {
-		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
-		// An unread neighbor form still overrides the template in BIRD.
-		if len(words) > 1 && words[1] != "as" {
-			takeUnreadValue(src, node, &session.Neighbor, reasonNotModeled, session)
-		}
-		if slices.Contains(words, "as") {
-			takeUnreadValue(src, node, &session.RemoteAS, reasonRemoteAS, session)
-		}
-		return
-	}
-	takeEffectiveValue(&session.Neighbor, ModelValue{Value: tokens[1].Text, Origin: OriginLocal, Span: tokens[1].Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
-
-	at := slices.Index(words, "as")
-	if at < 0 || at+1 >= len(words) {
-		if len(words) > 2 {
-			session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNeighborExtra))
-		}
-		return
-	}
-	remote := ModelValue{Value: tokens[at+1].Text, Origin: OriginLocal, Span: tokens[at+1].Span}
-	if !editableNeighborAS(tokens[at+1]) {
-		remote.Origin = OriginUnsupported
-		remote.Reason = reasonRemoteAS
-	}
-	takeEffectiveValue(&session.RemoteAS, remote, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
-	if at != 2 || len(words) != at+2 {
-		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNeighborExtra))
-	}
-}
-
-func editableNeighborAS(token birdcfg.Token) bool {
-	return token.Kind == birdcfg.TokenNumber || token.Kind == birdcfg.TokenIdentifier
-}
-
 func projectSourceAddress(src string, node *birdcfg.Node, session *BGPSession) {
 	tokens := statementTokens(node)
 	words := tokenTexts(tokens)
@@ -179,6 +147,11 @@ func projectLocal(src string, node *birdcfg.Node, session *BGPSession) {
 	}
 	reason := ""
 	for at := 1; at < len(words); at++ {
+		if words[at] == "%" && at+1 < len(words) {
+			projectInterfaceScope(src, node, tokens[at+1], session)
+			at++
+			continue
+		}
 		if words[at] == "as" {
 			value, ok := localASValue(tokens, at)
 			if !ok {
@@ -407,14 +380,6 @@ func projectTTLSecurity(src string, node *birdcfg.Node, session *BGPSession) {
 	projectSessionSwitch(src, node, []string{"ttl", "security"}, &session.GTSM, session)
 }
 
-func projectRRClient(src string, node *birdcfg.Node, session *BGPSession) {
-	if !wordsStartWith(statementWords(node), []string{"rr", "client"}) {
-		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNotModeled))
-		return
-	}
-	projectSessionSwitch(src, node, []string{"rr", "client"}, &session.RRClient, session)
-}
-
 // hidePolicies applies a session-level include to every channel the session lists.
 func (s *BGPSession) hidePolicies() {
 	if s.policyHidden == nil {
@@ -453,6 +418,13 @@ func mergePeerWithTemplate(peer, template BGPSession) BGPSession {
 	merged.GTSM = inheritValue(peer.GTSM, template.GTSM, name)
 	merged.RRClient = inheritValue(peer.RRClient, template.RRClient, name)
 	merged.RSClient = inheritValue(peer.RSClient, template.RSClient, name)
+	merged.Onlink = inheritValue(peer.Onlink, template.Onlink, name)
+	merged.CheckLink = inheritValue(peer.CheckLink, template.CheckLink, name)
+	merged.StrictBind = inheritValue(peer.StrictBind, template.StrictBind, name)
+	merged.FreeBind = inheritValue(peer.FreeBind, template.FreeBind, name)
+	merged.ConnectRetryTime = inheritValue(peer.ConnectRetryTime, template.ConnectRetryTime, name)
+	merged.RRClusterID = inheritValue(peer.RRClusterID, template.RRClusterID, name)
+	merged.AllowLocalAS = inheritValue(peer.AllowLocalAS, template.AllowLocalAS, name)
 	merged.Channels = mergeChannels(peer.Channels, template.Channels, name)
 	if merged.policyHidden == nil && template.policyHidden != nil {
 		inherited := *template.policyHidden

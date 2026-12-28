@@ -41,6 +41,15 @@ func (v bgpTemplateBuilderView) MultihopRow() peerOptionRow {
 	return multihopRow(v.Parent, v.optionState(multihopField, v.State.Session[multihopField]))
 }
 
+func (v bgpTemplateBuilderView) SourceAddressRow() *peerOptionRow {
+	row := peerSessionSpec{
+		option: templateSessionOption(sourceAddressInput),
+		hint:   "Local address of the session.",
+		help:   "Local address the session uses. Default: the address of the interface the neighbor is connected to. Recommended for multihop sessions.",
+	}.row(v.Parent, v.optionState(sourceAddressInput, v.State.Session[sourceAddressInput]))
+	return &row
+}
+
 // PasswordRow is nil: the builder neither shows nor writes a template's password.
 func (v bgpTemplateBuilderView) PasswordRow() *peerPasswordRow { return nil }
 

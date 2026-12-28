@@ -1,7 +1,6 @@
 package web
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 
@@ -11,7 +10,7 @@ import (
 const remoteASRangeProblem = "Enter a remote AS number between 1 and 4294967295."
 
 // An inherited AS lives in the template, so the peer form only edits a local AS token.
-func adaptivePeerRemoteASValue(v *adaptivePeerFormView, value configmap.ModelValue, staged *int64, unsupported []configmap.UnsupportedConstruct) bool {
+func adaptivePeerRemoteASValue(v *adaptivePeerFormView, value configmap.ModelValue, staged *int64) bool {
 	v.RemoteAS = value.Value
 	switch {
 	case value.Origin == configmap.OriginUnsupported:
@@ -27,20 +26,12 @@ func adaptivePeerRemoteASValue(v *adaptivePeerFormView, value configmap.ModelVal
 		v.RemoteASOrigin = "The peer block states no remote AS of its own."
 		return false
 	}
-	if i := slices.IndexFunc(unsupported, isLocalNeighborConstruct); i >= 0 {
-		v.RemoteASOrigin = "The neighbor statement is one birdy cannot rewrite: " + unsupported[i].Reason
-		return false
-	}
 	v.RemoteASOrigin = "BIRD treats the session as iBGP when the remote AS equals the local AS, otherwise as eBGP."
 	if staged != nil {
 		v.RemoteAS = strconv.FormatInt(*staged, 10)
 		v.RemoteASOrigin = "Staged in the pending draft; the same number or an empty field keeps it."
 	}
 	return true
-}
-
-func isLocalNeighborConstruct(construct configmap.UnsupportedConstruct) bool {
-	return construct.Keyword == "neighbor" && construct.Origin == configmap.OriginLocal
 }
 
 // adaptiveRemoteASDraft yields no change for an empty field or the number shown. The

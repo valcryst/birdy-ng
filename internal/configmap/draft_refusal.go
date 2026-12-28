@@ -90,6 +90,7 @@ const (
 	reasonValueWord           = "the value is not a single word"
 	reasonValueQuoted         = "the value cannot stand in a quoted string"
 	reasonValuePrefix         = "the value is not a single prefix"
+	reasonValueRouterID       = "the value is not a number, an IPv4 address or the name of a define"
 	reasonValueCommunity      = "the value is not a single community tuple"
 	reasonValueSetEntry       = "the value is not an element of a prefix set or an AS set"
 	reasonOptionShape         = "the statement's shape is not the one birdy writes back"

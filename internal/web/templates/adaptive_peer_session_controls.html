@@ -80,6 +80,7 @@
 <section class="card" data-section="connection">
 	<div class="card-header"><span class="card-title">Reachability</span></div>
 	<div class="card-body option-list">
+		{{with .SourceAddressRow}}{{template "peer-option-row" .}}{{end}}
 		{{template "peer-multihop-row" .MultihopRow}}
 		{{range .OptionRows "reachability"}}{{template "peer-option-row" .}}{{end}}
 	</div>

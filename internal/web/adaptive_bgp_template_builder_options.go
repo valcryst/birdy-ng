@@ -9,7 +9,10 @@ const (
 	builderASReference
 	builderSymbol
 	builderAddress
+	// builderText is written as a quoted string.
 	builderText
+	builderRouterID
+	builderASCount
 )
 
 const (
@@ -39,6 +42,11 @@ type builderOption struct {
 	AllowZero bool
 }
 
+const (
+	sourceAddressInput = "sourceAddress"
+	allowLocalASInput  = "allowLocalAS"
+)
+
 var builderSwitchChoices = []string{"on", "off"}
 
 var bgpTemplateSessionOptions = []builderOption{
@@ -58,6 +66,15 @@ var bgpTemplateSessionOptions = []builderOption{
 	{Input: "keepaliveTime", Statement: "keepalive time", Label: "Keepalive time (s)", Kind: builderNumber, Min: 1, Max: 65535},
 	{Input: "rrClient", Statement: "rr client", Label: "RR client", Kind: builderSwitch},
 	{Input: "rsClient", Statement: "rs client", Label: "RS client", Kind: builderSwitch},
+	{Input: sourceAddressInput, Statement: "source address", Label: "Source address", Kind: builderAddress},
+	{Input: "interface", Statement: "interface", Label: "Interface", Kind: builderText},
+	{Input: "onlink", Statement: "onlink", Label: "Onlink", Kind: builderSwitch},
+	{Input: "checkLink", Statement: "check link", Label: "Check link", Kind: builderSwitch},
+	{Input: "strictBind", Statement: "strict bind", Label: "Strict bind", Kind: builderSwitch},
+	{Input: "freeBind", Statement: "free bind", Label: "Free bind", Kind: builderSwitch},
+	{Input: "connectRetryTime", Statement: "connect retry time", Label: "Connect retry time (s)", Kind: builderNumber, Min: 1, Max: 65535},
+	{Input: "rrClusterID", Statement: "rr cluster id", Label: "RR cluster ID", Kind: builderRouterID},
+	{Input: allowLocalASInput, Statement: "allow local as", Label: "Allow local AS", Kind: builderASCount},
 }
 
 var bgpTemplateChannelOptions = []builderOption{

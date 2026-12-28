@@ -84,6 +84,17 @@ type PeerDraft struct {
 	TTLSecurity      *bool
 	RSClient         *bool `json:",omitempty"`
 
+	Interface        *string `json:",omitempty"`
+	Onlink           *bool   `json:",omitempty"`
+	CheckLink        *bool   `json:",omitempty"`
+	StrictBind       *bool   `json:",omitempty"`
+	FreeBind         *bool   `json:",omitempty"`
+	ConnectRetryTime *int64  `json:",omitempty"`
+	// RRClusterID is a number, an IPv4 address or the name of a define.
+	RRClusterID *string `json:",omitempty"`
+	// AllowLocalAS is a count or LocalASUnlimited.
+	AllowLocalAS *string `json:",omitempty"`
+
 	// ClearOptions names the options whose own statement an update removes, so the
 	// template's value, or BIRD's default, applies again. The names are the ones a
 	// refusal reports. A value the same draft states for an option wins.

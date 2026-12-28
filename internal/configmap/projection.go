@@ -93,6 +93,14 @@ type BGPSession struct {
 	BFD              ModelValue
 	GTSM             ModelValue
 	RRClient         ModelValue
+	Onlink           ModelValue
+	CheckLink        ModelValue
+	StrictBind       ModelValue
+	FreeBind         ModelValue
+	ConnectRetryTime ModelValue
+	RRClusterID      ModelValue
+	// AllowLocalAS is LocalASUnlimited for the statement without a number.
+	AllowLocalAS ModelValue
 	// RSClient makes us a route server toward an external neighbor, independent of Role.
 	RSClient ModelValue
 

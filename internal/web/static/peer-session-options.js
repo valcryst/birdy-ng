@@ -99,8 +99,8 @@
 			note.hidden = !value;
 			const action = values[`${row.dataset.optionRow}_action`];
 			note.textContent = value ? `Template ${text("template")} sets ${value}${action ? `, action ${action}` : ""}.` : "";
-			const number = row.querySelector(".control-number:not([name=multihop])");
-			if (number) number.placeholder = value || number.dataset.empty || "Default";
+			const input = row.querySelector(".option-control input.mono:not([name=multihop])");
+			if (input) input.placeholder = value || input.dataset.empty || "Default";
 		}
 	}
 

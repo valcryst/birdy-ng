@@ -11,7 +11,7 @@ import (
 func TestAdaptivePeerRemoteASFromAnIncludeIsShownReadOnly(t *testing.T) {
 	var view adaptivePeerFormView
 
-	editable := adaptivePeerRemoteASValue(&view, configmap.ModelValue{Value: "64497", Origin: configmap.OriginIncluded}, nil, nil)
+	editable := adaptivePeerRemoteASValue(&view, configmap.ModelValue{Value: "64497", Origin: configmap.OriginIncluded}, nil)
 
 	if editable || view.RemoteAS != "64497" || view.RemoteASOrigin != adaptiveIncludedNote {
 		t.Errorf("editable = %v, remote AS = %q, note = %q", editable, view.RemoteAS, view.RemoteASOrigin)

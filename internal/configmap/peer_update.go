@@ -162,62 +162,65 @@ func (p *peerUpdate) passwordWritable() bool {
 	return false
 }
 
-// applyNeighbor rewrites the address and the AS of the one statement they share. The
-// Editing the address leaves the original AS token intact, including a reference to a define.
+// applyNeighbor changes only the address and the AS token, wherever the block states
+// them. A port, a peer type and a define in place of the AS stay as written.
 func (p *peerUpdate) applyNeighbor(draft PeerDraft) {
-	if draft.Neighbor == nil && draft.RemoteAS == nil {
-		return
+	if draft.Neighbor != nil {
+		stated := func(parts neighborParts) bool { return parts.address != nil }
+		if parts, ok := p.neighborStatement("neighbor", stated); !ok || !p.neighborAddress(*draft.Neighbor, parts.address.Span) {
+			return
+		}
 	}
-	nodes := p.localStatements([]string{"neighbor"})
-	switch len(nodes) {
-	case 0:
-		p.builder.block(p.object, "neighbor", reasonNeighborInherited, p.ref.node.Span)
-		return
-	case 1:
-	default:
-		p.builder.block(p.object, "neighbor", reasonDuplicateOption, nodes[1].Span)
-		return
+	if draft.RemoteAS != nil {
+		stated := func(parts neighborParts) bool { return parts.statesAS }
+		if parts, ok := p.neighborStatement("remote as", stated); ok {
+			p.neighborAS(draft.RemoteAS, parts)
+		}
 	}
-	if p.refuseLaterInclude(nodes[0], "neighbor", statesKey([]string{"neighbor"})) {
-		return
-	}
-	tokens := statementTokens(nodes[0])
-	if len(tokens) != 4 || tokens[2].Text != "as" {
-		p.builder.block(p.object, "neighbor", reasonNeighborExtra, nodes[0].Span)
-		return
-	}
-	if !p.neighborAddress(draft.Neighbor, tokens[1].Span) {
-		return
-	}
-	p.neighborAS(draft.RemoteAS, tokens[3])
 }
 
-func (p *peerUpdate) neighborAddress(address *string, span birdcfg.Span) bool {
-	if address == nil {
-		return true
+// neighborStatement finds the one neighbor statement that carries a part.
+func (p *peerUpdate) neighborStatement(field string, carries func(neighborParts) bool) (neighborParts, bool) {
+	var found neighborParts
+	var stated *birdcfg.Node
+	for _, node := range p.localStatements([]string{"neighbor"}) {
+		parts := readNeighbor(node)
+		if !carries(parts) {
+			continue
+		}
+		if stated != nil {
+			p.builder.block(p.object, field, reasonDuplicateOption, node.Span)
+			return found, false
+		}
+		found, stated = parts, node
 	}
-	if problem := validateDraftValue(valueAddress, *address); problem != "" {
+	if stated == nil {
+		p.builder.block(p.object, field, reasonNeighborInherited, p.ref.node.Span)
+		return found, false
+	}
+	return found, !p.refuseLaterInclude(stated, field, statesKey([]string{"neighbor"}))
+}
+
+func (p *peerUpdate) neighborAddress(address string, span birdcfg.Span) bool {
+	if problem := validateDraftValue(valueAddress, address); problem != "" {
 		p.builder.block(p.object, "neighbor", problem, birdcfg.Span{})
 		return false
 	}
-	p.builder.edits = append(p.builder.edits, birdcfg.Edit{Span: span, Text: *address})
+	p.builder.edits = append(p.builder.edits, birdcfg.Edit{Span: span, Text: address})
 	return true
 }
 
-func (p *peerUpdate) neighborAS(remoteAS *int64, token birdcfg.Token) {
-	if remoteAS == nil {
-		return
-	}
-	if !editableNeighborAS(token) {
-		p.builder.block(p.object, "remote as", reasonRemoteAS, token.Span)
+func (p *peerUpdate) neighborAS(remoteAS *int64, parts neighborParts) {
+	if parts.as == nil {
+		p.builder.block(p.object, "remote as", reasonRemoteAS, parts.span)
 		return
 	}
 	text := numberText(remoteAS)
 	if problem := validateDraftValue(valueNumber, *text); problem != "" {
-		p.builder.block(p.object, "remote as", problem, token.Span)
+		p.builder.block(p.object, "remote as", problem, parts.as.Span)
 		return
 	}
-	p.builder.edits = append(p.builder.edits, birdcfg.Edit{Span: token.Span, Text: *text})
+	p.builder.edits = append(p.builder.edits, birdcfg.Edit{Span: parts.as.Span, Text: *text})
 }
 
 // A derived session can inherit authentication from its template, and either block
@@ -305,6 +308,9 @@ func (o valueOption) optionText() (string, string) {
 	if o.field == "multihop" && *o.value == "0" {
 		return DirectSession + ";", ""
 	}
+	if o.field == allowLocalASField && *o.value == LocalASUnlimited {
+		return statementFromWords(o.key...) + ";", ""
+	}
 	return statementFromWords(o.key...) + " " + renderedValue(o.kind, *o.value) + ";", ""
 }
 
@@ -312,6 +318,9 @@ func (o valueOption) optionText() (string, string) {
 // shape its kind demands, and the words BIRD takes for an option that accepts only a
 // fixed set.
 func (o valueOption) valueProblem() string {
+	if o.field == allowLocalASField && *o.value == LocalASUnlimited {
+		return ""
+	}
 	if problem := validateDraftValue(o.kind, *o.value); problem != "" {
 		return problem
 	}

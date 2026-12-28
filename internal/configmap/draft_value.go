@@ -18,6 +18,7 @@ const (
 	valueQuoted
 	valuePrefix
 	valueCommunity
+	valueRouterID
 )
 
 // validateDraftValue reports why a draft value cannot stand in the config as this
@@ -35,6 +36,8 @@ func validateDraftValue(kind valueKind, value string) string {
 		return singleTokenProblem(tokens, reasonValueNumber, birdcfg.TokenNumber)
 	case valuePrefix:
 		return singleTokenProblem(tokens, reasonValuePrefix, birdcfg.TokenPrefix)
+	case valueRouterID:
+		return singleTokenProblem(tokens, reasonValueRouterID, birdcfg.TokenNumber, birdcfg.TokenIPv4, birdcfg.TokenIdentifier)
 	case valueCommunity:
 		if isCommunityTuple(tokens) {
 			return ""

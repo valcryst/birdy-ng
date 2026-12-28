@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"math"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -97,6 +98,12 @@ func (r *builderRender) option(option builderOption, value, field, indent string
 	if option.Input == "multihop" && value == "direct" {
 		return []string{indent + "direct;"}
 	}
+	switch {
+	case option.Kind == builderASCount && value == configmap.LocalASUnlimited:
+		return []string{indent + option.Statement + ";"}
+	case option.Kind == builderText:
+		value = `"` + value + `"`
+	}
 	return []string{indent + option.Statement + " " + value + ";"}
 }
 
@@ -124,6 +131,12 @@ func (o builderOption) problem(value string) string {
 	case builderAddress:
 		if ip, err := netip.ParseAddr(value); err != nil || ip.Zone() != "" {
 			return "Enter an IPv4 or IPv6 address."
+		}
+	case builderRouterID:
+		return builderRouterIDProblem(value)
+	case builderASCount:
+		if value != configmap.LocalASUnlimited && builderNumberProblem(value, 0, math.MaxInt32, false) != "" {
+			return "Enter a number or " + configmap.LocalASUnlimited + "."
 		}
 	case builderText:
 		if strings.ContainsAny(value, "\"\r\n") {
@@ -155,6 +168,16 @@ func builderReadableProblem(catalog bgpTemplateCatalog, file, name string) strin
 		return ""
 	}
 	return name + " is declared below the place this template takes in " + file + ". Choose another config file."
+}
+
+func builderRouterIDProblem(value string) string {
+	if builderNumberPattern.MatchString(value) {
+		return builderNumberProblem(value, 1, math.MaxUint32, false)
+	}
+	if ip, err := netip.ParseAddr(value); (err != nil || !ip.Is4()) && !builderSymbolPattern.MatchString(value) {
+		return "Enter an IPv4 address, a number or the name of a define."
+	}
+	return ""
 }
 
 func builderASProblem(value string) string {

@@ -341,7 +341,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	peer = s.adaptivePeerWithStagedTemplate(source, held.Pending, peer, active)
 	v.ChannelToggles = adaptiveChannelToggles(peer, projection.PeerTemplates, active)
 	local := adaptivePeerNeighborValue(&v, peer.Neighbor)
-	remoteAS := adaptivePeerRemoteASValue(&v, peer.RemoteAS, active.RemoteAS, peer.Unsupported)
+	remoteAS := adaptivePeerRemoteASValue(&v, peer.RemoteAS, active.RemoteAS)
 	sourceAddress := adaptivePeerSourceAddressValue(&v, peer.SourceAddress, active.SourceAddress)
 	v.SessionContext = newPeerSessionContext(configmap.ASDefines(source.parsed), projection.PeerTemplates)
 	localAS := adaptivePeerLocalASValue(&v, peer, active)

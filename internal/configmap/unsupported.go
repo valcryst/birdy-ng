@@ -45,6 +45,8 @@ const (
 	reasonLocalAS           = "the local AS is a router-wide setting in birdy, not a session field"
 	reasonLocalPort         = "birdy's peer model has no local or remote port"
 	reasonNeighborExtra     = "birdy's peer model takes a neighbor address and an AS, not further neighbor sub-options"
+	reasonNeighborOnlink    = "the neighbor statement carries onlink"
+	reasonInterfaceScope    = "the interface stands behind the address, as in address%interface"
 	reasonRemoteAS          = "the remote AS is not a single number or symbol"
 	reasonRoleForm          = "birdy rewrites the local role as one of the five BGP roles"
 	reasonSwitchForm        = "birdy rewrites this switch as on or off; another spelling stays as written"

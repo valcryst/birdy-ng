@@ -96,14 +96,55 @@ var peerSessionSpecs = []peerSessionSpec{
 		help:  "BIRD acts as a route server for this eBGP neighbor: it does not prepend its own AS to the AS path and keeps MED. Default: off.",
 		model: configmap.BGPSession.EffectiveRSClient,
 		flag:  func(d *configmap.PeerDraft) **bool { return &d.RSClient }},
+	{option: templateSessionOption("interface"), field: "interface", group: "reachability",
+		hint:  "Direct sessions only.",
+		help:  "Interface of the session. Needed for IPv6 link-local addresses and for onlink; not possible on multihop sessions, which iBGP uses by default.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return unquotedValue(s.Interface) },
+		text:  func(d *configmap.PeerDraft) **string { return &d.Interface }},
+	{option: templateSessionOption("onlink"), field: "onlink", group: "reachability",
+		hint:  "Default: off. Needs an interface.",
+		help:  "Starts the session without waiting for the neighbor's subnet to appear on an interface; next hops of its routes become onlink too. Needs an interface unless the session is passive. Direct sessions only, so iBGP also needs multihop set to direct. Default: off.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return s.Onlink },
+		flag:  func(d *configmap.PeerDraft) **bool { return &d.Onlink }},
+	{option: templateSessionOption("checkLink"), field: "check link", group: "reachability",
+		hint:  "Default: on for direct sessions.",
+		help:  "Shuts the session down as soon as the interface loses its link. Direct sessions only. Default: on for direct sessions, off for multihop.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return s.CheckLink },
+		flag:  func(d *configmap.PeerDraft) **bool { return &d.CheckLink }},
+	{option: templateSessionOption("strictBind"), field: "strict bind", group: "reachability",
+		hint:  "Set it on all BGP sessions or on none.",
+		help:  "Binds the listening socket to the source address and interface instead of all addresses, so one of the two has to be set. Sockets bound to one address and to all addresses collide: use it on all sessions with the same address family and local port, or on none. Default: off.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return s.StrictBind },
+		flag:  func(d *configmap.PeerDraft) **bool { return &d.StrictBind }},
+	{option: templateSessionOption("freeBind"), field: "free bind", group: "reachability",
+		hint:  "Default: off.",
+		help:  "Lets the listening socket bind to an address no interface has yet (IP_FREEBIND). Sessions that share a listening socket should use the same value. Default: off.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return s.FreeBind },
+		flag:  func(d *configmap.PeerDraft) **bool { return &d.FreeBind }},
+	{option: templateSessionOption("connectRetryTime"), field: "connect retry time", group: "timers",
+		hint:   "Default: 120.",
+		help:   "Seconds to wait before retrying a failed attempt to connect. Default: 120.",
+		model:  func(s configmap.BGPSession) configmap.ModelValue { return s.ConnectRetryTime },
+		number: func(d *configmap.PeerDraft) **int64 { return &d.ConnectRetryTime }},
+	{option: templateSessionOption("rrClusterID"), field: "rr cluster id", group: "relationship", needs: "rrClient",
+		hint:  "Default: the router ID.",
+		help:  "Cluster ID this route reflector uses to detect loops, as an IPv4 address or a number. Route reflectors of one cluster need the same value. Default: the router ID.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return s.RRClusterID },
+		text:  func(d *configmap.PeerDraft) **string { return &d.RRClusterID }},
+	{option: templateSessionOption(allowLocalASInput), field: "allow local as", group: "handling",
+		hint:  "How often our own AS may be in the path. Default: 0.",
+		help:  "BIRD rejects routes with the local AS in the AS path. This sets how many occurrences are allowed. The value unlimited writes the option without a number, which turns the check off; prevent loops by other means then. Default: 0.",
+		model: func(s configmap.BGPSession) configmap.ModelValue { return s.AllowLocalAS },
+		text:  func(d *configmap.PeerDraft) **string { return &d.AllowLocalAS }},
 	{option: builderOption{Input: "description", Statement: "description", Label: "Description", Kind: builderText},
 		field: "description", group: "general",
-		model: func(s configmap.BGPSession) configmap.ModelValue {
-			value := s.Description
-			value.Value = strings.Trim(value.Value, `"`)
-			return value
-		},
-		text: func(d *configmap.PeerDraft) **string { return &d.Description }},
+		model: func(s configmap.BGPSession) configmap.ModelValue { return unquotedValue(s.Description) },
+		text:  func(d *configmap.PeerDraft) **string { return &d.Description }},
+}
+
+func unquotedValue(value configmap.ModelValue) configmap.ModelValue {
+	value.Value = strings.Trim(value.Value, `"`)
+	return value
 }
 
 func templateSessionOption(input string) builderOption {
@@ -290,6 +331,9 @@ func peerTemplateValues(templates []configmap.BGPSession, name string) map[strin
 	}
 	if hops := matches[0].Multihop; hops.Origin != configmap.OriginUnsupported && hops.Value != "" {
 		values[multihopField] = hops.Value
+	}
+	if source := matches[0].SourceAddress; source.Origin != configmap.OriginUnsupported && source.Value != "" {
+		values[sourceAddressInput] = source.Value
 	}
 	templateChannelValues(matches[0], values)
 	return values

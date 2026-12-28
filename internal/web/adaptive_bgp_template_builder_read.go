@@ -78,6 +78,11 @@ func (e *bgpTemplateEdit) readOptions(nodes []*birdcfg.Node, family string, opti
 			keys = append(keys, "local")
 		case "multihop":
 			keys = append(keys, "direct")
+		case sourceAddressInput:
+			// "local IP" sets the same field, in a form the builder does not split.
+			if slices.ContainsFunc(nodes, statesLocalAddress) {
+				keys = append(keys, "local")
+			}
 		}
 		if node := e.uniqueOption(nodes, field, keys...); node != nil {
 			if value, ok := readTemplateOption(e.file.Source.Text, option, node); ok && !birdcfg.SpanHasComment(e.file.Source.Text, node.Span) {
@@ -121,13 +126,27 @@ func readTemplateOption(src string, option builderOption, node *birdcfg.Node) (s
 	if len(node.Values) == 1 {
 		value = node.Values[0].Text
 	}
+	if option.Kind == builderText {
+		if len(node.Values) != 1 || node.Values[0].Kind != birdcfg.TokenString {
+			return "", false
+		}
+		value = strings.Trim(value, `"`)
+	}
 	switch {
+	case option.Kind == builderASCount && value == "":
+		value = configmap.LocalASUnlimited
 	case option.Input == "multihop" && templateNodeKey(node) == "direct":
 		value = "direct"
 	case option.Input == "multihop" && value == "":
 		value = "64"
 	}
 	return value, value != "" && option.problem(value) == ""
+}
+
+func statesLocalAddress(node *birdcfg.Node) bool {
+	return templateNodeKey(node) == "local" && slices.ContainsFunc(node.Values, func(token birdcfg.Token) bool {
+		return token.Kind == birdcfg.TokenIPv4 || token.Kind == birdcfg.TokenIPv6
+	})
 }
 
 func readTemplateLimit(src string, node *birdcfg.Node) (string, string, bool) {

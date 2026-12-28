@@ -69,6 +69,8 @@ func (s peerSessionSpec) row(template string, state peerOptionState) peerOptionR
 	switch s.option.Kind {
 	case builderNumber:
 		row.Width = "control-number"
+	case builderText, builderAddress, builderRouterID, builderASCount:
+		row.Width = "control-symbol"
 	case builderSwitch:
 		row.Segmented = true
 		row.Choices = peerOptionChoices(builderSwitchChoices)
@@ -148,6 +150,11 @@ func (v adaptivePeerNewView) OptionRows(group string) []peerOptionRow {
 		return peerOptionState{value: v.Session[input], base: base[input], err: v.Errs[input], disabled: !v.CanSave}
 	})
 }
+
+// SourceAddressRow is nil on a peer, whose form has the address among its endpoints.
+func (v adaptivePeerFormView) SourceAddressRow() *peerOptionRow { return nil }
+
+func (v adaptivePeerNewView) SourceAddressRow() *peerOptionRow { return nil }
 
 func (v adaptivePeerFormView) MultihopRow() peerOptionRow {
 	return multihopRow(v.Template, peerOptionState{
