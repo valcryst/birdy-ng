@@ -350,7 +350,7 @@
 									{{range .Diag.Tools}}<option value="{{.}}" {{if eq $.Diag.Tool (printf "%s" .)}}selected{{end}}>{{.}}</option>{{end}}
 								</select>
 							</div>
-							<div class="field" style="margin:0;flex:1;min-width:220px">
+							<div class="field" style="margin:0;flex:0 1 26rem;min-width:220px">
 								<label for="diag-target">Target</label>
 								<input type="text" id="diag-target" name="target" class="mono" value="{{.Diag.Target}}" placeholder="an IP address or hostname" autocomplete="off">
 							</div>
