@@ -38,7 +38,7 @@ type blockContext struct {
 }
 
 func childContext(parent blockContext, head []Token) blockContext {
-	if opensDebugFlagList(parent, head) {
+	if opensFlagList(parent, head) {
 		return blockContext{kind: kindCommaList}
 	}
 	if opensFilterBody(parent, head) {
@@ -101,8 +101,11 @@ func protocolChildContext(parent blockContext, head []Token) blockContext {
 	return blockContext{kind: kindGeneric}
 }
 
-// "debug { states };" holds comma-separated flags, not statements.
-func opensDebugFlagList(parent blockContext, head []Token) bool {
+// "debug { states };" and "disable after cease { cease };" hold comma-separated flags, not statements.
+func opensFlagList(parent blockContext, head []Token) bool {
+	if parent.proto == protocolBGP && parent.kind == kindProtocol && strings.Join(tokenTexts(head), " ") == "disable after cease" {
+		return true
+	}
 	return (parent.kind == kindProtocol || parent.kind == kindChannel) && len(head) == 1 &&
 		(head[0].Text == "debug" || head[0].Text == "mrtdump")
 }
@@ -178,9 +181,9 @@ func (c blockContext) optionTables() ([][]string, string, bool) {
 			return nil, "", false
 		}
 		if c.proto == protocolBGP {
-			return [][]string{keys, channelDeclarationKeys, bgpChannelDeclarationKeys, bgpCommonProtocolKeys}, protocolKindName[c.proto], true
+			return [][]string{keys, channelDeclarationKeys, bgpChannelDeclarationKeys, commonProtocolKeys, bgpSessionOptionKeys}, protocolKindName[c.proto], true
 		}
-		return [][]string{keys, channelDeclarationKeys}, protocolKindName[c.proto], true
+		return [][]string{keys, channelDeclarationKeys, commonProtocolKeys}, protocolKindName[c.proto], true
 	case kindChannel:
 		if c.proto == protocolBGP {
 			return [][]string{channelOptionKeys, bgpChannelOptionKeys}, "a channel", true

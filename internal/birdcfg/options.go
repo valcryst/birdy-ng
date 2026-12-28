@@ -71,10 +71,9 @@ var bgpChannelOptionKeys = []string{
 	"next hop prefer local", "require add paths", "require extended next hop", "validate",
 }
 
-var bgpCommonProtocolKeys = []string{
-	"debug", "description", "disable rx", "dynamic name", "dynamic name digits",
-	"hostname", "igp metric", "interface", "interface range", "med metric", "mrtdump", "restart time",
-	"router id", "start delay time", "thread group", "vrf",
+var bgpSessionOptionKeys = []string{
+	"disable rx", "dynamic name", "dynamic name digits", "igp metric", "interface", "interface range",
+	"med metric", "start delay time",
 }
 
 var mplsChannelOptionKeys = []string{"domain", "label policy", "label range"}
@@ -89,11 +88,17 @@ var channelOptionKeys = []string{
 	"preference", "receive limit", "rpki reload", "secondary", "strict bind", "table",
 }
 
+// BIRD takes these in every protocol.
+var commonProtocolKeys = []string{
+	"debug", "description", "disabled", "hostname", "mrtdump", "restart time",
+	"router id", "thread group", "vrf",
+}
+
 var protocolOptionKeys = map[protocolType][]string{
 	protocolBFD: {
-		"authentication", "idle tx interval", "interface", "min rx interval",
-		"min tx interval", "multihop", "multiplier", "neighbor", "passive",
-		"strict bind", "zero udp6 checksum rx",
+		"accept", "authentication", "express thread group", "idle tx interval",
+		"interface", "min rx interval", "min tx interval", "multihop", "multiplier",
+		"neighbor", "passive", "strict bind", "zero udp6 checksum rx",
 	},
 	protocolBGP: {
 		"add paths", "advertise hostname", "aigp", "allow as sets",
@@ -102,7 +107,7 @@ var protocolOptionKeys = map[protocolType][]string{
 		"confederation", "confederation member", "connect delay time",
 		"connect retry time", "default bgp_local_pref", "default bgp_med",
 		"deterministic med", "direct", "disable after cease", "disable after error",
-		"disabled", "enable as4", "enable enhanced route refresh", "enable extended messages",
+		"enable as4", "enable enhanced route refresh", "enable extended messages",
 		"enable route refresh", "enforce first as", "error forget time",
 		"error wait time", "export settle time", "free bind", "graceful restart",
 		"graceful restart time", "hold time", "igp table",
@@ -124,35 +129,33 @@ var protocolOptionKeys = map[protocolType][]string{
 		"validate",
 	},
 	protocolBMP: {
-		"monitoring", "station", "tx buffer limit", "tx interval",
+		"local address", "monitoring", "station", "system description", "system name",
+		"tx buffer limit", "tx interval",
 	},
 	protocolDevice: {
-		"debug", "description", "disabled", "hostname", "interface", "mrtdump", "restart time", "router id", "scan time",
-		"thread group", "vrf",
+		"interface", "scan time",
 	},
 	protocolDirect: {
-		"check link", "debug", "description", "disabled", "hostname", "interface",
-		"mrtdump", "restart time", "router id", "thread group", "vrf",
+		"check link", "interface",
 	},
 	protocolKernel: {
-		"debug", "description", "disabled", "graceful restart", "hostname", "kernel table", "learn",
-		"merge paths", "metric", "mrtdump", "netlink rx buffer", "persist", "restart time",
-		"router id", "scan time", "thread group", "vrf",
+		"graceful restart", "kernel table", "learn", "merge paths", "metric",
+		"netlink rx buffer", "persist", "scan time",
 	},
 	protocolOSPF: {
-		"area", "authentication", "bfd", "check link", "default cost",
-		"default cost2", "default nssa", "ecmp", "ecmp weight", "external",
-		"graceful restart", "graceful restart time", "instance id",
-		"link lsa suppression", "merge external", "networks", "nssa",
-		"password", "preference", "rfc1583compat", "rfc5838", "router id",
-		"rx buffer", "stub router", "summary", "tick", "translator",
-		"translator stability", "ttl security", "tx class", "tx length",
-		"virtual link",
+		"area", "authentication", "bfd", "check link", "default cost", "default cost2",
+		"default nssa", "ecmp", "ecmp weight", "external", "graceful restart",
+		"graceful restart time", "instance id", "link lsa suppression",
+		"merge external", "networks", "nssa", "password", "preference", "rfc1583compat",
+		"rfc5838", "rx buffer", "stub router", "summary", "tick", "translator",
+		"translator stability", "ttl security", "tx class", "tx length", "virtual link",
+		"vpn pe",
 	},
 	protocolPipe: {
-		"debug", "description", "disabled", "hostname", "mrtdump", "restart time", "router id", "thread group", "vrf",
-		"export", "export filter", "export in", "export limit", "import", "import filter", "import in", "import keep filtered", "import limit",
-		"max generation", "peer table", "preference", "receive limit", "rpki reload", "table",
+		"export", "export filter", "export in", "export limit", "import",
+		"import filter", "import in", "import keep filtered", "import limit",
+		"max generation", "peer table", "preference", "receive limit", "rpki reload",
+		"table",
 	},
 	protocolRAdv: radvOptionKeys,
 	protocolRPKI: {
@@ -161,23 +164,21 @@ var protocolOptionKeys = map[protocolType][]string{
 		"remote", "remote public key", "retry", "transport", "user",
 	},
 	protocolStatic: {
-		"bfd", "check link", "debug", "description", "disabled", "hostname",
-		"igp table", "mrtdump", "neighbors", "restart time", "route",
-		"router id", "thread group", "vrf",
+		"bfd", "check link", "igp table", "neighbors", "route",
 	},
 }
 
 var ospfAreaOptionKeys = []string{
 	"authentication", "default cost", "default cost2", "default nssa",
-	"external", "interface", "networks", "nssa", "password", "stub", "summary",
-	"translator", "translator stability", "virtual link",
+	"external", "interface", "networks", "nssa", "password", "stub", "stub cost",
+	"stubnet", "summary", "translator", "translator stability", "virtual link",
 }
 
 var ospfInterfaceOptionKeys = []string{
-	"authentication", "bfd", "check link", "cost", "dead", "dead count", "hello",
-	"password", "poll", "priority", "ptp address", "ptp netmask", "real broadcast",
-	"retransmit", "strict nonbroadcast", "stub", "transmit delay", "ttl security",
-	"tx length", "type", "wait",
+	"authentication", "bfd", "check link", "cost", "dead", "dead count", "ecmp weight", "hello",
+	"link lsa suppression", "neighbors", "password", "passwords", "poll", "priority", "ptp address",
+	"ptp netmask", "real broadcast", "retransmit", "rx buffer", "strict nonbroadcast", "stub",
+	"transmit delay", "ttl security", "tx class", "tx dscp", "tx length", "tx priority", "type", "wait",
 }
 
 // BIRD also takes these on the protocol itself, where they serve as the default for
@@ -187,8 +188,8 @@ var radvOptionKeys = []string{
 	"dnssl", "interface", "link mtu", "managed", "max ra interval", "min delay",
 	"min ra interval", "ns", "other config", "prefix", "prefix linger time",
 	"propagate routes", "rdnss", "reachable time", "retrans timer",
-	"route lifetime", "route linger time", "route preference", "skip",
+	"route lifetime", "route linger time", "route preference", "router discovery", "skip",
 	"solicited ra unicast", "trigger",
 }
 
-var radvPrefixOptionKeys = []string{"autonomous", "onlink", "preferred lifetime", "valid lifetime"}
+var radvPrefixOptionKeys = []string{"autonomous", "onlink", "pd preferred", "preferred lifetime", "skip", "valid lifetime"}
