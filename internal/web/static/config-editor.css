@@ -238,6 +238,16 @@
 .static-route-actions:not([hidden]) { display: contents; }
 .static-route-actions > div { grid-column: 4; grid-row: 1; min-width: 0; }
 .static-route-actions > [data-static-hops]:has(.static-hop + .static-hop) { grid-column: 2 / -1; grid-row: 2; }
+.static-route-roa:not([hidden]) { display: contents; }
+.static-route-roa > label {
+	grid-column: 3; grid-row: 1; display: flex; align-items: center; gap: var(--space-1);
+	min-width: 0; margin: 0; color: var(--text-muted); font-size: var(--fs-xs); font-weight: 400;
+}
+.static-route-roa > label + label { grid-column: 4; }
+.static-route-roa input { flex: 1; min-width: 0; width: 100%; }
+.static-rules .static-rule-row:has(> [data-static-roa]:not([hidden])) {
+	grid-template-columns: var(--rule-gutter) minmax(0, 1.4fr) minmax(0, 5.5rem) minmax(0, 1fr) auto;
+}
 .static-route-source { grid-column: 3 / 5; grid-row: 1; align-self: center; font-size: var(--fs-xs); }
 .static-route-clause { grid-column: 2 / -1; margin: 0; }
 .static-action-list { grid-column: 2 / -1; }

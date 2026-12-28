@@ -1,6 +1,7 @@
 package configmap
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -334,7 +335,7 @@ func validateStaticBlockRoutes(parts staticBlockParts, family string) string {
 		if problem := staticRoutePrefixProblem(route.route.Prefix, family); problem != "" {
 			return problem
 		}
-		if problem := staticClauseHeadProblem(route.route.Clause); problem != "" {
+		if problem := staticClauseHeadProblem(route.route.Clause, family); problem != "" {
 			return problem
 		}
 	}
@@ -353,11 +354,19 @@ func takeStaticProblem(current, next, duplicate string) string {
 
 func staticBlockOtherTypeChannels(channels []staticChannel) bool {
 	for _, channel := range channels {
-		if channel.kind != "ipv4" && channel.kind != "ipv6" {
+		if !staticBlockFormFamily(channel.kind) {
 			return true
 		}
 	}
 	return false
+}
+
+func staticBlockFormFamily(kind string) bool {
+	return kind == "ipv4" || kind == "ipv6" || staticROAFamily(kind)
+}
+
+func staticROAFamily(kind string) bool {
+	return kind == "roa4" || kind == "roa6"
 }
 
 func projectStaticBlockChannel(src string, node *birdcfg.Node, words []string) staticChannel {
@@ -481,9 +490,9 @@ func staticRouteClauseEnd(src string, node *birdcfg.Node) int {
 	return end
 }
 
-// staticClauseHeadProblem rejects a route clause whose first word is not one of
-// BIRD's documented static route actions.
-func staticClauseHeadProblem(clause string) string {
+// staticClauseHeadProblem rejects a route clause that does not start with one of
+// BIRD's documented static route actions, or in a ROA block with "max N as ASN".
+func staticClauseHeadProblem(clause, family string) string {
 	tokens, diagnostics := birdcfg.LexConfigText("draft route clause", strings.TrimSpace(clause))
 	if len(diagnostics) != 0 {
 		return reasonStaticBlockRouteSyntax
@@ -500,6 +509,12 @@ func staticClauseHeadProblem(clause string) string {
 			return reasonStaticBlockRouteSyntax
 		}
 		words = append(words, token.Text)
+	}
+	if staticROAFamily(family) {
+		if at := slices.Index(words, "as"); at < 2 || at == len(words)-1 || words[0] != "max" {
+			return reasonStaticBlockROAShape
+		}
+		return ""
 	}
 	if len(words) == 0 {
 		return reasonStaticBlockRouteShape

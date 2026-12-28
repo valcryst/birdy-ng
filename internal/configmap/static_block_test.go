@@ -109,10 +109,6 @@ func TestStaticBlocksOfferOtherStaticTypesAsSource(t *testing.T) {
     port > 24 && < 30;
   };
 }
-protocol static ROA4 {
-  roa4;
-  route 192.0.2.0/24 max 24 as 64500;
-}
 protocol static ASPA {
   aspa;
   route aspa 64500 providers 64501, 64502;
@@ -127,10 +123,10 @@ protocol static MPLS {
 
 	blocks := configmap.StaticBlocks(parsed)
 
-	requireEqual(t, "static blocks", len(blocks), 4)
-	assertStrings(t, "families", []string{blocks[0].Family, blocks[1].Family, blocks[2].Family, blocks[3].Family},
-		[]string{"flow4", "roa4", "aspa", "ipv6"})
-	const sourceOnly = "the config declares this static block for another BIRD static type, so edit the source"
+	requireEqual(t, "static blocks", len(blocks), 3)
+	assertStrings(t, "families", []string{blocks[0].Family, blocks[1].Family, blocks[2].Family},
+		[]string{"flow4", "aspa", "ipv6"})
+	const sourceOnly = "the form covers IPv4, IPv6 and ROA routes; edit any other type as a BIRD block"
 	for at, block := range blocks {
 		assertEqual(t, "form problem", block.FormProblem, sourceOnly)
 		assertEqual(t, "read only", block.ReadOnly, false)
@@ -140,10 +136,43 @@ protocol static MPLS {
 			t.Errorf("ParseStaticBlock of block %d = %+v, %v; want a source-only block", at, got, ok)
 		}
 	}
-	assertEqual(t, "roa prefix", blocks[1].Routes[0].Prefix, "192.0.2.0/24")
-	assertEqual(t, "roa clause", blocks[1].Routes[0].Clause, "max 24 as 64500")
 	if _, err := blocks[0].Build("FLOW4", "flow4", "", "", "", nil); err == nil {
 		t.Error("Build accepted a read-only flow block")
+	}
+}
+
+func TestStaticBlockBuildEditsROARoutes(t *testing.T) {
+	const src = `protocol static ROA4 {
+  roa4 { table r4; };
+  route 192.0.2.0/24 max 24 as 64500;     # documentation
+  route 198.51.100.0/24 max MAXLEN as (64000 + 501);
+}`
+	block, ok := configmap.ParseStaticBlock(src)
+	if !ok || block.FormProblem != "" {
+		t.Fatalf("ParseStaticBlock = %+v, %v; want a block the form can edit", block, ok)
+	}
+	routes := append([]configmap.StaticBlockRoute{}, block.Routes...)
+	routes[0].Clause = "max 25 as 64500"
+	got, err := block.Build("ROA4", "roa4", "r4", "", "", routes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "edited block", got, strings.Replace(src, "max 24 as", "max 25 as", 1))
+
+	for name, test := range map[string]struct {
+		family string
+		route  configmap.StaticBlockRoute
+		want   string
+	}{
+		"no origin":      {"roa4", configmap.StaticBlockRoute{Prefix: "192.0.2.0/24", Clause: "max 24 as"}, "a max length and an origin AS"},
+		"no max length":  {"roa4", configmap.StaticBlockRoute{Prefix: "192.0.2.0/24", Clause: "max as 64500"}, "a max length and an origin AS"},
+		"next hop":       {"roa4", configmap.StaticBlockRoute{Prefix: "192.0.2.0/24", Clause: "blackhole"}, "a max length and an origin AS"},
+		"other family":   {"roa6", configmap.StaticBlockRoute{Prefix: "192.0.2.0/24", Clause: "max 24 as 64500"}, "address family"},
+		"ROA in a route": {"ipv4", configmap.StaticBlockRoute{Prefix: "192.0.2.0/24", Clause: "max 24 as 64500"}, "static route model"},
+	} {
+		if _, err := (configmap.StaticBlock{}).Build("NEW", test.family, "", "", "", []configmap.StaticBlockRoute{test.route}); err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s: Build error = %v, want containing %q", name, err, test.want)
+		}
 	}
 }
 
@@ -283,11 +312,11 @@ func TestStaticBlockBuildRendersNewBlockAndValidatesInput(t *testing.T) {
 			contains: "a new static block needs a name",
 		},
 		{
-			name: "non IPv4 or IPv6 family",
+			name: "family without form fields",
 			build: func() (string, error) {
 				return (configmap.StaticBlock{}).Build("FLOW", "flow4", "", "", "", nil)
 			},
-			contains: "edits only IPv4 and IPv6",
+			contains: "edits only IPv4, IPv6 and ROA",
 		},
 		{
 			name: "route of the other family",

@@ -295,9 +295,38 @@ func TestAdaptiveStaticBlockInvalidSourceRemainsInTheEditor(t *testing.T) {
 	assertNoStaticDraft(t, env)
 }
 
+func TestAdaptiveStaticBlockEditsROAFields(t *testing.T) {
+	env, file := staticBlockEnv(t)
+	if binary := os.Getenv("BIRDY_TEST_BIRD_BINARY"); binary != "" {
+		env.srv.birdBinary = binary
+	}
+	writeAdaptiveFile(t, file, staticBlockInclude+"\nroa4 table r4;\nprotocol static validation {\n  roa4;\n  route 192.0.2.0/24 max  24 as 64500; # keep\n}\n")
+	path := staticBlockPath(t, env, "validation")
+	page := env.do(t, "GET", path, nil).Body.String()
+	for _, want := range []string{`value="roa4" checked`, "BIRD default (r4)", `placeholder="Length" value="24"`, `placeholder="Origin AS" value="64500"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("ROA form missing %q", want)
+		}
+	}
+	form := url.Values{
+		"mode": {"fields"}, "name": {"validation"}, "family": {"roa4"}, "table": {""},
+		"prefix": {"192.0.2.0/24", "198.51.100.0/24"}, "routeSource": {"0", ""}, "routeKind": {"max", "max"},
+		"routeValue": {"24 as 64500", "25 as 64501"},
+	}
+	preview := staticBlockPreviewFor(t, env, path, form)
+	want := "protocol static validation {\n  roa4;\n  route 192.0.2.0/24 max  24 as 64500; # keep\n  route 198.51.100.0/24 max 25 as 64501;\n}"
+	if preview.Err != "" || preview.Preview != want {
+		t.Fatalf("preview = %+v, want %s", preview, want)
+	}
+	form["routeValue"] = []string{" as 64500", "25 as 64501"}
+	if preview := staticBlockPreviewFor(t, env, path, form); !strings.Contains(preview.Err, "Enter a max length and an origin AS") {
+		t.Errorf("preview without max length = %+v", preview)
+	}
+}
+
 func TestAdaptiveStaticBlockNonIPChannelIsEditedAsSource(t *testing.T) {
 	env, file := staticBlockEnv(t)
-	writeAdaptiveFile(t, file, staticBlockInclude+"\nprotocol static validation { roa4; }\n")
+	writeAdaptiveFile(t, file, staticBlockInclude+"\nprotocol static validation { aspa; }\n")
 	path := staticBlockPath(t, env, "validation")
 	page := env.do(t, "GET", path, nil).Body.String()
 	if !strings.Contains(page, "Stage change") || !strings.Contains(page, `value="fields" data-mode-radio disabled`) {
@@ -308,7 +337,7 @@ func TestAdaptiveStaticBlockNonIPChannelIsEditedAsSource(t *testing.T) {
 		t.Fatalf("fields response: %d", rec.Code)
 	}
 	assertNoStaticDraft(t, env)
-	block := "# test data\nprotocol static validation {\n  roa4;\n  route 192.0.2.0/24 max 24 as 64500;\n}"
+	block := "# test data\nprotocol static validation {\n  aspa;\n  route aspa 64500 providers 64501;\n}"
 	assertSeeOther(t, postAdaptiveForm(t, env, path, url.Values{"mode": {"source"}, "block": {block}}), "edit another static type")
 	if page := env.do(t, "GET", path, nil).Body.String(); !strings.Contains(page, ">"+block+"</textarea>") {
 		t.Error("reopening lost the block as typed")

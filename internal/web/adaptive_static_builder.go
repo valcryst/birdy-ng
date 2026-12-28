@@ -17,8 +17,13 @@ import (
 // the block and never from the browser.
 const staticRouteSource = "source"
 
+// staticRouteROA is the word a ROA clause starts with, so kind and value join to
+// the clause like those of any other route.
+const staticRouteROA = "max"
+
 type staticRouteFields struct {
 	Prefix, Kind, Value string
+	MaxLength, OriginAS string
 	Hops                []staticHopFields
 	Actions             []chainAction
 	// Source is the position of the route in the block being edited, empty for a new one.
@@ -59,8 +64,28 @@ func staticTargetFields(head string) (staticRouteFields, bool) {
 		return fields, fitsStaticTargetInput(value)
 	case "blackhole", "unreachable", "prohibit":
 		return fields, value == ""
+	case staticRouteROA:
+		var ok bool
+		if fields.MaxLength, fields.OriginAS, ok = staticROAOperands(value); ok {
+			fields.Value = fields.MaxLength + " as " + fields.OriginAS
+		}
+		return fields, ok
 	}
 	return fields, false
+}
+
+func staticROAOperands(value string) (maxLength, originAS string, ok bool) {
+	if !fitsStaticTargetInput(value) {
+		return "", "", false
+	}
+	tokens, _ := birdcfg.LexConfigText("static roa", value)
+	at := slices.IndexFunc(tokens, func(token birdcfg.Token) bool { return token.Text == "as" })
+	if at < 0 {
+		return "", "", false
+	}
+	maxLength = strings.TrimSpace(value[:tokens[at].Span.Start.Offset])
+	originAS = strings.TrimSpace(value[tokens[at].Span.End.Offset:])
+	return maxLength, originAS, maxLength != "" && originAS != ""
 }
 
 // A text input drops line breaks on submit, and an attribute block or comment
@@ -137,8 +162,10 @@ func (r staticRouteFields) clause(original *configmap.StaticBlockRoute, lines []
 	head := strings.TrimSpace(r.Kind + " " + r.Value)
 	target, ok := staticTargetFields(head)
 	switch {
-	case !slices.Contains([]string{"via", "recursive", "blackhole", "unreachable", "prohibit"}, r.Kind):
+	case !slices.Contains([]string{"via", "recursive", "blackhole", "unreachable", "prohibit", staticRouteROA}, r.Kind):
 		return "", errors.New("Choose a route type.")
+	case !ok && r.Kind == staticRouteROA:
+		return "", errors.New("Enter a max length and an origin AS, without comments or { }.")
 	case !ok && strings.TrimSpace(r.Value) != "":
 		return "", errors.New("The target takes no comments or { }. Use actions or the BIRD block.")
 	}
@@ -252,6 +279,19 @@ func (v *staticBlockBuilder) setFields(block configmap.StaticBlock) {
 		fields.Source = strconv.Itoa(i)
 		v.Routes = append(v.Routes, fields)
 	}
+}
+
+func (v staticBlockBuilder) DefaultTable() string {
+	if table := staticBlockEffectiveTable("", v.Family); table != "" {
+		return table
+	}
+	// BIRD takes the first declared table of any type that has no master table.
+	for _, table := range v.Tables {
+		if table.Family == v.Family {
+			return table.Name
+		}
+	}
+	return "no table declared"
 }
 
 func (v staticBlockBuilder) FileLabel() string {
@@ -368,7 +408,7 @@ func (v *staticBlockBuilder) buildFields(r *http.Request) (string, error) {
 	v.actionErrors = make(map[string]string)
 	routes := make([]configmap.StaticBlockRoute, 0, len(prefixes))
 	for i, row := range v.Routes {
-		if strings.TrimSpace(row.Prefix) == "" && row.Kind == "via" && strings.TrimSpace(values[i]) == "" && len(row.Actions) == 0 {
+		if strings.TrimSpace(row.Prefix) == "" && (row.Kind == "via" || row.Kind == staticRouteROA) && strings.TrimSpace(values[i]) == "" && len(row.Actions) == 0 {
 			continue
 		}
 		lines, err := v.actionLines(i, row.Actions)

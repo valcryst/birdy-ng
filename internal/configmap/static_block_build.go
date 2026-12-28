@@ -55,7 +55,7 @@ func staticBlockBuildFields(name, family, table, igpTable, checkLink string) (st
 			return "", problem
 		}
 	}
-	if family != "ipv4" && family != "ipv6" {
+	if !staticBlockFormFamily(family) {
 		return "", reasonStaticBlockFamily
 	}
 	if table != "" {
@@ -99,7 +99,7 @@ func staticRoutePrefixProblem(prefix, family string) string {
 	if err != nil || parsed != parsed.Masked() {
 		return reasonValuePrefix
 	}
-	if family == "ipv4" && !parsed.Addr().Is4() || family == "ipv6" && !parsed.Addr().Is6() {
+	if parsed.Addr().Is4() != (family == "ipv4" || family == "roa4") {
 		return reasonStaticFamily
 	}
 	return ""
@@ -112,7 +112,7 @@ func staticRouteProbeProblem(prefix, clause, family string) string {
 	if clause == "" {
 		return reasonStaticBlockRouteShape
 	}
-	if problem := staticClauseHeadProblem(clause); problem != "" {
+	if problem := staticClauseHeadProblem(clause, family); problem != "" {
 		return problem
 	}
 	text := "protocol static __block_probe {\n  " + family + ";\n  route " + prefix + " " + clause + staticRouteTerminator(clause) + "\n}\n"

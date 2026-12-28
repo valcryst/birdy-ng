@@ -62,17 +62,19 @@
 							<div class="card-body">
 								<div class="field-row">
 									<div class="field">
-										<label id="static-family-label">Address family</label>
+										<label id="static-family-label">Type</label>
 										<div class="mode-grid" role="radiogroup" aria-labelledby="static-family-label">
 											<label class="mode-choice"><input type="radio" name="family" value="ipv4"{{if eq .Family "ipv4"}} checked{{end}}{{if not .CanSave}} disabled{{end}}> IPv4</label>
 											<label class="mode-choice"><input type="radio" name="family" value="ipv6"{{if eq .Family "ipv6"}} checked{{end}}{{if not .CanSave}} disabled{{end}}> IPv6</label>
+											<label class="mode-choice"><input type="radio" name="family" value="roa4"{{if eq .Family "roa4"}} checked{{end}}{{if not .CanSave}} disabled{{end}}> ROA IPv4</label>
+											<label class="mode-choice"><input type="radio" name="family" value="roa6"{{if eq .Family "roa6"}} checked{{end}}{{if not .CanSave}} disabled{{end}}> ROA IPv6</label>
 										</div>
 									</div>
 									<div class="field">
 										<label for="static-table">Routing table</label>
 										<select id="static-table" name="table" data-static-table{{if not .CanSave}} disabled{{end}}>
-											<option value="" data-static-default{{if eq .Table ""}} selected{{end}}>BIRD default ({{if eq .Family "ipv6"}}master6{{else}}master4{{end}})</option>
-											{{range .Tables}}{{if or (eq .Family "ipv4") (eq .Family "ipv6")}}<option value="{{.Name}}" data-table-family="{{.Family}}"{{if eq .Name $.Table}} selected{{end}}>{{.Name}}</option>{{end}}{{end}}
+											<option value="" data-static-default{{if eq .Table ""}} selected{{end}}>BIRD default ({{.DefaultTable}})</option>
+											{{range .Tables}}{{if eq .Family "ipv4" "ipv6" "roa4" "roa6"}}<option value="{{.Name}}" data-table-family="{{.Family}}"{{if eq .Name $.Table}} selected{{end}}>{{.Name}}</option>{{end}}{{end}}
 											<option value="master4" data-table-family="ipv4"{{if eq .Table "master4"}} selected{{end}}>master4 (explicit)</option>
 											<option value="master6" data-table-family="ipv6"{{if eq .Table "master6"}} selected{{end}}>master6 (explicit)</option>
 										</select>
@@ -92,7 +94,7 @@
 							</div>
 						</section>
 
-						<section class="card" data-section="options">
+						<section class="card" data-section="options" data-static-options>
 							<div class="card-header"><span class="card-title">Options</span></div>
 							<div class="card-body">
 								<div class="field-row">
@@ -156,7 +158,7 @@
 	</div>
 </div>
 <script src="/static/chain-condition-search.js?v=6"></script>
-<script src="/static/static-block-builder.js?v=4"></script>
+<script src="/static/static-block-builder.js?v=5"></script>
 <script src="/static/live-preview.js?v=block2"></script>
 <script src="/static/editor-tabs.js?v=1"></script>
 </body>
@@ -179,7 +181,12 @@
 		<option value="blackhole"{{if eq .Kind "blackhole"}} selected{{end}}>Blackhole</option>
 		<option value="unreachable"{{if eq .Kind "unreachable"}} selected{{end}}>Unreachable</option>
 		<option value="prohibit"{{if eq .Kind "prohibit"}} selected{{end}}>Prohibit</option>
+		<option value="max"{{if eq .Kind "max"}} selected{{end}} hidden>ROA</option>
 	</select>
+	<div class="static-route-roa" data-static-roa{{if ne .Kind "max"}} hidden{{end}}>
+		<label><span>max</span><input type="text" class="mono" data-static-max-length inputmode="numeric" aria-label="Max length" placeholder="Length" value="{{.MaxLength}}" autocomplete="off" spellcheck="false"></label>
+		<label><span>AS</span><input type="text" class="mono" data-static-origin-as data-operand-search="number" aria-label="Origin AS" placeholder="Origin AS" value="{{.OriginAS}}" autocomplete="off" spellcheck="false"></label>
+	</div>
 	<div class="static-route-actions" data-static-actions>
 		<div data-static-hops>{{range .Hops}}{{template "static-builder-hop" .}}{{end}}</div>
 		<div data-static-recursive hidden>

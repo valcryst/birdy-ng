@@ -19,11 +19,29 @@
 
 	function syncTable() {
 		const afi = family();
-		table.querySelector('[data-static-default]').textContent = `BIRD default (${afi === 'ipv6' ? 'master6' : 'master4'})`;
+		const masters = { ipv4: 'master4', ipv6: 'master6' };
+		const fallback = masters[afi] || table.querySelector(`[data-table-family="${afi}"]`)?.value || 'no table declared';
+		table.querySelector('[data-static-default]').textContent = `BIRD default (${fallback})`;
 		for (const option of table.options) {
 			option.hidden = option.disabled = Boolean(option.dataset.tableFamily && option.dataset.tableFamily !== afi);
 		}
 		if (table.selectedOptions[0]?.disabled) table.value = '';
+		// Neither option affects a ROA, but a value that is set has to stay visible.
+		const options = form.querySelector('[data-static-options]');
+		options.hidden = isROA() && [...options.querySelectorAll('select')].every((select) => !select.value);
+	}
+
+	function isROA() {
+		return Boolean(family()?.startsWith('roa'));
+	}
+
+	function syncRouteType(select) {
+		const roa = isROA();
+		if (roa !== (select.value === 'max')) {
+			if (roa) select.dataset.routeKind = select.value;
+			select.value = roa ? 'max' : select.dataset.routeKind || 'via';
+		}
+		select.hidden = roa;
 	}
 
 	function appendHop(list) {
@@ -56,16 +74,20 @@
 	}
 
 	function syncRoute(row, at) {
-		const kind = row.querySelector('[name="routeKind"]').value;
+		const type = row.querySelector('[name="routeKind"]');
 		row.querySelector('[data-static-number]').textContent = at + 1;
 		setOrder(row);
-		if (kind === 'source') return;
+		if (type.value === 'source') return;
+		syncRouteType(type);
+		const kind = type.value;
 		const hops = row.querySelector('[data-static-hops]');
 		const recursive = row.querySelector('[data-static-recursive-target]');
 		row.querySelector('[data-static-command="add-hop"]').hidden = kind !== 'via';
 		hops.hidden = kind !== 'via';
 		row.querySelector('[data-static-recursive]').hidden = kind !== 'recursive';
 		row.querySelector('[data-static-actions]').hidden = !['via', 'recursive'].includes(kind);
+		row.querySelector('[data-static-roa]').hidden = kind !== 'max';
+		row.querySelector('[data-static-command="add-action"]').hidden = kind === 'max';
 		syncActions(row.querySelector('[data-action-list]'), at);
 		if (save && kind === 'via' && !hops.children.length) appendHop(hops);
 		const targets = Array.from(hops.children, (hop) => {
@@ -73,7 +95,13 @@
 			return hop.querySelector('[data-static-target]').value.trim();
 		});
 		row.querySelector('[name="routeValue"]').value =
-			kind === 'via' ? targets.join(' via ') : kind === 'recursive' ? recursive.value : '';
+			kind === 'via' ? targets.join(' via ') : kind === 'recursive' ? recursive.value : kind === 'max' ? roaValue(row) : '';
+	}
+
+	function roaValue(row) {
+		const maxLength = row.querySelector('[data-static-max-length]').value.trim();
+		const originAS = row.querySelector('[data-static-origin-as]').value.trim();
+		return maxLength || originAS ? `${maxLength} as ${originAS}` : '';
 	}
 
 	function syncRoutes() {
