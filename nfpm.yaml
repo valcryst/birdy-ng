@@ -1,4 +1,4 @@
-# nfpm packaging for birdy — builds .deb / .rpm / .apk from a pre-built binary.
+# nfpm packaging for birdy — builds .deb / .rpm from a pre-built binary.
 # https://nfpm.goreleaser.com  —  run via deploy/build-packages.sh (locally or CI).
 #
 # Expects, in ./dist: the target binary as `birdy` and the systemd unit as

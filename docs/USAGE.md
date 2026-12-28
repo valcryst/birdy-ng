@@ -105,7 +105,7 @@ command. The trial database is separate from the system service.
 ### Ready-made downloads
 
 The [releases page](https://github.com/valcryst/birdy-ng/releases) has binaries
-for Linux, FreeBSD and macOS and packages for Debian, RPM and Alpine systems.
+for Linux, FreeBSD and macOS and packages for Debian and RPM systems.
 `SHA256SUMS.txt` holds their checksums. The same page has
 [labrunner-ng](LABS.md#labs-with-labrunner-ng) in the matching version.
 

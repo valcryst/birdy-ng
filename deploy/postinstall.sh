@@ -1,7 +1,6 @@
 #!/bin/sh
-# Runs after install/upgrade of the birdy package (deb postinst / rpm post /
-# apk post-install). Portable across the three: it tries each distro's user
-# tools in turn. It never starts the service — birdy needs `birdy init` (an
+# Runs after install/upgrade of the birdy package (deb postinst / rpm post).
+# Portable across both: it tries each distro's user tools in turn. It never starts the service — birdy needs `birdy init` (an
 # interactive admin password) first — but it will restart an already-running
 # birdy so an upgrade takes effect.
 set -e
@@ -9,13 +8,11 @@ set -e
 # A system group and user for birdy, if not already present.
 if ! getent group birdy >/dev/null 2>&1; then
 	groupadd --system birdy 2>/dev/null \
-		|| addgroup --system birdy 2>/dev/null \
-		|| addgroup -S birdy 2>/dev/null || true
+		|| addgroup --system birdy 2>/dev/null || true
 fi
 if ! getent passwd birdy >/dev/null 2>&1; then
 	useradd --system --gid birdy --home-dir /var/lib/birdy --shell /usr/sbin/nologin birdy 2>/dev/null \
-		|| adduser --system --ingroup birdy --home /var/lib/birdy --no-create-home --disabled-login birdy 2>/dev/null \
-		|| adduser -S -G birdy -H -h /var/lib/birdy birdy 2>/dev/null || true
+		|| adduser --system --ingroup birdy --home /var/lib/birdy --no-create-home --disabled-login birdy 2>/dev/null || true
 fi
 
 # birdy reads BIRD's control socket, which is group-owned by `bird`. Add it to

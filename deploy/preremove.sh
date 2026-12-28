@@ -1,18 +1,17 @@
 #!/bin/sh
-# Runs before the birdy package is removed (deb prerm / rpm preun / apk
-# pre-deinstall). Stop and disable the service only on a real removal, not on an
-# upgrade — the argument tells them apart:
+# Runs before the birdy package is removed (deb prerm / rpm preun). Stop and
+# disable the service only on a real removal, not on an upgrade — the argument
+# tells them apart:
 #   deb:  "remove" (vs "upgrade")
 #   rpm:  "0" for uninstall (vs "1" for upgrade)
-#   apk:  no argument on deinstall
 set -e
 
 removing=no
 case "${1:-}" in
-	remove|deinstall|purge|0|"") removing=yes ;;
+	remove|purge|0) removing=yes ;;
 esac
-# rpm/apk pass a count; treat only 0 as removal (handled above); any non-zero
-# is an upgrade.
+# rpm passes a count; treat only 0 as removal (handled above); any non-zero is
+# an upgrade.
 case "${1:-}" in
 	[1-9]*) removing=no ;;
 esac

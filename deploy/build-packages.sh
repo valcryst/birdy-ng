@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build birdy's .deb / .rpm / .apk packages for each Linux arch, into ./dist.
+# Build birdy's .deb / .rpm packages for each Linux arch, into ./dist.
 # Usage: deploy/build-packages.sh [VERSION]   (VERSION defaults to $VERSION or a dev string)
 #
 # Pure Go + nfpm, so it needs no Debian build environment and runs the same
@@ -27,11 +27,11 @@ for triple in amd64::amd64 arm64::arm64 arm:7:arm7; do
 	CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" GOARM="$goarm" \
 		go build -trimpath -ldflags="$LDFLAGS" -o dist/birdy ./cmd/birdy
 
-	for pkg in deb rpm apk; do
+	for pkg in deb rpm; do
 		ARCH="$pkgarch" VERSION="$VERSION" "$NFPM" package -f nfpm.yaml -p "$pkg" -t dist/
 	done
 done
 
 rm -f dist/birdy dist/birdy.service
 echo "--- packages ---"
-ls -1 dist/*.deb dist/*.rpm dist/*.apk 2>/dev/null || true
+ls -1 dist/*.deb dist/*.rpm 2>/dev/null || true
