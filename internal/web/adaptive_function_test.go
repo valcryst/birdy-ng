@@ -230,8 +230,9 @@ func realBirdBinary(t *testing.T) string {
 }
 
 func TestAdaptiveFunctionDeleteChecksTheMergedCandidate(t *testing.T) {
+	bin := realBirdBinary(t)
 	env := functionEnv(t)
-	env.srv.birdBinary = realBirdBinary(t)
+	env.srv.birdBinary = bin
 
 	rec := postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{
 		"block": {"filter orphan_export {\n  if unused() then accept;\n  reject;\n}"},
@@ -250,8 +251,9 @@ func TestAdaptiveFunctionDeleteChecksTheMergedCandidate(t *testing.T) {
 }
 
 func TestAdaptiveFunctionDeleteFollowsAPendingEditThatDropsTheCall(t *testing.T) {
+	bin := realBirdBinary(t)
 	env := functionEnv(t)
-	env.srv.birdBinary = realBirdBinary(t)
+	env.srv.birdBinary = bin
 
 	rec := postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{"block": {"filter orphan_export {\n  reject;\n}"}})
 	assertSeeOther(t, rec, "stage a filter that stops calling the function")

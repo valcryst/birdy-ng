@@ -76,8 +76,9 @@ protocol bgp AS64497_V4 from plain {
 `
 
 func TestAdaptivePeerTemplateSwitchRefusesAKeepFilteredOffUnderItsImportTable(t *testing.T) {
+	bin := realBirdBinary(t)
 	env := localPeerEnv(t)
-	env.srv.birdBinary = realBirdBinary(t)
+	env.srv.birdBinary = bin
 	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfTemplateSwitch)
 	adoptValidAdaptiveConfig(t, env)
 
@@ -99,8 +100,9 @@ func TestAdaptivePeerTemplateSwitchRefusesAKeepFilteredOffUnderItsImportTable(t 
 }
 
 func TestAdaptivePeerKeepFilteredOffFollowsAPendingTemplateEdit(t *testing.T) {
+	bin := realBirdBinary(t)
 	env := localPeerEnv(t)
-	env.srv.birdBinary = realBirdBinary(t)
+	env.srv.birdBinary = bin
 	writeAdaptiveFile(t, peerFile(env), strings.Replace(adaptivePeerConfTemplateSwitch,
 		"from plain {\n  neighbor 192.0.2.2 as 64497;\n  ipv4 { import keep filtered off; };",
 		"from edge {\n  neighbor 192.0.2.2 as 64497;\n  ipv4 { import keep filtered on; };", 1))

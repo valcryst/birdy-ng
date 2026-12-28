@@ -10,8 +10,9 @@ import (
 )
 
 func TestAdaptivePolicyClonesKeepDependenciesInScope(t *testing.T) {
+	bin := realBirdBinary(t)
 	env := functionEnv(t)
-	env.srv.birdBinary = realBirdBinary(t)
+	env.srv.birdBinary = bin
 	before := readAdaptiveFile(t, env.confPath)
 	cases := []struct {
 		list, form, source, copy, body, signature, want string

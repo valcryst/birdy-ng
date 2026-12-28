@@ -146,31 +146,6 @@ func TestTraceShowsObservedLocalPrefAndDerivedLength(t *testing.T) {
 	}
 }
 
-// TestTraceRefusesAnASNWithoutQuerying keeps the tab's bound: an ASN has no
-// index in BIRD, so answering it would mean walking a whole table.
-func TestTraceRefusesAnASNWithoutQuerying(t *testing.T) {
-	env := newTestEnv(t, false)
-	before := len(env.fc.routeCalls)
-
-	rec := env.do(t, http.MethodGet, "/lg?tab=trace&target=AS64500", nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET the trace tab: %d", rec.Code)
-	}
-	page := rec.Body.String()
-	if !strings.Contains(page, traceASNRefusal) {
-		t.Errorf("the page does not explain the refusal")
-	}
-	if strings.Contains(page, "data-trace-route=") {
-		t.Error("the page drew a result for an ASN")
-	}
-	if !strings.Contains(page, `value="AS64500"`) {
-		t.Error("the page lost the value the operator typed")
-	}
-	if calls := env.fc.routeCalls[before:]; len(calls) != 0 {
-		t.Errorf("the page asked this router's BIRD: %v", calls)
-	}
-}
-
 // TestTraceReadsTheSelectedRouterThroughTheLookingGlass pins that a remote trace
 // is one ordinary looking-glass query after the inventory read: the trace adds
 // no federation route.

@@ -142,11 +142,8 @@ func TestAdaptiveFilterNewPreviewsAndStagesExactlyOneBlock(t *testing.T) {
 }
 
 func TestAdaptiveFilterNewRefusesAFileBeforeItsDependency(t *testing.T) {
+	bin := realBirdBinary(t)
 	env := policyEnv(t)
-	bin := os.Getenv("BIRDY_TEST_BIRD_BINARY")
-	if bin == "" {
-		t.Skip("BIRDY_TEST_BIRD_BINARY names no checker")
-	}
 	env.srv.birdBinary = bin
 	late := filepath.Join(filepath.Dir(env.confPath), "late.conf")
 	writeAdaptiveFile(t, late, "function lab_helper() -> bool { return true; }\n")

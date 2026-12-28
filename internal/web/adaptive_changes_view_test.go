@@ -32,24 +32,6 @@ func TestAdaptiveChangesOffersApplyForFirstTimeFilesWithCurrentDraft(t *testing.
 	}
 }
 
-// A hand edit outside birdy leaves the draft current, because it is authored
-// against the files as they stand, and must not hide the apply form.
-func TestAdaptiveChangesOffersApplyForEditedFilesWithCurrentDraft(t *testing.T) {
-	env := prefixSetEnv(t)
-	writeAdaptiveFile(t, env.confPath, adaptivePrefixSetConf+"\n# hand edit\n")
-	assertSeeOther(t, postAdaptiveForm(t, env, "/library/prefix-sets/new", url.Values{
-		"name": {"NEW_V4"}, "entries": {"10.0.0.0/8"},
-	}), "stage a prefix set against the edited files")
-
-	page := env.do(t, "GET", "/changes", nil).Body.String()
-	if !strings.Contains(page, `action="/apply"`) {
-		t.Fatal("an edited adaptive config with a current draft should offer the apply form")
-	}
-	if strings.Contains(page, `data-post="/apply/adopt"`) {
-		t.Error("the adaptive changes page must not offer adoption")
-	}
-}
-
 // The Native adoption route stays reachable by URL in Adaptive mode, so it has to
 // refuse without recording a baseline or touching the applied hash.
 func TestAdaptiveAdoptEndpointRefusesWithoutMutating(t *testing.T) {
@@ -78,26 +60,5 @@ func TestAdaptiveAdoptEndpointRefusesWithoutMutating(t *testing.T) {
 	if after.AppliedConfigHash != before.AppliedConfigHash {
 		t.Errorf("the adaptive adopt changed the applied hash from %q to %q",
 			before.AppliedConfigHash, after.AppliedConfigHash)
-	}
-}
-
-// A stale draft blocks the apply, and the page names the one action that clears
-// it instead of leaving the operator with a refused form.
-func TestAdaptiveChangesStaleDraftOffersDiscardButNoApply(t *testing.T) {
-	env := prefixSetEnv(t)
-	assertSeeOther(t, postAdaptiveForm(t, env, "/library/prefix-sets/new", url.Values{
-		"name": {"NEW_V4"}, "entries": {"10.0.0.0/8"},
-	}), "stage a prefix set")
-	writeAdaptiveFile(t, env.confPath, adaptivePrefixSetConf+"\n# later hand edit\n")
-
-	page := env.do(t, "GET", "/changes", nil).Body.String()
-	if strings.Contains(page, `action="/apply"`) {
-		t.Error("a stale draft must not offer the apply form")
-	}
-	if !strings.Contains(page, "written against other config files") {
-		t.Error("the page should say why the draft cannot be applied")
-	}
-	if !strings.Contains(page, `form="discard-draft"`) {
-		t.Error("the stale draft should offer the discard action")
 	}
 }

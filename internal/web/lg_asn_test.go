@@ -164,16 +164,23 @@ func TestTraceViewEchoesTypeTargetAndTransit(t *testing.T) {
 
 func TestTraceRefusesWhatItCannotRunWithoutAskingBird(t *testing.T) {
 	env := newTestEnv(t, false)
-	for _, tc := range []struct{ name, query, want string }{
-		{"asn as prefix trace", "target=AS64500", traceASNRefusal},
-		{"asn as explicit prefix trace", "type=for&target=64500", traceASNRefusal},
-		{"transit on a prefix trace", "type=for&target=203.0.113.0%2F24&transit=64500", "transit AS applies to an ASN trace only"},
-		{"peer query is no trace", "type=protocol&target=edge_v4", "unknown trace type"},
-		{"prefix as origin", "type=origin&target=203.0.113.0%2F24", "AS number is expected"},
-		{"bad transit", "type=origin&target=64496&transit=0", "transit AS number is expected"},
+	for _, tc := range []struct{ name, query, want, echoedInput string }{
+		{"asn as prefix trace", "target=AS64500", traceASNRefusal, `value="AS64500"`},
+		{"asn as explicit prefix trace", "type=for&target=64500", traceASNRefusal, ""},
+		{"transit on a prefix trace", "type=for&target=203.0.113.0%2F24&transit=64500", "transit AS applies to an ASN trace only", ""},
+		{"peer query is no trace", "type=protocol&target=edge_v4", "unknown trace type", ""},
+		{"prefix as origin", "type=origin&target=203.0.113.0%2F24", "AS number is expected", ""},
+		{"bad transit", "type=origin&target=64496&transit=0", "transit AS number is expected", ""},
 	} {
 		env.fc.routeCalls = nil
-		page := env.do(t, http.MethodGet, "/lg?tab=trace&"+tc.query, nil).Body.String()
+		rec := env.do(t, http.MethodGet, "/lg?tab=trace&"+tc.query, nil)
+		page := rec.Body.String()
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s: status = %d, want 200", tc.name, rec.Code)
+		}
+		if tc.echoedInput != "" && !strings.Contains(page, tc.echoedInput) {
+			t.Errorf("%s: the form lost %q", tc.name, tc.echoedInput)
+		}
 		if !strings.Contains(page, tc.want) || strings.Contains(page, "data-trace-route=") {
 			t.Errorf("%s: the page lacks %q or drew a result", tc.name, tc.want)
 		}

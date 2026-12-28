@@ -120,14 +120,11 @@ func TestApplyConfirmKeepsConfig(t *testing.T) {
 	if _, ok, _ := env.store.PendingConfigVersion(); ok {
 		t.Error("no version should be pending after confirm")
 	}
+	assertAppliedSplitLayout(t, env, string(entry))
 }
 
-// The apply pipeline writes a bird.conf that includes one file per section under
-// birdy.d/, and birdy stays the owner (in sync) afterwards.
-func TestApplyProducesSplitLayout(t *testing.T) {
-	env := applyReady(t)
-	env.do(t, "POST", "/apply", nil)
-	env.do(t, "POST", "/apply/confirm", nil)
+func assertAppliedSplitLayout(t *testing.T, env *testEnv, entry string) {
+	t.Helper()
 
 	incDir := filepath.Join(filepath.Dir(env.confPath), "birdy.d")
 	entries, err := os.ReadDir(incDir)
@@ -147,8 +144,7 @@ func TestApplyProducesSplitLayout(t *testing.T) {
 		t.Error("birdy.d should contain a header section file")
 	}
 
-	// bird.conf's includes point into birdy.d.
-	if got := env.srv.birdyIncludes(readFile(t, env.confPath)); len(got) != len(entries) {
+	if got := env.srv.birdyIncludes(entry); len(got) != len(entries) {
 		t.Errorf("bird.conf includes %d files, birdy.d has %d", len(got), len(entries))
 	}
 
@@ -335,10 +331,12 @@ func TestAdoptTakesOwnership(t *testing.T) {
 	}
 }
 
-// Read-only is the hard boundary: every write endpoint must refuse.
-func TestApplyEndpointsBlockedInReadOnly(t *testing.T) {
+func TestConfigWritesBlockedInReadOnly(t *testing.T) {
 	env := newTestEnv(t, true)
-	for _, path := range []string{"/apply", "/apply/confirm", "/apply/rollback", "/apply/adopt"} {
+	for _, path := range []string{
+		"/apply", "/apply/confirm", "/apply/rollback", "/apply/adopt",
+		"/changes/history/1/reapply", "/api/snapshot/restore",
+	} {
 		rec := env.do(t, "POST", path, nil)
 		if rec.Code != http.StatusForbidden {
 			t.Errorf("%s in read-only: code=%d, want 403", path, rec.Code)

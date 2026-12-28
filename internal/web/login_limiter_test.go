@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const goodPassword = "correct horse battery staple"
@@ -29,6 +30,14 @@ func loginFrom(env *testEnv, remoteAddr, password string) string {
 // guess already in flight passed the check while the first ones were hashing.
 func TestLoginLockoutHoldsUnderParallelGuesses(t *testing.T) {
 	env := newTestEnv(t, false)
+	// The production cost gives the guesses time to overlap inside bcrypt.
+	hash, err := HashPassword(goodPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.store.RotatePasswordSession(1, hash, env.cookie.Value, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	const n = 60
 	locs := make([]string, n)
 	var wg sync.WaitGroup

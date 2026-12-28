@@ -56,6 +56,7 @@ func TestReapplyOldVersion(t *testing.T) {
 
 	// Now re-apply the ORIGINAL version 1, emergency rollback.
 	env.fc.calls = nil
+	env.fc.lastSoft = false
 	rec := env.do(t, "POST", "/changes/history/"+itoa(firstID)+"/reapply", nil)
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("reapply: code=%d body=%s", rec.Code, rec.Body.String())
@@ -65,21 +66,12 @@ func TestReapplyOldVersion(t *testing.T) {
 	if got := strings.Join(env.fc.calls, ","); got != "check,timeout,reload" {
 		t.Fatalf("reapply should run the pipeline and reload, calls=%q", got)
 	}
+	if !env.fc.lastSoft {
+		t.Error("emergency re-apply should default to soft")
+	}
 	pending, ok, _ := env.store.PendingConfigVersion()
 	if !ok || strings.Contains(pending.ConfigText, "extra_peer") {
 		t.Error("re-apply should stage the OLD config, without the later peer")
-	}
-}
-
-func TestReapplyBlockedInReadOnly(t *testing.T) {
-	env := applyReady(t)
-	env.do(t, "POST", "/apply", nil)
-	env.do(t, "POST", "/apply/confirm", nil)
-
-	ro := newTestEnv(t, true) // fresh read-only env; just needs the route to 403
-	rec := ro.do(t, "POST", "/changes/history/1/reapply", nil)
-	if rec.Code != http.StatusForbidden {
-		t.Errorf("reapply in read-only: code=%d, want 403", rec.Code)
 	}
 }
 
@@ -157,26 +149,6 @@ func TestApplySoftReloadNamesPeersBirdCouldNotRefresh(t *testing.T) {
 	}
 	if _, ok, _ := env.store.PendingConfigVersion(); !ok {
 		t.Error("a peer that cannot be refreshed must not roll the apply back")
-	}
-}
-
-func TestReapplyIsSoft(t *testing.T) {
-	env := applyReady(t)
-	env.do(t, "POST", "/apply", nil)
-	env.do(t, "POST", "/apply/confirm", nil)
-	v, _ := env.store.ListConfigVersionsPage(10, 0)
-
-	// change the model and apply so the old version differs, then re-apply it
-	f := peerForm()
-	f.Set("name", "another")
-	f.Set("neighborIp", "198.51.100.7")
-	env.do(t, "POST", "/peers/new", f)
-	env.do(t, "POST", "/apply", nil)
-	env.do(t, "POST", "/apply/confirm", nil)
-
-	env.do(t, "POST", "/changes/history/"+itoa(v[0].ID)+"/reapply", nil)
-	if !env.fc.lastSoft {
-		t.Error("emergency re-apply should default to soft")
 	}
 }
 

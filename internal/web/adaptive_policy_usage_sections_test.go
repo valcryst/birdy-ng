@@ -52,16 +52,6 @@ cli "/run/birdy/bird.ctl";
 	adoptValidAdaptiveConfig(t, env)
 
 	page := env.do(t, "GET", "/policies", nil).Body.String()
-	for _, heading := range []string{
-		"Used on import only",
-		"Used on export only",
-		"Used in both directions",
-		"Unused",
-	} {
-		if strings.Contains(page, heading) {
-			t.Errorf("the filters list must not group filters under %q", heading)
-		}
-	}
 	for _, tc := range []struct{ filter, pipe string }{
 		{"pipe_in_only", "P_FROM_BASE"},
 		{"pipe_in_only", "P_IN"},

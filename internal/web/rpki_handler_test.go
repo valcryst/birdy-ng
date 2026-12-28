@@ -156,23 +156,6 @@ func TestInBirdColumnDistinguishesRenderedFromApplied(t *testing.T) {
 	}
 }
 
-// A configured peer BIRD is not running is "not applied", not "not running".
-func TestPeersListSaysNotApplied(t *testing.T) {
-	env := newTestEnv(t, false)
-	form := peerForm()
-	form.Set("name", "not_in_bird")
-	if rec := env.do(t, "POST", "/peers/new", form); rec.Code != http.StatusSeeOther {
-		t.Fatalf("create: %d", rec.Code)
-	}
-	body := env.do(t, "GET", "/peers", nil).Body.String()
-	if !strings.Contains(body, "not applied") {
-		t.Error("a configured peer absent from BIRD should read \"not applied\"")
-	}
-	if strings.Contains(body, "not running") {
-		t.Error(`"not running" reads like a failure; it is an unapplied config`)
-	}
-}
-
 // With a policy in log-only mode, the RPKI page lists the routes BIRD is
 // currently tagging invalid — the dry run before switching to reject.
 func TestRPKIInvalidsDryRun(t *testing.T) {

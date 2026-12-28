@@ -16,9 +16,9 @@ func TestPeersListShowsLiveState(t *testing.T) {
 	form.Set("name", "edge_v4") // live in the fake client
 	env.do(t, "POST", "/peers/new", form)
 	form = peerForm()
-	form.Set("name", "not_running")
+	form.Set("name", "not_in_bird")
 	form.Set("neighborIp", "198.51.100.2")
-	env.do(t, "POST", "/peers/new", form)
+	assertSeeOther(t, env.do(t, "POST", "/peers/new", form), "create a peer absent from BIRD")
 
 	body := env.do(t, "GET", "/peers", nil).Body.String()
 	if !strings.Contains(body, `href="/peers/edge_v4"`) {
@@ -26,6 +26,9 @@ func TestPeersListShowsLiveState(t *testing.T) {
 	}
 	if !strings.Contains(body, "not applied") {
 		t.Error("a configured peer BIRD has no protocol for should say so")
+	}
+	if strings.Contains(body, "not running") {
+		t.Error(`"not running" reads like a failure; it is an unapplied config`)
 	}
 }
 

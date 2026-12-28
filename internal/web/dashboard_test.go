@@ -49,7 +49,14 @@ func TestDashboardPeerMapUsesObservedChannelsAndRole(t *testing.T) {
 		Channels: []birdc.ChannelDetail{{AFI: "ipv6", State: "UP", RoutesReported: true}},
 	}
 	env.srv.poller.Run(cancelledCtx())
-	view := decodePeerContractAnswer[DashboardView](t, env.do(t, "GET", "/api/dashboard", nil))
+	rec := env.do(t, "GET", "/api/dashboard", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("dashboard: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if body := rec.Body.String(); !strings.Contains(body, `"name":"edge"`) || !strings.Contains(body, `"up":true`) {
+		t.Fatalf("dashboard response lacks the session name or up flag: %s", body)
+	}
+	view := decodePeerContractAnswer[DashboardView](t, rec)
 	if len(view.Protocols) != 1 || view.RIB == nil || view.RIB.IPv4 != 5 || view.RIB.Delta4 != nil {
 		t.Fatalf("unexpected dashboard data: %+v", view)
 	}

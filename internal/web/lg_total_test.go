@@ -28,6 +28,8 @@ func totalPagedLookup(total *int) func(string, birdc.RoutePageQuery) (birdc.Rout
 }
 
 func TestLookingGlassTotalIsAskedOnlyByTheRoutesTabAndTotalParameter(t *testing.T) {
+	env := newTestEnv(t, false)
+	env.fc.routeLookup = totalPagedLookup(intPtr(1))
 	for _, tc := range []struct {
 		path      string
 		wantTotal bool
@@ -37,8 +39,7 @@ func TestLookingGlassTotalIsAskedOnlyByTheRoutesTabAndTotalParameter(t *testing.
 		{"/api/lg?type=protocol&target=edge_v4&total=1", true},
 		{"/lg?tab=trace&type=for&target=203.0.113.0%2F24", false},
 	} {
-		env := newTestEnv(t, false)
-		env.fc.routeLookup = totalPagedLookup(intPtr(1))
+		env.fc.routeQueries = nil
 		env.do(t, http.MethodGet, tc.path, nil)
 		if len(env.fc.routeQueries) != 1 || env.fc.routeQueries[0].WithTotal != tc.wantTotal {
 			t.Errorf("%s: BIRD queries = %+v, want WithTotal %t", tc.path, env.fc.routeQueries, tc.wantTotal)

@@ -22,6 +22,7 @@ import (
 	"github.com/valcryst/birdy-ng/internal/poller"
 	"github.com/valcryst/birdy-ng/internal/snapshot"
 	"github.com/valcryst/birdy-ng/internal/store"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // fakeClient implements both the poller's and the web layer's BIRD client
@@ -240,9 +241,8 @@ func newTestEnvMetrics(t *testing.T) *testEnv {
 	return newTestEnv(t, false, func(c *Config) { c.Metrics = true })
 }
 
-// testStoreTemplate is a database at the current schema version, built once:
-// store.Open replays every migration step even for a fresh file, which costs
-// more than most tests in this package spend on their own assertions.
+// Each fixture opens its own copy so tests can mutate the database without
+// replaying migrations or seeding the same settings and account every time.
 var testStoreTemplate = sync.OnceValues(func() (data []byte, err error) {
 	dir, err := os.MkdirTemp("", "birdy-web-test-db")
 	if err != nil {
@@ -257,8 +257,9 @@ var testStoreTemplate = sync.OnceValues(func() (data []byte, err error) {
 	if err != nil {
 		return nil, err
 	}
+	seedErr := seedTestStore(st)
 	// Close checkpoints the WAL and removes it, so the main file is complete.
-	if err := st.Close(); err != nil {
+	if err := errors.Join(seedErr, st.Close()); err != nil {
 		return nil, err
 	}
 	return os.ReadFile(path)
@@ -275,11 +276,22 @@ func writeTestStore(t *testing.T, path string) {
 	}
 }
 
-// testPasswordHash hashes goodPassword once: bcrypt at the production cost
-// would otherwise dominate newTestEnv, and every env stores the same password.
-var testPasswordHash = sync.OnceValues(func() (string, error) {
-	return HashPassword(goodPassword)
-})
+func seedTestStore(st *store.Store) error {
+	// httptest requests use example.com, which must be allowed like a router name.
+	if err := st.SaveSettings(store.Settings{}); err != nil {
+		return err
+	}
+	if err := st.SaveAllowedHosts("example.com"); err != nil {
+		return err
+	}
+	// Login tests need real verification but usually do not depend on its cost.
+	hash, err := bcrypt.GenerateFromPassword([]byte(goodPassword), bcrypt.MinCost)
+	if err != nil {
+		return err
+	}
+	_, err = st.CreateUser("admin", string(hash))
+	return err
+}
 
 func newTestEnv(t *testing.T, readOnly bool, opts ...func(*Config)) *testEnv {
 	t.Helper()
@@ -317,15 +329,6 @@ func newTestEnv(t *testing.T, readOnly bool, opts ...func(*Config)) *testEnv {
 	for _, o := range opts {
 		o(&cfg)
 	}
-	// httptest addresses every request to example.com, which the DNS-rebinding
-	// host check would refuse; list it the way an operator lists their router's
-	// name. That needs the settings row a real install gets from birdy init.
-	if err := st.SaveSettings(store.Settings{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.SaveAllowedHosts("example.com"); err != nil {
-		t.Fatal(err)
-	}
 	srv := New(cfg)
 	// Remote instances in these tests are httptest servers on loopback, which
 	// the production federation client will not connect to. Only this hook is
@@ -336,13 +339,11 @@ func newTestEnv(t *testing.T, readOnly bool, opts ...func(*Config)) *testEnv {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 
-	hash, err := testPasswordHash()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.CreateUser("admin", hash); err != nil {
-		t.Fatal(err)
-	}
+	return &testEnv{srv: srv, store: st, fc: fc, confPath: confPath, cookie: newTestSession(t, st)}
+}
+
+func newTestSession(t *testing.T, st *store.Store) *http.Cookie {
+	t.Helper()
 	token, err := newSessionToken()
 	if err != nil {
 		t.Fatal(err)
@@ -350,8 +351,7 @@ func newTestEnv(t *testing.T, readOnly bool, opts ...func(*Config)) *testEnv {
 	if err := st.CreateSession(token, 1, time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-
-	return &testEnv{srv: srv, store: st, fc: fc, confPath: confPath, cookie: &http.Cookie{Name: sessionCookieName, Value: token}}
+	return &http.Cookie{Name: sessionCookieName, Value: token}
 }
 
 func TestLoginFlow(t *testing.T) {
@@ -467,21 +467,6 @@ func TestDashboardRequiresAuth(t *testing.T) {
 	env.srv.ServeHTTP(rec, req)
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
 		t.Fatalf("unauthenticated dashboard: code=%d location=%q", rec.Code, rec.Header().Get("Location"))
-	}
-}
-
-func TestDashboardJSON(t *testing.T) {
-	env := newTestEnv(t, false)
-	req := httptest.NewRequest("GET", "/api/dashboard", nil)
-	req.AddCookie(env.cookie)
-	rec := httptest.NewRecorder()
-	env.srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
-	}
-	body := rec.Body.String()
-	if !strings.Contains(body, `"name":"edge_v4"`) || !strings.Contains(body, `"up":true`) {
-		t.Fatalf("unexpected dashboard JSON: %s", body)
 	}
 }
 
@@ -621,17 +606,6 @@ func TestLoginPageRenders(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: code=%d body=%s", path, rec.Code, rec.Body.String())
 		}
-	}
-}
-
-func TestSnapshotRestoreBlockedInReadOnly(t *testing.T) {
-	env := newTestEnv(t, true)
-	req := httptest.NewRequest("POST", "/api/snapshot/restore", nil)
-	req.AddCookie(env.cookie)
-	rec := httptest.NewRecorder()
-	env.srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("code=%d, want 403", rec.Code)
 	}
 }
 

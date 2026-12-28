@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/valcryst/birdy-ng/internal/birdc"
 	"github.com/valcryst/birdy-ng/internal/store"
@@ -250,18 +249,15 @@ func (e *remoteSelectionEnv) do(t *testing.T, method, path string) *httptest.Res
 	return e.send(t, method, path, e.instance)
 }
 
-// Each call mints its own session: POST /logout ends the session it arrives with, so a shared one would tie the cases to their order.
 func (e *remoteSelectionEnv) send(t *testing.T, method, path string, instance int64) *httptest.ResponseRecorder {
 	t.Helper()
-	token, err := newSessionToken()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := e.env.store.CreateSession(token, 1, time.Now().Add(time.Hour)); err != nil {
-		t.Fatal(err)
+	cookie := e.env.cookie
+	// Logout revokes its session; the other requests still need theirs.
+	if method == http.MethodPost && path == "/logout" {
+		cookie = newTestSession(t, e.env.store)
 	}
 	r := httptest.NewRequest(method, path, nil)
-	r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	r.AddCookie(cookie)
 	if instance != 0 {
 		r.AddCookie(&http.Cookie{Name: instanceCookieName, Value: strconv.FormatInt(instance, 10)})
 	}

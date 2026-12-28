@@ -35,8 +35,11 @@ func TestChangesShowsAndDiscardsAPendingDraft(t *testing.T) {
 	if !strings.Contains(page, "written against other config files") {
 		t.Fatal("the edited files should make the draft stale")
 	}
-	if !strings.Contains(page, `action="/changes/draft/discard"`) {
+	if !strings.Contains(page, `action="/changes/draft/discard"`) || !strings.Contains(page, `form="discard-draft"`) {
 		t.Fatal("a stale draft should still offer the discard control")
+	}
+	if strings.Contains(page, `action="/apply"`) {
+		t.Error("a stale draft must not offer the apply form")
 	}
 
 	// A config birdy cannot parse blocks the candidate, not the reset: the draft

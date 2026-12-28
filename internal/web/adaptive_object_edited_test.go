@@ -44,6 +44,14 @@ func TestAdaptiveObjectStagesAgainstFilesEditedOutsideBirdy(t *testing.T) {
 	if len(env.fc.calls) != 0 {
 		t.Errorf("staging the draft should not reach BIRD, calls=%v", env.fc.calls)
 	}
+
+	page := env.do(t, "GET", "/changes", nil).Body.String()
+	if !strings.Contains(page, `action="/apply"`) {
+		t.Error("an edited adaptive config with a current draft should offer the apply form")
+	}
+	if strings.Contains(page, `data-post="/apply/adopt"`) {
+		t.Error("the adaptive changes page must not offer adoption")
+	}
 }
 
 // A draft authored against the files from before the hand edit describes neither
