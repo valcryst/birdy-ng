@@ -143,6 +143,11 @@ input.control-length { width: calc((14rem - var(--space-2)) / 2); }
 .library-card { max-width: calc(43rem + 2 * var(--card-gutter)); }
 .library-card .field { max-width: 24rem; }
 .library-card .field-label { display: flex; align-items: center; min-height: 24px; margin: 0 0 4px; }
+.library-card .irr-import { max-width: none; }
+.irr-import-row, .irr-import-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.irr-import-row input[type="text"] { flex: 1 1 14rem; max-width: 24rem; }
+.irr-import-result { margin-top: var(--space-3); }
+.irr-import-result .diff { max-height: 16rem; overflow: auto; padding-block: var(--space-2); margin-bottom: var(--space-2); background: var(--well); }
 .list-row { align-items: start; }
 .list-row textarea { width: 24rem; max-width: 100%; }
 .list-row .hint + .hint { margin-top: var(--space-2); }

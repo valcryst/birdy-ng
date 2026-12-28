@@ -30,14 +30,20 @@ func (s *Server) RunIRRRefresh(ctx context.Context, interval time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			s.refreshIRRSets(ctx)
+			if !s.irrEnabled() {
+				continue
+			}
+			client, err := s.irrClient()
+			if err != nil {
+				s.log.Warn("irr refresh skipped", "error", err)
+				continue
+			}
+			s.refreshIRRSets(ctx, client)
 		}
 	}
 }
 
-func (s *Server) refreshIRRSets(ctx context.Context) {
-	client := irr.New(s.bgpq4Bin)
-
+func (s *Server) refreshIRRSets(ctx context.Context, client *irr.Client) {
 	sets, err := s.store.ListAutoRefreshPrefixSets()
 	if err != nil {
 		s.log.Warn("irr refresh: list prefix sets", "error", err)

@@ -61,6 +61,8 @@ type adaptiveASSetFormView struct {
 	Blockers  []string
 	Draft     *adaptiveDraftStatus
 	DraftView string
+	// IRR is nil while IRR expansion is off.
+	IRR *irrImport
 	// staged is what the pending draft already does to a set, keyed by name; the
 	// template has no use for it.
 	staged map[string]configmap.SetDraft
@@ -247,6 +249,7 @@ func (s *Server) adaptiveASSetForm(name string) (adaptiveASSetFormView, error) {
 		v.Why = "A pending draft removes this AS set. Apply or discard that draft under Changes first."
 	}
 	v.CanSave = !v.ReadOnly && v.Why == ""
+	v.IRR = s.irrImportFor(irrImport{Endpoint: "/api/irr/asns", Noun: "AS numbers"})
 	return v, nil
 }
 

@@ -266,7 +266,7 @@ func (s *Server) handlePrefixSetToggle(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderPrefixSetForm(w http.ResponseWriter, v prefixSetFormView) {
-	v.Bgpq4 = s.bgpq4Bin != ""
+	v.Bgpq4 = s.irrEnabled()
 	v.Preview, v.PreviewErr = previewPrefixSet(v.Set)
 	render(w, s.log, "prefix_set_form.html", v)
 }

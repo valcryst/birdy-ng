@@ -56,6 +56,7 @@
 						<input type="text" id="name" name="name" class="mono" value="{{.SetName}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
 						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
+					{{if .CanSave}}{{with .IRR}}{{template "irr-import" .}}{{end}}{{end}}
 					<div class="field">
 						<div class="field-label"><label for="entries">AS numbers</label>{{template "config-details" (configDetails "entries" "AS numbers" "AS numbers or ranges (64501..64510), one per line, without an AS prefix. BIRD stores them as an int set. Blank lines and # comments are ignored; a list that has comments in the config file cannot be saved here.")}}</div>
 						<textarea id="entries" name="entries" aria-describedby="entries-hint" rows="14" class="mono" spellcheck="false"{{if not .CanSave}} disabled{{end}}>{{.Entries}}</textarea>
@@ -76,5 +77,6 @@
 		</div>
 	</div>
 </div>
+{{if .CanSave}}{{with .IRR}}{{if not .Missing}}<script src="/static/irr-import.js?v=1"></script>{{end}}{{end}}{{end}}
 </body>
 </html>

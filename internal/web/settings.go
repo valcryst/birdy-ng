@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/irr"
 	"github.com/valcryst/birdy-ng/internal/poller"
 	birdconf "github.com/valcryst/birdy-ng/internal/render"
 	"github.com/valcryst/birdy-ng/internal/store"
@@ -70,10 +71,14 @@ type SettingsView struct {
 	TLS      bool
 	// Collection is what the running poller uses, from Settings or a server flag.
 	Collection poller.Collection
+	Lookups    store.LookupSettings
+	// IRROffByFlag and IRRMissing are why the IRR switch may have no effect.
+	IRROffByFlag bool
+	IRRMissing   bool
 }
 
 // settingsTabs are the tab keys in display order; the first is the default.
-var settingsTabs = []string{"general", "theme", "monitoring", "bogons", "access", "alerts", "advanced"}
+var settingsTabs = []string{"general", "theme", "monitoring", "lookups", "bogons", "access", "alerts", "advanced"}
 
 func (s *Server) handleSettingsPage(w http.ResponseWriter, r *http.Request) {
 	fMsg, fErr := s.flashSplit(w, r)
@@ -164,6 +169,11 @@ func (s *Server) loadConfigIdentity(v *SettingsView) {
 func (s *Server) loadSettingsPanels(v *SettingsView) {
 	v.WideOpen = s.WideOpen()
 	v.Collection = s.poller.Collection()
+	v.IRROffByFlag = s.bgpq4Bin == ""
+	v.IRRMissing = !v.IRROffByFlag && !irr.New(s.bgpq4Bin).Available()
+	if lookups, err := s.store.GetLookupSettings(); err == nil {
+		v.Lookups = lookups
+	}
 	v.TLS = s.tls
 	if len(v.BogonErrs) != 0 {
 		return // a rejected bogon edit keeps the text the user typed

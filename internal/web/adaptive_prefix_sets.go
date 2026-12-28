@@ -61,6 +61,8 @@ type adaptivePrefixSetFormView struct {
 	Blockers  []string
 	Draft     *adaptiveDraftStatus
 	DraftView string
+	// IRR is nil while IRR expansion is off.
+	IRR *irrImport
 	// staged is what the pending draft already does to a set, keyed by name; the
 	// template has no use for it.
 	staged map[string]configmap.SetDraft
@@ -252,6 +254,7 @@ func (s *Server) adaptivePrefixSetForm(name string) (adaptivePrefixSetFormView, 
 		v.Why = "A pending draft removes this prefix set. Apply or discard that draft under Changes first."
 	}
 	v.CanSave = !v.ReadOnly && v.Why == ""
+	v.IRR = s.irrImportFor(irrImport{Endpoint: "/api/irr/prefixes", Noun: "prefixes", Families: true})
 	return v, nil
 }
 

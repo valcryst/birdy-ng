@@ -111,3 +111,8 @@ func migrateToSchemaV48(tx *sql.Tx) error {
 	}
 	return nil
 }
+
+func migrateToSchemaV49(tx *sql.Tx) error {
+	// On, because IRR expansion already ran wherever bgpq4 was installed.
+	return ensureColumn(tx, "settings", "lookup_irr", `ALTER TABLE settings ADD COLUMN lookup_irr INTEGER NOT NULL DEFAULT 1`)
+}

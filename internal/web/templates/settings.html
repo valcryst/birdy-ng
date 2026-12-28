@@ -29,6 +29,7 @@
 				<a href="?tab=general" data-tab="general" role="tab" aria-selected="{{if eq .Tab "general"}}true{{else}}false{{end}}">General</a>
 				<a href="?tab=theme" data-tab="theme" role="tab" aria-selected="{{if eq .Tab "theme"}}true{{else}}false{{end}}">Theme</a>
 				<a href="?tab=monitoring" data-tab="monitoring" role="tab" aria-selected="{{if eq .Tab "monitoring"}}true{{else}}false{{end}}">Monitoring</a>
+				<a href="?tab=lookups" data-tab="lookups" role="tab" aria-selected="{{if eq .Tab "lookups"}}true{{else}}false{{end}}">Lookups</a>
 				{{if not .AdaptiveMode}}<a href="?tab=bogons" data-tab="bogons" role="tab" aria-selected="{{if eq .Tab "bogons"}}true{{else}}false{{end}}">Bogons</a>{{end}}
 				<a href="?tab=access" data-tab="access" role="tab" aria-selected="{{if eq .Tab "access"}}true{{else}}false{{end}}">Access</a>
 				<a href="?tab=alerts" data-tab="alerts" role="tab" aria-selected="{{if eq .Tab "alerts"}}true{{else}}false{{end}}">Alerts</a>
@@ -190,6 +191,29 @@
 						</div>
 					</div>
 					<div class="form-actions"><button type="submit" class="btn btn-primary">Save monitoring</button></div>
+				</form>
+			</section>
+
+			<section data-tab-panel="lookups" {{if ne .Tab "lookups"}}hidden{{end}} class="tab-panel settings-form">
+				<form method="post" action="/settings/lookups">
+					<div class="card">
+						<div class="card-header"><span class="card-title">Outside services</span></div>
+						<div class="card-body option-list">
+							<div class="field option-row">
+								<div class="option-text">
+									<div class="field-label"><span class="option-label" id="lookup-irr-label">IRR expansion</span>{{template "config-details" (configDetails "lookup-irr-help" "IRR expansion" "Fills prefix sets and AS sets from an AS-SET with bgpq4. The query leaves from this router, so it needs access to an IRR server, by default rr.ntt.net on TCP port 43. Off also stops the scheduled refresh in Native.")}}</div>
+									<div class="hint" id="lookup-irr-hint">{{if .IRROffByFlag}}Turned off by the server flag --bgpq4.{{else if .IRRMissing}}Needs bgpq4, which is not installed on this router. It works as soon as you install it.{{else}}Queries an IRR server when you look up an AS-SET.{{end}}</div>
+								</div>
+								<div class="option-control">
+									<div class="mode-switch" role="radiogroup" aria-labelledby="lookup-irr-label" aria-describedby="lookup-irr-hint">
+										<label><input type="radio" name="irr" value="on"{{if and (not .IRROffByFlag) .Lookups.IRR}} checked{{end}}{{if .IRROffByFlag}} disabled{{end}}> On</label>
+										<label><input type="radio" name="irr" value="off"{{if or .IRROffByFlag (not .Lookups.IRR)}} checked{{end}}{{if .IRROffByFlag}} disabled{{end}}> Off</label>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+					<div class="form-actions"><button type="submit" class="btn btn-primary"{{if .IRROffByFlag}} disabled{{end}}>Save lookups</button></div>
 				</form>
 			</section>
 

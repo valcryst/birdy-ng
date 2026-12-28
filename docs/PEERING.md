@@ -460,13 +460,28 @@ features below do not apply.
 
 | Native | Adaptive |
 | :--- | :--- |
-| IRR expansion and auto-refresh | Not offered. |
+| IRR expansion | [Fill from IRR](#fill-from-irr). |
+| Auto-refresh | Not offered. The set does not remember its AS-SET. |
 | Originate | Not offered. Use a static route. |
 | Disable | Not offered. A define has no disabled state in a config file. |
 | Seeded communities | Only what your files define. |
 
 Renaming a prefix set, an AS set or a community also changes every place in
 your files that uses the name. Birdy refuses a new name that is already taken.
+
+#### Fill from IRR
+
+The form of a prefix set or an AS set can look up an AS-SET or AS number with
+`bgpq4`. birdy-ng shows which entries are new and which the IRR does not list.
+
+- **Replace list** takes over the result. **Only add new** keeps every
+  existing entry. Neither writes anything until you stage the form.
+- A prefix set holds one address family, so choose IPv4 or IPv6 first.
+- An unknown name or an empty answer is an error and leaves the list alone.
+- At most 100,000 entries can be taken over.
+
+Without `bgpq4`, the form asks you to install it. The field is hidden while
+[IRR expansion](SETTINGS.md#lookups) is off.
 
 The [Adaptive builder](CONFIGURATION.md#builders) uses the sets and ROA
 tables declared in your files. For role-based exports, enter the community

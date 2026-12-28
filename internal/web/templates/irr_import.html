@@ -1,0 +1,31 @@
+{{define "irr-import"}}
+{{if .Missing}}
+<div class="field">
+	<div class="field-label"><span class="option-label">Fill from IRR</span></div>
+	<div class="hint">Install <code class="mono">bgpq4</code> on this router to fill this list from an AS-SET.</div>
+</div>
+{{else}}
+<div class="field irr-import" data-irr-import data-endpoint="{{.Endpoint}}" data-noun="{{.Noun}}">
+	<div class="field-label"><label for="irr-source">Fill from IRR</label>{{template "config-details" (configDetails "irr-source" "Fill from IRR" "Birdy runs bgpq4 on this router, which asks an IRR server for everything registered under the name. Nothing changes until you take the result over and stage the form. The set does not remember the name and is not refreshed by itself.")}}</div>
+	<div class="irr-import-row">
+		<input type="text" id="irr-source" class="mono" placeholder="AS-EXAMPLE or AS64500" autocomplete="off" spellcheck="false" aria-describedby="irr-status">
+		{{if .Families}}
+		<div class="mode-switch" role="radiogroup" aria-label="Address family">
+			<label><input type="radio" form="" name="irrFamily" value="ipv4" data-irr-family checked> IPv4</label>
+			<label><input type="radio" form="" name="irrFamily" value="ipv6" data-irr-family> IPv6</label>
+		</div>
+		{{end}}
+		<button type="button" class="btn" data-irr-run>Look up</button>
+	</div>
+	<div class="hint" id="irr-status" data-irr-status aria-live="polite">AS-SET or AS number. You see what would change before the list does.</div>
+	<div class="irr-import-result" data-irr-result hidden>
+		<div class="diff" data-irr-diff tabindex="0" aria-label="Changes to the list"></div>
+		<div class="irr-import-actions">
+			<button type="button" class="btn btn-sm btn-primary" data-irr-replace>Replace list</button>
+			<button type="button" class="btn btn-sm" data-irr-add>Only add new</button>
+			<button type="button" class="btn btn-sm" data-irr-discard>Discard</button>
+		</div>
+	</div>
+</div>
+{{end}}
+{{end}}

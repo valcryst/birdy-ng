@@ -434,6 +434,7 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /settings/access", s.requireAuth(s.handleSettingsAccess))
 	s.mux.Handle("POST /settings/hosts", s.requireAuth(s.handleSettingsHosts))
 	s.mux.Handle("POST /settings/monitoring", s.requireAuth(s.handleSettingsCollection))
+	s.mux.Handle("POST /settings/lookups", s.requireAuth(s.handleSettingsLookups))
 	s.mux.Handle("POST /settings/instance-token", s.requireAuth(s.handleSettingsInstanceToken))
 	s.mux.Handle("POST /settings/instance-token/revoke", s.requireAuth(s.handleSettingsInstanceTokenRevoke))
 	s.mux.Handle("POST /settings/instance-token/{id}/revoke", s.requireAuth(s.handleSettingsInstanceTokenRevokeOne))

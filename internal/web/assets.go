@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/valcryst/birdy-ng/internal/irr"
 	birdconf "github.com/valcryst/birdy-ng/internal/render"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
@@ -50,7 +49,7 @@ func (s *Server) buildASSetsView() (asSetsView, error) {
 		}
 		inUse[as.ID] = n
 	}
-	return asSetsView{Active: "library/as-sets", ReadOnly: s.readOnly, Bgpq4: s.bgpq4Bin != "", Sets: sets, InUse: inUse}, nil
+	return asSetsView{Active: "library/as-sets", ReadOnly: s.readOnly, Bgpq4: s.irrEnabled(), Sets: sets, InUse: inUse}, nil
 }
 
 func (s *Server) selectedASSetsView(r *http.Request) (asSetsView, error) {
@@ -141,9 +140,9 @@ func (s *Server) handleASSetRefresh(w http.ResponseWriter, r *http.Request) {
 		s.flashRedirect(w, r, "/library/as-sets", as.Name+" has no IRR AS-SET to expand.", false)
 		return
 	}
-	client := irr.New(s.bgpq4Bin)
-	if !client.Available() {
-		s.flashRedirect(w, r, "/library/as-sets", "bgpq4 is not installed on the router, so "+as.Source+" cannot be expanded.", false)
+	client, err := s.irrClient()
+	if err != nil {
+		s.flashRedirect(w, r, "/library/as-sets", as.Source+" was not expanded: "+err.Error(), false)
 		return
 	}
 	msg := s.refreshOneASSet(r.Context(), client, as)
@@ -242,7 +241,7 @@ func (s *Server) handleASSetDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderASSetForm(w http.ResponseWriter, v asSetFormView) {
-	v.Bgpq4 = s.bgpq4Bin != ""
+	v.Bgpq4 = s.irrEnabled()
 	v.Preview, v.PreviewErr = previewASSet(v.Set)
 	render(w, s.log, "as_set_form.html", v)
 }

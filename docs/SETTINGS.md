@@ -11,6 +11,7 @@
 | General | [Router identity](#router-identity) · [Kernel routing](#kernel-routing) · [Backups and restore](#backups-and-restore) · [Remote access](#remote-dashboard-access) |
 | Routing policy | [Bogons](#bogon-lists) · [Advanced: raw configuration](#raw-configuration) |
 | Monitoring | [Polling and route history](#monitoring) |
+| Lookups | [Outside services](#lookups) |
 | Administration | [Access control](#access-control) · [Alerts](OPERATIONS.md#alerts) · [Updates](#updates) |
 | Personal preferences | [Theme and navigation](#theme-and-navigation) · [Your profile](#your-profile) |
 
@@ -104,6 +105,16 @@ you see repeated overflows. Both kernel protocols use the same setting.
 
 Changes apply at once, without a restart. Until you save this page, the
 [server flags](CLI.md#birdy-server) apply.
+
+## Lookups
+
+| Setting | Default | Effect |
+| :--- | :--- | :--- |
+| IRR expansion | On | Fills [prefix sets and AS sets](PEERING.md#library) from an AS-SET with `bgpq4`. Off also stops the scheduled refresh in Native. |
+
+The query leaves from the router birdy-ng runs on. By default `bgpq4` asks
+`rr.ntt.net` on TCP port 43. The switch is
+locked while [`--bgpq4`](CLI.md#birdy-server) is `off`.
 
 ## Bogon lists
 

@@ -19,7 +19,7 @@ import (
 
 // features is what this router turned out to be able to do.
 type features struct {
-	Bgpq4Bin  string // path/name of bgpq4, empty when unavailable or disabled
+	Bgpq4Bin  string // path/name of bgpq4, empty when disabled
 	NetDiag   bool   // ping and/or traceroute are installed
 	PeeringDB bool   // dials peeringdb.com — no local dependency
 	Metrics   bool   // /metrics endpoint (gated on the access list, see web)
@@ -35,8 +35,10 @@ func detectFeatures(bgpq4Flag string, netDiag, peeringDB, metrics bool, log *slo
 	case "off", "false", "none":
 		log.Info("feature: IRR expansion disabled by flag")
 	case "auto", "":
+		// The name, not the path: a bgpq4 installed later is then found without a
+		// restart.
+		f.Bgpq4Bin = "bgpq4"
 		if bin, err := exec.LookPath("bgpq4"); err == nil {
-			f.Bgpq4Bin = bin
 			log.Info("feature: IRR expansion enabled", "bgpq4", bin)
 		} else {
 			log.Info("feature: IRR expansion off; bgpq4 is not installed (apt install bgpq4)")

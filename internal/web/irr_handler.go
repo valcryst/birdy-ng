@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/valcryst/birdy-ng/internal/irr"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
 
@@ -21,14 +20,24 @@ func (s *Server) handleIRRPrefixes(w http.ResponseWriter, r *http.Request) {
 	}
 	v6 := r.URL.Query().Get("family") == store.FamilyV6
 
-	client := irr.New(s.bgpq4Bin)
-	if !client.Available() {
-		writeJSON(w, map[string]any{"err": "bgpq4 is not installed on the router. Install it, then refresh."})
+	client, err := s.irrClient()
+	if err != nil {
+		writeJSON(w, map[string]any{"err": err.Error()})
 		return
 	}
 	prefixes, err := client.Prefixes(r.Context(), source, v6)
 	if err != nil {
 		writeJSON(w, map[string]any{"err": err.Error()})
+		return
+	}
+	// As for AS numbers below: bgpq4 has no error for an unknown name, and an empty
+	// answer would blank the list.
+	if len(prefixes) == 0 {
+		family := "IPv4"
+		if v6 {
+			family = "IPv6"
+		}
+		writeJSON(w, map[string]any{"err": "The IRR knows no " + family + " prefixes for " + source + ". Check the name and the address family."})
 		return
 	}
 
@@ -51,9 +60,9 @@ func (s *Server) handleIRRASNs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client := irr.New(s.bgpq4Bin)
-	if !client.Available() {
-		writeJSON(w, map[string]any{"err": "bgpq4 is not installed on the router. Install it, then refresh."})
+	client, err := s.irrClient()
+	if err != nil {
+		writeJSON(w, map[string]any{"err": err.Error()})
 		return
 	}
 	asns, err := client.ASNs(r.Context(), source)

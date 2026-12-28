@@ -107,7 +107,9 @@ or function, check *Used by* to see which peers or filters depend on it.
 
 In Native, `bgpq4` can expand an IRR AS-SET into origin ASNs or prefixes
 and refresh the [resulting sets](PEERING.md#library)
-on a schedule. You review the changes before applying them.
+on a schedule. You review the changes before applying them. In Adaptive, the
+set forms [compare the expansion](PEERING.md#fill-from-irr) with the current
+list before you take it over.
 
 ### Peers and templates
 
