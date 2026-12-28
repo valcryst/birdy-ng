@@ -20,12 +20,28 @@ type functionRules struct {
 	Body   functionRuleList
 	Bool   bool
 	functionRuleScope
-	Scope map[string]functionRuleScope `json:",omitempty"`
+	Scope        map[string]functionRuleScope `json:",omitempty"`
+	RouteSources []string
 }
 
 type functionRuleScope struct {
-	Tables  []string
-	Symbols []string
+	Tables        []string
+	ASPATables    []string
+	Symbols       []string
+	PrefixSets    []string
+	ASSets        []string
+	Conditions    []functionRuleName
+	Calls         []functionRuleName
+	Communities   []functionRuleName
+	CommunitySets []functionRuleName
+	Numbers       []functionRuleName
+	Addresses     []functionRuleName
+}
+
+type functionRuleName struct {
+	Name      string
+	Detail    string `json:",omitempty"`
+	Attribute string `json:",omitempty"`
 }
 
 type functionRuleList struct {
@@ -48,9 +64,12 @@ type functionRule struct {
 type functionRuleFields struct {
 	Kind          string
 	Values, Parts []string
+	Not           bool   `json:",omitempty"`
+	Open, Close   string `json:",omitempty"`
 }
 
 func (e functionRules) JSON() (string, error) {
+	e.RouteSources = chainRouteSources[:]
 	data, err := json.Marshal(e)
 	return string(data), err
 }
@@ -143,11 +162,12 @@ func (v *adaptivePolicyEditView) loadFunctionRuleBody() {
 type functionRuleCatalog struct {
 	projection *configmap.Projection
 	tables     []configmap.TableDeclaration
+	names      bgpTemplateCatalog
 	order      *readOrder
 }
 
 func newFunctionRuleCatalog(parsed *birdcfg.ParsedConfig) functionRuleCatalog {
-	return functionRuleCatalog{configmap.ProjectConfig(parsed), configmap.TableDeclarations(parsed), newReadOrder(parsed.Files)}
+	return functionRuleCatalog{configmap.ProjectConfig(parsed), configmap.TableDeclarations(parsed), newBGPTemplateCatalog(parsed.Files), newReadOrder(parsed.Files)}
 }
 
 func (c functionRuleCatalog) before(span birdcfg.Span) (scope functionRuleScope) {
@@ -156,8 +176,14 @@ func (c functionRuleCatalog) before(span birdcfg.Span) (scope functionRuleScope)
 		return scope
 	}
 	for _, table := range c.tables {
-		if (table.Family == "roa4" || table.Family == "roa6") && c.order.before(table.Span, pos) {
+		if !c.order.before(table.Span, pos) {
+			continue
+		}
+		switch {
+		case validationTableFits(chainConditionROA, table.Family):
 			scope.Tables = append(scope.Tables, table.Name)
+		case validationTableFits(chainConditionASPA, table.Family):
+			scope.ASPATables = append(scope.ASPATables, table.Name)
 		}
 	}
 	for _, f := range c.projection.Functions {
@@ -171,7 +197,49 @@ func (c functionRuleCatalog) before(span birdcfg.Span) (scope functionRuleScope)
 		}
 	}
 	sort.Strings(scope.Symbols)
+	c.addNames(&scope, pos)
 	return scope
+}
+
+func (c functionRuleCatalog) addNames(scope *functionRuleScope, pos int) {
+	for _, functions := range [][]bgpTemplateFunction{c.names.Functions, c.names.Calls} {
+		for _, f := range functions {
+			if c.order.before(f.span, pos) {
+				scope.Conditions = append(scope.Conditions, functionRuleName{Name: f.Name, Detail: f.Params})
+			}
+		}
+	}
+	for _, set := range c.names.PrefixSets {
+		if c.order.before(set.span, pos) {
+			scope.PrefixSets = append(scope.PrefixSets, set.Name)
+		}
+	}
+	for _, set := range c.names.ASSets {
+		if c.order.before(set.span, pos) {
+			scope.ASSets = append(scope.ASSets, set.Name)
+		}
+	}
+	for _, community := range c.names.Communities {
+		if c.order.before(community.span, pos) {
+			scope.Communities = append(scope.Communities, functionRuleName{community.Name, community.Value, community.Attribute})
+		}
+	}
+	for _, operand := range c.names.Operands {
+		if !c.order.before(operand.span, pos) {
+			continue
+		}
+		name := functionRuleName{operand.Name, operand.Detail, operand.Attribute}
+		switch operand.Kind {
+		case operandFunction:
+			scope.Calls = append(scope.Calls, name)
+		case operandCommunitySet:
+			scope.CommunitySets = append(scope.CommunitySets, name)
+		case operandNumber:
+			scope.Numbers = append(scope.Numbers, name)
+		case operandAddress:
+			scope.Addresses = append(scope.Addresses, name)
+		}
+	}
 }
 
 type functionRuleProjector struct {
@@ -264,14 +332,10 @@ func (p functionRuleProjector) rule(n *birdcfg.Node) functionRule {
 		expr := n.Expr.ExprSpan()
 		r.CasePrefix = p.src[lo:expr.Start.Offset]
 		r.Fields = p.fields("expression", lo, expr.End.Offset, expr)
-		if call, ok := n.Expr.(*birdcfg.ExprCall); ok && (len(call.Args) == 1 || len(call.Args) == 3) {
-			if name, ok := call.Callee.(*birdcfg.ExprIdent); ok && name.Name == "roa_check" {
-				spans := make([]birdcfg.Span, len(call.Args))
-				for i, arg := range call.Args {
-					spans[i] = arg.ExprSpan()
-				}
-				r.Fields = p.fields("roa", lo, expr.End.Offset, spans...)
-			}
+		if kind, spans := p.validation(n.Expr); kind != "" {
+			r.Fields = p.fields(kind, lo, expr.End.Offset, spans...)
+		} else if text := p.text(n.Expr); text == "source" || text == "net.type" {
+			r.Fields = p.fields(map[string]string{"source": "source", "net.type": "net-type"}[text], lo, expr.End.Offset)
 		}
 		r.Body, _ = p.branch(n.Body, expr.End.Offset, true)
 	case birdcfg.NodeCaseArm:
@@ -310,6 +374,7 @@ func (p functionRuleProjector) rule(n *birdcfg.Node) functionRule {
 		r.Kind = "return"
 		if n.Expr != nil {
 			r.Fields = p.fields("return", lo, hi, n.Expr.ExprSpan())
+			r.Terms, r.Join = p.conditions(n.Expr)
 		} else {
 			r.Fields = p.fields("return", lo, hi)
 		}
@@ -345,28 +410,56 @@ func (p functionRuleProjector) action(n *birdcfg.Node) (string, *functionRuleFie
 		}
 		return "declare", p.fields("declare", lo, hi, spans...)
 	}
-	if assign, ok := n.Expr.(*birdcfg.ExprAssign); ok {
-		return "assign", p.fields("assign", lo, hi, assign.Target.ExprSpan(), assign.Value.ExprSpan())
-	}
-	if call, ok := n.Expr.(*birdcfg.ExprCall); ok && len(call.Args) == 1 {
-		arg := call.Args[0].ExprSpan()
-		if name, ok := call.Callee.(*birdcfg.ExprIdent); ok && name.Name == "unset" {
-			return "unset", p.fields("unset", lo, hi, arg)
+	switch expr := n.Expr.(type) {
+	case *birdcfg.ExprAssign:
+		if p.text(n.Expr) == strings.TrimSuffix(chainBlackholeLine, ";") {
+			return "blackhole", p.fields("blackhole", lo, hi)
 		}
-		if method, ok := call.Callee.(*birdcfg.ExprMember); ok {
-			if attr, ok := method.Object.(*birdcfg.ExprIdent); ok {
-				if attr.Name == "bgp_path" && method.Name == "prepend" {
-					return "prepend", p.fields("prepend", lo, hi, arg)
-				}
-				kind := map[string]string{"bgp_community": "standard", "bgp_ext_community": "extended", "bgp_large_community": "large"}[attr.Name]
-				if kind != "" && (method.Name == "add" || method.Name == "delete") {
-					kind = method.Name + "-" + kind
-					return kind, p.fields(kind, lo, hi, call.Args[0].ExprSpan())
-				}
-			}
+		if kind, ok := functionAttributeKinds[expr.Target.Name]; ok {
+			return kind, p.fields(kind, lo, hi, expr.Value.ExprSpan())
+		}
+		return "assign", p.fields("assign", lo, hi, expr.Target.ExprSpan(), expr.Value.ExprSpan())
+	case *birdcfg.ExprMember:
+		if size := functionCommunitySizes[p.text(expr.Object)]; size != "" && expr.Name == "empty" {
+			return "empty-" + size, p.fields("empty-"+size, lo, hi)
+		}
+	case *birdcfg.ExprCall:
+		if kind, span := p.callAction(expr); kind != "" {
+			return kind, p.fields(kind, lo, hi, span)
 		}
 	}
 	return "custom", p.fields("custom", lo, hi, n.Span)
+}
+
+var functionAttributeKinds = map[string]string{
+	"bgp_local_pref": "local-pref", "preference": "preference", "bgp_med": "med", "igp_metric": "igp-metric",
+	"bgp_next_hop": "next-hop", "bgp_origin": "origin",
+}
+
+var functionCommunitySizes = map[string]string{
+	communityAttribute: "standard", communityExtendedAttribute: "extended", communityLargeAttribute: "large",
+}
+
+func (p functionRuleProjector) callAction(call *birdcfg.ExprCall) (string, birdcfg.Span) {
+	if name, ok := call.Callee.(*birdcfg.ExprIdent); ok {
+		if name.Name == "unset" && len(call.Args) == 1 {
+			return "unset", call.Args[0].ExprSpan()
+		}
+		return "call", call.ExprSpan()
+	}
+	method, ok := call.Callee.(*birdcfg.ExprMember)
+	if !ok || len(call.Args) != 1 {
+		return "", birdcfg.Span{}
+	}
+	arg := call.Args[0].ExprSpan()
+	object := p.text(method.Object)
+	if object == "bgp_path" {
+		return map[string]string{"prepend": "prepend", "delete": "path-delete"}[method.Name], arg
+	}
+	if size := functionCommunitySizes[object]; size != "" && (method.Name == "add" || method.Name == "delete" || method.Name == "filter") {
+		return method.Name + "-" + size, arg
+	}
+	return "", birdcfg.Span{}
 }
 
 func (p functionRuleProjector) conditions(expr birdcfg.Expr) ([]functionRuleFields, string) {
@@ -387,21 +480,21 @@ func (p functionRuleProjector) conditions(expr birdcfg.Expr) ([]functionRuleFiel
 			visit(b.Right)
 			return
 		}
-		termSpan := term.ExprSpan()
-		if b, ok := term.(*birdcfg.ExprBinary); ok && b.Op == "=" {
-			l, ident := b.Left.(*birdcfg.ExprIdent)
-			r, literal := b.Right.(*birdcfg.ExprLiteral)
-			if ident && l.Name == "net" && literal && r.Kind == birdcfg.TokenPrefix {
-				terms = append(terms, *p.fields("prefix", termSpan.Start.Offset, termSpan.End.Offset, r.ExprSpan()))
-				return
-			}
-		}
-		terms = append(terms, *p.fields("expression", termSpan.Start.Offset, termSpan.End.Offset, termSpan))
-	}
-	// Keep comments between operands or around groups attached to their full expression.
-	if text := p.src[span.Start.Offset:span.End.Offset]; strings.Contains(text, "/*") || strings.Contains(text, "#") {
-		root, join = expr, ""
+		terms = append(terms, p.condition(term))
 	}
 	visit(root)
+	// A rebuilt condition would lose comments between the operands or around a group.
+	if text := p.src[span.Start.Offset:span.End.Offset]; strings.Contains(text, "/*") || strings.Contains(text, "#") {
+		if len(terms) != 1 || terms[0].Kind == "expression" || !commentsInsideValues(text, terms[0].Values) {
+			return []functionRuleFields{*p.fields("expression", span.Start.Offset, span.End.Offset, span)}, ""
+		}
+	}
 	return terms, join
+}
+
+func commentsInsideValues(text string, values []string) bool {
+	for _, value := range values {
+		text = strings.Replace(text, value, "", 1)
+	}
+	return !strings.Contains(text, "/*") && !strings.Contains(text, "#")
 }

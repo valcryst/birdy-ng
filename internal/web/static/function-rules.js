@@ -9,15 +9,77 @@
   const labels = {
     if: 'If', case: 'Case', for: 'For each', block: 'Block', match: 'Match', else: 'Else',
     return: 'Return', assign: 'Set value', declare: 'Declare variable', custom: 'Custom action',
-    unset: 'Unset attribute', prepend: 'Prepend ASN', print: 'Print', printn: 'Print without newline',
+    unset: 'Remove attribute', prepend: 'Prepend the AS path', 'path-delete': 'Delete from the AS path',
+    print: 'Print', printn: 'Print without newline', call: 'Call function',
     accept: 'Accept', reject: 'Reject', error: 'Stop with error',
-    'add-standard': 'Add community', 'add-extended': 'Add extended community', 'add-large': 'Add large community',
-    'delete-standard': 'Delete community', 'delete-extended': 'Delete extended community', 'delete-large': 'Delete large community',
+    'local-pref': 'Local preference', preference: 'Preference', med: 'MED', 'igp-metric': 'IGP metric',
+    'next-hop': 'BGP next hop', origin: 'BGP origin', blackhole: 'Blackhole',
+    'add-standard': 'Add community', 'delete-standard': 'Delete community',
+    'filter-standard': 'Keep only communities', 'empty-standard': 'Clear all communities',
+    'add-extended': 'Add extended community', 'delete-extended': 'Delete extended community',
+    'filter-extended': 'Keep only extended communities', 'empty-extended': 'Clear all extended communities',
+    'add-large': 'Add large community', 'delete-large': 'Delete large community',
+    'filter-large': 'Keep only large communities', 'empty-large': 'Clear all large communities',
   };
-  const statements = ['return', 'assign', 'add-standard', 'add-extended', 'add-large',
-    'delete-standard', 'delete-extended', 'delete-large', 'prepend', 'unset', 'print', 'printn',
-    'accept', 'reject', 'error', 'declare', 'if', 'case', 'for', 'block', 'custom'];
+  const flowStatements = ['Conditions and loops', ['if', 'case', 'for', 'block']];
+  const communityMethods = ['add', 'delete', 'filter', 'empty'];
+  const actionStatements = [
+    ['Result', ['return', 'accept', 'reject', 'error']],
+    ['Communities', communityMethods.map(method => method + '-standard')],
+    ['Extended communities', communityMethods.map(method => method + '-extended')],
+    ['Large communities', communityMethods.map(method => method + '-large')],
+    ['Route attributes', ['local-pref', 'preference', 'med', 'igp-metric', 'next-hop', 'origin', 'unset', 'blackhole']],
+    ['AS path', ['prepend', 'path-delete']],
+    ['Function', ['call']],
+    ['Variables', ['declare', 'assign']],
+    ['Log and custom', ['print', 'printn', 'custom']],
+  ];
+  const statementOptions = groups => groups.map(([name, kinds]) => [name, kinds.map(kind => [kind, labels[kind]])]);
+  const attributeTargets = { 'local-pref': 'bgp_local_pref', preference: 'preference', med: 'bgp_med',
+    'igp-metric': 'igp_metric', 'next-hop': 'bgp_next_hop', origin: 'bgp_origin' };
+  const communityAttributes = { standard: 'bgp_community', extended: 'bgp_ext_community', large: 'bgp_large_community' };
   const roaResults = ['ROA_VALID', 'ROA_INVALID', 'ROA_UNKNOWN'];
+  const aspaResults = ['ASPA_VALID', 'ASPA_INVALID', 'ASPA_UNKNOWN'];
+  const netTypes = ['NET_IP4', 'NET_IP6', 'NET_VPN4', 'NET_VPN6', 'NET_ROA4', 'NET_ROA6', 'NET_FLOW4', 'NET_FLOW6',
+    'NET_IP6_SADR', 'NET_ETH', 'NET_MPLS', 'NET_ASPA', 'NET_EVPN', 'NET_NEIGHBOR'];
+  const caseResults = { roa: roaResults, aspa: aspaResults, source: model.RouteSources, 'net-type': netTypes };
+  const conditionKinds = [
+    ['Prefix', [['prefix', 'Exact prefix'], ['prefix-set', 'Prefix set'], ['prefix-length', 'Prefix length'], ['net-type', 'Address family']]],
+    ['AS path', [['path-pattern', 'AS path mask'], ['path-set', 'AS set anywhere in path'], ['as-position', 'AS at path position'],
+      ['path-length', 'AS path length']]],
+    ['Communities', [['community', 'Community match'], ['community-set', 'Community in set']]],
+    ['Validation', [['roa', 'RPKI origin validation'], ['aspa', 'ASPA path validation']]],
+    ['Route', [['source', 'Route source']]],
+    ['Other', [['function', 'Function'], ['expression', 'BIRD expression']]],
+  ];
+  const conditionCaptions = { Prefix: 'Route prefix', Communities: 'Community', Route: 'Route source', Other: 'Condition' };
+  function conditionCaption(terms) {
+    const names = new Set(terms.map(f => conditionKinds.find(([, kinds]) => kinds.some(([kind]) => kind === f.Kind))[0]));
+    const [name] = names;
+    return names.size > 1 ? 'Condition' : conditionCaptions[name] || name;
+  }
+  // Fixed parts and starting operands of a condition the editor writes itself.
+  const blankConditions = {
+    prefix: [['net ', ' ', ''], ['=', '']],
+    'prefix-set': [['net ~ ', ''], ['']],
+    'prefix-length': [['net.len ', ' ', ''], ['>', '']],
+    'net-type': [['net.type ', ' ', ''], ['=', 'NET_IP4']],
+    'path-pattern': [['bgp_path ~ [= ', ' =]'], ['']],
+    'path-set': [['bgp_path ~ ', ''], ['']],
+    'as-position': [['', ' ', ' ', ''], ['bgp_path.last', '=', '']],
+    'path-length': [['bgp_path.len ', ' ', ''], ['>', '']],
+    community: [['', ' ~ ', ''], ['', 'bgp_community']],
+    'community-set': [['', ' ~ ', ''], ['bgp_community', '']],
+    roa: [['roa_check(', ') ', ' ', ''], ['', '=', 'ROA_INVALID']],
+    aspa: [['', '(', ') ', ' ', ''], ['aspa_check_downstream', '', '=', 'ASPA_INVALID']],
+    source: [['source ', ' ', ''], ['=', 'RTS_STATIC']],
+    function: [['', ''], ['']],
+    expression: [['', ''], ['']],
+  };
+  function blankCondition(kind) {
+    const [parts, values] = blankConditions[kind];
+    return fields(kind, parts, [...values]);
+  }
   const keys = new WeakMap();
   let nextKey = 0;
   function key(item) {
@@ -29,12 +91,31 @@
   function emitFields(f, values = f.Values || []) {
     return f.Parts.map((part, i) => part + (values[i] ?? '')).join('');
   }
-  function emitCondition(row) {
+  function emitTerm(f) {
+    const inner = f.Kind === 'community' ? emitFields(f, [communityLiteral(f.Values[0]), f.Values[1]]) : emitFields(f);
+    // A bare ! binds tighter than what an edit may put behind it.
+    const kept = f.initialText !== undefined && Boolean(f.Not) === f.initialNot &&
+      (inner === f.initialText || !/!\s*$/.test(f.Open || ''));
+    if (kept) return (f.Open || '') + inner + (f.Close || '');
+    return f.Not ? `!(${inner})` : inner;
+  }
+  const termsKey = terms => JSON.stringify(terms.map(f => [f.Kind, Boolean(f.Not), f.Parts, f.Values]));
+  function conditionText(row) {
     // Keep grouping and exact trivia until the condition itself changes.
-    if (JSON.stringify(row.Terms) === row.initialTerms && (row.Terms.length === 1 || row.Join === row.initialJoin)) return emitFields(row.Fields);
-    const terms = row.Terms.map(term => emitFields(term));
-    const expr = terms.length === 1 ? terms[0] : terms.map(term => `(${term})`).join(` ${row.Join} `);
-    return emitFields(row.Fields, [expr]);
+    if (termsKey(row.Terms) === row.initialTerms && (row.Terms.length === 1 || row.Join === row.initialJoin)) return row.initialCondition;
+    if (row.Terms.length === 1) return emitTerm(row.Terms[0]);
+    return row.Terms.map(f => {
+      const text = emitTerm(f);
+      return f.Open?.startsWith('(') && text.startsWith(f.Open) ? text : `(${text})`;
+    }).join(` ${row.Join} `);
+  }
+  const emitCondition = row => emitFields(row.Fields, [conditionText(row)]);
+  function syncReturns(list) {
+    for (const row of list?.Rows || []) {
+      if (row.condition) row.Fields.Values[0] = conditionText(row);
+      syncReturns(row.Body);
+      syncReturns(row.Else);
+    }
   }
   function emitList(list, depth, expand = false) {
     return list.Rows.map((row, i) => {
@@ -53,12 +134,16 @@
     // More than one action requires braces, and a new Else must bind to its own If.
     return list.Open + '{' + emitList(list, depth + 1, true) + '\n' + indent(depth) + '}';
   }
+  // Accept the notation operators know from looking glasses; anything else is a BIRD expression.
+  function communityLiteral(text) {
+    const parts = text.trim().match(/^\(?\s*((?:rt|ro)\s*:\s*[0-9.]+\s*:\s*[0-9]+|[0-9]+(?:\s*:\s*[0-9]+){1,2})\s*\)?$/);
+    return parts ? `(${parts[1].split(':').map(part => part.trim()).join(', ')})` : text;
+  }
   function emitCommand(f) {
-    if (f.Kind === 'add-standard' || f.Kind === 'delete-standard') {
-      const pair = f.Values[0].match(/^\s*([0-9]+)\s*[:,]\s*([0-9]+)\s*$/);
-      if (pair) return emitFields(f, [`(${pair[1]}, ${pair[2]})`]);
-    }
-    return emitFields(f);
+    if (!/^(add|delete|filter)-/.test(f.Kind)) return emitFields(f);
+    const text = f.Values[0].trim();
+    const literal = communityLiteral(/^[0-9]+\s*,\s*[0-9]+$/.test(text) ? text.replace(',', ':') : f.Values[0]);
+    return emitFields(f, [f.Kind.startsWith('filter-') && literal !== f.Values[0] ? `[${literal}]` : literal]);
   }
   function emitRow(row, depth) {
     const head = row.Kind === 'if' ? emitCondition(row) : row.Fields ? emitCommand(row.Fields) : '';
@@ -68,7 +153,7 @@
   }
   const indent = depth => '  '.repeat(depth);
   const listAt = (depth, Open = ' {') => ({ Rows: [], Open, Tail: '\n' + indent(depth), Close: '}', Braced: true });
-  const term = () => fields('expression', ['', ''], ['']);
+  const term = () => blankCondition('expression');
 
   function makeRow(Kind, depth, context = {}) {
     const row = { Kind, Before: '\n' + indent(depth) };
@@ -95,16 +180,23 @@
     } else if (Kind === 'assign' || Kind === 'declare') {
       row.Fields = Kind === 'assign' ? fields(Kind, ['', ' = ', ';'], ['', '']) :
         fields(Kind, ['', ' ', ' = ', ';'], ['', '', '']);
-    } else if (Kind === 'prepend' || Kind === 'unset') {
-      row.Fields = fields(Kind, [Kind === 'prepend' ? 'bgp_path.prepend(' : 'unset(', ');'], ['']);
+    } else if (attributeTargets[Kind]) {
+      row.Fields = fields(Kind, [attributeTargets[Kind] + ' = ', ';'], ['']);
+    } else if (Kind === 'blackhole') {
+      row.Fields = fields(Kind, ['dest = RTD_BLACKHOLE;']);
+    } else if (Kind === 'call') {
+      row.Fields = fields(Kind, ['', ';'], ['']);
+    } else if (['prepend', 'path-delete', 'unset'].includes(Kind)) {
+      const command = { prepend: 'bgp_path.prepend', 'path-delete': 'bgp_path.delete', unset: 'unset' }[Kind];
+      row.Fields = fields(Kind, [command + '(', ');'], ['']);
     } else if (['print', 'printn', 'error', 'accept', 'reject'].includes(Kind)) {
       row.Fields = fields(Kind, [Kind + ' ', ';'], ['']);
     } else if (Kind === 'custom') {
       row.Fields = fields(Kind, ['', ''], ['']);
     } else {
       const [method, size] = Kind.split('-');
-      const attr = { standard: 'bgp_community', extended: 'bgp_ext_community', large: 'bgp_large_community' }[size];
-      row.Fields = fields(Kind, [`${attr}.${method}(`, ');'], ['']);
+      const target = `${communityAttributes[size]}.${method}`;
+      row.Fields = method === 'empty' ? fields(Kind, [target + ';']) : fields(Kind, [target + '(', ');'], ['']);
     }
     return row;
   }
@@ -125,6 +217,9 @@
         .find(child => child?.startsWith(pad) && child.length > pad.length);
       indentNewRow(row, pad, nested ? nested.slice(pad.length) : '  ');
     }
+    // The body is stored without its first line break, so a comment there would end up behind the new row.
+    const next = list.Rows[at];
+    if (at === 0 && hasComment(next?.Before) && !/^[ \t]*[\r\n]/.test(next.Before)) next.Before = '\n' + next.Before;
     list.Rows.splice(at, 0, row);
   }
 
@@ -149,7 +244,16 @@
   }
   function select(text, options, value, handler, attrs = {}) {
     const el = element('select', { 'aria-label': text, ...attrs });
-    for (const [val, caption] of options) el.add(new Option(caption, val));
+    const add = (parent, entries) => {
+      for (const [val, caption] of entries) {
+        if (Array.isArray(caption)) {
+          const group = element('optgroup', { label: val });
+          add(group, caption);
+          parent.append(group);
+        } else parent.append(new Option(caption, val));
+      }
+    };
+    add(el, options);
     el.value = value;
     el.addEventListener('change', () => handler(el.value));
     return el;
@@ -157,34 +261,91 @@
   function choice(text, options, value, handler, attrs) {
     return select(text, [['', text], ...options], value, handler, attrs);
   }
-  function suggestions(name, values) {
-    const id = 'fn-' + name;
-    if (!document.getElementById(id)) {
-      root.append(element('datalist', { id }, ...values.map(value => element('option', { value }))));
-    }
-    return id;
-  }
   const file = form.elements.file;
   const signature = form.elements.signature;
-  const scope = () => file ? model.Scope?.[file.value] || {} : model;
-  const symbolList = suggestions('symbols', scope().Symbols || []);
-  file?.addEventListener('change', () => {
-    const list = document.getElementById('fn-symbols');
-    if (list) list.replaceChildren(...(scope().Symbols || []).map(value => element('option', { value })));
-  });
+  // Until a file is chosen, every name some file could use is worth offering.
+  function anyScope() {
+    const merged = {};
+    for (const names of Object.values(model.Scope || {})) {
+      for (const [list, entries] of Object.entries(names)) (merged[list] ||= []).push(...entries || []);
+    }
+    for (const [list, entries] of Object.entries(merged)) merged[list] = [...new Map(entries.map(entry => [entry.Name || entry, entry])).values()];
+    return merged;
+  }
+  const scope = () => file ? model.Scope?.[file.value] || (file.value ? {} : anyScope()) : model;
+  // chain-condition-search.js reads these lists and shows them below the field.
+  const suggestionLists = new Map();
+  function fillSuggestions(name) {
+    const { list, values } = suggestionLists.get(name);
+    list.replaceChildren(...(values() || []).map(([value, detail]) =>
+      element('option', { value, label: detail || undefined, 'data-operand': name })));
+  }
+  function suggestions(name, values) {
+    if (!suggestionLists.has(name)) {
+      const list = element('datalist', { 'data-rule-operands': '' });
+      root.append(list);
+      suggestionLists.set(name, { list, values });
+      fillSuggestions(name);
+    }
+    return name;
+  }
+  file?.addEventListener('change', () => [...suggestionLists.keys()].forEach(fillSuggestions));
+  const noted = (names, note) => (names || []).map(name => [name, note]);
+  const detailed = names => (names || []).map(({ Name, Detail }) => [Name, Detail]);
+  const symbolList = suggestions('symbols', () => (scope().Symbols || []).map(name => [name, name.startsWith('net ~ ') ? 'Prefix set' : 'Function']));
+  const numberList = suggestions('numbers', () => detailed(scope().Numbers));
+  const addressList = suggestions('addresses', () => detailed(scope().Addresses));
+  const communityList = suggestions('communities', () => detailed(scope().Communities));
+  const prefixSetList = suggestions('prefix-sets', () => noted(scope().PrefixSets, 'Prefix set'));
+  const asSetList = suggestions('as-sets', () => noted(scope().ASSets, 'AS set'));
+  const conditionCalls = suggestions('condition-calls', () => detailed(scope().Conditions));
+  const actionCalls = suggestions('action-calls', () => detailed(scope().Calls));
+  const ofAttribute = (names, attribute) => (names || []).filter(name => name.Attribute === attribute);
+  const communitySets = attribute => suggestions('sets-' + attribute, () => detailed(ofAttribute(scope().CommunitySets, attribute)));
+  function communityOperands(method, size) {
+    const attribute = communityAttributes[size];
+    return suggestions(`${method}-${size}`, () => detailed([
+      ...(method === 'filter' ? [] : ofAttribute(scope().Communities, attribute)),
+      ...(method === 'add' ? [] : ofAttribute(scope().CommunitySets, attribute))]));
+  }
+  const plain = names => (names || []).map(name => [name, name]);
   const routePrefix = [['net', 'Route prefix']];
   const pathOrigins = [['bgp_path.last', 'Last ASN'], ['bgp_path.last_nonaggregated', 'Last non-aggregated ASN']];
-  const types = suggestions('types', ['int', 'bool', 'ip', 'prefix', 'pair', 'ec', 'lc', 'string', 'bgppath', 'clist', 'eclist', 'lclist']);
+  const types = suggestions('types', () => noted(['int', 'bool', 'ip', 'prefix', 'pair', 'quad', 'ec', 'lc', 'rd', 'string', 'bytestring',
+    'bgppath', 'bgpmask', 'clist', 'eclist', 'lclist', 'int set', 'prefix set', 'pair set', 'ec set', 'lc set', 'ip set'], 'Type'));
+  const collections = suggestions('collections', () => noted(['bgp_path', ...Object.values(communityAttributes)], 'Attribute'));
+  const attributes = suggestions('attributes', () => noted(['gw', 'ifname', 'weight', 'krt_metric', 'krt_prefsrc', 'krt_realm',
+    'ospf_metric1', 'ospf_metric2', 'ospf_tag', 'rip_metric', 'rip_tag'], 'Attribute'));
+  const origins = ['ORIGIN_IGP', 'ORIGIN_EGP', 'ORIGIN_INCOMPLETE'];
+  const optionalAttributes = ['bgp_med', 'bgp_local_pref', 'bgp_atomic_aggr', 'bgp_otc', 'igp_metric'];
 
+  // Indentation belongs to the file, not to the value: wrapped lines would look ragged with it.
+  function indentation(value) {
+    const lines = value.split('\n').slice(1).filter(line => line.trim());
+    const padOf = line => line.match(/^[ \t]*/)[0];
+    const closing = lines.at(-1)?.trim().startsWith(']') ? padOf(lines.pop()) : undefined;
+    const pads = lines.map(padOf);
+    const entries = pads[0] || '';
+    // Uneven lines keep their shape, an edit could not restore it.
+    if (pads.some(pad => pad !== entries)) return { entries: '', closing: '' };
+    return { entries, closing: closing ?? entries };
+  }
+  function mapLines(value, change) {
+    const lines = value.split('\n');
+    return lines.map((line, i) => i && line.trim() ? change(line, i === lines.length - 1 && line.trim().startsWith(']')) : line).join('\n');
+  }
   function valueInput(f, i, name, placeholder, list) {
     const value = f.Values[i];
     const multiline = /[\r\n]/.test(value);
     const control = element(multiline ? 'textarea' : 'input', { class: 'mono', 'aria-label': name,
-      placeholder, type: multiline ? undefined : 'text', list: multiline ? undefined : list,
+      placeholder, type: multiline ? undefined : 'text', 'data-operand-search': multiline ? undefined : list,
       spellcheck: 'false', autocomplete: 'off', required: '',
       rows: multiline ? Math.min(value.split('\n').length, 5) : undefined, 'data-focus': `${key(f)}-${i}` });
-    control.value = value;
-    control.addEventListener('input', () => { f.Values[i] = control.value; });
+    const pad = indentation(value);
+    control.value = mapLines(value, (line, last) => line.slice((last ? pad.closing : pad.entries).length));
+    const typed = () => mapLines(control.value, (line, last) => (last ? pad.closing : pad.entries) + line);
+    // A chosen suggestion only fires change.
+    for (const type of ['input', 'change']) control.addEventListener(type, () => { f.Values[i] = typed(); });
     return control;
   }
   function valueChoice(f, i, name, choices, placeholder) {
@@ -194,6 +355,23 @@
       f.Values[i] = val;
     }, { required: '', 'aria-label': name, 'data-focus': `${key(f)}-${i}` });
     return menu;
+  }
+  function callInput(f, name, list) {
+    const input = valueInput(f, 0, name, 'my_function(100)', list);
+    input.dataset.operandCall = '';
+    if (suggestionLists.get(list).list.childElementCount) return input;
+    return div('fn-call', input, element('p', { class: 'hint' }, 'No matching function is declared above this one. BIRD can only call those.'));
+  }
+  // Offers known names, and a text field for everything else BIRD takes there.
+  function picker(f, i, name, options, placeholder) {
+    const value = f.Values[i];
+    const custom = f.custom?.[i] ?? Boolean(value && !options.some(([val]) => val === value));
+    const menu = choice('Choose…', [...options, ['custom', 'Other…']], custom ? 'custom' : value, val => {
+      f.custom = { ...f.custom, [i]: val === 'custom' };
+      if (val !== 'custom') f.Values[i] = val;
+      redraw(val === 'custom' ? `${key(f)}-${i}` : `${key(f)}-pick-${i}`);
+    }, { 'aria-label': name, required: '', 'data-focus': `${key(f)}-pick-${i}` });
+    return custom ? div('fn-fields', menu, valueInput(f, i, name + ' value', placeholder)) : menu;
   }
   function operand(f, i, name, options) {
     const value = f.Values[i];
@@ -207,30 +385,42 @@
     return div('fn-operand', element('label', {}, name, menu),
       ...(expression ? [valueInput(f, i, `${name} expression`, name)] : []));
   }
-  function returnInput(f) {
+  const isLiteral = value => value === 'true' || value === 'false';
+  function returnInput(row, depth) {
+    const f = row.Fields;
     if (!f.Values?.length) return label('Return');
     const value = f.Values[0];
-    const bool = signature ? /\)\s*->\s*bool\b/.test(signature.value) : model.Bool;
-    if (!bool && !f.expression && value !== 'true' && value !== 'false') return valueInput(f, 0, 'Return expression', 'Return expression');
-    const literal = value === 'true' || value === 'false';
-    const expression = f.expression || (value && !literal);
-    const menu = choice('Choose value', [['true', 'True'], ['false', 'False'], ['expr', 'Expression…']],
-      expression ? 'expr' : value, val => {
-        f.expression = val === 'expr';
-        f.Values[0] = val === 'expr' ? '' : val;
-        redraw(val === 'expr' ? `${key(f)}-0` : `${key(f)}-return`);
+    const bool = (signature ? /\)\s*->\s*bool\b/.test(signature.value) : model.Bool) ||
+      isLiteral(value) || row.Terms?.length > 1 || (row.Terms && row.Terms[0].Kind !== 'expression');
+    if (!bool) return valueInput(f, 0, 'Return expression', 'Return expression');
+    if (value && !isLiteral(value)) row.condition = true;
+    if (row.condition && !row.Terms) row.Terms = [fields('expression', ['', ''], [value])];
+    const menu = choice('Choose value', [['true', 'True'], ['false', 'False'], ['condition', 'Condition']],
+      row.condition ? 'condition' : value, val => {
+        row.condition = val === 'condition';
+        if (row.condition) row.Terms = [term()];
+        else delete row.Terms;
+        f.Values[0] = row.condition ? '' : val;
+        redraw(row.condition ? `${key(row.Terms[0])}-kind` : `${key(f)}-return`);
       }, { 'aria-label': 'Return value', required: '', 'data-focus': `${key(f)}-return` });
-    return expression ? div('fn-fields', menu, valueInput(f, 0, 'Return expression', 'Boolean expression')) : menu;
+    return row.condition ? div('fn-return-condition', menu, conditions(row, depth, false, 'True if')) : menu;
   }
-  function commandFields(row) {
+  function commandFields(row, depth) {
     const f = row.Fields;
     switch (row.Kind) {
-      case 'return': return returnInput(f);
-      case 'assign': return div('fn-fields', valueInput(f, 0, 'Target', 'Attribute or variable'), valueInput(f, 1, 'Value', 'Value'));
+      case 'return': return returnInput(row, depth);
+      case 'assign': return div('fn-fields', valueInput(f, 0, 'Target', 'Attribute or variable', attributes), valueInput(f, 1, 'Value', 'Value'));
       case 'declare': return div('fn-fields', valueInput(f, 0, 'Type', 'Type', types), valueInput(f, 1, 'Variable', 'Name'),
         ...(f.Values.length === 3 ? [valueInput(f, 2, 'Initial value', 'Initial value')] : []));
-      case 'prepend': return valueInput(f, 0, 'ASN to prepend', 'ASN or symbol');
-      case 'unset': return valueInput(f, 0, 'Attribute to unset', 'Attribute');
+      case 'local-pref': case 'preference': case 'med': case 'igp-metric':
+        return valueInput(f, 0, labels[row.Kind], `100 or ${attributeTargets[row.Kind]} + 10`, numberList);
+      case 'next-hop': return valueInput(f, 0, 'Next hop', 'IP address or define', addressList);
+      case 'origin': return valueChoice(f, 0, 'BGP origin', plain(origins), 'Choose origin');
+      case 'prepend': return valueInput(f, 0, 'ASN to prepend', 'AS number or define', numberList);
+      case 'path-delete': return valueInput(f, 0, 'AS to delete', 'AS, define or [64512..65534]', numberList);
+      case 'unset': return picker(f, 0, 'Attribute to remove', plain(optionalAttributes), 'Attribute');
+      case 'call': return callInput(f, 'Function call', actionCalls);
+      case 'blackhole': case 'empty-standard': case 'empty-extended': case 'empty-large': return '';
       case 'accept': case 'reject': case 'error': case 'print': case 'printn': {
         if (!f.Values?.length) return '';
         const input = valueInput(f, 0, 'Log expression', 'Optional log expression');
@@ -238,8 +428,12 @@
         return input;
       }
       case 'custom': return valueInput(f, 0, 'Custom action', 'BIRD command including ;');
-      case 'add-standard': case 'delete-standard': return valueInput(f, 0, 'Community', '64500:250 or BIRD expression');
-      default: return valueInput(f, 0, 'Community', 'Community or symbol');
+      default: {
+        const [method, size] = row.Kind.split('-');
+        const example = method === 'filter' ? { standard: '[(64500, *)]', extended: '[(rt, 64500, *)]', large: '[(64500, *, *)]' } :
+          { standard: '64500:100', extended: 'rt:64500:100', large: '64500:100:200' };
+        return valueInput(f, 0, 'Community', 'Name or ' + example[size], communityOperands(method, size));
+      }
     }
   }
   function controls(list, row, noun, group, { boundary = false, update = redraw } = {}) {
@@ -264,7 +458,7 @@
   const isDecision = row => decisions.includes(row.Kind);
   const isExit = row => row.Kind === 'return' || isDecision(row);
   function addAction(list, depth, group) {
-    return choice('Add action…', statements.map(kind => [kind, labels[kind]]), '', kind => {
+    return choice('Add action…', statementOptions([...actionStatements, flowStatements]), '', kind => {
       if (!kind) return;
       const row = makeRow(kind, depth);
       const exit = list.Rows.findIndex(isExit);
@@ -297,32 +491,135 @@
       ...commentField(row, 'Before'), renderRow(list, row, depth, group)]),
       ...commentField(list, 'Tail'), addAction(list, depth, group));
   }
-  function conditions(row, depth, withElse = true) {
+  const equality = [['=', '='], ['!=', '!=']];
+  const comparisons = ['>', '>=', '<', '<=', '=', '!='].map(op => [op, op]);
+  function operator(f, i, ops, change) {
+    return select('Comparison', ops, f.Values[i], op => {
+      const before = f.Values[i];
+      f.Values[i] = op;
+      if (change?.(before, op)) redraw(`${key(f)}-${i}`);
+    }, { class: 'fn-op', 'data-focus': `${key(f)}-${i}` });
+  }
+  function verdict(f, i, results) {
+    const options = equality.flatMap(([op]) => results.map(result => [`${op} ${result}`, `${op} ${result}`]));
+    return select('Validation result', options, `${f.Values[i]} ${f.Values[i + 1]}`, val => {
+      f.Values.splice(i, 2, ...val.split(' '));
+    }, { 'data-focus': `${key(f)}-${i}` });
+  }
+  function sourceSet(f) {
+    const chosen = new Set(f.Values[1].match(/\w+/g));
+    const boxes = model.RouteSources.map(name => {
+      const box = element('input', { type: 'checkbox', value: name });
+      box.checked = chosen.has(name);
+      return box;
+    });
+    const validate = () => boxes[0].setCustomValidity(boxes.some(box => box.checked) ? '' : 'Choose at least one route source.');
+    boxes.forEach(box => box.addEventListener('change', () => {
+      f.Values[1] = `[ ${boxes.filter(peer => peer.checked).map(peer => peer.value).join(', ')} ]`;
+      validate();
+    }));
+    validate();
+    return element('div', { class: 'fn-sources', role: 'group', 'aria-label': 'Route sources' },
+      ...boxes.map(box => element('label', { class: 'check mono' }, box, box.value)));
+  }
+  function communityMatch(f) {
+    const input = valueInput(f, 0, 'Community', 'Name or 65000:666', communityList);
+    const attribute = select('Community type', Object.values(communityAttributes).map(name => [name, name]), f.Values[1],
+      val => { f.Values[1] = val; }, { 'data-focus': `${key(f)}-1` });
+    const detectType = () => {
+      const text = input.value.trim();
+      const literal = communityLiteral(text);
+      const known = scope().Communities?.find(({ Name }) => Name === text)?.Attribute ||
+        (literal !== text && communityAttributes[/^\(r[to]/.test(literal) ? 'extended' : literal.split(',').length === 3 ? 'large' : 'standard']);
+      if (known) attribute.value = f.Values[1] = known;
+    };
+    for (const type of ['input', 'change']) input.addEventListener(type, detectType);
+    return [input, attribute];
+  }
+  function roaCondition(f) {
+    const explicit = f.Values.length === 5;
+    const last = f.Values.length - 2;
+    const args = select('RPKI operands', [['route', 'Current route'], ['explicit', 'Prefix and ASN']], explicit ? 'explicit' : 'route', val => {
+      const [table, op, result] = [f.Values[0], ...f.Values.slice(-2)];
+      f.Parts = val === 'explicit' ? ['roa_check(', ', ', ', ', ') ', ' ', ''] : blankConditions.roa[0];
+      f.Values = val === 'explicit' ? [table, 'net', 'bgp_path.last', op, result] : [table, op, result];
+      redraw(`${key(f)}-operands`);
+    }, { class: 'fn-wide', 'data-focus': `${key(f)}-operands` });
+    return [valueChoice(f, 0, 'ROA table', plain(scope().Tables), 'Choose ROA table'), verdict(f, last, roaResults), args,
+      ...(explicit ? [operand(f, 1, 'Prefix', routePrefix), operand(f, 2, 'Origin ASN', pathOrigins)] : [])];
+  }
+  function conditionOperands(f) {
+    switch (f.Kind) {
+      case 'prefix': return [operator(f, 0, equality), valueInput(f, 1, 'Prefix', 'Prefix or define')];
+      case 'prefix-set': return [valueInput(f, 0, 'Prefix set', 'Name or [ 192.0.2.0/24+ ]', prefixSetList)];
+      case 'prefix-length': case 'path-length': return [operator(f, 0, comparisons), valueInput(f, 1, 'Length', 'Length', numberList)];
+      case 'net-type': return [operator(f, 0, equality), valueChoice(f, 1, 'Address family', plain(netTypes), 'Choose family')];
+      case 'path-pattern': return [valueInput(f, 0, 'AS path mask', '* 65000 *')];
+      case 'path-set': return [valueInput(f, 0, 'AS set', 'Name or [ 64512..65534 ]', asSetList)];
+      case 'as-position': return [
+        valueChoice(f, 0, 'AS path position', [['bgp_path.first', 'First AS'], ['bgp_path.last', 'Origin AS'],
+          ['bgp_path.last_nonaggregated', 'Last non-aggregated AS']], 'Choose position'),
+        operator(f, 1, [...equality, ['~', 'in set']], (before, op) => {
+          if ((before === '~') === (op === '~')) return false;
+          f.Values[2] = '';
+          return true;
+        }),
+        f.Values[1] === '~' ? valueInput(f, 2, 'AS set', 'Name or [ 64512..65534 ]', asSetList) :
+          valueInput(f, 2, 'AS number', 'AS number or define', numberList)];
+      case 'community': return communityMatch(f);
+      case 'community-set': {
+        const attribute = select('Community type', Object.values(communityAttributes).map(name => [name, name]), f.Values[0], val => {
+          f.Values[0] = val;
+          redraw(`${key(f)}-0`);
+        }, { 'data-focus': `${key(f)}-0` });
+        const example = { bgp_community: '[ (64500, *) ]', bgp_ext_community: '[ (rt, 64500, *) ]', bgp_large_community: '[ (64500, *, *) ]' };
+        return [attribute, valueInput(f, 1, 'Community set', 'Name or ' + example[f.Values[0]], communitySets(f.Values[0]))];
+      }
+      case 'roa': return roaCondition(f);
+      case 'aspa': return [
+        valueChoice(f, 1, 'ASPA table', plain(scope().ASPATables), 'Choose ASPA table'),
+        valueChoice(f, 0, 'ASPA check direction', [['aspa_check_downstream', 'Downstream'], ['aspa_check_upstream', 'Upstream']], 'Choose direction'),
+        verdict(f, 2, aspaResults)];
+      case 'source': return [
+        operator(f, 0, [...equality, ['~', 'any of']], (before, op) => {
+          if ((before === '~') === (op === '~')) return false;
+          f.Values[1] = op === '~' ? `[ ${f.Values[1]} ]` : f.Values[1].match(/\w+/)?.[0] || 'RTS_STATIC';
+          return true;
+        }),
+        f.Values[0] === '~' ? sourceSet(f) : valueChoice(f, 1, 'Route source', plain(model.RouteSources), 'Choose source')];
+      case 'function': return [callInput(f, 'Function', conditionCalls)];
+      default: return [valueInput(f, 0, 'Condition', 'Find a symbol or type BIRD code', symbolList)];
+    }
+  }
+  function conditions(row, depth, withElse = true, lead = 'If') {
     const list = div('fn-conditions');
     row.Terms.forEach((f, index) => {
       const k = key(f);
       const join = index === 1 ? select('Combine conditions', [['||', 'Or'], ['&&', 'And']], row.Join, val => {
         row.Join = val;
         redraw(`${key(row)}-join`);
-      }, { class: 'fn-join', 'data-focus': `${key(row)}-join` }) : label(index ? row.Join === '&&' ? 'And' : 'Or' : 'If');
-      const kind = select('Condition type', [['expression', 'Expression'], ['prefix', 'Prefix is']], f.Kind, val => {
-        const replacement = val === 'prefix' ? fields('prefix', ['net = ', ''], ['']) : fields('expression', ['', ''], [emitFields(f)]);
+      }, { class: 'fn-join', 'data-focus': `${key(row)}-join` }) : label(index ? row.Join === '&&' ? 'And' : 'Or' : lead);
+      const not = element('input', { type: 'checkbox', 'aria-label': 'Negate condition', 'data-focus': `${k}-not` });
+      not.checked = Boolean(f.Not);
+      not.addEventListener('change', () => { f.Not = not.checked; });
+      const negate = element('label', { class: 'rule-negate', title: 'Negate condition' }, not, '!');
+      const kind = select('Condition type', conditionKinds, f.Kind, val => {
+        const replacement = val === 'expression' ? fields(val, ['', ''], [emitFields(f)]) : blankCondition(val);
+        replacement.Not = f.Not;
         row.Terms[index] = replacement;
-        redraw(`${key(replacement)}-0`);
+        redraw(`${key(replacement)}-kind`);
       }, { 'data-focus': `${k}-kind` });
-      const input = valueInput(f, 0, f.Kind === 'prefix' ? 'Prefix' : 'Condition',
-        f.Kind === 'prefix' ? 'Prefix' : 'Find a symbol or type BIRD code', f.Kind === 'expression' ? symbolList : undefined);
-      list.append(div('fn-condition', join, kind, input,
+      list.append(div('fn-condition', join, negate, kind, div('fn-operands', ...conditionOperands(f)),
         button('Remove condition', 'remove', () => {
           row.Terms.splice(index, 1);
-          redraw(`${key(row.Terms[Math.min(index, row.Terms.length - 1)])}-0`);
+          redraw(`${key(row.Terms[Math.min(index, row.Terms.length - 1)])}-kind`);
         }, { disabled: row.Terms.length < 2, focus: `${k}-remove` })));
     });
     const footer = div('fn-inline-add', button('Add condition', 'add', () => {
       const added = term();
       if (!row.Join) row.Join = '||';
       row.Terms.push(added);
-      redraw(`${key(added)}-0`);
+      redraw(`${key(added)}-kind`);
     }, { compact: false, focus: `${key(row)}-add-condition` }));
     if (withElse && !row.Else) footer.append(button('Add else', 'add', () => {
       addIfElse(row, depth);
@@ -334,15 +631,24 @@
   function caseSelector(row) {
     const f = row.Fields;
     const k = key(row);
-    const picker = select('Case selector', [['roa', 'RPKI origin'], ['expression', 'Expression']], f.Kind, kind => {
+    const kindMenu = select('Case selector', [['roa', 'RPKI origin'], ['aspa', 'ASPA path'], ['source', 'Route source'],
+      ['net-type', 'Address family'], ['expression', 'Expression']], f.Kind, kind => {
       const prefix = row.CasePrefix || 'case ';
-      row.Fields = kind === 'roa' ? fields('roa', [prefix + 'roa_check(', ', ', ', ', ')'], ['', 'net', 'bgp_path.last']) :
-        fields('expression', [prefix, ''], ['']);
+      row.Fields = {
+        roa: () => fields('roa', [prefix + 'roa_check(', ', ', ', ', ')'], ['', 'net', 'bgp_path.last']),
+        aspa: () => fields('aspa', [prefix, '(', ')'], ['aspa_check_downstream', '']),
+        source: () => fields('source', [prefix + 'source']),
+        'net-type': () => fields('net-type', [prefix + 'net.type']),
+        expression: () => fields('expression', [prefix, ''], ['']),
+      }[kind]();
       redraw(`${k}-selector`);
     }, { 'data-focus': `${k}-selector` });
-    if (f.Kind !== 'roa') return div('fn-fields fn-case-fields', picker, valueInput(f, 0, 'Selector expression', 'Value to match'));
-    const tables = (scope().Tables || []).map(name => [name, name]);
-    const table = valueChoice(f, 0, 'ROA table', tables, 'Choose ROA table');
+    if (f.Kind === 'aspa') return div('fn-fields fn-case-fields', kindMenu,
+      valueChoice(f, 1, 'ASPA table', plain(scope().ASPATables), 'Choose ASPA table'),
+      valueChoice(f, 0, 'ASPA check direction', [['aspa_check_downstream', 'Downstream'], ['aspa_check_upstream', 'Upstream']], 'Choose direction'));
+    if (f.Kind === 'source' || f.Kind === 'net-type') return div('fn-fields fn-case-fields', kindMenu);
+    if (f.Kind !== 'roa') return div('fn-fields fn-case-fields', kindMenu, valueInput(f, 0, 'Selector expression', 'Value to match'));
+    const table = valueChoice(f, 0, 'ROA table', plain(scope().Tables), 'Choose ROA table');
     const explicit = f.Values.length === 3;
     const args = select('RPKI operands', [['route', 'Current route'], ['explicit', 'Prefix and ASN']], explicit ? 'explicit' : 'route', val => {
       if (f.Values.length === 3) f.explicitOperands = f.Values.slice(1);
@@ -353,7 +659,7 @@
         f.Values.length === 3 ? [f.originalParts[0], ', ', ', ', f.originalParts.at(-1)] : [f.originalParts[0], f.originalParts.at(-1)];
       redraw(`${k}-operands`);
     }, { 'data-focus': `${k}-operands` });
-    const toolbar = div('fn-roa-controls', picker, element('label', {}, 'ROA table', table), args);
+    const toolbar = div('fn-roa-controls', kindMenu, element('label', {}, 'ROA table', table), args);
     const selector = div('fn-roa', toolbar);
     if (explicit) selector.append(div('fn-roa-operands',
       operand(f, 1, 'Prefix', routePrefix), operand(f, 2, 'Origin ASN', pathOrigins)));
@@ -363,7 +669,7 @@
     const rows = row.Body.Rows;
     const used = new Set(rows.filter(r => r.Kind === 'match')
       .flatMap(r => r.Fields.Values[0].split(',').map(val => val.trim())));
-    const match = row.Fields.Kind === 'roa' && roaResults.find(val => !used.has(val));
+    const match = caseResults[row.Fields.Kind]?.find(val => !used.has(val));
     const arm = makeRow(kind, depth + 1, { match });
     const fallback = kind === 'match' ? rows.findIndex(r => r.Kind === 'else') : -1;
     insertRow(row.Body, arm, fallback === -1 ? rows.length : fallback);
@@ -372,8 +678,9 @@
   function matchInput(row, arm) {
     const f = arm.Fields;
     const current = f.Values[0];
-    if (row.Fields.Kind === 'roa' && !f.expression && (!current || roaResults.includes(current))) {
-      return choice('Choose result', [...roaResults.map(val => [val, val]), ['expr', 'Expression…']], current, val => {
+    const results = caseResults[row.Fields.Kind];
+    if (results && !f.expression && (!current || results.includes(current))) {
+      return choice('Choose result', [...plain(results), ['expr', 'Expression…']], current, val => {
         f.expression = val === 'expr';
         f.Values[0] = f.expression ? '' : val;
         if (f.expression) redraw(`${key(f)}-0`);
@@ -404,7 +711,7 @@
     const f = row.Fields;
     const typed = f.Values.length === 3;
     return div('fn-loop', ...(typed ? [valueInput(f, 0, 'Iterator type', 'Type', types)] : []),
-      valueInput(f, typed ? 1 : 0, 'Iterator', 'Variable'), label('In'), valueInput(f, typed ? 2 : 1, 'Collection', 'Collection'));
+      valueInput(f, typed ? 1 : 0, 'Iterator', 'Variable'), label('In'), valueInput(f, typed ? 2 : 1, 'Collection', 'Collection', collections));
   }
   function addIfElse(row, depth) {
     row.ElsePrefix = ' else';
@@ -420,7 +727,7 @@
     if (row.Body) rule.append(element('span', { class: 'rule-number' }));
     const tools = () => manageable ? controls(list, row, 'action', group) : '';
     if (!row.Body) {
-      const action = div(row.Kind === 'return' ? 'fn-command fn-return' : 'fn-command', label(labels[row.Kind]), commandFields(row));
+      const action = div(row.Kind === 'return' ? 'fn-command fn-return' : 'fn-command', label(labels[row.Kind]), commandFields(row, depth));
       rule.append(action, tools());
     } else if (row.Kind === 'case') {
       rule.append(div('fn-selector', label('Case'), caseSelector(row)), tools(), renderCase(row, depth));
@@ -496,7 +803,7 @@
   dialog.addEventListener('input', event => event.stopPropagation());
   dialog.addEventListener('change', event => event.stopPropagation());
   dialog.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && event.target.matches('input:not([list])')) event.preventDefault();
+    if (event.key === 'Enter' && event.target.matches('input')) event.preventDefault();
   });
   if (!('closedBy' in dialog)) {
     let startedOutside = false;
@@ -520,6 +827,7 @@
       return;
     }
     const { draft, row, index } = editor;
+    syncReturns(draft);
     dialog.close();
     model.Body = draft;
     selected = draft.Rows.includes(row) ? row : draft.Rows[Math.min(index, draft.Rows.length - 1)];
@@ -533,26 +841,31 @@
   function blockCaption(row) {
     const f = row.Fields;
     switch (row.Kind) {
-      case 'if': return row.Terms.every(term => term.Kind === 'prefix') ? 'Route prefix' :
-        row.Terms.some(term => /^bgp_path\s*~/.test(term.Values[0].trim())) ? 'AS path' : 'Condition';
-      case 'case': return f.Kind === 'roa' ? 'RPKI origin: ' + (f.Values[0] || 'ROA table') : f.Values[0];
+      case 'if': return conditionCaption(row.Terms);
+      case 'case': return { roa: () => 'RPKI origin: ' + (f.Values[0] || 'ROA table'), aspa: () => 'ASPA path: ' + (f.Values[1] || 'ASPA table'),
+        source: () => 'Route source', 'net-type': () => 'Address family' }[f.Kind]?.() ?? f.Values[0];
       case 'for': return f.Values.at(-1);
       case 'assign': return f.Values[0];
       case 'declare': return f.Values[1];
-      case 'custom': return commentOnly(row) ? 'Comment' : callTitle(row) === callText(row) ? '' : f.Values[0];
+      case 'call': case 'custom': return commentOnly(row) ? 'Comment' : callTitle(row) === callText(row) ? '' : f.Values[0];
       default: return f?.Values?.[0];
     }
   }
   const hasComment = (text = '') => Boolean(text.trim()) && /^(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|#[^\r\n]*)+$/.test(text);
   const commentOnly = row => row.Kind === 'custom' && hasComment(row.Fields.Values[0]);
   const glyph = kind => kind === 'if' ? 'if' : ['return', 'accept', 'reject', 'error'].includes(kind) ? 'return' : 'layers';
-  const callText = row => row.Kind === 'custom' && /^\w+\s*\([^;{}\r\n]*\)\s*;$/.test(row.Fields.Values[0].trim()) ?
-    row.Fields.Values[0].trim().replace(/\s*;$/, '') : undefined;
+  function callText(row) {
+    if (row.Kind === 'call') return row.Fields.Values[0].trim();
+    const text = row.Kind === 'custom' && row.Fields.Values[0].trim();
+    return text && /^\w+\s*\([^;{}\r\n]*\)\s*;$/.test(text) ? text.replace(/\s*;$/, '') : undefined;
+  }
   function callTitle(row) {
     const call = callText(row);
     return call?.length > 24 ? call.replace(/\s*\(.*$/, '(…)') : call;
   }
-  const shortLabels = { 'add-extended': 'Add EC', 'delete-extended': 'Delete EC', 'add-large': 'Add LC', 'delete-large': 'Delete LC' };
+  const shortLabels = { 'add-extended': 'Add EC', 'delete-extended': 'Delete EC', 'filter-extended': 'Keep only EC', 'empty-extended': 'Clear EC',
+    'add-large': 'Add LC', 'delete-large': 'Delete LC', 'filter-large': 'Keep only LC', 'empty-large': 'Clear LC',
+    'filter-standard': 'Keep only', 'empty-standard': 'Clear all', prepend: 'Prepend', 'path-delete': 'Delete from path' };
   const displayName = row => row.Kind === 'custom' && commentOnly(row) ? 'Comment' : callTitle(row) || labels[row.Kind];
   const clip = value => value?.length > 78 ? value.slice(0, 77) + '…' : value;
   function node(title, subtitle, shape, handler, attrs = {}, more = 0) {
@@ -574,13 +887,12 @@
       tx.index = at;
       tx.row = null;
       return () => {
-        const picker = select('Rule type', [['', 'Choose rule type'], ...['if', ...statements.filter(kind => kind !== 'if')]
-          .map(kind => [kind, labels[kind]])], tx.row?.Kind || '', kind => {
+        const picker = choice('Choose rule type', statementOptions([flowStatements, ...actionStatements]), tx.row?.Kind || '', kind => {
           if (tx.row) tx.draft.Rows.splice(at, 1);
           tx.row = kind ? makeRow(kind, 1) : null;
           if (tx.row) insertRow(tx.draft, tx.row, at);
           redraw('rule-type');
-        }, { 'data-focus': 'rule-type' });
+        }, { 'aria-label': 'Rule type', 'data-focus': 'rule-type' });
         return div('fn-insert-fields', picker, ...(tx.row ? [renderRow(tx.draft, tx.row, 1, 'rule-type', false)] : []));
       };
     });
@@ -668,7 +980,7 @@
     const decides = isDecision(target);
     openEditor(trigger, decides ? 'Edit decision' : 'Edit ' + labels[target.Kind].toLowerCase(), ({ row }) => {
       const action = index === undefined ? row : row.Body.Rows[index];
-      return () => decides ? div('fn-fields', decisionInput(action), commandFields(action)) : commandFields(action) || element('p', { class: 'hint' }, 'This statement takes no value.');
+      return () => decides ? div('fn-fields', decisionInput(action), commandFields(action, 1)) : commandFields(action, 1) || element('p', { class: 'hint' }, 'This statement takes no value.');
     });
   }
   function nextRule() {
@@ -676,7 +988,7 @@
   }
   function continueTo(rows) {
     const next = nextRule();
-    const uncertain = rows.some(r => r.Body || (r.Kind === 'custom' && !commentOnly(r)));
+    const uncertain = rows.some(r => r.Body || r.Kind === 'call' || (r.Kind === 'custom' && !commentOnly(r)));
     return node((uncertain ? 'If no exit: ' : 'Continue: ') + (next ? ruleTitle(next) : 'End of body'), '', 'arrow', null,
       { class: 'fn-node fn-continuation' });
   }
@@ -729,7 +1041,7 @@
       `${unreachable} actions are unreachable. Open their branches and move them above the exit to run them.`));
   }
   function ifFlow(row) {
-    const values = row.Terms.map(f => emitFields(f));
+    const values = row.Terms.map(emitTerm);
     const asPath = values.length === 1 && values[0].match(/^bgp_path\s*~\s*(\[=[\s\S]*=\])$/);
     const predicate = node(asPath ? 'AS path matches' : values.length > 1 && row.Join === '&&' ? 'All conditions' :
       values.length > 1 ? 'Any condition' : 'Condition', asPath ? asPath[1] : values.join(row.Join === '&&' ? ' && ' : ' || '), 'match',
@@ -745,12 +1057,13 @@
     openEditor(trigger, 'Edit case selector', ({ row }) => () => caseSelector(row));
   }
   function caseFlow(row) {
-    const roa = row.Fields.Kind === 'roa';
-    const selector = node(roa ? 'RPKI origin' : 'Selector', roa ? row.Fields.Values[0] : blockCaption(row), 'layers',
+    const { Kind: kind, Values: operands } = row.Fields;
+    const selector = node({ roa: 'RPKI origin', aspa: 'ASPA path' }[kind] || 'Selector',
+      kind === 'roa' ? operands[0] : kind === 'aspa' ? operands[1] : blockCaption(row), 'layers',
       editCaseSelector, { class: 'fn-node fn-predicate' });
     const branches = row.Body.Rows.map(arm => {
       const caption = arm.Kind === 'else' ? 'Else' : arm.Fields.Values[0];
-      const tone = ({ ROA_VALID: 'then', ROA_UNKNOWN: 'unknown', ROA_INVALID: 'invalid' })[caption] || 'else';
+      const tone = ({ VALID: 'then', UNKNOWN: 'unknown', INVALID: 'invalid' })[caption.match(/^(?:ROA|ASPA)_(\w+)$/)?.[1]] || 'else';
       return branchPath(caption, arm.Body, { tone, match: trigger => editArm(trigger, arm),
         actions: (trigger, add) => editArm(trigger, arm, undefined, add ? 'actions' : undefined),
         outcome: trigger => editArm(trigger, arm, undefined, 'return') });
@@ -959,7 +1272,12 @@
     if (!list.Braced) list.initialRows = [...list.Rows];
     for (const row of list.Rows) {
       if (row.Terms) {
-        row.initialTerms = JSON.stringify(row.Terms);
+        for (const f of row.Terms) {
+          f.initialText = emitFields(f);
+          f.initialNot = Boolean(f.Not);
+        }
+        row.initialTerms = termsKey(row.Terms);
+        row.initialCondition = row.Fields.Values[0];
         row.initialJoin = row.Join;
       }
       if (row.Body) remember(row.Body);

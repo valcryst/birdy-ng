@@ -112,7 +112,7 @@
   function findOperands(input) {
     const kinds = input.dataset.operandSearch.split(' ');
     const options = names(input, 'data-rule-operands').filter((option) => kinds.includes(option.dataset.operand));
-    if (!kinds.includes('function')) return matching(input.value, options);
+    if (!kinds.includes('function') && !input.hasAttribute('data-operand-call')) return matching(input.value, options);
     const typed = typedCall(input.value);
     return matching(typed || input.value, options).filter((match) => !typed || match.value === typed)
       .map((match) => ({ ...match, call: true, expression: `${match.value}(${match.note})`, note: 'Function' }));
@@ -153,6 +153,10 @@
     input.removeAttribute('aria-activedescendant');
     input.setAttribute('aria-expanded', 'true');
     popup.replaceChildren(...matches.map(renderConditionOption));
+    // Everything outside an open modal dialog is inert.
+    const host = input.closest('dialog') || document.body;
+    if (popup.parentElement !== host) host.append(popup);
+    describeSearch(input);
     popup.showPopover();
     const rect = input.getBoundingClientRect();
     const left = Math.min(rect.left, document.documentElement.clientWidth - popup.offsetWidth - 8);
@@ -245,7 +249,9 @@
     if (event.target !== popup && event.target !== activeInput) closeConditionOptions();
   }, true);
 
-  roots.forEach((root) => {
+  roots.forEach((rules) => {
+    // The function editor keeps the events of its fields inside its dialog.
+    const root = rules.querySelector('dialog') || rules;
     root.addEventListener('rules:renumber', () => syncConditionSearch(root));
     root.addEventListener('focusin', (event) => {
       if (event.target.matches(searchFields)) showConditionOptions(event.target);

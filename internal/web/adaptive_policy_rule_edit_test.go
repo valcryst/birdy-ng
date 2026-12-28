@@ -20,7 +20,7 @@ func TestFunctionRulesProjectsConditionsAndActions(t *testing.T) {
 		t.Fatalf("rows = %+v", list.Rows)
 	}
 	row := list.Rows[0]
-	if row.Join != "||" || len(row.Terms) != 2 || row.Terms[0].Kind != "prefix" || row.Terms[1].Values[0] != "203.0.113.128/27" {
+	if row.Join != "||" || len(row.Terms) != 2 || row.Terms[0].Kind != "prefix" || row.Terms[1].Values[1] != "203.0.113.128/27" {
 		t.Fatalf("condition projection = %+v", row)
 	}
 	if row.Fields.Values[0] != "( net = 192.0.2.0/24 || net = 203.0.113.128/27 )" ||
