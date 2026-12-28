@@ -505,14 +505,23 @@
 	gap: var(--space-1);
 }
 .fn-band:has(> .fn-sequence-track) { grid-template-columns: 4.4rem minmax(0, 1fr); }
-.fn-band:has(.fn-sequence-wrap) { height: auto; }
 .fn-band-label { align-self: start; margin: 0; font-size: var(--fs-sm); font-weight: 550; }
 .fn-band > .fn-node { justify-self: center; }
 .fn-rule-tools { justify-self: end; }
 .fn-path-scroll { overflow-x: auto; }
-.fn-sequence-track { grid-column: 2 / -1; min-width: 0; }
-.fn-sequence { display: flex; align-items: center; list-style: none; margin: 0; padding: 0.15rem 0.25rem; }
-.fn-sequence-wrap { flex-wrap: wrap; row-gap: 0.5rem; }
+.fn-sequence-track { grid-column: 2 / -1; min-width: 0; display: flex; align-items: center; gap: var(--space-1); }
+.fn-sequence-track:not(.fn-sequence-paged) > [data-fn-page] { display: none; }
+.fn-sequence {
+	--fn-fade-start: 0px;
+	--fn-fade-end: 0px;
+	flex: 1; min-width: 0; display: flex; align-items: center; list-style: none; margin: 0; padding: 0.3rem 0.25rem;
+	overflow-x: auto; scrollbar-width: none;
+}
+.fn-sequence-paged > .fn-sequence {
+	mask-image: linear-gradient(to right, transparent, #000 var(--fn-fade-start), #000 calc(100% - var(--fn-fade-end)), transparent);
+}
+.fn-sequence.has-previous { --fn-fade-start: 1.75rem; }
+.fn-sequence.has-next { --fn-fade-end: 1.75rem; }
 .fn-sequence li { display: flex; align-items: center; flex-shrink: 0; max-width: 100%; }
 .fn-sequence-end { padding-inline-start: var(--space-2); }
 .fn-chain-link { flex: none; width: calc(2.8rem + var(--fn-case-lead, 0px)); position: relative; display: grid; place-items: center end; padding-inline-end: 0.5rem; }
@@ -584,6 +593,14 @@ button.fn-node:hover { border-color: var(--primary); background: color-mix(in sr
 .fn-sequence .fn-node-value { max-width: 19ch; }
 .fn-sequence .fn-node-value[hidden] { display: none; }
 .fn-sequence .fn-node:has(.fn-node-value[hidden]) { gap: 0.45rem; padding-inline: 0.5rem; }
+.fn-sequence-compact {
+	& .fn-node { min-height: 2.2rem; padding: 0.25rem 0.5rem; gap: 0.35rem; }
+	& .fn-node-title { font-size: var(--fs-xs); }
+	& .fn-node > svg { flex-basis: 0.95rem; width: 0.95rem; height: 0.95rem; }
+	& [data-fn-rule]:not([data-fn-rule="if"], [data-fn-rule="return"], [data-fn-rule="accept"], [data-fn-rule="reject"], [data-fn-rule="error"]) > svg { display: none; }
+	& .fn-chain-link { width: calc(2.1rem + var(--fn-case-lead, 0px)); padding-inline-end: 0.45rem; }
+	& :is(.fn-chain-link, .fn-sequence-end) > .icon-action { width: 1.35rem; height: 1.35rem; }
+}
 .fn-entry .fn-node-title { font-family: var(--font-mono); }
 .function-rules :is(.fn-chain-link, .fn-sequence-end, .fn-path-cell, .fn-path-add) > .icon-action {
 	background: var(--surface);

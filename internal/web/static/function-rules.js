@@ -539,14 +539,21 @@
       case 'for': return f.Values.at(-1);
       case 'assign': return f.Values[0];
       case 'declare': return f.Values[1];
-      case 'custom': return commentOnly(row) ? 'Comment' : f.Values[0];
+      case 'custom': return commentOnly(row) ? 'Comment' : callTitle(row) === callText(row) ? '' : f.Values[0];
       default: return f?.Values?.[0];
     }
   }
   const hasComment = (text = '') => Boolean(text.trim()) && /^(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|#[^\r\n]*)+$/.test(text);
   const commentOnly = row => row.Kind === 'custom' && hasComment(row.Fields.Values[0]);
   const glyph = kind => kind === 'if' ? 'if' : ['return', 'accept', 'reject', 'error'].includes(kind) ? 'return' : 'layers';
-  const displayName = row => row.Kind === 'custom' && commentOnly(row) ? 'Comment' : labels[row.Kind];
+  const callText = row => row.Kind === 'custom' && /^\w+\s*\([^;{}\r\n]*\)\s*;$/.test(row.Fields.Values[0].trim()) ?
+    row.Fields.Values[0].trim().replace(/\s*;$/, '') : undefined;
+  function callTitle(row) {
+    const call = callText(row);
+    return call?.length > 24 ? call.replace(/\s*\(.*$/, '(…)') : call;
+  }
+  const shortLabels = { 'add-extended': 'Add EC', 'delete-extended': 'Delete EC', 'add-large': 'Add LC', 'delete-large': 'Delete LC' };
+  const displayName = row => row.Kind === 'custom' && commentOnly(row) ? 'Comment' : callTitle(row) || labels[row.Kind];
   const clip = value => value?.length > 78 ? value.slice(0, 77) + '…' : value;
   function node(title, subtitle, shape, handler, attrs = {}, more = 0) {
     const tag = handler ? 'button' : 'span';
@@ -588,7 +595,7 @@
       const arrow = div('fn-chain-link', button('Insert rule before ' + title, 'add', event => addRule(i, event.currentTarget)));
       const caption = blockCaption(row);
       const fullLabel = title === displayName(row) && caption ? `${title}: ${caption}` : title;
-      const item = node(displayName(row), caption, glyph(row.Kind), trigger => {
+      const item = node(shortLabels[row.Kind] || displayName(row), caption, glyph(row.Kind), trigger => {
         if (row !== selected) {
           selected = row;
           drawFlow(true);
@@ -602,7 +609,12 @@
     const add = button('Add rule', 'add', event => addRule(model.Body.Rows.length, event.currentTarget));
     add.dataset.fnAddRule = '';
     ordered.append(element('li', { class: 'fn-sequence-end' }, add));
-    return band('Function', div('fn-sequence-track', ordered));
+    const page = (step, text, shape) => {
+      const turn = button(text, shape, () => ordered.scrollBy({ left: step * ordered.clientWidth * 0.7, behavior: scrollBehavior() }));
+      turn.dataset.fnPage = step;
+      return turn;
+    };
+    return band('Function', div('fn-sequence-track', page(-1, 'Show previous steps', 'previous'), ordered, page(1, 'Show next steps', 'next')));
   }
   function band(title, ...children) {
     const outline = svgElement('svg', { class: 'fn-band-outline', 'aria-hidden': 'true' });
@@ -681,9 +693,8 @@
     const count = commands.length + after.length + comments;
     const badge = unreachable ? 'Unreachable' : count > 1 ? `${count - 1} more` : '';
     const add = actions && button('Add action to ' + caption, 'add', event => actions(event.currentTarget, true));
-    const short = { 'add-extended': 'Add EC', 'delete-extended': 'Delete EC', 'add-large': 'Add LC', 'delete-large': 'Delete LC' };
     const value = first && blockCaption(first);
-    const summary = count ? node(first ? short[first.Kind] || displayName(first) : 'Comment', value?.length <= 23 ? value : '',
+    const summary = count ? node(first ? shortLabels[first.Kind] || displayName(first) : 'Comment', value?.length <= 23 ? value : '',
       first ? glyph(first.Kind) : 'layers', actions, { class: 'fn-node fn-action-node' + (unreachable ? ' fn-unreachable' : '') }, badge) :
       add || element('span', { class: 'fn-pass-through' });
     const result = end ? node(end.Kind === 'return' ? end.Fields.Values[0] : displayName(end), '', 'return', outcome,
@@ -777,12 +788,16 @@
     const { left, right } = node.getBoundingClientRect();
     return (left + right) / 2;
   }
+  const scrollBehavior = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
   const fittedWidths = new WeakMap();
+  let sequenceScroll = 0;
   function fitSequence(sequence) {
-    const width = sequence.clientWidth;
+    const track = sequence.parentElement;
+    // The page buttons take width from the sequence, so only the track says whether anything changed.
+    const width = track.clientWidth;
     if (fittedWidths.get(sequence) === width) return;
     fittedWidths.set(sequence, width);
-    sequence.classList.remove('fn-sequence-wrap');
+    track.classList.remove('fn-sequence-compact', 'fn-sequence-paged');
     sequence.querySelector('[aria-pressed="true"]')?.previousElementSibling.style.removeProperty('--fn-case-lead');
     const captions = [...sequence.querySelectorAll('.fn-node-value')];
     captions.forEach(caption => { caption.hidden = false; });
@@ -790,7 +805,27 @@
       if (sequence.scrollWidth <= width) break;
       caption.hidden = true;
     }
-    if (sequence.scrollWidth > width) sequence.classList.add('fn-sequence-wrap');
+    if (sequence.scrollWidth > width) track.classList.add('fn-sequence-compact');
+    if (sequence.scrollWidth > width) track.classList.add('fn-sequence-paged');
+    revealStep(sequence);
+  }
+  function revealStep(sequence) {
+    sequence.scrollLeft = sequenceScroll;
+    const step = sequence.querySelector('[aria-pressed="true"]')?.getBoundingClientRect();
+    if (!step) return;
+    const view = sequence.getBoundingClientRect();
+    const margin = 32;
+    if (step.left >= view.left + margin && step.right <= view.right - margin) return;
+    sequence.scrollBy({ left: (step.left + step.right - view.left - view.right) / 2, behavior: scrollBehavior() });
+  }
+  function syncPages(sequence) {
+    const end = sequence.scrollWidth - sequence.clientWidth;
+    const before = sequence.scrollLeft > 1;
+    const after = sequence.scrollLeft < end - 1;
+    sequence.classList.toggle('has-previous', before);
+    sequence.classList.toggle('has-next', after);
+    sequence.parentElement.querySelector('[data-fn-page="-1"]').disabled = !before;
+    sequence.parentElement.querySelector('[data-fn-page="1"]').disabled = !after;
   }
   function alignCase(active, selector, sequence) {
     const connector = active.previousElementSibling;
@@ -800,7 +835,7 @@
     const center = centerX(selector) - offset;
     const available = sequence.getBoundingClientRect().right - sequence.lastElementChild.getBoundingClientRect().right + currentLead - 4;
     const needed = center - centerX(active) + currentLead;
-    const lead = sequence.classList.contains('fn-sequence-wrap') ? 0 : Math.max(0, Math.min(available, needed));
+    const lead = sequence.parentElement.classList.contains('fn-sequence-paged') ? 0 : Math.max(0, Math.min(available, needed));
     if (Math.abs(currentLead - lead) > 0.25) connector.style.setProperty('--fn-case-lead', `${lead}px`);
     const half = selector.getBoundingClientRect().width / 2;
     const left = band.querySelector('.fn-band-label').getBoundingClientRect().right + half;
@@ -811,6 +846,8 @@
   function drawWires() {
     const sequence = content.querySelector('.fn-sequence');
     fitSequence(sequence);
+    syncPages(sequence);
+    sequenceScroll = sequence.scrollLeft;
     const active = sequence.querySelector('[data-fn-rule][aria-pressed="true"]');
     const first = content.querySelector('#fn-flow-detail .fn-band > .fn-node');
     if (active?.dataset.fnRule === 'case' && first) alignCase(active, first, sequence);
@@ -841,12 +878,10 @@
       const toBand = point(first.closest('.fn-band'), 'top');
       const from = point(active, 'bottom');
       const to = point(first, 'top');
-      const bend = (fromBand.y + toBand.y) / 2;
-      if (sequence.classList.contains('fn-sequence-wrap') && active.getBoundingClientRect().bottom < sequence.lastElementChild.getBoundingClientRect().top) {
-        const side = sequence.getBoundingClientRect().left - origin.left - 4;
-        stroke(`M${from.x} ${from.y} v4 H${side} V${bend} H${to.x}`);
-        arrow({ x: to.x, y: bend }, to);
-      } else arrow(from, to, { bend });
+      const view = sequence.getBoundingClientRect();
+      const x = Math.max(view.left - origin.left + 6, Math.min(view.right - origin.left - 6, from.x));
+      // A step paged out of view keeps its line, which then starts at the edge it left through.
+      arrow({ x, y: from.y }, to, { bend: (fromBand.y + toBand.y) / 2, dashed: x !== from.x });
     }
     const starts = [...content.querySelectorAll('.fn-path-1 > .fn-node')];
     const destinations = starts.map(node => point(node, 'top')).filter(Boolean);
