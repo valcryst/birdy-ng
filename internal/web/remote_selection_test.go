@@ -56,6 +56,8 @@ func newRemoteFederationTarget(t *testing.T) *httptest.Server {
 			fmt.Fprint(w, `{"events":[{"id":7,"ts":"2026-01-01T10:00:00Z","kind":"session_up","protocol":"remote_v4","message":"remote event"}]}`)
 		case "/api/peers/remote_v4":
 			fmt.Fprint(w, `{"name":"remote_v4","detail":{"Summary":{"Name":"remote_v4","Proto":"BGP","State":"up","Info":"Established"},"BGPState":"Established"}}`)
+		case "/api/peers/remote_v4/history":
+			fmt.Fprint(w, `{"name":"remote_v4","range":"6h","series":[{"family":"ipv6","points":[{"t":1,"imported":[4,9,9],"filtered":null,"exported":[1,1,1],"preferred":[2,2,2]}]}]}`)
 		case "/api/peers/remote_v4/routes":
 			fmt.Fprint(w, `{"name":"remote_v4","dir":"protocol","tables":[{"Name":"master4","Routes":[{"Network":"192.0.2.0/24","Type":"unicast","Protocol":"remote_v4"}]}]}`)
 		case "/api/model/peers/remote_v4":
@@ -314,6 +316,7 @@ func TestRemoteSelectionServesTablePages(t *testing.T) {
 		"GET /api/dashboard":            {path: "/api/dashboard", status: http.StatusOK, contains: []string{`"remote_v4"`}},
 		"GET /api/events":               {path: "/api/events", status: http.StatusOK, contains: []string{"remote event"}},
 		"GET /api/peers/{name}":         {path: "/api/peers/remote_v4", status: http.StatusOK, contains: []string{`"BGPState":"Established"`}},
+		"GET /api/peers/{name}/history": {path: "/api/peers/remote_v4/history", status: http.StatusOK, contains: []string{`"family":"ipv6"`, `"imported":[4,9,9]`, `"filtered":null`}},
 		"GET /api/peers/{name}/routes":  {path: "/api/peers/remote_v4/routes", status: http.StatusOK, contains: []string{`"192.0.2.0/24"`}},
 		"GET /api/rpki":                 {path: "/api/rpki", status: http.StatusOK, contains: []string{`"remote_rtr_on"`, `"invalidsHasMore":false`, `"invalidTotal":2`}},
 		"GET /api/bmp":                  {path: "/api/bmp", status: http.StatusOK, contains: []string{`"remote_bmp_on"`, `"stations"`}},

@@ -1,6 +1,9 @@
 package store
 
-import "database/sql"
+import (
+	"database/sql"
+	"fmt"
+)
 
 func migrateToSchemaV1(tx *sql.Tx) error {
 	// Databases created before M2 have a settings table with no router_id.
@@ -88,4 +91,13 @@ func migrateToSchemaV41(tx *sql.Tx) error {
 		return err
 	}
 	return ensureColumn(tx, "settings", "kernel_netlink_rx_buffer_mb", `ALTER TABLE settings ADD COLUMN kernel_netlink_rx_buffer_mb INTEGER NOT NULL DEFAULT 0`)
+}
+
+func migrateToSchemaV47(tx *sql.Tx) error {
+	// The old samples added IPv4 and IPv6 up, which cannot be undone, so
+	// route_history starts empty.
+	if _, err := tx.Exec(`DROP TABLE IF EXISTS route_samples`); err != nil {
+		return fmt.Errorf("drop route_samples: %w", err)
+	}
+	return nil
 }

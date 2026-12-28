@@ -58,15 +58,3 @@ func TestDashboardJSLinksRemoteSessionsThroughPeerPath(t *testing.T) {
 		t.Fatal(`dashboard.js builds no class="cell-link" anchor`)
 	}
 }
-
-// The sparkline tooltip shows points parsed back out of data-spark — on the
-// dashboard, a remote instance's route history. They are text, never markup.
-func TestSparkTooltipDoesNotParseSeriesAsHTML(t *testing.T) {
-	src, err := fs.ReadFile(staticFS, "static/spark-hover.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if regexp.MustCompile(`innerHTML\s*=[^;]*fmt(Count|When)\(`).Match(src) {
-		t.Error("spark-hover.js puts series values into innerHTML; set them as textContent")
-	}
-}

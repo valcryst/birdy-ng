@@ -45,9 +45,7 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 	.router-context { display: none; }
 	.app-shell { --page-gutter: 14px; }
 	.page { padding-block: 16px 60px; }
-	.spark-row { flex-wrap: wrap; gap: 4px; }
-	.spark-label, .spark-lg { flex-basis: 100%; }
-	.spark-label small { display: inline; margin-left: var(--space-2); }
+	.history-panel { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 	.field-row { grid-template-columns: 1fr; }
 	.option-row, .table-row.smtp-row { grid-template-columns: minmax(0, 1fr); }
 	.option-control { justify-content: flex-start; }

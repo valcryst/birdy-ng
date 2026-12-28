@@ -17,7 +17,7 @@
 			<div class="page-header">
 				<div>
 					<h1 class="mono">{{.Name}}</h1>
-					<div class="page-sub">
+					<div class="page-sub" data-live="summary">
 						{{if .InstanceRemote}}{{if .Err}}Remote session on {{.InstanceName}}, not available.
 						{{else}}Live state, read from BIRD on {{.InstanceName}}. {{.Detail.Summary.Proto}} &middot; {{.Detail.Summary.State}}{{end}}
 						{{else if and .Err .Configured .Adaptive}}Defined in the BIRD configuration files. BIRD is not running it.
@@ -61,31 +61,34 @@
 			</nav>
 
 			<section data-tab-panel="general" {{if ne .Tab "general"}}hidden{{end}} class="tab-panel">
-				{{if .HasHistory}}
-				<div class="card">
+				{{if eq .Detail.Summary.Proto "BGP"}}
+				<div class="card" id="peer-history" data-peer="{{.Name}}">
 					<div class="card-header">
-						<span class="card-title">Route history</span>
-						<span class="text-muted" style="font-size:0.75rem">last 24h</span>
-					</div>
-					<div class="card-body">
-						<div class="spark-panel" data-spark-group>
-							<div class="spark-row" data-spark-label="Imported">
-								<span class="spark-label">Imported<small>{{seriesRange .Imported}}</small></span>
-								<span class="spark-lg spark-imported">{{sparkline .Imported 480 56}}</span>
+						<span class="card-title">Routes over time</span>
+						<div class="card-header-actions" data-history-controls hidden>
+							<div class="tabs" role="group" aria-label="Counters">
+								<button type="button" class="btn btn-sm tab-btn" data-history-set="counters" data-value="basic">Imported / Exported</button>
+								<button type="button" class="btn btn-sm tab-btn" data-history-set="counters" data-value="all">All counters</button>
 							</div>
-							<div class="spark-row" data-spark-label="Exported">
-								<span class="spark-label">Exported<small>{{seriesRange .Exported}}</small></span>
-								<span class="spark-lg spark-exported">{{sparkline .Exported 480 56}}</span>
+							<div class="tabs" role="group" aria-label="Address family" data-history-families hidden>
+								<button type="button" class="btn btn-sm tab-btn" data-history-set="family" data-value="ipv4">IPv4</button>
+								<button type="button" class="btn btn-sm tab-btn" data-history-set="family" data-value="ipv6">IPv6</button>
+								<button type="button" class="btn btn-sm tab-btn" data-history-set="family" data-value="both" title="IPv4 and IPv6 next to each other, not added up">Combined</button>
 							</div>
-							<div class="spark-row">
-								<span class="spark-label"></span>
-								<div class="spark-axis" data-spark-axis aria-hidden="true"></div>
+							<div class="tabs" role="group" aria-label="Display">
+								<button type="button" class="btn btn-sm tab-btn" data-history-set="display" data-value="graph">Graph</button>
+								<button type="button" class="btn btn-sm tab-btn" data-history-set="display" data-value="bars" title="Current values, without history">Bars</button>
+							</div>
+							<div class="tabs" role="group" aria-label="Time range">
+								{{range .HistoryRanges}}<button type="button" class="btn btn-sm tab-btn" data-history-set="range" data-value="{{.Key}}" data-seconds="{{.Seconds}}">{{.Key}}</button>{{end}}
 							</div>
 						</div>
 					</div>
+					<div class="card-body history-body" data-history-body><p class="text-muted">Loading&hellip;</p></div>
 				</div>
 				{{end}}
 
+				<div data-live="session">
 				{{if .Detail.BGPState}}
 				<div class="card">
 					<div class="card-header"><span class="card-title">BGP session</span></div>
@@ -105,12 +108,15 @@
 				</div>
 				{{end}}
 
+				</div>
+
+				<div data-live="channels">
 				{{if .Detail.Channels}}
 				<div class="card">
 					<div class="card-header"><span class="card-title">Channels</span></div>
 					<div class="table-scroll">
 					<table>
-						<thead><tr><th>AFI</th><th>State</th><th>Table</th><th>Pref</th><th>Import filter</th><th>Export filter</th><th style="min-width:120px">Import limit</th><th class="num">Imported</th><th class="num">Exported</th><th class="num">Preferred</th></tr></thead>
+						<thead><tr><th>AFI</th><th>State</th><th>Table</th><th>Pref</th><th>Import filter</th><th>Export filter</th><th style="min-width:120px">Import limit</th><th class="num">Imported</th>{{if .ReportsFiltered}}<th class="num">Filtered</th>{{end}}<th class="num">Exported</th><th class="num">Preferred</th></tr></thead>
 						<tbody>
 							{{range .Detail.Channels}}
 							{{$pct := importLimitPct .RoutesImported .ImportLimit}}
@@ -130,6 +136,7 @@
 									{{end}}
 								</td>
 								<td class="num mono">{{comma .RoutesImported}}</td>
+								{{if $.ReportsFiltered}}<td class="num mono">{{if .FilteredReported}}{{comma .RoutesFiltered}}{{else}}<span class="text-muted" title="BIRD only counts these with &quot;import keep filtered&quot;">&mdash;</span>{{end}}</td>{{end}}
 								<td class="num mono">{{comma .RoutesExported}}</td>
 								<td class="num mono">{{comma .RoutesPreferred}}</td>
 							</tr>
@@ -139,6 +146,8 @@
 					</div>
 				</div>
 				{{end}}
+
+				</div>
 
 				<div class="card" id="routes-card" data-peer="{{.Name}}">
 					<div class="card-header">
@@ -175,7 +184,7 @@
 					<div class="card-header">
 						<span class="card-title"><span class="mono">show protocols all {{.Name}}</span></span>
 					</div>
-					<pre class="code-block">{{range .Detail.RawLines}}{{.}}
+					<pre class="code-block" data-live="raw">{{range .Detail.RawLines}}{{.}}
 {{end}}</pre>
 					<div class="card-body preview-note">
 						Exactly what BIRD's control socket returned, unparsed. Everything on the General tab is read from these lines.
@@ -188,6 +197,6 @@
 </div>
 <script src="/static/tabs.js"></script>
 <script src="/static/peer-routes.js"></script>
-<script src="/static/spark-hover.js?v=dev-ui9"></script>
+<script src="/static/peer-history.js?v=dev-ui2"></script>
 </body>
 </html>

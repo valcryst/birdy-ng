@@ -36,11 +36,12 @@ type ChannelDetail struct {
 	ImportLimitAction string
 	RoutesImported    int
 	// RoutesFiltered is what the import filter rejected. BIRD only prints it
-	// when the channel keeps filtered routes, so zero can mean "none" or
-	// "not reported".
-	RoutesFiltered  int
-	RoutesExported  int
-	RoutesPreferred int
+	// when the channel keeps filtered routes; FilteredReported tells a real zero
+	// from a missing number.
+	RoutesFiltered   int
+	FilteredReported bool
+	RoutesExported   int
+	RoutesPreferred  int
 	// RoutesReported is set when the channel's "Routes:" line was read. BIRD
 	// prints it for every channel that is not DOWN, so an UP channel without it
 	// is a cut-off reply: its zero counts are lines that never arrived.

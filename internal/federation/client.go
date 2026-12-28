@@ -275,6 +275,14 @@ func (c Client) FetchPeerDetail(ctx context.Context, name string) ([]byte, error
 	return c.getJSON(ctx, "/api/peers/"+url.PathEscape(name), maxPeerDetailBytes, "peer detail")
 }
 
+func (c Client) FetchPeerHistory(ctx context.Context, name, span string) ([]byte, error) {
+	if name == "" {
+		return nil, fmt.Errorf("missing peer name")
+	}
+	q := url.Values{"range": {span}}
+	return c.getJSON(ctx, "/api/peers/"+url.PathEscape(name)+"/history?"+q.Encode(), maxPeerDetailBytes, "peer history")
+}
+
 // FetchPeerRoutes reads one page of GET /api/peers/{name}/routes. dir is
 // protocol (imports), export or noexport; the target validates all parameters
 // again and clamps the page size.

@@ -189,9 +189,6 @@ var funcs = template.FuncMap{
 			return ""
 		}
 	},
-	// sparkline draws a route-count history series as an inline SVG line.
-	"sparkline":   sparklineHTML,
-	"seriesRange": seriesRange,
 	// fieldErrs collects validation messages whose key shares a prefix, so a
 	// form can print every "entry.N" error under the one textarea they came
 	// from. Sorted by key so line-3's error never jumps above line-1's.

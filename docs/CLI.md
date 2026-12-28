@@ -117,8 +117,8 @@ a daemon that reports 3.x is refused.
 | Flag | Default | Description |
 | :--- | :--- | :--- |
 | `--poll-interval` | `5s` | Session state poll. |
-| `--sample-interval` | `1m` | Route-count samples for dashboard sparklines. `0` disables. |
-| `--sample-retain` | `168h` | How long samples are kept. |
+| `--sample-interval` | `1m` | How often route counts are recorded for the [peer page](OPERATIONS.md#peer-detail). `0` disables. |
+| `--sample-retain` | `168h` | How long recorded route counts are kept. |
 | `--event-retain` | `2160h` | Timeline events. Operator actions are always kept. `0` keeps everything. |
 | `--drift-check-interval` | `30s` | Check for `bird.conf` edits made outside birdy-ng. `0` disables. Inert until birdy-ng owns a config. |
 

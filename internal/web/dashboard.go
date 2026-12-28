@@ -111,14 +111,6 @@ type DashboardView struct {
 	StatusText string `json:"statusText"`
 	StatusOK   bool   `json:"statusOK"`
 
-	// History is a short, downsampled imported-route series per session name, for
-	// the dashboard's trend sparklines. Each point carries its timestamp so the
-	// chart can name what is under the cursor. Sent in the JSON so the sparkline
-	// survives the live table rebuild, and drawn identically server-side on first
-	// paint.
-	History map[string]Series `json:"history"`
-	// ImportTrend is empty for a remote running a version that does not send it.
-	ImportTrend    Series `json:"importTrend"`
 	InstanceName   string `json:"instanceName"`
 	InstanceRemote bool   `json:"instanceRemote"`
 }
@@ -275,7 +267,6 @@ func (s *Server) buildDashboardView() DashboardView {
 	if events, err := s.store.ListEvents(8, 0); err == nil {
 		v.RecentEvents = events
 	}
-	v.History, v.ImportTrend = s.dashboardHistory()
 	v.StatusText, v.StatusOK = sessionVerdict(v.PollErr, v.SessionUp+v.SessionDown, v.SessionDown, v.SessionDisabled)
 	return v
 }
@@ -425,23 +416,6 @@ func (s *Server) selectedDashboardView(r *http.Request) DashboardView {
 		}
 	}
 	return v
-}
-
-// Replace the cached history rather than mutating it while requests may still read it.
-func (s *Server) dashboardHistory() (map[string]Series, Series) {
-	s.histMu.Lock()
-	defer s.histMu.Unlock()
-	if s.histCache != nil && time.Since(s.histComputed) < dashboardHistoryTTL {
-		return s.histCache, s.histTotal
-	}
-	samples, err := s.store.RecentSamples(time.Now().Add(-dashboardHistoryWindow))
-	if err != nil {
-		return s.histCache, s.histTotal
-	}
-	s.histCache = seriesByProtocol(samples, dashboardHistoryPoints)
-	s.histTotal = importTotal(samples, dashboardHistoryPoints)
-	s.histComputed = time.Now()
-	return s.histCache, s.histTotal
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

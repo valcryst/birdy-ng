@@ -37,53 +37,66 @@
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--plate-gap); }
 .grid-2 > .card { margin-bottom: 0; }
 
-/* Route-count history sparklines. preserveAspectRatio="none" stretches the line
-   to fill the box; a non-scaling stroke keeps it a hairline. */
-svg.sparkline { display: block; width: 108px; height: 20px; color: var(--text-muted); }
-.spark-empty { font-size: var(--fs-sm); }
-.spark-panel { display: flex; flex-direction: column; gap: 14px; }
-.spark-row { display: flex; align-items: center; gap: 14px; }
-.spark-label { flex: 0 0 9.5rem; font-size: var(--fs-sm); }
-.spark-label small { display: block; margin-top: 2px; color: var(--text-muted); font-size: var(--fs-xs); }
-.spark-lg { flex: 1; min-width: 0; }
-.spark-lg svg.sparkline { width: 100%; height: 56px; }
-.spark-area { fill: currentColor; opacity: 0.12; }
-.spark-imported svg.sparkline { color: var(--info); }
-.spark-exported svg.sparkline { color: var(--secondary-deep); }
-
-svg.sparkline[data-spark] { cursor: crosshair; }
-.spark-line, .spark-marker path { fill: none; stroke: currentColor; vector-effect: non-scaling-stroke; }
-.spark-line { stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.spark-marker .spark-guide { stroke: var(--text-muted); stroke-width: 1; }
-.spark-marker .spark-dot { stroke-width: 7; stroke-linecap: square; }
-.spark-axis {
-	position: relative; flex: 1; min-width: 0; height: 24px;
-	border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-2xs);
+/* The peer page's route history. Four colours that stay apart for colour-blind
+   readers on every surface, which the themes' own status colours do not. */
+.history-body, .history-tip {
+	--chart-imported: light-dark(#3077cd, #3d84db); --chart-filtered: light-dark(#a52051, #c04688);
+	--chart-exported: light-dark(#d67523, #c17924); --chart-preferred: light-dark(#24ab7e, #29ae81);
 }
-.spark-axis span { position: absolute; top: 6px; transform: translateX(-50%); white-space: nowrap; line-height: 1.4; }
-.spark-axis span::before { content: ""; position: absolute; left: 50%; top: -6px; height: 5px; border-left: 1px solid var(--border); }
-.spark-axis .is-day { color: var(--text); font-weight: 500; }
-.spark-tip {
-	position: fixed;
-	z-index: 50;
-	inset: 0 auto auto 0;
-	display: grid;
-	gap: 2px;
-	padding: 8px 10px;
-	border-radius: var(--radius-control);
-	background: var(--tooltip-bg);
-	color: #fff;
-	box-shadow: var(--shadow-float);
-	pointer-events: none; /* elementFromPoint must see the chart, not the tooltip */
-	white-space: nowrap;
-	font-size: var(--fs-xs);
-	font-variant-numeric: tabular-nums;
+.history-body.is-stale { opacity: 0.55; }
+.history-body > .hint { margin: 0 0 var(--space-3); }
+.history-panel { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: var(--space-5); align-items: start; }
+.history-plot { display: block; width: 100%; cursor: crosshair; touch-action: pan-y; }
+.history-plot:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.history-plot text { fill: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.history-plot .is-day { fill: var(--text); font-weight: 500; }
+.history-grid { stroke: var(--line-soft); shape-rendering: crispEdges; }
+.history-base { stroke: var(--border); shape-rendering: crispEdges; }
+.history-line { fill: none; stroke: var(--chart); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.is-dashed > .history-line { stroke-dasharray: 5 4; stroke-linecap: butt; }
+.history-single { fill: var(--chart); }
+.history-band { fill: var(--chart); opacity: 0.3; }
+.history-area { fill: var(--chart); opacity: 0.1; }
+.history-guide { stroke: var(--text-muted); shape-rendering: crispEdges; }
+.history-dot { fill: var(--chart); stroke: var(--surface); stroke-width: 2; }
+.history-legend { width: 100%; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+/* The leading class outranks the row height .compact gives every table. */
+.history-panel .history-legend :is(th, td) { height: auto; font-size: var(--fs-xs); line-height: 1.4; padding: 4px 0 4px var(--space-3); border: 0; background: none; text-align: right; white-space: nowrap; }
+.history-panel .history-legend :is(th, td):first-child { padding-left: 0; text-align: left; }
+.history-panel .history-legend thead th { color: var(--text-muted); font-weight: 400; }
+.history-panel .history-legend tbody td:nth-child(2) { font-weight: 500; }
+.history-series { display: inline-flex; align-items: center; gap: 7px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.history-series small { color: var(--text-muted); font-size: var(--fs-2xs); }
+.history-legend .is-off { opacity: 0.4; }
+.history-series:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.history-key { flex: none; width: 12px; height: 3px; border-radius: 2px; background: var(--chart); }
+.history-key.is-dashed { border-radius: 0; background: linear-gradient(90deg, var(--chart) 5px, transparent 5px 8px, var(--chart) 8px); }
+.history-tip {
+	position: fixed; z-index: 50; inset: 0 auto auto 0; padding: 5px 8px; pointer-events: none;
+	border: 1px solid rgb(255 255 255 / 0.1); border-radius: var(--radius-control);
+	background: color-mix(in srgb, var(--tooltip-bg) 88%, transparent); backdrop-filter: blur(6px);
+	color: #fff; box-shadow: var(--shadow-float); white-space: nowrap;
+	font-size: var(--fs-2xs); line-height: 1.35; font-variant-numeric: tabular-nums;
 }
-/* display: grid outranks the browser's own rule for the hidden attribute. */
-.spark-tip[hidden] { display: none; }
-.spark-tip-count { font-size: var(--fs-sm); font-weight: 500; }
-.spark-tip-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-5); }
-.spark-tip-when { color: rgb(255 255 255 / 0.75); font-size: var(--fs-2xs); }
+.history-tip[hidden] { display: none; }
+.history-tip-rows { width: auto; }
+.history-tip .history-tip-rows :is(th, td) { height: auto; padding: 1px 0 1px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: right; }
+.history-tip .history-tip-rows :is(th, td):first-child { padding-left: 0; text-align: left; }
+.history-tip .history-tip-rows td:not(:first-child) { font-weight: 500; }
+.history-tip .history-tip-rows th, .history-tip-when { color: rgb(255 255 255 / 0.65); }
+.history-tip .history-key { display: inline-block; width: 8px; height: 2px; margin-right: 6px; vertical-align: middle; }
+.history-canvas {
+	padding: var(--space-4); border-radius: var(--radius-control); background-color: var(--well);
+	background-image: radial-gradient(color-mix(in srgb, var(--border) 75%, transparent) 1px, transparent 1.2px);
+	background-size: 20px 20px;
+}
+.history-bars { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 6px var(--space-3); align-items: center; font-size: var(--fs-sm); }
+.history-bars + .history-bars { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line-soft); }
+.history-bars h3 { grid-column: 1 / -1; margin: 0; font-size: var(--fs-sm); font-weight: 500; }
+.history-bars-name { min-width: 5.5rem; color: var(--text-muted); }
+.history-bars-track { height: 18px; }
+.history-bars-fill { height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--chart); }
+.history-bars-value { min-width: 6rem; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
 .live-badge {
 	font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0;
 	color: var(--success-deep); background: color-mix(in srgb, var(--success) 18%, transparent);
@@ -94,9 +107,11 @@ svg.sparkline[data-spark] { cursor: crosshair; }
 	content: ""; width: 6px; height: 6px; background: var(--success);
 }
 .tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-control); background: var(--well); }
-.tab-btn { font-weight: 500; border-color: transparent; background: transparent; color: var(--text-muted); }
-.tab-btn:hover { color: var(--text); background: transparent; }
-.tab-btn.active, .tab-btn.active:hover { background: var(--surface-alt); color: var(--text); }
+.tabs[hidden] { display: none; }
+/* .btn comes from a later stylesheet, hence the extra class. */
+.tabs .tab-btn { font-weight: 500; border-color: transparent; background: transparent; color: var(--text-muted); }
+.tabs .tab-btn:hover { color: var(--text); background: transparent; }
+.tabs .tab-btn.active, .tabs .tab-btn.active:hover { background: var(--surface-alt); border-color: var(--border); color: var(--text); }
 .card-body { padding: var(--space-3) var(--card-gutter) var(--card-gutter); }
 .card-header + .card-body, .card-header + form > .card-body { padding-top: var(--space-1); }
 .card-body > :first-child { margin-top: 0; }

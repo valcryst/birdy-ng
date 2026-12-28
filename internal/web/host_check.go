@@ -129,15 +129,15 @@ var modelTokenPathSet = func() map[string]bool {
 	return paths
 }()
 
-// tokenPeerRead matches the two session reads an instance token may make:
-// /api/peers/{name} and /api/peers/{name}/routes, nothing deeper.
+// tokenPeerRead matches the session reads an instance token may make:
+// /api/peers/{name} and its /routes and /history, nothing deeper.
 func tokenPeerRead(path string) bool {
 	rest, ok := strings.CutPrefix(path, "/api/peers/")
 	if !ok || rest == "" {
 		return false
 	}
 	name, tail, _ := strings.Cut(rest, "/")
-	return name != "" && (tail == "" && !strings.HasSuffix(rest, "/") || tail == "routes")
+	return name != "" && (tail == "" && !strings.HasSuffix(rest, "/") || tail == "routes" || tail == "history")
 }
 
 // fromBrowser reports whether a request carries Fetch Metadata, which every

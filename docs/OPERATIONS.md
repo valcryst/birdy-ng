@@ -18,21 +18,35 @@
 
 ### Dashboard
 
-If the imported route count drops while a session stays established, hover
-over its history chart to find the first low sample. Compare that time with
-the [timeline](#timeline) and the most recent apply.
-
-birdy-ng stores route counts locally. These [server flags](CLI.md#birdy-server)
-control sampling:
-
-| Flag | Default | Effect |
-| :--- | :--- | :--- |
-| `--sample-interval` | `1m` | How often a route count is recorded. `0` disables history. |
-| `--sample-retain` | `168h` | How long samples are kept. |
+The dashboard shows which sessions are up and how many routes they carry. For
+the course over time, open the [peer](#peer-detail).
 
 ### Peer detail
 
-Open a peer to see one row per channel (IPv4, IPv6) with its table, import
+*Routes over time* charts imported and exported routes, IPv4 as a solid and
+IPv6 as a dashed line. *All counters* adds filtered and preferred routes, *Bars*
+shows the current values side by side. *IPv4* and *IPv6* limit both views to one
+family, *Combined* shows them together without adding them up. Click a name in the legend to see that
+line alone on its own scale, and again for all of them. Ctrl or Shift and a
+click shows or hides a single line. Ranges go from one hour to seven days, as far
+as the history is kept. If the imported count drops while a session stays
+established, look for the first low reading and compare its time with the
+[timeline](#timeline) and the most recent apply.
+
+- Longer ranges keep the lowest and highest reading of each point, so a short
+  drop stays visible.
+- A gap in the line means that the session was down or birdy-ng wasn’t running.
+- BIRD only reports filtered routes for channels with `import keep filtered`.
+  Without it, the metric is hidden.
+- Readings are written to the database every five minutes and on a normal stop.
+  A crash can lose the last few minutes.
+
+An open page updates every minute from birdy-ng’s last poll. The route browser
+doesn’t reload on its own. The
+[server flags](CLI.md#birdy-server) `--sample-interval` and `--sample-retain`
+set how often counts are recorded and how long they are kept.
+
+Below the chart is one row per channel (IPv4, IPv6) with its table, import
 and export filter, route counts and how much of the import limit is used. Below
 that, the route browser has three tabs:
 

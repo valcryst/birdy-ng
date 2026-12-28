@@ -180,7 +180,8 @@ func ParseProtocolDetail(r Reply) (ProtocolDetail, error) {
 			case curChannel != nil && reRoutes.MatchString(trimmed):
 				m := reRoutes.FindStringSubmatch(trimmed)
 				curChannel.RoutesImported, _ = strconv.Atoi(m[1])
-				curChannel.RoutesFiltered, _ = strconv.Atoi(m[2]) // "" when BIRD omits it
+				curChannel.RoutesFiltered, _ = strconv.Atoi(m[2])
+				curChannel.FilteredReported = m[2] != ""
 				curChannel.RoutesExported, _ = strconv.Atoi(m[3])
 				curChannel.RoutesPreferred, _ = strconv.Atoi(m[4])
 				curChannel.RoutesReported = true

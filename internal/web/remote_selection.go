@@ -41,6 +41,7 @@ func remotePagePatterns() []string {
 		"GET /api/changes",
 		"GET /api/changes/history",
 		"GET /api/peers/{name}",
+		"GET /api/peers/{name}/history",
 		"GET /api/peers/{name}/routes",
 		"GET /export/sessions",
 		"GET /export/events",

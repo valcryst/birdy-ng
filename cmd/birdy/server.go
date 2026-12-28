@@ -49,8 +49,8 @@ func cmdServer(args []string) error {
 	bgpq4 := fs.String("bgpq4", "auto", `IRR AS-SET expansion via bgpq4: "auto" uses it when installed, "off" disables it, or give a path`)
 	netdiag := fs.Bool("netdiag", true, "ping/traceroute diagnostics from the router, when those tools are installed; --netdiag=false disables it")
 	driftInterval := fs.Duration("drift-check-interval", 30*time.Second, "how often to check whether bird.conf changed outside birdy, alerting if it did (0 disables)")
-	sampleInterval := fs.Duration("sample-interval", time.Minute, "how often to record a per-session route-count point for the dashboard history sparklines (0 disables)")
-	sampleRetain := fs.Duration("sample-retain", 7*24*time.Hour, "how long to keep route-count history samples")
+	sampleInterval := fs.Duration("sample-interval", time.Minute, "how often to record route counts for the history chart on the peer page (0 disables)")
+	sampleRetain := fs.Duration("sample-retain", 7*24*time.Hour, "how long to keep the recorded route counts")
 	eventRetain := fs.Duration("event-retain", 90*24*time.Hour, "how long to keep timeline events such as session changes and alerts; operator actions (the audit trail) are always kept (0 keeps everything)")
 	irrRefreshInterval := fs.Duration("irr-refresh-interval", 24*time.Hour, "how often to re-expand auto-refresh prefix sets and AS sets from IRR via bgpq4 (0 disables; requires --bgpq4)")
 	fs.Parse(args)
@@ -140,12 +140,16 @@ Fix it with:
 
 	dispatcher := notify.NewDispatcher(st, log, *alertCooldown)
 	p := poller.New(client, st, *pollInterval, log)
+	p.SetCollection(poller.Collection{PollInterval: *pollInterval, HistoryInterval: *sampleInterval, HistoryRetain: *sampleRetain})
 	p.SetBirdConfPath(*birdConf)
 	p.SetNotifier(dispatcher)
 	p.SetDropRatio(*dropRatio)
-	p.SetSampling(*sampleInterval, *sampleRetain)
 	p.SetEventRetention(*eventRetain)
-	go p.Run(ctx)
+	pollerDone := make(chan struct{})
+	go func() {
+		defer close(pollerDone)
+		p.Run(ctx)
+	}()
 
 	snapMgr := snapshot.NewManager(*dbPath, *snapshotDir, *snapshotRetain)
 	go snapMgr.RunNightly(ctx, st, *snapshotInterval, log)
@@ -213,7 +217,12 @@ Fix it with:
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return httpServer.Shutdown(shutdownCtx)
+	err = httpServer.Shutdown(shutdownCtx)
+	select {
+	case <-pollerDone: // it writes the last readings before the database closes
+	case <-shutdownCtx.Done():
+	}
+	return err
 }
 
 func firstNonEmpty(vals ...string) string {

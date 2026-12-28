@@ -85,6 +85,11 @@ type ProtoState struct {
 	// countsStaleSince is set while Channels and Imported are carried forward
 	// because the detail replies have not been a whole reading.
 	countsStaleSince time.Time
+	// countsFresh: Channels were read in this very poll, not carried forward.
+	countsFresh bool
+	// Detail is BIRD's last whole reply for an up BGP session, so a page that
+	// refreshes itself does not have to ask BIRD again.
+	Detail *birdc.ProtocolDetail
 }
 
 // Snapshot is the latest poll result, safe to read concurrently via Poller.Snapshot.
@@ -120,7 +125,6 @@ type Notifier interface {
 type Poller struct {
 	client    birdClient
 	store     *store.Store
-	interval  time.Duration
 	log       *slog.Logger
 	notifier  Notifier
 	dropRatio float64 // alert if imported falls to <= this fraction of the prior poll
@@ -131,12 +135,17 @@ type Poller struct {
 	// minutes; a test steps this instead of sleeping through them.
 	clock func() time.Time
 
-	// Route-count history sampling. Cheaper than a poll: written on a slow
-	// cadence to back the dashboard sparklines, then pruned to a window. Both
-	// touched only from the single poll goroutine, so they need no lock.
-	sampleInterval time.Duration
-	sampleRetain   time.Duration
-	lastSample     time.Time
+	collectionMu sync.Mutex
+	collection   Collection
+	retimed      chan struct{}
+
+	// history locks itself; lastSample and lastHistoryPrune belong to the poll
+	// goroutine.
+	history          routeRecorder
+	historyPruneDue  atomic.Bool
+	lastSample       time.Time
+	lastHistoryPrune time.Time
+
 	lastRouteCount time.Time
 	ribImports     map[ribChannel]int
 	ribHistory     []ribReading
@@ -241,13 +250,14 @@ func New(client birdClient, st *store.Store, interval time.Duration, log *slog.L
 		log = slog.Default()
 	}
 	return &Poller{
-		client:    client,
-		store:     st,
-		interval:  interval,
-		log:       log,
-		dropRatio: 0.5,
-		clock:     time.Now,
-		snap:      Snapshot{States: map[string]ProtoState{}},
+		client:     client,
+		store:      st,
+		log:        log,
+		dropRatio:  0.5,
+		clock:      time.Now,
+		collection: Collection{PollInterval: interval},
+		retimed:    make(chan struct{}, 1),
+		snap:       Snapshot{States: map[string]ProtoState{}},
 	}
 }
 
@@ -255,14 +265,6 @@ func New(client birdClient, st *store.Store, interval time.Duration, log *slog.L
 // count falling to this fraction (or less) of the previous poll fires an alert.
 // 0 disables the check. Call before Run.
 func (p *Poller) SetDropRatio(r float64) { p.dropRatio = r }
-
-// SetSampling enables periodic route-count history sampling: one point per up
-// BGP session every interval, retained for retain. interval 0 disables it. Call
-// before Run.
-func (p *Poller) SetSampling(interval, retain time.Duration) {
-	p.sampleInterval = interval
-	p.sampleRetain = retain
-}
 
 // SetEventRetention prunes timeline events older than retain (operator actions
 // excepted, see store.PruneEvents), checked hourly from the poll loop. 0 keeps
@@ -289,44 +291,6 @@ func (p *Poller) maybePruneEvents(now time.Time) {
 	}
 }
 
-// maybeSample records a route-count point per up BGP session, at most once per
-// sampleInterval, then prunes past the retention window. Called at the end of
-// each poll; a no-op until enough time has passed. Runs only on the poll
-// goroutine, so lastSample needs no lock.
-func (p *Poller) maybeSample(states map[string]ProtoState, now time.Time) {
-	if p.sampleInterval <= 0 {
-		return
-	}
-	if !p.lastSample.IsZero() && now.Sub(p.lastSample) < p.sampleInterval {
-		return
-	}
-	p.lastSample = now
-
-	samples := make([]store.Sample, 0, len(states))
-	for name, st := range states {
-		if st.Summary.Proto != "BGP" || !st.Up || len(st.Channels) == 0 {
-			continue // down sessions leave a gap in the line, which is the point
-		}
-		if !st.staleSince.IsZero() {
-			continue // carried forward: these counts are not a fresh reading
-		}
-		imported, exported := 0, 0
-		for _, ch := range st.Channels {
-			imported += ch.RoutesImported
-			exported += ch.RoutesExported
-		}
-		samples = append(samples, store.Sample{Ts: now, Protocol: name, Imported: imported, Exported: exported})
-	}
-	if err := p.store.InsertSamples(samples); err != nil {
-		p.log.Warn("record route samples failed", "error", err)
-	}
-	if p.sampleRetain > 0 {
-		if err := p.store.PruneSamples(now.Add(-p.sampleRetain)); err != nil {
-			p.log.Warn("prune route samples failed", "error", err)
-		}
-	}
-}
-
 func (p *Poller) Snapshot() Snapshot {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -344,17 +308,21 @@ func (p *Poller) Snapshot() Snapshot {
 	}
 }
 
-// Run polls on a fixed interval until ctx is cancelled. It polls once
+// Run polls on the configured interval until ctx is cancelled, then writes the
+// history still in memory. It polls once
 // immediately before entering the loop so a dashboard load right after
 // startup already has data.
 func (p *Poller) Run(ctx context.Context) {
 	p.poll(ctx)
-	t := time.NewTicker(p.interval)
+	t := time.NewTicker(p.Collection().PollInterval)
 	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			p.flushHistory(p.clock())
 			return
+		case <-p.retimed:
+			t.Reset(p.Collection().PollInterval)
 		case <-t.C:
 			p.poll(ctx)
 		}
@@ -368,6 +336,7 @@ func (p *Poller) Run(ctx context.Context) {
 func (p *Poller) poll(ctx context.Context) {
 	now := p.clock()
 	p.maybePruneEvents(now)
+	p.maintainHistory(now)
 	status := p.lastStatus
 	if p.lastStatusAt.IsZero() || now.Sub(p.lastStatusAt) >= statusInterval {
 		fresh, statusErr := p.client.Status(ctx)
@@ -584,7 +553,7 @@ func (p *Poller) poll(ctx context.Context) {
 		}
 	}
 
-	p.maybeSample(next, p.clock())
+	p.recordHistory(next, p.clock())
 }
 
 type ribChannel struct {
@@ -709,7 +678,7 @@ func (p *Poller) recordTransition(proto birdc.ProtocolSummary, prior ProtoState,
 // for hiccupGrace is believed after all, so a real loss is still reported.
 func (p *Poller) updateCounts(ctx context.Context, proto birdc.ProtocolSummary, prior ProtoState, seen, first bool, now time.Time, state *ProtoState) {
 	carry := func() {
-		state.Imported, state.Channels = prior.Imported, prior.Channels
+		state.Imported, state.Channels, state.Detail = prior.Imported, prior.Channels, prior.Detail
 	}
 	detail, err := p.client.ProtocolDetail(ctx, proto.Name)
 	if err != nil {
@@ -732,7 +701,7 @@ func (p *Poller) updateCounts(ctx context.Context, proto birdc.ProtocolSummary, 
 			return
 		}
 	}
-	state.Channels = detail.Channels
+	state.Channels, state.Detail, state.countsFresh = detail.Channels, &detail, true
 	for _, ch := range detail.Channels {
 		state.Imported += ch.RoutesImported
 	}

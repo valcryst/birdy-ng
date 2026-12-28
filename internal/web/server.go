@@ -120,15 +120,6 @@ type Server struct {
 	// knows there is a previously loaded list to keep when a reload fails.
 	accessLoaded bool
 
-	// histMu guards a short-lived cache of the dashboard's per-session route
-	// history. Recomputing it rescans the whole sample window; the samples only
-	// change once per poll interval, so a brief cache spares that work on every
-	// 5-second dashboard poll regardless of how many clients are open.
-	histMu       sync.Mutex
-	histCache    map[string]Series
-	histTotal    Series
-	histComputed time.Time
-
 	mux *http.ServeMux
 }
 
@@ -476,9 +467,10 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /api/instances/refresh", s.requireAuth(s.apiInstancesRefresh))
 	s.mux.Handle("POST /api/instances/test", s.requireAuth(s.apiInstanceTest))
 	s.mux.Handle("GET /api/instances/activity", s.requireAuth(s.apiInstanceActivity))
-	// The live detail and route pages of one session are the only session reads
+	// The live detail, history and route pages of one session are the only session reads
 	// an instance token reaches, so a central Birdy can show them for this one.
 	s.mux.Handle("GET /api/peers/{name}", s.requireDashboardAuth(s.apiPeerDetail))
+	s.mux.Handle("GET /api/peers/{name}/history", s.requireDashboardAuth(s.apiPeerHistory))
 	s.mux.Handle("GET /api/peers/{name}/routes", s.requireDashboardAuth(s.apiPeerRoutes))
 	s.mux.Handle("GET /api/events", s.requireDashboardAuth(s.apiEvents))
 	// Model reads for a central Birdy: token reads that touch SQLite, never BIRD,

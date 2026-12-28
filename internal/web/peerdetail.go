@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/valcryst/birdy-ng/internal/birdc"
@@ -26,32 +27,21 @@ type SessionDetailView struct {
 	// FilterOrigins names the template behind a channel's filter, by policy input.
 	FilterOrigins map[string]string `json:"-"`
 
-	// Imported/Exported are the recent route-count history for this session, drawn
-	// as sparklines. Empty until the poller has recorded at least two samples. Each
-	// point keeps its timestamp: hovering the chart names the count and the moment.
-	Imported Series `json:"imported,omitempty"`
-	Exported Series `json:"exported,omitempty"`
-
 	// Set only on a central Birdy showing another instance's session; never
 	// part of the JSON, so what a token holder reads is unchanged.
 	InstanceRemote bool   `json:"-"`
 	InstanceName   string `json:"-"`
 }
 
-// HasHistory reports whether there are enough samples to draw a trend.
-func (v SessionDetailView) HasHistory() bool { return len(v.Imported) >= 2 }
+// ReportsFiltered hides a column that would stay empty: BIRD counts filtered
+// routes only for channels with "import keep filtered".
+func (v SessionDetailView) ReportsFiltered() bool {
+	return slices.ContainsFunc(v.Detail.Channels, func(ch birdc.ChannelDetail) bool { return ch.FilteredReported })
+}
 
-func (s *Server) buildSessionDetailView(ctx context.Context, name string) SessionDetailView {
+func (s *Server) buildSessionDetailView(ctx context.Context, name string, refresh bool) SessionDetailView {
 	v := SessionDetailView{Active: "peers/all", ReadOnly: s.readOnly, Name: name}
-	if samples, err := s.store.ListSamples(name, time.Now().Add(-peerHistoryWindow)); err == nil {
-		for _, sm := range samples {
-			v.Imported = append(v.Imported, Point{Ts: sm.Ts.UnixMilli(), V: sm.Imported})
-			v.Exported = append(v.Exported, Point{Ts: sm.Ts.UnixMilli(), V: sm.Exported})
-		}
-		v.Imported = downsample(v.Imported, peerHistoryPoints)
-		v.Exported = downsample(v.Exported, peerHistoryPoints)
-	}
-	detail, err := s.client.ProtocolDetail(ctx, name)
+	detail, err := s.sessionDetail(ctx, name, refresh)
 	if err != nil {
 		v.Err = err.Error()
 	} else {
@@ -59,6 +49,20 @@ func (s *Server) buildSessionDetailView(ctx context.Context, name string) Sessio
 	}
 	s.setSessionConfig(&v)
 	return v
+}
+
+// refreshHeader marks a request an open peer page makes on its own.
+const refreshHeader = "X-Birdy-Refresh"
+
+// sessionDetail asks BIRD when an operator opens the page. A page that refreshes
+// itself gets the poller's last reading, so open tabs add no load on BIRD.
+func (s *Server) sessionDetail(ctx context.Context, name string, refresh bool) (birdc.ProtocolDetail, error) {
+	if refresh {
+		if state, ok := s.poller.Snapshot().States[name]; ok && state.Up && state.Detail != nil {
+			return *state.Detail, nil
+		}
+	}
+	return s.client.ProtocolDetail(ctx, name)
 }
 
 func (s *Server) setSessionConfig(v *SessionDetailView) {
@@ -142,7 +146,7 @@ func (s *Server) selectedSessionDetailView(r *http.Request) SessionDetailView {
 	name := r.PathValue("name")
 	id := selectedInstanceID(r)
 	if id == 0 {
-		return s.buildSessionDetailView(r.Context(), name)
+		return s.buildSessionDetailView(r.Context(), name, r.Header.Get(refreshHeader) != "")
 	}
 	v := SessionDetailView{Active: "peers/all", ReadOnly: true, Name: name, InstanceRemote: true}
 	instance, ok, err := s.store.GetInstance(id)

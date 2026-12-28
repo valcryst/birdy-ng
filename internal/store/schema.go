@@ -84,19 +84,24 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts DESC);
 
--- Periodic per-session route-count samples, so the dashboard can draw a small
--- history sparkline without a Prometheus/Grafana stack. Written on a slow
--- cadence (not every poll) and pruned to a retention window, so the table stays
--- tiny even on a router carrying a full table.
-CREATE TABLE IF NOT EXISTS route_samples (
-	id       INTEGER PRIMARY KEY AUTOINCREMENT,
-	ts       TEXT NOT NULL,
-	protocol TEXT NOT NULL,
-	imported INTEGER NOT NULL,
-	exported INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_samples_proto_ts ON route_samples(protocol, ts);
-CREATE INDEX IF NOT EXISTS idx_samples_ts ON route_samples(ts);
+-- Route counts per BGP channel over time, for the chart on the peer page. One row
+-- covers every equal reading from ts to until (seconds since the epoch), so a
+-- quiet peer adds no rows. Clustered by peer: the page reads one peer at a time,
+-- and a batch of readings for it lands on the same database page.
+CREATE TABLE IF NOT EXISTS route_history (
+	protocol  TEXT NOT NULL,
+	family    TEXT NOT NULL,
+	ts        INTEGER NOT NULL,
+	until     INTEGER NOT NULL,
+	step      INTEGER NOT NULL,
+	after_gap INTEGER NOT NULL DEFAULT 0,
+	imported  INTEGER NOT NULL,
+	filtered  INTEGER, -- NULL: BIRD does not report it for this channel
+	exported  INTEGER NOT NULL,
+	preferred INTEGER NOT NULL,
+	PRIMARY KEY (protocol, family, ts)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_route_history_ts ON route_history(ts);
 
 -- One peers row renders one "protocol bgp" block. The address family of a
 -- session is derived from neighbor_ip rather than stored: a BGP session to an
