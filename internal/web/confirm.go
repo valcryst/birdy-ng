@@ -44,6 +44,16 @@ var confirmSpecs = map[string]confirmSpec{
 			" and no draft is stored, so a reconfigure or restart puts the session back to the state the block declares.",
 		post: "/peers/%s/enable", label: "Enable session", cancel: "/peers", needsTarget: true,
 	},
+	"peer-session-reload-in": {
+		title:   "Request routes again",
+		message: "Ask the neighbor of %s to send all its routes again? The session stays up and the config files are not touched.",
+		post:    "/peers/%s/reload?direction=in", label: "Request routes", cancel: "/peers", needsTarget: true,
+	},
+	"peer-session-reload-out": {
+		title:   "Send routes again",
+		message: "Send all our routes to the neighbor of %s again? The session stays up and the config files are not touched.",
+		post:    "/peers/%s/reload?direction=out", label: "Send routes", cancel: "/peers", needsTarget: true,
+	},
 	"alert-delete": {
 		title: "Delete alert destination", message: "Delete alert destination %s?",
 		post: "/alerts/%s/delete", label: "Delete", cancel: "/alerts", needsTarget: true,

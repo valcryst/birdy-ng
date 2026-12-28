@@ -21,13 +21,13 @@ const adaptivePeerCloneCopy = `protocol bgp AS702_SR3_V5 from verizon {
 // the source block, which stays as it stands.
 const adaptivePeerClonedFile = adaptivePeerConfWithPassword + "\n" + adaptivePeerCloneCopy
 
-func TestAdaptivePeerCloneStagesACopyOfTheBlockFromTheRowAction(t *testing.T) {
+func TestAdaptivePeerCloneStagesACopyOfTheBlockFromThePeerPage(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfWithPassword)
 	adoptValidAdaptiveConfig(t, env)
-	if page := env.do(t, "GET", "/peers", nil).Body.String(); !strings.Contains(tableRowNaming(t, page, "AS702_SR3_V4"),
+	if page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String(); !strings.Contains(page,
 		`href="/peers/AS702_SR3_V4/clone"`) {
-		t.Fatal("the row does not offer the clone")
+		t.Fatal("the peer page does not offer the clone")
 	}
 
 	form := env.do(t, "GET", "/peers/AS702_SR3_V4/clone", nil).Body.String()

@@ -59,6 +59,9 @@ type birdClient interface {
 	// SetProtocolEnabled switches one running protocol without touching the
 	// config, and reports whether BIRD changed its state.
 	SetProtocolEnabled(ctx context.Context, name string, enabled bool) (bool, error)
+	// ReloadBGP refreshes the routes of one running session in one direction, or in
+	// both when direction is empty, and returns what BIRD skipped.
+	ReloadBGP(ctx context.Context, name, direction string) ([]string, error)
 }
 
 type Server struct {
@@ -303,6 +306,7 @@ func (s *Server) routes() {
 	// a config file, so they are adaptive mode's answer to the model toggle above.
 	s.mux.Handle("POST /peers/{name}/enable", s.requireAuth(s.handleAdaptivePeerEnable))
 	s.mux.Handle("POST /peers/{name}/disable", s.requireAuth(s.handleAdaptivePeerDisable))
+	s.mux.Handle("POST /peers/{name}/reload", s.requireAuth(s.handlePeerReload))
 	// A clone copies one block of the operator's own files, so it is adaptive mode's
 	// answer to the model's ?from= clone form. The handler refuses a native instance.
 	s.mux.Handle("GET /peers/{name}/clone", s.requireAuth(s.handleAdaptivePeerClone))

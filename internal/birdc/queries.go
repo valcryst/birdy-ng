@@ -182,6 +182,58 @@ func (c *Client) SetProtocolEnabled(ctx context.Context, name string, enabled bo
 	return false, fmt.Errorf("birdc: %s %s: %s", verb, name, strings.TrimSpace(detail))
 }
 
+// ReloadBGP runs "reload bgp [in|out] <name>": BIRD asks the neighbor for a route
+// refresh, sends its own routes again, or both when direction is empty. The session
+// stays up. skipped holds the parts BIRD refused without an error code, such as a
+// request to a neighbor without the route refresh capability.
+func (c *Client) ReloadBGP(ctx context.Context, name, direction string) (skipped []string, err error) {
+	if err := ValidateProtocolName(name); err != nil {
+		return nil, err
+	}
+	command := "reload bgp "
+	switch direction {
+	case "":
+	case "in", "out":
+		command += direction + " "
+	default:
+		return nil, fmt.Errorf("birdc: unknown reload direction %q", direction)
+	}
+	// BIRD 3.3.4 treats whatever carries this name as a BGP session without checking,
+	// so a protocol of another type must never reach the command.
+	protocols, err := c.Protocols(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(protocols, func(p ProtocolSummary) bool { return p.Name == name && p.Proto == "BGP" }) {
+		return nil, fmt.Errorf("birdc: BIRD is not running a BGP protocol named %s", name)
+	}
+	send := c.Command
+	if c.Mode() == Mode3 {
+		send = c.oneShot
+	}
+	r, err := send(ctx, command+name)
+	if err != nil {
+		return nil, err
+	}
+	if r.IsError() {
+		return nil, fmt.Errorf("birdc: %s", r.Terminal.Lines[0])
+	}
+	reloading := false
+	for _, line := range r.Lines() {
+		line = strings.TrimSpace(line)
+		switch {
+		case strings.Contains(line, ": reloading"):
+			reloading = true
+		case line != "":
+			skipped = append(skipped, line)
+		}
+	}
+	if !reloading {
+		return nil, fmt.Errorf("birdc: reload bgp %s: %s", name, strings.Join(skipped, "; "))
+	}
+	return skipped, nil
+}
+
 // RouteCount runs "show route count".
 func (c *Client) RouteCount(ctx context.Context) ([]RouteCountEntry, error) {
 	r, err := c.Command(ctx, "show route count")

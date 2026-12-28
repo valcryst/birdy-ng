@@ -25,7 +25,7 @@ const (
 	EventInstanceDown  = "instance_down"
 	EventInstanceUp    = "instance_up"
 	EventRPKIRestart   = "rpki_restart"   // an operator restarted an RTR session
-	EventSessionToggle = "session_toggle" // an operator enabled or disabled a running session; the config is untouched
+	EventSessionToggle = "session_toggle" // an operator enabled, disabled or reloaded a running session; the config is untouched
 	EventAuth          = "auth"           // sign-in or sign-out; pruned with the retention window (credential changes are model_change and kept)
 	EventBackup        = "backup"         // the database left the router (snapshot/backup download) or a restore was staged
 )

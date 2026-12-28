@@ -57,3 +57,47 @@ func TestSetProtocolEnabledRefusesAnUnreadableAnswer(t *testing.T) {
 		t.Fatalf("err = %v, want one carrying BIRD's answer", err)
 	}
 }
+
+func TestReloadBGP(t *testing.T) {
+	const protocols = "2002-Name       Proto      Table      State  Since         Info\n" +
+		"1002-peer1      BGP        ---        up     2026-12-01    Established   \n" +
+		" device1    Device     ---        up     2026-12-01    \n0000 \n"
+	for _, tc := range []struct {
+		name, protocol, direction, command, reply string
+		skipped                                   int
+		problem                                   string
+	}{
+		{name: "both", protocol: "peer1", command: "reload bgp peer1",
+			reply: "0015-peer1.ipv4: reloading\n peer1.ipv4: reloading by enhanced refresh\n0000 \n"},
+		{name: "in", protocol: "peer1", direction: "in", command: "reload bgp in peer1", reply: "0015-peer1.ipv4: reloading\n0000 \n"},
+		{name: "no route refresh for one direction", protocol: "peer1", command: "reload bgp peer1", skipped: 1,
+			reply: "8006-peer1: not reloading, route refresh unavailable\n0015-peer1.ipv4: reloading from table\n0000 \n"},
+		{name: "refused", protocol: "peer1", direction: "in", command: "reload bgp in peer1", problem: "route refresh unavailable",
+			reply: "8006-peer1: not reloading, route refresh unavailable\n0000 \n"},
+		{name: "another protocol type", protocol: "device1", problem: "not running a BGP protocol"},
+		{name: "every protocol", protocol: "all", problem: "all"},
+		{name: "unknown direction", protocol: "peer1", direction: "sideways", problem: "direction"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path, sent := scriptedBird(t, map[string]string{"show protocols": protocols, tc.command: tc.reply})
+			c, err := DialWithMode(path, Mode2, 5*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			skipped, err := c.ReloadBGP(context.Background(), tc.protocol, tc.direction)
+			if tc.problem != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.problem) {
+					t.Fatalf("err = %v, want %q", err, tc.problem)
+				}
+			} else if err != nil || len(skipped) != tc.skipped {
+				t.Fatalf("skipped = %q, err = %v", skipped, err)
+			}
+			for len(sent) > 0 {
+				if cmd := <-sent; cmd != "show protocols" && cmd != tc.command {
+					t.Errorf("sent %q", cmd)
+				}
+			}
+		})
+	}
+}

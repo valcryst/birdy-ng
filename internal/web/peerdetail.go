@@ -20,6 +20,7 @@ type SessionDetailView struct {
 	Name              string               `json:"name"`
 	Detail            birdc.ProtocolDetail `json:"detail"`
 	Err               string               `json:"err,omitempty"`
+	Flash             string               `json:"-"`
 	Configured        bool                 `json:"configured"`
 	Adaptive          bool                 `json:"-"`
 	ConfigUnavailable bool                 `json:"-"`
@@ -131,6 +132,7 @@ func (v *SessionDetailView) setFilterLinks(hasPolicy func(string) bool) {
 func (s *Server) handlePeerDetail(w http.ResponseWriter, r *http.Request) {
 	v := s.selectedSessionDetailView(r)
 	v.Tab = tabParam(r, "general", "bird")
+	v.Flash = s.flashMsg(w, r)
 	render(w, s.log, "peer_detail.html", v)
 }
 

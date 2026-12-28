@@ -273,7 +273,7 @@ Drift checks compare files on disk with the configuration Native last wrote.
 | RPKI and BMP | Yes, view only |
 | Policies, prefix and AS sets, communities, static routes, templates | Yes, view only |
 | Changes and apply history | Review on all supported targets. Apply, confirm and roll back on writable targets. |
-| Diagnostics, settings, backups, library edits, RPKI restart, enable and disable | No, local only |
+| Diagnostics, settings, backups, library edits, RPKI restart, session enable, disable and reload | No, local only |
 
 The token is valid only on the router that issued it. Older instances that
 lack the remote apply API remain view-only. The central panel stores the

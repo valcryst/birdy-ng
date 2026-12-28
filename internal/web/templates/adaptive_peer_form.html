@@ -17,6 +17,7 @@
 				<div>
 					<h1><span class="mono">{{.Name}}</span> {{template "config-details" (configDetails "peer" .Name "")}}</h1>
 				</div>
+				{{if .CanSave}}<div class="page-header-actions"><a class="btn" href="/peers/{{.Name}}/clone" title="Clone {{.Name}} into a new protocol bgp block">{{template "icon-copy"}}Clone</a></div>{{end}}
 			</div>
 
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}

@@ -34,6 +34,7 @@
 				</div>
 			</div>
 
+			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 			{{if .Err}}
 			{{if and .Configured (not .InstanceRemote)}}
 			<div class="card panel-warning">
@@ -113,7 +114,16 @@
 				<div data-live="channels">
 				{{if .Detail.Channels}}
 				<div class="card">
-					<div class="card-header"><span class="card-title">Channels</span></div>
+					<div class="card-header"><span class="card-title">Channels</span>
+						{{if and (not .ReadOnly) (not .InstanceRemote) (eq .Detail.Summary.State "up")}}
+						<form method="post" action="/peers/{{.Name}}/reload" class="card-header-actions">
+							<input type="hidden" name="back" value="session">
+							<button type="submit" class="btn btn-sm" name="direction" value="in" title="reload bgp in {{.Name}}: ask the neighbor to send its routes again">{{template "icon-reload-in"}}Request routes (in)</button>
+							<button type="submit" class="btn btn-sm" name="direction" value="out" title="reload bgp out {{.Name}}: send our routes to the neighbor again">{{template "icon-reload-out"}}Resend routes (out)</button>
+							<button type="submit" class="btn btn-sm" name="direction" value="" title="reload bgp {{.Name}}: both directions, the session stays up">{{template "icon-refresh"}}Both</button>
+						</form>
+						{{end}}
+					</div>
 					<div class="table-scroll">
 					<table>
 						<thead><tr><th>AFI</th><th>State</th><th>Table</th><th>Pref</th><th>Import filter</th><th>Export filter</th><th style="min-width:120px">Import limit</th><th class="num">Imported</th>{{if .ReportsFiltered}}<th class="num">Filtered</th>{{end}}<th class="num">Exported</th><th class="num">Preferred</th></tr></thead>

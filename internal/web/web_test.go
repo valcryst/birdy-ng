@@ -71,7 +71,9 @@ type fakeClient struct {
 	// toggles records the enable/disable commands, with the state they asked for.
 	toggles []protocolToggle
 	// toggleNoop makes BIRD answer "already disabled"/"already enabled".
-	toggleNoop bool
+	toggleNoop    bool
+	reloads       []string
+	reloadSkipped []string
 	// detailCalls counts "show protocols all" reads, so a page test can prove it
 	// answered from the poller snapshot without a new query.
 	detailCalls int
@@ -97,6 +99,11 @@ type protocolToggle struct {
 func (f *fakeClient) SetProtocolEnabled(_ context.Context, name string, enabled bool) (bool, error) {
 	f.toggles = append(f.toggles, protocolToggle{name: name, enabled: enabled})
 	return !f.toggleNoop, nil
+}
+
+func (f *fakeClient) ReloadBGP(_ context.Context, name, direction string) ([]string, error) {
+	f.reloads = append(f.reloads, name+" "+direction)
+	return f.reloadSkipped, nil
 }
 
 func (f *fakeClient) result(ok bool, msg string) (birdc.ConfigureResult, error) {
