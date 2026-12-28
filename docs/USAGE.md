@@ -34,6 +34,7 @@ BIRD’s control socket and stores settings and history in SQLite.
 | [CLI reference](CLI.md) | [Server flags](CLI.md#birdy-server) · [Preflight checks](CLI.md#birdy-doctor) · [Offline commands](CLI.md#birdy-config) · [Switching modes](CLI.md#birdy-config-mode) |
 | [Secure deployment](SECURITY.md) | [HTTPS and SSH](SECURITY.md#network-access-and-https) · [Access control](SECURITY.md#ip-allow-list-and-metrics) · [Reverse proxies](SECURITY.md#reverse-proxies) |
 | [Labs](LABS.md) | [Check your own files](LABS.md#check-your-own-files) · [Test a policy change](LABS.md#test-a-policy-change) · [Mesh examples](LABS.md#mesh-examples) |
+| [Own lab](OWN-LAB.md) | [Copy your files](OWN-LAB.md#2-copy-your-files) · [Describe the network](OWN-LAB.md#4-describe-the-network) · [Add it to labrunner-ng](OWN-LAB.md#7-add-it-to-labrunner-ng) |
 
 ## 1. Requirements
 

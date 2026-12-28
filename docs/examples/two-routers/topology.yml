@@ -1,0 +1,13 @@
+# Only for the map of labrunner-ng. Addresses are in compose.yml, sessions in configs/.
+subnet: 10.230.0.0/16
+subnet6: 2001:db8:230::/48
+ui_port: 18600
+routers:
+  - {name: edge1, asn: 64496, announce: [198.51.100.0/24, "2001:db8:100::/48"], writable: true}
+  - {name: edge2, asn: 64496, announce: [198.51.100.0/24, "2001:db8:100::/48"], writable: true}
+  - {name: upstream-a, asn: 64500, announce: [203.0.113.0/25, "2001:db8:a00::/48"]}
+  - {name: upstream-b, asn: 64510, announce: [203.0.113.128/25, "2001:db8:b00::/48"]}
+links:
+  - {name: core, type: ibgp, members: [edge1, edge2]}
+  - {name: uplink-a, type: transit, members: [edge1], providers: [upstream-a]}
+  - {name: uplink-b, type: transit, members: [edge2], providers: [upstream-b]}

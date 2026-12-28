@@ -15,6 +15,7 @@ without one.
 
 - [Labs with labrunner-ng](#labs-with-labrunner-ng)
 - [Check your own files](#check-your-own-files)
+- [Build a lab from your own routers](OWN-LAB.md)
 - [Test a policy change](#test-a-policy-change)
 - [Mesh examples](#mesh-examples)
 
@@ -111,10 +112,13 @@ Neither command needs a birdy-ng database or a running BIRD daemon.
 For a migration to BIRD 3.3.x, `birdy config migrate` takes the same arguments
 and shows the proposed diff and syntax check without rewriting the files.
 
+To run these files with real BGP sessions, continue with
+[Build a lab from your own routers](OWN-LAB.md).
+
 ## Test a policy change
 
 The following example works in an isolated lab with an edge router and two
-simulated upstreams. The edge should announce its own prefixes to both
+simulated upstreams, such as the [two-router example](OWN-LAB.md). The edge should announce its own prefixes to both
 upstreams and never carry routes from one to the other.
 
 > [!WARNING]

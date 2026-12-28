@@ -1,0 +1,77 @@
+name: two-routers
+
+x-node: &node
+  image: localhost/two-routers:dev
+  pull_policy: never
+  init: true
+  cap_add: [NET_ADMIN, NET_RAW]
+  sysctls:
+    net.ipv4.ip_forward: "1"
+    net.ipv6.conf.all.forwarding: "1"
+
+# Isolated: the host gets no address and no route in these networks. Otherwise
+# it could no longer reach the real systems behind the addresses you use here.
+x-link: &link
+  internal: true
+  enable_ipv6: true
+  driver_opts:
+    com.docker.network.bridge.gateway_mode_ipv4: isolated
+    com.docker.network.bridge.gateway_mode_ipv6: isolated
+
+services:
+  edge1:
+    <<: *node
+    build: .
+    hostname: edge1
+    environment:
+      ASN: 64496
+      ROUTER_ID: 192.0.2.1
+      LOOPBACK: 198.51.100.1/32
+      BIRDY_PASSWORD: ${BIRDY_PASSWORD:-birdy-lab}
+    ports: ["127.0.0.1:18601:8080"]
+    networks:
+      mgmt: {interface_name: mgmt, gw_priority: 1}
+      core: {ipv4_address: 192.0.2.1, ipv6_address: "2001:db8:0:1::1", interface_name: vlan10}
+      uplink-a: {ipv4_address: 192.0.2.10, ipv6_address: "2001:db8:0:a::2", interface_name: vlan20}
+
+  edge2:
+    <<: *node
+    hostname: edge2
+    environment:
+      ASN: 64496
+      ROUTER_ID: 192.0.2.2
+      LOOPBACK: 198.51.100.2/32
+      BIRDY_PASSWORD: ${BIRDY_PASSWORD:-birdy-lab}
+    ports: ["127.0.0.1:18602:8080"]
+    networks:
+      mgmt: {interface_name: mgmt, gw_priority: 1}
+      core: {ipv4_address: 192.0.2.2, ipv6_address: "2001:db8:0:1::2", interface_name: vlan10}
+      uplink-b: {ipv4_address: 192.0.2.18, ipv6_address: "2001:db8:0:b::2", interface_name: vlan30}
+
+  upstream-a:
+    <<: *node
+    hostname: upstream-a
+    environment:
+      LOOPBACK: 203.0.113.1/32
+    networks:
+      uplink-a: {ipv4_address: 192.0.2.9, ipv6_address: "2001:db8:0:a::1", interface_name: eth0}
+
+  upstream-b:
+    <<: *node
+    hostname: upstream-b
+    environment:
+      LOOPBACK: 203.0.113.129/32
+    networks:
+      uplink-b: {ipv4_address: 192.0.2.17, ipv6_address: "2001:db8:0:b::1", interface_name: eth0}
+
+networks:
+  mgmt:
+  core:
+    <<: *link
+    ipam: {config: [{subnet: 192.0.2.0/29}, {subnet: "2001:db8:0:1::/64"}]}
+  uplink-a:
+    <<: *link
+    ipam: {config: [{subnet: 192.0.2.8/29}, {subnet: "2001:db8:0:a::/64"}]}
+  uplink-b:
+    <<: *link
+    ipam: {config: [{subnet: 192.0.2.16/29}, {subnet: "2001:db8:0:b::/64"}]}

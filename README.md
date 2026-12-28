@@ -71,7 +71,8 @@ AS and narrow the results to paths through a particular transit AS.
 
 [labrunner-ng](docs/LABS.md#labs-with-labrunner-ng) starts complete BGP labs in
 Docker or Podman, each router with BIRD 3.3.4 and birdy-ng. Use a built-in one,
-such as a mesh of 13 routers, or describe your own topology.
+such as a mesh of 13 routers, or describe your own topology. To test changes with
+your real configuration, [build a lab from your own routers](docs/OWN-LAB.md).
 
 [![labrunner-ng with the mesh lab running and a map of its BGP sessions](docs/screenshots/labrunner-overview.png)](docs/screenshots/labrunner-overview.png)
 
@@ -82,7 +83,7 @@ such as a mesh of 13 routers, or describe your own topology.
 | **Installation** | [Requirements](docs/USAGE.md#1-requirements) · [Read-only trial](docs/USAGE.md#read-only-trial) · [Build from source](docs/USAGE.md#option-a-build-from-source) · [Docker](docs/USAGE.md#option-b-docker) · [First run](docs/USAGE.md#4-first-run) |
 | **Configuration** | [Adaptive and Native](docs/CONFIGURATION.md#configuration-modes) · [Peers](docs/PEERING.md#peer-parameters) · [Policies](docs/PEERING.md#policy-parameters) · [Prefix and AS sets](docs/PEERING.md#library) |
 | **Operations** | [RPKI](docs/OPERATIONS.md#rpki) · [BMP](docs/OPERATIONS.md#bmp-monitoring) · [Alerts](docs/OPERATIONS.md#alerts) · [CLI reference](docs/CLI.md) |
-| **Labs** | [labrunner-ng](docs/LABS.md#labs-with-labrunner-ng) · [Check your own files](docs/LABS.md#check-your-own-files) · [Mesh examples](docs/LABS.md#mesh-examples) |
+| **Labs** | [labrunner-ng](docs/LABS.md#labs-with-labrunner-ng) · [Lab from your own routers](docs/OWN-LAB.md) · [Check your own files](docs/LABS.md#check-your-own-files) · [Mesh examples](docs/LABS.md#mesh-examples) |
 | **Security** | [HTTPS and SSH tunnels](docs/SECURITY.md#network-access-and-https) · [Read-only mode](docs/SECURITY.md#read-only-mode-and-audit-log) · [Report a vulnerability](SECURITY.md) |
 
 ---

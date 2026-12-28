@@ -79,4 +79,4 @@ can also apply their pending changes unless they run with `--read-only`.
 ## Labs
 
 [labrunner-ng](LABS.md#labs-with-labrunner-ng) starts complete BGP labs in
-containers.
+containers. You can also [build a lab from your own routers](OWN-LAB.md).

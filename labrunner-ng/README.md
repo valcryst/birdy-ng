@@ -251,6 +251,10 @@ labrunner-ng import ~/stacks/labrunner.yml --lab my-lab
 labrunner-ng edit my-lab
 ```
 
+[Build a lab from your own routers](https://github.com/valcryst/birdy-ng/blob/ng/docs/OWN-LAB.md)
+shows how such a stack runs copies of your BIRD files. A `topology` entry in the
+lab definition adds the map with the state of the BGP sessions.
+
 `remove` only forgets a lab; files, containers and volumes stay. Removed
 built-in labs come back with `restore`.
 
