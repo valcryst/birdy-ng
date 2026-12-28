@@ -187,6 +187,14 @@
     return conditions.firstElementChild;
   }
 
+  function addAlwaysRule(root) {
+    const row = clone(root, 'rule');
+    row.querySelector('[data-condition-list]').replaceChildren();
+    row.querySelector('[data-rule-field="action"]').value = 'continue';
+    root.querySelector('[data-rule-list]').append(row);
+    return appendRuleRow(root, row.querySelector('[data-action-list]'), 'action');
+  }
+
   function appendRuleRow(root, list, name) {
     const row = clone(root, name);
     list.append(row);
@@ -207,6 +215,7 @@
     let added;
     switch (command) {
       case 'add-rule': added = addRule(root); break;
+      case 'add-always-rule': added = addAlwaysRule(root); break;
       case 'up':
       case 'down': moveChainRow(row, command); break;
       case 'up-action':

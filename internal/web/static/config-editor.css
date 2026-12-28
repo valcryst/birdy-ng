@@ -104,6 +104,7 @@
 	.filter-builder .rules .rule-row { --filter-decision-inset: calc(var(--rule-control) + 2 * var(--space-1)); }
 	.filter-builder .rule-row > .rule-row-head > select { margin-inline-start: var(--filter-decision-inset); }
 }
+.rule-add { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .filter-builder .rule-footer { display: grid; justify-items: start; gap: var(--space-2); }
 .filter-builder .rule-default {
 	width: 100%; margin-inline-start: 0; border-top: 1px solid var(--line-soft); padding-top: var(--space-2);
@@ -143,6 +144,8 @@
 .rule-act > [data-rule-command="down-action"] { grid-column: 4; }
 .rule-act > [data-rule-command="remove-action"] { grid-column: 5; }
 .rule-cond > [data-rule-command="remove-condition"]:disabled { display: none; }
+/* Beside the first condition, the next column already holds the add button. */
+.rule-cond:first-child:has(> [data-rule-command="remove-condition"]:not(:disabled)) { margin-inline-end: calc(var(--rule-control) + var(--space-1)); }
 .rules .rule-row-head select { width: auto; }
 .rules .rule-row > .rule-row-head select { width: var(--rule-decision); }
 .rules .rule-row-head [data-decision="accept"] { color: var(--success-deep); }

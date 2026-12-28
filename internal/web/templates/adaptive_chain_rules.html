@@ -11,7 +11,14 @@
 		{{range .Rules}}{{template "chain-rule" .}}{{end}}
 	</div>
 	<div class="rule-footer">
+		{{if .NamedFilter}}
+		<div class="rule-add">
+			<button type="button" class="btn btn-sm" data-rule-command="add-rule"{{if .Locked}} disabled{{end}}>{{template "icon-plus"}}Add rule</button>
+			<button type="button" class="btn btn-sm" data-rule-command="add-always-rule" title="Runs for every route, then goes on to the next rule"{{if .Locked}} disabled{{end}}>{{template "icon-plus"}}Add action</button>
+		</div>
+		{{else}}
 		<button type="button" class="btn btn-sm" data-rule-command="add-rule"{{if .Locked}} disabled{{end}}>{{template "icon-plus"}}Add rule</button>
+		{{end}}
 		{{template "chain-rule-default" .Default}}
 	</div>
 	<template data-rule-template="rule">{{template "chain-rule" .BlankRule}}</template>

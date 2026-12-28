@@ -223,9 +223,10 @@ An attribute takes a number or a change of its own value, such as
 route. The rules after it then no longer run.
 
 Rules of named filters can do more. *Continue* runs the actions and leaves the
-decision to the next rule. A continuing rule without conditions shows *Always*
-and runs for every route. Named filters can also change extended communities,
-set `igp_metric` and log a message.
+decision to the next rule. **Add action** below the rules creates a continuing
+rule without conditions. It shows *Always* and runs for every route. Named
+filters can also change extended communities, set `igp_metric` and log a
+message.
 
 ### Existing filters
 
