@@ -485,7 +485,7 @@ func TestRPKIPageFeedSummaryKeepsAReportedZero(t *testing.T) {
 	))
 
 	body := html.UnescapeString(env.do(t, "GET", "/rpki", nil).Body.String())
-	for _, want := range []string{"session 0", "serial 0", "RTR v0", "IPv4 0 ROAs"} {
+	for _, want := range []string{"session 0", "serial 0", "RTR v0", "0 imported, 0 exported, 0 preferred"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the feed summary lost the reported zero: missing %q", want)
 		}

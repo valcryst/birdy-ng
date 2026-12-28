@@ -136,11 +136,11 @@ choose a routing table or narrow an ASN trace to one transit.
 ## RPKI
 
 Open **RPKI** to see the RTR feeds that fill BIRD’s ROA tables. Each feed
-shows the RTR version, session ID, serial, the IPv4 and IPv6 ROA counts and
-how long the serial has been unchanged.
+shows the RTR version, session ID, serial, the imported, exported and
+preferred counts per channel and how long the serial has been unchanged.
 
 A successful refresh can leave the serial unchanged. If one feed looks
-stale, compare its ROA counts and serial with another router using the
+stale, compare its imported counts and serial with another router using the
 same cache. The corresponding Prometheus metrics are:
 
 ```text
@@ -150,12 +150,12 @@ birdy_rpki_serial_unchanged_seconds
 birdy_rpki_feed_established
 ```
 
-### Which policies validate
+### Policies
 
-| Mode | What to check |
-| :--- | :--- |
-| Adaptive | Follow `roa_check()` through named functions to the import filters and peers that use them. Read the invalid branch to see whether it tags or rejects. |
-| Native | Review each policy’s validation mode and the peers using it, including policies with validation turned off. |
+In Adaptive, follow `roa_check()` through your functions and filters under
+*Policies* and read the invalid branch to see whether it tags or rejects. In
+Native, *Which policies validate* on the RPKI page lists each policy’s
+validation mode and the peers using it.
 
 In Adaptive, a new RTR session needs an existing `roa4` or `roa6` table.
 Removing a server leaves the tables and filters in place. If no server

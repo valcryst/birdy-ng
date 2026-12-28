@@ -97,13 +97,13 @@ func TestRemoteProtectPagesUseAdaptiveTargetConfigSource(t *testing.T) {
 	rpkiPage := html.UnescapeString(remoteSelectedAPI(t, central, "/rpki", id).Body.String())
 	for _, want := range []string{
 		"192.0.2.70", ":3323", "rpki1", "Established", "session 4242", "serial 9", "RTR v2",
-		"rpki_import", "no peer imports it",
+		"123 imported, 0 exported, 0 preferred",
 	} {
 		if !strings.Contains(rpkiPage, want) {
 			t.Errorf("adaptive remote RPKI page lacks %q", want)
 		}
 	}
-	for _, forbidden := range []string{"stale_rtr", "stale_policy", "203.0.113.90", "Unmanaged RTR sessions", "does not model"} {
+	for _, forbidden := range []string{"stale_rtr", "stale_policy", "203.0.113.90", "Unmanaged RTR sessions", "does not model", "Which policies validate"} {
 		if strings.Contains(rpkiPage, forbidden) {
 			t.Errorf("adaptive remote RPKI page still shows native model data %q", forbidden)
 		}

@@ -26,12 +26,7 @@ type adaptiveRPKIPolicyRow struct {
 	Via      []string
 	Peers    []adaptivePolicyPeerUse
 	CalledBy []string
-	Problem  string
-	// PendingRemoval marks a filter the pending draft takes out of the files.
-	PendingRemoval bool
 }
-
-func (r adaptiveRPKIPolicyRow) Unchecked() bool { return r.Checks == rpkiUnchecked }
 
 type rpkiCodeObject struct {
 	name string
@@ -45,24 +40,23 @@ type rpkiCodeEvidence struct {
 	tables          map[string]bool
 	functions       map[string]bool
 	tableUnresolved bool
-	ambiguousCalls  map[string]bool
 }
 
 // adaptiveRPKIPolicyRows lists the filters and functions the config declares
 // around roa_check. It follows calls whose callee is a function the same config
 // declares; a name alone proves nothing.
-func adaptiveRPKIPolicyRows(source adaptiveConfig, pending configmap.Draft) []adaptiveRPKIPolicyRow {
+func adaptiveRPKIPolicyRows(source adaptiveConfig) []adaptiveRPKIPolicyRow {
 	objects := rpkiCodeObjects(source.parsed)
 	functions := rpkiFunctionsByName(objects)
 	evidence := make(map[*birdcfg.Node]rpkiCodeEvidence, len(objects))
 	for _, object := range objects {
 		evidence[object.node] = rpkiEvidenceOf(object, functions)
 	}
-	imports := adaptivePolicyUsers(configmap.ProjectConfig(source.parsed), pending, "import")
+	imports := adaptivePolicyUsers(configmap.ProjectConfig(source.parsed), configmap.Draft{}, "import")
 	included := rpkiIncludedObjects(objects, evidence, imports)
 	rows := make([]adaptiveRPKIPolicyRow, 0, len(included))
 	for _, object := range included {
-		rows = append(rows, rpkiPolicyRowOf(object, included, objects, evidence, imports, pending))
+		rows = append(rows, rpkiPolicyRowOf(object, included, objects, evidence, imports))
 	}
 	return rows
 }
@@ -117,19 +111,16 @@ func rpkiIncludedObjects(objects []rpkiCodeObject, evidence map[*birdcfg.Node]rp
 }
 
 func rpkiPolicyRowOf(object rpkiCodeObject, included, objects []rpkiCodeObject,
-	evidence map[*birdcfg.Node]rpkiCodeEvidence, imports map[string][]adaptivePolicyPeerUse,
-	pending configmap.Draft) adaptiveRPKIPolicyRow {
+	evidence map[*birdcfg.Node]rpkiCodeEvidence, imports map[string][]adaptivePolicyPeerUse) adaptiveRPKIPolicyRow {
 	ev := evidence[object.node]
 	row := adaptiveRPKIPolicyRow{
-		Name:    object.name,
-		Kind:    object.kind,
-		Checks:  rpkiChecksText(ev),
-		Via:     rpkiViaFunctions(object, objects, evidence),
-		Problem: rpkiObjectProblem(object, objects, ev),
+		Name:   object.name,
+		Kind:   object.kind,
+		Checks: rpkiChecksText(ev),
+		Via:    rpkiViaFunctions(object, objects, evidence),
 	}
 	if object.kind == rpkiPolicyKindFilter {
 		row.Peers = imports[object.name]
-		row.PendingRemoval = stagedPolicies(pending)[object.name].Kind == configmap.ChangeDelete
 		return row
 	}
 	row.Peers = rpkiFunctionPeers(object.name, included, evidence, imports)
@@ -161,27 +152,6 @@ func rpkiViaFunctions(object rpkiCodeObject, objects []rpkiCodeObject,
 		}
 	}
 	return via
-}
-
-func rpkiObjectProblem(object rpkiCodeObject, objects []rpkiCodeObject, ev rpkiCodeEvidence) string {
-	if count := rpkiObjectsNamed(objects, object.name, object.kind); count > 1 {
-		return "The config declares this " + object.kind + " more than once, so birdy cannot tell the declarations apart."
-	}
-	if names := slices.Sorted(maps.Keys(ev.ambiguousCalls)); len(names) > 0 {
-		return "A function it calls is declared more than once (" + strings.Join(names, ", ") +
-			"), so birdy does not follow that call."
-	}
-	return ""
-}
-
-func rpkiObjectsNamed(objects []rpkiCodeObject, name, kind string) int {
-	count := 0
-	for _, object := range objects {
-		if object.name == name && object.kind == kind {
-			count++
-		}
-	}
-	return count
 }
 
 func rpkiFunctionPeers(name string, included []rpkiCodeObject,
@@ -229,9 +199,8 @@ func rpkiEvidenceOf(object rpkiCodeObject, functions map[string][]*birdcfg.Node)
 	walker := rpkiCodeWalker{
 		functions: functions,
 		evidence: rpkiCodeEvidence{
-			tables:         make(map[string]bool),
-			functions:      make(map[string]bool),
-			ambiguousCalls: make(map[string]bool),
+			tables:    make(map[string]bool),
+			functions: make(map[string]bool),
 		},
 		visited: make(map[string]bool),
 	}
@@ -305,18 +274,12 @@ func (w *rpkiCodeWalker) call(call *birdcfg.ExprCall) {
 
 func (w *rpkiCodeWalker) follow(name string) {
 	nodes := w.functions[name]
-	switch {
-	case len(nodes) == 0:
+	if len(nodes) != 1 || w.visited[name] {
 		return
-	case len(nodes) > 1:
-		w.evidence.ambiguousCalls[name] = true
-	case w.visited[name]:
-		return
-	default:
-		w.visited[name] = true
-		w.evidence.functions[name] = true
-		w.node(nodes[0])
 	}
+	w.visited[name] = true
+	w.evidence.functions[name] = true
+	w.node(nodes[0])
 }
 
 func (w *rpkiCodeWalker) roaCheck(args []birdcfg.Expr) {

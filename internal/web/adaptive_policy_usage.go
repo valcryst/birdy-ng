@@ -31,29 +31,3 @@ func splitPolicyUsers(id, name, empty string, limit int, users []policyUserChip)
 	limit = min(limit, len(users))
 	return policyUsersView{ID: id, Name: name, Empty: empty, Visible: users[:limit], More: users[limit:]}
 }
-
-func rpkiPolicyUsers(id string, row adaptiveRPKIPolicyRow) policyUsersView {
-	users := make([]policyUserChip, 0, len(row.Peers))
-	for _, peer := range row.Peers {
-		users = append(users, policyUserChip{Label: peer.Name, Href: "/peers/" + peer.Name + "/edit", Staged: peer.Staged})
-	}
-	return splitPolicyUsers(id, row.Name, rpkiUnusedText(row.Kind, row.CalledBy), 2, users)
-}
-
-func remoteRPKIPolicyUsers(id string, row rpkiPolicyRow) policyUsersView {
-	users := make([]policyUserChip, 0, len(row.Peers))
-	for _, peer := range row.Peers {
-		users = append(users, policyUserChip{Label: peer})
-	}
-	return splitPolicyUsers(id, row.Name, rpkiUnusedText(row.Kind, row.CalledBy), 2, users)
-}
-
-func rpkiUnusedText(kind string, calledBy []string) string {
-	switch {
-	case kind != rpkiPolicyKindFunction:
-		return "no peer imports it"
-	case len(calledBy) > 0:
-		return "no peer imports a filter that calls it"
-	}
-	return "no filter calls it"
-}

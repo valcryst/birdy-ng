@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -482,61 +483,28 @@ func TestAdaptiveRPKIShowsBirdiesNameAndNamesTheBlock(t *testing.T) {
 	}
 }
 
-// The card reads the code, not a name: the filter reaches roa_check through a
-// function it actually calls, and its peers come from the effective channels.
-func TestAdaptiveRPKIPolicyCardFollowsCallsAndPeers(t *testing.T) {
+// The API still names what validates: a filter reaches roa_check through a function
+// it actually calls, and its peers come from the effective channels.
+func TestAdaptiveRPKIPolicyEvidenceFollowsCallsAndPeers(t *testing.T) {
 	env := rpkiPolicyEnv(t, rpkiPolicyConf, rpkiPolicyPeers)
-	page := env.do(t, "GET", "/rpki", nil).Body.String()
-	if strings.Contains(page, "Declared at") {
-		t.Error("the page still shows a Declared at column")
+	if page := env.do(t, "GET", "/rpki", nil).Body.String(); strings.Contains(page, "Which policies validate") {
+		t.Error("the page still lists the policies")
 	}
-
-	importRow := tableRowNaming(t, page, "/policies/rpki_import/edit")
-	for _, want := range []string{"AS702_SR3_V4", "Assign on a peer"} {
-		if !strings.Contains(importRow, want) {
-			t.Errorf("the import filter row should contain %q: %s", want, importRow)
+	source, err := env.srv.readAdaptiveConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := map[string]rpkiPolicyRow{}
+	for _, row := range adaptiveRPKIWirePolicies(source) {
+		rows[row.Name] = row
+	}
+	for name, peer := range map[string]string{
+		"rpki_import": "AS702_SR3_V4", "is_v4_rpki_invalid": "AS702_SR3_V4", "plain_import": "AS8881_SR3_V4",
+	} {
+		row := rows[name]
+		if !slices.Contains(row.Peers, peer) || (row.Checks == rpkiUnchecked) != (name == "plain_import") {
+			t.Errorf("%s = %+v, want peer %s and only plain_import unchecked", name, row, peer)
 		}
-	}
-	functionRow := tableRowNaming(t, page, "is_v4_rpki_invalid")
-	for _, want := range []string{"AS702_SR3_V4", "Create filter"} {
-		if !strings.Contains(functionRow, want) {
-			t.Errorf("the function row should contain %q: %s", want, functionRow)
-		}
-	}
-	if strings.Contains(importRow+functionRow, "no roa_check") {
-		t.Error("a policy that validates is marked as unchecked")
-	}
-	if !strings.Contains(functionRow, `href="/policies/new"`) {
-		t.Error("the function row must link to a new filter without a direction")
-	}
-	if strings.Contains(functionRow, `href="/policies/is_v4_rpki_invalid/edit"`) {
-		t.Error("a function must not link to the filter editor")
-	}
-	plainRow := tableRowNaming(t, page, "plain_import")
-	for _, want := range []string{"no roa_check", "AS8881_SR3_V4"} {
-		if !strings.Contains(plainRow, want) {
-			t.Errorf("the non-validating import filter row should contain %q: %s", want, plainRow)
-		}
-	}
-}
-
-// A pending peer edit is what an apply would write, so the card counts it, not
-// only the import statement the files still carry.
-func TestAdaptiveRPKIPolicyCardShowsAPendingAssignment(t *testing.T) {
-	env := rpkiPolicyEnv(t, rpkiPolicyConf, rpkiPolicyPeers)
-	assertSeeOther(t, postAdaptiveForm(t, env, "/peers/AS8881_SR3_V4/edit", url.Values{
-		"neighbor": {"10.77.1.2"}, "remoteAS": {"8881"}, "ipv4_import": {"filter rpki_import"},
-	}), "peer filter edit")
-
-	page := env.do(t, "GET", "/rpki", nil).Body.String()
-	importRow := tableRowNaming(t, page, "rpki_import")
-	for _, want := range []string{"AS702_SR3_V4", "AS8881_SR3_V4", "pending"} {
-		if !strings.Contains(importRow, want) {
-			t.Errorf("the staged assignment should show %q: %s", want, importRow)
-		}
-	}
-	if strings.Contains(page, "plain_import") {
-		t.Error("a filter no peer imports and without a roa_check should leave the card")
 	}
 }
 
@@ -713,7 +681,7 @@ func withAdaptiveFeed(t *testing.T, env *testEnv, name string, cache birdc.RPKIC
 	env.fc.details[name] = birdc.ProtocolDetail{
 		RPKI: &cache,
 		Channels: []birdc.ChannelDetail{
-			{AFI: "roa4", State: "UP", RoutesImported: 795569, RoutesReported: true},
+			{AFI: "roa4", State: "UP", RoutesImported: 795569, RoutesPreferred: 795568, RoutesReported: true},
 			{AFI: "roa6", State: "UP", RoutesImported: 237784, RoutesReported: true},
 		},
 	}
@@ -739,7 +707,7 @@ cli "/run/birdy/bird.ctl";
 	row := tableRowNaming(t, env.do(t, "GET", "/rpki", nil).Body.String(), "/rpki/RTR_A/edit")
 	for _, want := range []string{
 		`badge-success"><span class="dot"></span>Established`,
-		"session 25012", "serial 7", "RTR v2", "795,569", "237,784 ROAs",
+		"session 25012", "serial 7", "RTR v2", "795,569 imported, 0 exported, 795,568 preferred", "237,784 imported, 0 exported, 0 preferred",
 	} {
 		if !strings.Contains(row, want) {
 			t.Errorf("the row should contain %q: %s", want, row)

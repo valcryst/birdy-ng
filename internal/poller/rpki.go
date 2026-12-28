@@ -30,6 +30,8 @@ type RPKIFeed struct {
 	// ROAs4Reported and ROAs6Reported say BIRD printed that family's count. A down
 	// channel prints no Routes line, and that zero is an absence, not a count.
 	ROAs4Reported, ROAs6Reported bool
+	// Channels holds every channel whose counts BIRD printed, in its order.
+	Channels []RPKIChannel
 	// ROATables names the tables this feed's roa channels fill. Their entries are
 	// ROAs, so they are kept out of every route count whatever they are called.
 	ROATables []string
@@ -48,6 +50,11 @@ type RPKIFeed struct {
 	// waits out rpkiInterval: the first reply after a gap is read at once, a retry
 	// that keeps failing costs one round trip per interval, not one per poll.
 	retriedAt time.Time
+}
+
+type RPKIChannel struct {
+	Name                          string
+	Imported, Exported, Preferred int
 }
 
 // Retained reports whether this feed is carried forward after BIRD stopped
@@ -236,6 +243,9 @@ func (p *Poller) readRPKIFeed(ctx context.Context, name string, prior RPKIFeed, 
 	f := RPKIFeed{Cache: *d.RPKI, CheckedAt: now, SerialSince: now}
 	f.ROAs4, f.ROAs6, f.ROAs4Reported, f.ROAs6Reported = d.RPKI.ROAs(d.Channels)
 	for _, c := range d.Channels {
+		if c.RoutesReported {
+			f.Channels = append(f.Channels, RPKIChannel{Name: c.AFI, Imported: c.RoutesImported, Exported: c.RoutesExported, Preferred: c.RoutesPreferred})
+		}
 		if strings.HasPrefix(c.AFI, "roa") && c.Table != "" {
 			f.ROATables = append(f.ROATables, c.Table)
 		}

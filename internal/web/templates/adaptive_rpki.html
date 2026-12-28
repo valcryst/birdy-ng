@@ -112,54 +112,6 @@
 				{{end}}
 			</div>
 
-			{{if not .Err}}
-			<div class="card">
-				<div class="card-header">
-					<h2 class="card-title">Which policies validate {{template "help-button" "adaptive-rpki-policy-help"}}</h2>
-				</div>
-				<div popover id="adaptive-rpki-policy-help" class="section-help" aria-label="About the RPKI policies">
-					{{template "help-close" "adaptive-rpki-policy-help"}}
-					<p>
-						These are the named <span class="mono">filter</span> and <span class="mono">function</span> blocks your config files
-						declare around <span class="mono">roa_check</span>. birdy follows a call only when the callee is a function the
-						same config declares; a name alone proves nothing about what the code does with an invalid route.
-						Import filters without the check are listed as well and marked <span class="mono">no roa_check</span>.
-					</p>
-					<p>
-						A function cannot be attached to a BIRD channel. Assign a filter that calls it on the peer page, in the
-						Policies card: choose the filter in the import dropdown. A filter that calls a listed function
-						is created or changed on <a href="/policies">Policies</a>. birdy reads the effective import filter from the
-						peer's channels and template; a peer whose template chain it cannot resolve is not counted.
-					</p>
-				</div>
-				<div class="table-scroll">
-				<table>
-					<thead><tr><th>Policy</th><th>Used by</th><th class="num">Actions</th></tr></thead>
-					<tbody data-search-target>
-						{{range $index, $row := .Policies}}
-						<tr>
-							<td class="mono">
-								{{if eq .Kind "filter"}}<a href="/policies/{{.Name}}/edit">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if .Unchecked}} <span class="badge badge-warning" title="Peers import through this filter, but it does not check RPKI">no roa_check</span>{{end}}
-								{{if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this filter">pending removal</span></div>{{end}}
-								{{if .Problem}}<div><span class="badge badge-warning" title="{{.Problem}}">read-only</span></div>{{end}}
-							</td>
-							<td>{{template "policy-users" (rpkiUsers (printf "rpki-users-%d" $index) $row)}}</td>
-							<td class="row-actions">
-								{{if eq .Kind "filter"}}
-								<a class="btn btn-sm" href="/peers" title="Assign {{.Name}}">Assign on a peer</a>
-								{{else}}
-								<a class="btn btn-sm" href="/policies/new" title="Open a new filter and call {{.Name}} in a rule">{{template "icon-plus"}}Create filter</a>
-								{{end}}
-							</td>
-						</tr>
-						{{else}}
-						<tr><td colspan="3" class="empty">No named filter or function in your config files calls <span class="mono">roa_check</span>.</td></tr>
-						{{end}}
-					</tbody>
-				</table>
-				</div>
-			</div>
-			{{end}}
 		</div>
 	</div>
 </div>

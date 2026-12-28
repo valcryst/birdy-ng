@@ -63,8 +63,6 @@ type adaptiveRPKIView struct {
 	CanEdit   bool
 	Polled    bool
 	Servers   []adaptiveRPKIRow
-	// Policies are the filters and functions the files tie to a ROA check.
-	Policies  []adaptiveRPKIPolicyRow
 	Pager     Pager
 	Draft     *adaptiveDraftStatus
 	DraftErr  string
@@ -176,7 +174,6 @@ func (s *Server) handleAdaptiveRPKIList(w http.ResponseWriter, r *http.Request) 
 		rows = append(rows, row)
 	}
 	v.Servers = pageModelRows(r, rows, &v.Pager)
-	v.Policies = adaptiveRPKIPolicyRows(source, held.Pending)
 	render(w, s.log, "adaptive_rpki.html", v)
 }
 

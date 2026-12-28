@@ -156,6 +156,7 @@
 			</div>
 			{{end}}
 
+			{{if ne .Source "adaptive"}}
 			<div class="card">
 				<div class="card-header">
 					<h2 class="card-title">Which policies validate {{template "help-button" "rov-help"}}</h2>
@@ -165,23 +166,6 @@
 					The table includes every policy with checks or an assignment, even those that do not check RPKI.
 					<strong>Used by</strong> lists the sessions affected if you switch the policy to reject invalid routes, marked with the channel side they assign it to.
 				</div>
-				{{if eq .Source "adaptive"}}
-				<div class="table-scroll">
-				<table>
-					<thead><tr><th>Policy</th><th>Used by</th></tr></thead>
-					<tbody data-search-target>
-						{{range $index, $row := .Policies}}
-						<tr>
-							<td class="mono">{{.Name}}{{if .Unchecked}} <span class="badge badge-warning" title="Peers import through this filter, but it does not check RPKI">no roa_check</span>{{end}}</td>
-							<td>{{template "policy-users" (remoteRPKIUsers (printf "rpki-users-%d" $index) $row)}}</td>
-						</tr>
-						{{else}}
-						<tr><td colspan="2" class="empty">No named filter or function in the config files on that router calls <span class="mono">roa_check</span>.</td></tr>
-						{{end}}
-					</tbody>
-				</table>
-				</div>
-				{{else}}
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Policy</th><th>RPKI</th><th>What it does to an invalid route</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
@@ -215,8 +199,8 @@
 					</tbody>
 				</table>
 				</div>
-				{{end}}
 			</div>
+			{{end}}
 
 			{{if .HasLogging}}
 			<div class="card">

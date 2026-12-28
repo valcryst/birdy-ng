@@ -85,6 +85,7 @@ td.num, th.num { text-align: right; }
 .rtr-server-table :is(th, td):not(:first-child, :last-child) { padding-inline: var(--space-2); }
 .rtr-server-table .rtr-server-name { width: 1%; }
 .rtr-server-table td:first-child, .rtr-server-data .mono { white-space: nowrap; }
+.rtr-feed-detail { color: var(--text-muted); font-size: 0.75rem; }
 .rtr-description-button { color: var(--info-deep); vertical-align: middle; }
 .rtr-description {
 	font-family: var(--font-sans);

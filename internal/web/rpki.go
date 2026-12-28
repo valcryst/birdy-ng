@@ -100,8 +100,6 @@ type rpkiPolicyRow struct {
 	CalledBy []string `json:"calledBy,omitempty"`
 }
 
-func (r rpkiPolicyRow) Unchecked() bool { return r.Checks == rpkiUnchecked }
-
 // rpkiFeedRow is one RTR session as the RPKI page shows it: whether its data is
 // moving (session, serial and how long that serial has stood still) and how much
 // of it there is. The ROA count is the number to hold against another router on
@@ -125,6 +123,8 @@ type rpkiFeedRow struct {
 	ROAs4      int    `json:"roas4"`
 	ROAs6      int    `json:"roas6"`
 	SerialAge  string `json:"serialAge"`
+	// Channels is empty from an older target, whose ROA counts stand in for it.
+	Channels []rpkiFeedChannel `json:"channels,omitempty"`
 	// Reported names the numbers the target did read. Nil means all three, which is
 	// also what an answer from before this field says; an older target supplied
 	// only numbers, and each of them counted as a reading.
@@ -135,6 +135,13 @@ type rpkiFeedRow struct {
 	CacheServer string `json:"cacheServer"`
 	CachePort   int    `json:"cachePort"`
 	Transport   string `json:"transport"`
+}
+
+type rpkiFeedChannel struct {
+	Name      string `json:"name"`
+	Imported  int    `json:"imported"`
+	Exported  int    `json:"exported"`
+	Preferred int    `json:"preferred"`
 }
 
 // rpkiFeedReported carries the presence of the three numbers above. A flag that
@@ -306,6 +313,9 @@ func feedRows(feeds map[string]poller.RPKIFeed, now time.Time) map[string]rpkiFe
 			SessionID: f.Cache.SessionID, Serial: f.Cache.Serial,
 			ROAs4: f.ROAs4, ROAs6: f.ROAs6, SerialAge: ageText(f.SerialAge(now)),
 			CacheServer: f.Cache.CacheServer, CachePort: f.Cache.CachePort, Transport: f.Cache.Transport,
+		}
+		for _, c := range f.Channels {
+			row.Channels = append(row.Channels, rpkiFeedChannel(c))
 		}
 		// The report travels only when something was not read; absent means all of it.
 		if !f.Cache.VersionReported || !f.ROAs4Reported || !f.ROAs6Reported {
@@ -534,7 +544,7 @@ func adaptiveWireInt(value configmap.ModelValue) int {
 // ROV stays off so config-file evidence never claims a native ROV mode; that
 // evidence travels in the additive keys instead.
 func adaptiveRPKIWirePolicies(source adaptiveConfig) []rpkiPolicyRow {
-	rows := adaptiveRPKIPolicyRows(source, configmap.Draft{})
+	rows := adaptiveRPKIPolicyRows(source)
 	out := make([]rpkiPolicyRow, 0, len(rows))
 	for _, row := range rows {
 		peers := make([]string, 0, len(row.Peers))
