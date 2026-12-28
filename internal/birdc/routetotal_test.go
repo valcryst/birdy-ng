@@ -46,11 +46,12 @@ func startCommandServer(t *testing.T, respond func(cmd string) *string) *command
 				s.seen = append(s.seen, cmd)
 				s.mu.Unlock()
 				if reply := respond(cmd); reply != nil {
-					conn.Write([]byte(*reply))
-					time.Sleep(20 * time.Millisecond)
+					if _, err := conn.Write([]byte(*reply)); err != nil {
+						return // The client may already have the page it needs.
+					}
 					return
 				}
-				time.Sleep(10 * time.Second)
+				<-t.Context().Done()
 			}()
 		}
 	}()
@@ -271,12 +272,12 @@ func TestPageTotalCountCappedWithoutCallerDeadline(t *testing.T) {
 }
 
 func TestPageTotalCountStopsOnCancel(t *testing.T) {
-	srv := startCommandServer(t, func(string) *string { return nil })
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		time.Sleep(100 * time.Millisecond)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	srv := startCommandServer(t, func(string) *string {
 		cancel()
-	}()
+		return nil
+	})
 	start := time.Now()
 	_, err := pageClient(srv.path, Mode2).countRoutes(ctx, "show route count")
 	if err != context.Canceled {

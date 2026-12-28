@@ -150,25 +150,16 @@ func TestPaginateOffsetPastEnd(t *testing.T) {
 	}
 }
 
-// TestStreamRoutesStopsEarly is the key bounded-memory guarantee: a huge
-// reply (simulating a full-table peer) must not be fully read into memory
-// just to serve a small early page. We assert this indirectly by using a
-// reply large enough that a full parse would be slow/heavy, combined with a
-// tight overall timeout — if streamRoutes were reading everything, this
-// would either time out or take much longer than a bounded read should.
+// Without a terminal frame, only stopping after the lookahead can return a page successfully.
 func TestStreamRoutesStopsEarly(t *testing.T) {
-	srv := startFakeBirdServer(t, buildRouteReply(200000))
-	start := time.Now()
-	page, err := pageClient(srv.path, Mode2).paginate(context.Background(), "show route protocol testproto", 0, 3)
-	elapsed := time.Since(start)
+	partial := strings.TrimSuffix(buildRouteReply(5), "0000 \n")
+	srv := startFakeBirdServer(t, partial)
+	page, err := pageClient(srv.path, Mode2).paginate(t.Context(), "show route protocol testproto", 0, 3)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("paginate should not wait for the rest of the reply: %v", err)
 	}
-	if len(page.Tables[0].Routes) != 3 {
-		t.Fatalf("got %d routes, want 3", len(page.Tables[0].Routes))
-	}
-	if elapsed > 3*time.Second {
-		t.Fatalf("paginate took %s for a 3-route page out of 200000 — looks like it read the whole reply", elapsed)
+	if len(page.Tables) != 1 || len(page.Tables[0].Routes) != 3 || !page.HasMore {
+		t.Fatalf("page = %+v, want three routes and HasMore", page)
 	}
 }
 

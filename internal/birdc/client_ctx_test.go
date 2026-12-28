@@ -1,12 +1,12 @@
 package birdc
 
 import (
-	"bufio"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"path/filepath"
-	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -76,71 +76,63 @@ func TestCommandContextDeadline(t *testing.T) {
 	}
 }
 
-// echoServer answers every command with a one-line reply. Right after writing
-// the reply to a command named "racy" it calls onRacy, so the test can cancel
-// the command's context at the same moment the reply lands.
-func echoServer(t *testing.T, onRacy func()) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "bird.ctl")
-	ln, err := net.Listen("unix", path)
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	go func() {
-		for {
-			conn, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go func(conn net.Conn) {
-				defer conn.Close()
-				conn.Write([]byte(fixtureBanner))
-				r := bufio.NewReader(conn)
-				for {
-					line, err := r.ReadString('\n')
-					if err != nil {
-						return
-					}
-					if _, err := conn.Write([]byte("0013 Daemon is up and running\n")); err != nil {
-						return
-					}
-					if strings.TrimSpace(line) == "racy" {
-						onRacy()
-					}
-				}
-			}(conn)
-		}
-	}()
-	t.Cleanup(func() { ln.Close() })
-	return path
+// cancelOnReplyConn lets the cancellation hook close the socket while a valid
+// reply is already buffered but has not reached Command yet.
+type cancelOnReplyConn struct {
+	net.Conn
+	replySize    int
+	cancel       context.CancelFunc
+	closed       <-chan struct{}
+	signalClosed func()
 }
 
-// A context cancelled just as BIRD's reply arrives must not leave the shared
-// client holding a connection its cancel hook has already closed: every later
-// command — the poller's included — would fail on that dead socket for good,
-// because Command only reconnects a connection it knows is gone. The race is
-// narrow, so it is run many times; the reviewer's reproduction hit it within a
-// hundred iterations.
+func (c *cancelOnReplyConn) Read(p []byte) (int, error) {
+	n, err := io.ReadFull(c.Conn, p[:c.replySize])
+	if err != nil {
+		return n, err
+	}
+	c.cancel()
+	select {
+	case <-c.closed:
+		return n, nil
+	case <-time.After(time.Second):
+		return 0, errors.New("test: cancellation did not close the socket")
+	}
+}
+
+func (c *cancelOnReplyConn) Close() error {
+	err := c.Conn.Close()
+	c.signalClosed()
+	return err
+}
+
 func TestCommandRecoversAfterCancelRacingReply(t *testing.T) {
-	cancels := make(chan context.CancelFunc, 1)
-	path := echoServer(t, func() { (<-cancels)() })
-	c, err := DialWithMode(path, Mode2, 5*time.Second)
+	const answer = "0013 Daemon is up and running\n"
+	srv := startCommandServer(t, func(string) *string { reply := answer; return &reply })
+	c, err := DialWithMode(srv.path, Mode2, 5*time.Second)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
 	defer c.Close()
 
-	for i := range 2000 {
-		ctx, cancel := context.WithCancel(context.Background())
-		cancels <- cancel
-		_, _ = c.Command(ctx, "racy") // may succeed or report the cancel; either is fine
-		cancel()
-		select {
-		case <-cancels: // the server never consumed it (the write failed); drain
-		default:
-		}
-		if _, err := c.Command(context.Background(), "show status"); err != nil {
-			t.Fatalf("iteration %d: the client stayed broken after a cancelled command: %v", i, err)
-		}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	closed := make(chan struct{})
+	c.conn = &cancelOnReplyConn{
+		Conn: c.conn, replySize: len(answer), cancel: cancel, closed: closed,
+		signalClosed: sync.OnceFunc(func() { close(closed) }),
+	}
+	c.r.Reset(c.conn)
+
+	reply, err := c.Command(ctx, "show status")
+	if err != nil || reply.Terminal.Code != 13 {
+		t.Fatalf("racing reply = %+v, %v; want the buffered status reply", reply, err)
+	}
+	if c.conn != nil {
+		t.Error("the successful command kept the socket that cancellation closed")
+	}
+	reply, err = c.Command(t.Context(), "show status")
+	if err != nil || reply.Terminal.Code != 13 {
+		t.Fatalf("next reply = %+v, %v; want status from a fresh connection", reply, err)
 	}
 }
