@@ -27,7 +27,8 @@ Check each channel separately.
 | Section | Examples |
 | :--- | :--- |
 | General | Name, template, description, source and neighbor address, local and remote AS |
-| Connection | Multihop, passive, BFD, interface, onlink, check link, strict and free bind, TTL security, password, timers, graceful restart |
+| Connection | Multihop, passive, BFD, TTL security, password, timers, graceful restart |
+| Interface | Interface, onlink, check link, strict and free bind |
 | Routing | BGP role, route reflector client, cluster ID, route server client, enforce first AS, deterministic MED, allow local AS |
 | IPv4 or IPv6 channel | Import and export filters, limits, next hop self, keep filtered |
 

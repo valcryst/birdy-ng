@@ -104,6 +104,10 @@
 	<div class="card-header"><span class="card-title">Timers</span></div>
 	<div class="card-body option-list">{{range .OptionRows "timers"}}{{template "peer-option-row" .}}{{end}}</div>
 </section>
+<section class="card" data-section="interface">
+	<div class="card-header"><span class="card-title">Interface and binding</span></div>
+	<div class="card-body option-list">{{range .OptionRows "interface"}}{{template "peer-option-row" .}}{{end}}</div>
+</section>
 <section class="card" data-section="routing">
 	<div class="card-header"><span class="card-title">Relationship</span></div>
 	<div class="card-body option-list">{{range .OptionRows "relationship"}}{{template "peer-option-row" .}}{{end}}</div>

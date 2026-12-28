@@ -50,7 +50,7 @@ func TestBGPTemplateBuilderGroupsSessionOptionsLikeAPeer(t *testing.T) {
 	env := builderEnv(t)
 	for _, path := range []string{"/peers/templates/new", "/peers/templates/verizon/edit"} {
 		page := env.do(t, "GET", path, nil).Body.String()
-		for _, title := range []string{"Template", "Reachability", "Security", "Timers", "Relationship", "Route handling", "ipv4 channel", "ipv6 channel"} {
+		for _, title := range []string{"Template", "Reachability", "Security", "Timers", "Interface and binding", "Relationship", "Route handling", "ipv4 channel", "ipv6 channel"} {
 			_, rest, found := strings.Cut(page, `<span class="card-title">`+title+"</span>")
 			if !found {
 				t.Fatalf("%s: section %q is missing or out of order", path, title)

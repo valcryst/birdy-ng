@@ -128,7 +128,7 @@ func TestAdaptivePeerFormSplitsItsSectionsIntoTabs(t *testing.T) {
 
 	for _, path := range []string{"/peers/new", "/peers/AS702_SR3_V4/edit"} {
 		page := env.do(t, "GET", path, nil).Body.String()
-		sections := []string{"Peer", "Addresses", "Reachability", "Security", "Timers", "Relationship", "Route handling", "ipv4 channel", "ipv6 channel"}
+		sections := []string{"Peer", "Addresses", "Reachability", "Security", "Timers", "Interface and binding", "Relationship", "Route handling", "ipv4 channel", "ipv6 channel"}
 		for _, name := range sections {
 			_, rest, found := strings.Cut(page, `<span class="card-title">`+name+"</span>")
 			if !found {
