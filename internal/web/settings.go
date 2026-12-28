@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/poller"
 	birdconf "github.com/valcryst/birdy-ng/internal/render"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
@@ -67,10 +68,12 @@ type SettingsView struct {
 	// on from where it appears is just noise you learn to skip.
 	WideOpen bool
 	TLS      bool
+	// Collection is what the running poller uses, from Settings or a server flag.
+	Collection poller.Collection
 }
 
 // settingsTabs are the tab keys in display order; the first is the default.
-var settingsTabs = []string{"general", "theme", "bogons", "access", "alerts", "advanced"}
+var settingsTabs = []string{"general", "theme", "monitoring", "bogons", "access", "alerts", "advanced"}
 
 func (s *Server) handleSettingsPage(w http.ResponseWriter, r *http.Request) {
 	fMsg, fErr := s.flashSplit(w, r)
@@ -160,6 +163,7 @@ func (s *Server) loadConfigIdentity(v *SettingsView) {
 
 func (s *Server) loadSettingsPanels(v *SettingsView) {
 	v.WideOpen = s.WideOpen()
+	v.Collection = s.poller.Collection()
 	v.TLS = s.tls
 	if len(v.BogonErrs) != 0 {
 		return // a rejected bogon edit keeps the text the user typed

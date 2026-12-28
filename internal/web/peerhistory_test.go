@@ -4,13 +4,16 @@ import (
 	"database/sql"
 	"encoding/json"
 	"io/fs"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/poller"
 	"github.com/valcryst/birdy-ng/internal/store"
 )
 
@@ -143,6 +146,37 @@ func TestFilteredColumnFollowsWhatBIRDReports(t *testing.T) {
 				t.Errorf("column shown %t, note shown %t; want %t, %t", strings.Contains(body, column), strings.Contains(body, unreported), tc.column, tc.note)
 			}
 		})
+	}
+}
+
+func TestMonitoringSettingsReachTheRunningPoller(t *testing.T) {
+	env := newTestEnv(t, false)
+	env.srv.collectionFlags = poller.Collection{PollInterval: 2 * time.Second, HistoryInterval: time.Minute, HistoryRetain: 7 * 24 * time.Hour}
+	env.srv.poller.SetCollection(env.srv.collectionFlags)
+	if body := env.do(t, "GET", "/settings?tab=monitoring", nil).Body.String(); !strings.Contains(body, "2 seconds (server flag)") {
+		t.Error("a flag value outside the menu should stay visible")
+	}
+
+	form := url.Values{"pollInterval": {""}, "historyInterval": {"300"}, "historyRetain": {"21600"}}
+	assertSeeOther(t, env.do(t, "POST", "/settings/monitoring", form), "save monitoring")
+	want := poller.Collection{PollInterval: 2 * time.Second, HistoryInterval: 5 * time.Minute, HistoryRetain: 6 * time.Hour}
+	if got := env.srv.poller.Collection(); got != want {
+		t.Errorf("poller uses %+v, want %+v", got, want)
+	}
+	saved, err := env.store.GetCollectionSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := poller.StoredCollection(env.srv.collectionFlags, saved); got != want {
+		t.Errorf("after a restart it would use %+v, want %+v", got, want)
+	}
+
+	form.Set("pollInterval", "1")
+	if rec := env.do(t, "POST", "/settings/monitoring", form); rec.Code != http.StatusBadRequest {
+		t.Errorf("an interval that is not offered got HTTP %d", rec.Code)
+	}
+	if got := env.srv.poller.Collection(); got != want {
+		t.Errorf("a rejected form changed the poller to %+v", got)
 	}
 }
 

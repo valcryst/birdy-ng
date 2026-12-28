@@ -70,10 +70,11 @@ type Server struct {
 
 	// Where the running config lives, where its backups go, how to invoke
 	// `bird -p`, and how long an armed reconfigure has before it auto-reverts.
-	birdConfPath  string
-	birdBackupDir string
-	birdBinary    string
-	applyTimeout  int
+	birdConfPath    string
+	birdBackupDir   string
+	birdBinary      string
+	applyTimeout    int
+	collectionFlags poller.Collection
 
 	// notifier delivers apply/rollback events to alert destinations. nil in
 	// tests. metrics gates the unauthenticated Prometheus endpoint; peeringDB
@@ -178,6 +179,8 @@ type Config struct {
 	DraftSource ConfigDraftSource
 	// TLS reports whether the outer HTTP server is serving native HTTPS.
 	TLS bool
+	// CollectionFlags is what the server flags ask for where Settings holds no value.
+	CollectionFlags poller.Collection
 }
 
 // New builds a Server from cfg, applying defaults for any unset paths and
@@ -208,27 +211,28 @@ func New(cfg Config) *Server {
 		updates = updatecheck.New()
 	}
 	s := &Server{
-		store:         cfg.Store,
-		client:        cfg.Client,
-		poller:        cfg.Poller,
-		snap:          cfg.Snapshot,
-		log:           log,
-		readOnly:      cfg.ReadOnly,
-		birdConfPath:  birdConfPath,
-		birdBackupDir: birdBackupDir,
-		birdBinary:    birdBinary,
-		applyTimeout:  applyTimeout,
-		notifier:      cfg.Notifier,
-		metrics:       cfg.Metrics,
-		peeringDB:     cfg.PeeringDB,
-		bgpq4Bin:      cfg.Bgpq4Bin,
-		netdiag:       cfg.NetDiag,
-		updates:       updates,
-		listenAddr:    cfg.ListenAddr,
-		drafts:        defaultConfigDrafts(log, cfg.Store, cfg.DraftSource),
-		tls:           cfg.TLS,
-		login:         newLoginLimiter(),
-		mux:           http.NewServeMux(),
+		store:           cfg.Store,
+		client:          cfg.Client,
+		poller:          cfg.Poller,
+		snap:            cfg.Snapshot,
+		log:             log,
+		readOnly:        cfg.ReadOnly,
+		birdConfPath:    birdConfPath,
+		birdBackupDir:   birdBackupDir,
+		birdBinary:      birdBinary,
+		applyTimeout:    applyTimeout,
+		collectionFlags: cfg.CollectionFlags,
+		notifier:        cfg.Notifier,
+		metrics:         cfg.Metrics,
+		peeringDB:       cfg.PeeringDB,
+		bgpq4Bin:        cfg.Bgpq4Bin,
+		netdiag:         cfg.NetDiag,
+		updates:         updates,
+		listenAddr:      cfg.ListenAddr,
+		drafts:          defaultConfigDrafts(log, cfg.Store, cfg.DraftSource),
+		tls:             cfg.TLS,
+		login:           newLoginLimiter(),
+		mux:             http.NewServeMux(),
 	}
 	s.routes()
 	s.reloadAccess()
@@ -429,6 +433,7 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /settings/raw", s.requireAuth(s.handleSettingsRaw))
 	s.mux.Handle("POST /settings/access", s.requireAuth(s.handleSettingsAccess))
 	s.mux.Handle("POST /settings/hosts", s.requireAuth(s.handleSettingsHosts))
+	s.mux.Handle("POST /settings/monitoring", s.requireAuth(s.handleSettingsCollection))
 	s.mux.Handle("POST /settings/instance-token", s.requireAuth(s.handleSettingsInstanceToken))
 	s.mux.Handle("POST /settings/instance-token/revoke", s.requireAuth(s.handleSettingsInstanceTokenRevoke))
 	s.mux.Handle("POST /settings/instance-token/{id}/revoke", s.requireAuth(s.handleSettingsInstanceTokenRevokeOne))

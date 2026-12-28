@@ -28,6 +28,7 @@
 			<nav class="page-tabs" data-tabs role="tablist">
 				<a href="?tab=general" data-tab="general" role="tab" aria-selected="{{if eq .Tab "general"}}true{{else}}false{{end}}">General</a>
 				<a href="?tab=theme" data-tab="theme" role="tab" aria-selected="{{if eq .Tab "theme"}}true{{else}}false{{end}}">Theme</a>
+				<a href="?tab=monitoring" data-tab="monitoring" role="tab" aria-selected="{{if eq .Tab "monitoring"}}true{{else}}false{{end}}">Monitoring</a>
 				{{if not .AdaptiveMode}}<a href="?tab=bogons" data-tab="bogons" role="tab" aria-selected="{{if eq .Tab "bogons"}}true{{else}}false{{end}}">Bogons</a>{{end}}
 				<a href="?tab=access" data-tab="access" role="tab" aria-selected="{{if eq .Tab "access"}}true{{else}}false{{end}}">Access</a>
 				<a href="?tab=alerts" data-tab="alerts" role="tab" aria-selected="{{if eq .Tab "alerts"}}true{{else}}false{{end}}">Alerts</a>
@@ -166,6 +167,30 @@
 						</div>
 					</div>
 				</div>
+			</section>
+
+			<section data-tab-panel="monitoring" {{if ne .Tab "monitoring"}}hidden{{end}} class="tab-panel settings-form">
+				<form method="post" action="/settings/monitoring">
+					<div class="card">
+						<div class="card-header"><span class="card-title">Polling and route history</span></div>
+						<div class="card-body option-list">
+							{{range .CollectionFields}}
+							<div class="field option-row">
+								<div class="option-text">
+									<div class="field-label"><label for="{{.Name}}">{{.Label}}</label>{{template "config-details" (configDetails (printf "%s-help" .Name) .Label .Help)}}</div>
+									<div class="hint" id="{{.Name}}-hint">{{.Hint}}</div>
+								</div>
+								<div class="option-control">
+									<select id="{{.Name}}" name="{{.Name}}" class="control-choice" aria-describedby="{{.Name}}-hint">
+										{{range .Choices}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+									</select>
+								</div>
+							</div>
+							{{end}}
+						</div>
+					</div>
+					<div class="form-actions"><button type="submit" class="btn btn-primary">Save monitoring</button></div>
+				</form>
 			</section>
 
 			{{if not .AdaptiveMode}}

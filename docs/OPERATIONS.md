@@ -42,9 +42,8 @@ established, look for the first low reading and compare its time with the
   A crash can lose the last few minutes.
 
 An open page updates every minute from birdy-ng’s last poll. The route browser
-doesn’t reload on its own. The
-[server flags](CLI.md#birdy-server) `--sample-interval` and `--sample-retain`
-set how often counts are recorded and how long they are kept.
+doesn’t reload on its own. Interval and retention are set under
+[Settings → Monitoring](SETTINGS.md#monitoring).
 
 Below the chart is one row per channel (IPv4, IPv6) with its table, import
 and export filter, route counts and how much of the import limit is used. Below

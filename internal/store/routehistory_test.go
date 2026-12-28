@@ -50,6 +50,9 @@ func TestMigrateDropsMixedFamilySamples(t *testing.T) {
 	}
 	for _, stmt := range []string{
 		`CREATE TABLE route_samples (id INTEGER PRIMARY KEY, ts TEXT, protocol TEXT, imported INTEGER, exported INTEGER)`,
+		`ALTER TABLE settings DROP COLUMN poll_interval_s`,
+		`ALTER TABLE settings DROP COLUMN history_interval_s`,
+		`ALTER TABLE settings DROP COLUMN history_retain_s`,
 		`PRAGMA user_version = 46`,
 	} {
 		if _, err := st.db.Exec(stmt); err != nil {
@@ -66,5 +69,8 @@ func TestMigrateDropsMixedFamilySamples(t *testing.T) {
 	var n int
 	if err := st.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name LIKE '%samples%'`).Scan(&n); err != nil || n != 0 {
 		t.Errorf("%d leftovers of route_samples (%v)", n, err)
+	}
+	if c, err := st.GetCollectionSettings(); err != nil || c != (CollectionSettings{}) {
+		t.Errorf("collection settings after the upgrade = %+v, %v; want all unset", c, err)
 	}
 }

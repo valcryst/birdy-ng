@@ -90,3 +90,42 @@ func (s *Store) PruneRouteHistory(before time.Time) (int64, error) {
 	}
 	return res.RowsAffected()
 }
+
+// A nil field was never chosen in Settings, so the server flag decides.
+type CollectionSettings struct {
+	PollInterval    *time.Duration
+	HistoryInterval *time.Duration // 0 records nothing
+	HistoryRetain   *time.Duration
+}
+
+func (s *Store) GetCollectionSettings() (CollectionSettings, error) {
+	var poll, interval, retain sql.NullInt64
+	err := s.db.QueryRow(`SELECT poll_interval_s, history_interval_s, history_retain_s FROM settings WHERE id = 1`).
+		Scan(&poll, &interval, &retain)
+	if err != nil && err != sql.ErrNoRows {
+		return CollectionSettings{}, fmt.Errorf("store: get collection settings: %w", err)
+	}
+	seconds := func(v sql.NullInt64) *time.Duration {
+		if !v.Valid {
+			return nil
+		}
+		d := time.Duration(v.Int64) * time.Second
+		return &d
+	}
+	return CollectionSettings{PollInterval: seconds(poll), HistoryInterval: seconds(interval), HistoryRetain: seconds(retain)}, nil
+}
+
+func (s *Store) SaveCollectionSettings(c CollectionSettings) error {
+	seconds := func(d *time.Duration) any {
+		if d == nil {
+			return nil
+		}
+		return int64(*d / time.Second)
+	}
+	res, err := s.db.Exec(`UPDATE settings SET poll_interval_s = ?, history_interval_s = ?, history_retain_s = ?, updated_at = ? WHERE id = 1`,
+		seconds(c.PollInterval), seconds(c.HistoryInterval), seconds(c.HistoryRetain), now())
+	if err != nil {
+		return fmt.Errorf("store: save collection settings: %w", err)
+	}
+	return affectedOne(res)
+}

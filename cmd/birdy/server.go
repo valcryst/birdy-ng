@@ -37,7 +37,7 @@ func cmdServer(args []string) error {
 	birdBackupDir := fs.String("bird-backup-dir", defaultBirdBackupDir, "where a copy of bird.conf is kept before each apply overwrites it")
 	birdBinary := fs.String("bird-binary", defaultBirdBinary, `bird executable used for "bird -p" config checks`)
 	applyTimeout := fs.Int("apply-timeout", 60, "seconds an applied config has to be confirmed before BIRD auto-reverts it")
-	pollInterval := fs.Duration("poll-interval", 5*time.Second, "how often to poll BIRD for session state")
+	pollInterval := fs.Duration("poll-interval", 5*time.Second, "how often to poll BIRD for session state; a value saved in Settings takes precedence")
 	snapshotDir := fs.String("snapshot-dir", defaultSnapshotDir, "directory for nightly database snapshots")
 	snapshotInterval := fs.Duration("snapshot-interval", 24*time.Hour, "how often to take a nightly database snapshot")
 	snapshotRetain := fs.Int("snapshot-retain", defaultSnapshotKeep, "number of nightly snapshots to keep")
@@ -49,8 +49,8 @@ func cmdServer(args []string) error {
 	bgpq4 := fs.String("bgpq4", "auto", `IRR AS-SET expansion via bgpq4: "auto" uses it when installed, "off" disables it, or give a path`)
 	netdiag := fs.Bool("netdiag", true, "ping/traceroute diagnostics from the router, when those tools are installed; --netdiag=false disables it")
 	driftInterval := fs.Duration("drift-check-interval", 30*time.Second, "how often to check whether bird.conf changed outside birdy, alerting if it did (0 disables)")
-	sampleInterval := fs.Duration("sample-interval", time.Minute, "how often to record route counts for the history chart on the peer page (0 disables)")
-	sampleRetain := fs.Duration("sample-retain", 7*24*time.Hour, "how long to keep the recorded route counts")
+	sampleInterval := fs.Duration("sample-interval", time.Minute, "how often to record route counts for the history chart on the peer page (0 disables); a value saved in Settings takes precedence")
+	sampleRetain := fs.Duration("sample-retain", 7*24*time.Hour, "how long to keep the recorded route counts; a value saved in Settings takes precedence")
 	eventRetain := fs.Duration("event-retain", 90*24*time.Hour, "how long to keep timeline events such as session changes and alerts; operator actions (the audit trail) are always kept (0 keeps everything)")
 	irrRefreshInterval := fs.Duration("irr-refresh-interval", 24*time.Hour, "how often to re-expand auto-refresh prefix sets and AS sets from IRR via bgpq4 (0 disables; requires --bgpq4)")
 	fs.Parse(args)
@@ -139,8 +139,13 @@ Fix it with:
 	defer stop()
 
 	dispatcher := notify.NewDispatcher(st, log, *alertCooldown)
+	saved, err := st.GetCollectionSettings()
+	if err != nil {
+		return err
+	}
+	collectionFlags := poller.Collection{PollInterval: *pollInterval, HistoryInterval: *sampleInterval, HistoryRetain: *sampleRetain}
 	p := poller.New(client, st, *pollInterval, log)
-	p.SetCollection(poller.Collection{PollInterval: *pollInterval, HistoryInterval: *sampleInterval, HistoryRetain: *sampleRetain})
+	p.SetCollection(poller.StoredCollection(collectionFlags, saved))
 	p.SetBirdConfPath(*birdConf)
 	p.SetNotifier(dispatcher)
 	p.SetDropRatio(*dropRatio)
@@ -159,6 +164,7 @@ Fix it with:
 		BirdConfPath: *birdConf, BirdBackupDir: *birdBackupDir, BirdBinary: *birdBinary,
 		ApplyTimeout: *applyTimeout, Notifier: dispatcher, Metrics: feat.Metrics, PeeringDB: feat.PeeringDB,
 		Bgpq4Bin: feat.Bgpq4Bin, NetDiag: feat.NetDiag, ListenAddr: effListen, TLS: *tlsCert != "",
+		CollectionFlags: collectionFlags,
 	})
 	srv.StartBackground(ctx)
 

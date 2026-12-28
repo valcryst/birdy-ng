@@ -478,10 +478,10 @@
 		body.replaceChildren();
 		if (data.err) return body.append(el("p", "error-text", data.err));
 		if (!data.series.length) {
-			return body.append(el("p", "text-muted", data.intervalS ? "Nothing recorded yet." : "Route history is off."));
+			return body.append(el("p", "text-muted", data.intervalS ? "Nothing recorded yet." : "Route history is off. Switch it on in Settings, Monitoring."));
 		}
 		if (prefs.display === "bars") return renderBars();
-		if (!data.intervalS) body.append(el("p", "hint", "Recording is off, no new readings are added."));
+		if (!data.intervalS) body.append(el("p", "hint", "Recording is off, no new readings are added. Switch it on in Settings, Monitoring."));
 		renderGraph();
 	}
 

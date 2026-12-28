@@ -255,3 +255,16 @@ func (p *Poller) SetCollection(c Collection) {
 	default: // one wake-up is enough, Run reads the latest value
 	}
 }
+
+func StoredCollection(flags Collection, saved store.CollectionSettings) Collection {
+	if saved.PollInterval != nil {
+		flags.PollInterval = *saved.PollInterval
+	}
+	if saved.HistoryInterval != nil {
+		flags.HistoryInterval = *saved.HistoryInterval
+	}
+	if saved.HistoryRetain != nil {
+		flags.HistoryRetain = *saved.HistoryRetain
+	}
+	return flags
+}

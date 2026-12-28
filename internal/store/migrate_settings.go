@@ -101,3 +101,13 @@ func migrateToSchemaV47(tx *sql.Tx) error {
 	}
 	return nil
 }
+
+func migrateToSchemaV48(tx *sql.Tx) error {
+	for _, column := range []string{"poll_interval_s", "history_interval_s", "history_retain_s"} {
+		// NULL leaves the choice to the server flags, as before the upgrade.
+		if err := ensureColumn(tx, "settings", column, `ALTER TABLE settings ADD COLUMN `+column+` INTEGER`); err != nil {
+			return err
+		}
+	}
+	return nil
+}

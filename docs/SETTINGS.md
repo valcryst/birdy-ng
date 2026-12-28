@@ -10,6 +10,7 @@
 | :--- | :--- |
 | General | [Router identity](#router-identity) · [Kernel routing](#kernel-routing) · [Backups and restore](#backups-and-restore) · [Remote access](#remote-dashboard-access) |
 | Routing policy | [Bogons](#bogon-lists) · [Advanced: raw configuration](#raw-configuration) |
+| Monitoring | [Polling and route history](#monitoring) |
 | Administration | [Access control](#access-control) · [Alerts](OPERATIONS.md#alerts) · [Updates](#updates) |
 | Personal preferences | [Theme and navigation](#theme-and-navigation) · [Your profile](#your-profile) |
 
@@ -92,6 +93,17 @@ you see repeated overflows. Both kernel protocols use the same setting.
 
 - A blank field or `0` keeps the host default (`net.core.rmem_default`).
 - An explicit value uses `SO_RCVBUFFORCE`, so `net.core.rmem_max` doesn’t cap it.
+
+## Monitoring
+
+| Setting | Values | Effect |
+| :--- | :--- | :--- |
+| Poll BIRD every | 5, 10, 15, 30 seconds, 1 minute | Reads the protocol list and the details of every BGP session that is up. A longer interval means fewer queries, but session changes are noticed and alerted later. |
+| Record route counts | Off, 1 minute, 5 minutes | Stores the counts of the last poll for the chart on the [peer page](OPERATIONS.md#peer-detail). Causes no extra queries. |
+| Keep history for | 6 or 12 hours, 1, 3 or 7 days | Older readings are deleted every hour while birdy-ng runs. |
+
+Changes apply at once, without a restart. Until you save this page, the
+[server flags](CLI.md#birdy-server) apply.
 
 ## Bogon lists
 

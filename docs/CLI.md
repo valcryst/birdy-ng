@@ -114,6 +114,9 @@ a daemon that reports 3.x is refused.
 
 **Polling and history**
 
+The first three can be changed under [Settings → Monitoring](SETTINGS.md#monitoring).
+A value saved there takes precedence over the flag.
+
 | Flag | Default | Description |
 | :--- | :--- | :--- |
 | `--poll-interval` | `5s` | Session state poll. |
