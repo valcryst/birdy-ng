@@ -84,31 +84,27 @@ func TestSlackAndDiscordShape(t *testing.T) {
 
 // Notify fans out to every enabled destination and skips disabled ones.
 func TestNotifyFansOutToEnabledOnly(t *testing.T) {
-	hits := make(chan string, 4)
-	on := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits <- "on"; w.WriteHeader(200) }))
-	defer on.Close()
-	off := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits <- "off"; w.WriteHeader(200) }))
-	defer off.Close()
+	hits := make(chan string, 3)
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits <- r.URL.Path
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(target.Close)
 
 	st := openStore(t)
-	st.CreateAlertDestination(store.Destination{Name: "on", Type: store.AlertWebhook, Enabled: true, URL: on.URL})
-	st.CreateAlertDestination(store.Destination{Name: "off", Type: store.AlertWebhook, Enabled: false, URL: off.URL})
-
-	NewDispatcher(st, nil, 0).Notify(store.EventSessionDown, "edge_v4", "went down")
-
-	select {
-	case got := <-hits:
-		if got != "on" {
-			t.Errorf("delivered to the disabled destination")
+	for _, d := range []store.Destination{
+		{Name: "on", Type: store.AlertWebhook, Enabled: true, URL: target.URL + "/on"},
+		{Name: "off", Type: store.AlertWebhook, Enabled: false, URL: target.URL + "/off"},
+	} {
+		if _, err := st.CreateAlertDestination(d); err != nil {
+			t.Fatal(err)
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("no delivery")
 	}
-	// The disabled one must not fire.
-	select {
-	case got := <-hits:
-		t.Errorf("unexpected second delivery: %s", got)
-	case <-time.After(300 * time.Millisecond):
+
+	NewDispatcher(st, nil, 0).deliverAllSync(store.EventSessionDown, "edge_v4", "went down")
+
+	if len(hits) != 1 || <-hits != "/on" {
+		t.Error("only the enabled destination should receive the alert")
 	}
 }
 

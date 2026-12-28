@@ -28,9 +28,6 @@ func newAdaptiveDisabledFixture(t *testing.T, conf string) adaptiveDisabledFixtu
 	if err := os.WriteFile(confPath, []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SaveSettings(store.Settings{}); err != nil {
-		t.Fatal(err)
-	}
 	baseline := store.ConfigBaseline{
 		Root:        "/",
 		Entry:       confPath,

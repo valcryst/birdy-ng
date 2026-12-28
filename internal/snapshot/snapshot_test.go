@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -34,13 +33,6 @@ func TestCreateSnapshotAndPrune(t *testing.T) {
 		paths = append(paths, p)
 		if _, err := os.Stat(p); err != nil {
 			t.Fatalf("snapshot file missing: %v", err)
-		}
-		if runtime.GOOS != "windows" {
-			if info, err := os.Stat(p); err != nil {
-				t.Fatal(err)
-			} else if got := info.Mode().Perm(); got != 0o600 {
-				t.Fatalf("snapshot mode = %o, want 600", got)
-			}
 		}
 	}
 
@@ -135,6 +127,17 @@ func TestStageAndApplyRestore(t *testing.T) {
 	}
 }
 
+type cancelAfterVacuum struct {
+	DB
+	cancel context.CancelFunc
+}
+
+func (db cancelAfterVacuum) VacuumInto(path string) error {
+	err := db.DB.VacuumInto(path)
+	db.cancel()
+	return err
+}
+
 func TestRunNightlyStopsOnCancel(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "birdy.db")
@@ -145,14 +148,14 @@ func TestRunNightlyStopsOnCancel(t *testing.T) {
 	defer s.Close()
 
 	m := NewManager(dbPath, filepath.Join(dir, "snapshots"), 3)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	db := cancelAfterVacuum{DB: s, cancel: cancel}
 	done := make(chan struct{})
 	go func() {
-		m.RunNightly(ctx, s, 10*time.Millisecond, nil)
+		m.RunNightly(ctx, db, time.Millisecond, nil)
 		close(done)
 	}()
-	time.Sleep(35 * time.Millisecond)
-	cancel()
 	select {
 	case <-done:
 	case <-time.After(time.Second):

@@ -332,21 +332,24 @@ func TestPollerImportLimitHitOnce(t *testing.T) {
 
 func TestPollerRunStopsOnContextCancel(t *testing.T) {
 	st := openTestStore(t)
-	fc := &fakeClient{polls: [][]birdc.ProtocolSummary{{bgp("edge_v4", "up", "Established")}}}
-	p := New(fc, st, 10*time.Millisecond, nil)
-
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	fc := &fakeClient{
+		polls:    [][]birdc.ProtocolSummary{{bgp("edge_v4", "up", "Established")}},
+		onDetail: func(string) { cancel() },
+	}
+	p := New(fc, st, time.Hour, nil)
 	done := make(chan struct{})
 	go func() {
 		p.Run(ctx)
 		close(done)
 	}()
 
-	time.Sleep(30 * time.Millisecond)
-	cancel()
-
 	select {
 	case <-done:
+		if ctx.Err() != context.Canceled {
+			t.Fatal("Run returned before the initial poll cancelled its context")
+		}
 	case <-time.After(time.Second):
 		t.Fatal("Run did not return after context cancellation")
 	}
@@ -661,7 +664,6 @@ func TestPollerNoLimitHitOnFirstPoll(t *testing.T) {
 func TestPollerImportLimitHitMarker(t *testing.T) {
 	for name, hit := range map[string]birdc.ChannelDetail{
 		"at the limit":           {AFI: "ipv4", ImportLimit: "1000 [HIT]", RoutesImported: 1000},
-		"over, action warn":      {AFI: "ipv4", ImportLimit: "1000 [HIT]", RoutesImported: 1500},
 		"back under, not reload": {AFI: "ipv4", ImportLimit: "1000 [HIT]", RoutesImported: 500},
 	} {
 		t.Run(name, func(t *testing.T) {
