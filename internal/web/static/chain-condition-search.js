@@ -182,7 +182,7 @@
   function insertCall(input, match) {
     // The option also shows the signature while arguments are typed; keep those.
     if (typedCall(input.value) === match.value) return;
-    const args = /\(int \w+\)$/.test(match.expression) ? input.closest('.rules').peerAS() : '';
+    const args = /\(int \w+\)$/.test(match.expression) ? input.closest('.rules').peerAS?.() || '' : '';
     const text = `${match.value}(${args})`;
     if (match.plain) setPlainValue(input, text);
     else setConditionValue(input, 'expression', text);

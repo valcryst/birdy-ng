@@ -224,6 +224,11 @@
 }
 .static-rules .static-rule-row {
 	--static-route-controls: calc(6 * var(--rule-control) + 5 * var(--space-1));
+	/* Rows below a route take the columns of the route: prefix, type and next hop. */
+	--static-prefix: calc((100% - 8rem - var(--static-route-controls) - 3 * var(--space-1)) / 2);
+	--static-action-columns: minmax(0, var(--static-prefix)) minmax(0, calc(var(--static-prefix) + 8rem + var(--space-1)));
+	--static-hop-columns: minmax(0, calc(2 * var(--static-prefix) + 8rem + 2 * var(--space-1)));
+	--static-row-buttons: minmax(var(--rule-control), 1fr) repeat(2, var(--rule-control));
 	grid-template-columns: var(--rule-gutter) minmax(0, 1fr) minmax(0, 8rem) minmax(0, 1fr) var(--static-route-controls);
 }
 .static-rule-row > input { grid-column: 2; grid-row: 1; }
@@ -238,21 +243,25 @@
 .static-action-list { grid-column: 2 / -1; }
 .static-action-list .rule-act {
 	margin-inline-start: 0;
-	grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) repeat(3, var(--rule-control));
+	grid-template-columns: var(--static-action-columns) var(--static-row-buttons);
 }
+.static-rules :is([data-rule-command="up-action"], .static-hop > [data-static-command="up"]) { justify-self: end; }
 .static-action-list [data-action-kind="prepend"] {
 	display: grid; grid-template-columns: minmax(0, 1fr) 4rem; gap: var(--space-1);
 }
 .static-rules .static-rule-row [hidden] { display: none; }
 .static-rules .static-hop {
 	margin-inline-start: 0;
-	grid-template-columns: minmax(0, 1fr) repeat(3, var(--rule-control));
+	grid-template-columns: var(--static-hop-columns) var(--static-row-buttons);
 }
 .static-rules .static-hop:only-child { grid-template-columns: minmax(0, 1fr); }
 .static-hop:only-child > button { display: none; }
 .static-rule-row [data-static-recursive] input { width: 100%; }
 @container (max-width: 34rem) {
 	.static-rules .static-rule-row {
+		--static-action-columns: minmax(0, 14rem) minmax(0, 1fr);
+		--static-hop-columns: minmax(0, 1fr);
+		--static-row-buttons: repeat(3, var(--rule-control));
 		grid-template-columns: var(--rule-gutter) minmax(0, 1fr) minmax(0, 5rem) minmax(0, 1fr);
 	}
 	.static-rule-row > .rule-row-head { grid-column: 2 / -1; grid-row: auto; }

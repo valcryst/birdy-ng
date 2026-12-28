@@ -344,6 +344,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	remoteAS := adaptivePeerRemoteASValue(&v, peer.RemoteAS, active.RemoteAS)
 	sourceAddress := adaptivePeerSourceAddressValue(&v, peer.SourceAddress, active.SourceAddress)
 	v.SessionContext = newPeerSessionContext(configmap.ASDefines(source.parsed), projection.PeerTemplates)
+	v.SessionContext.countTemplateRules(source.parsed, projection.PeerTemplates)
 	localAS := adaptivePeerLocalASValue(&v, peer, active)
 	multihop := adaptivePeerMultihopValue(&v, peer, active)
 	if head, body, ok := s.adaptivePeerBlockForEdit(source, held.Pending, active, name); ok {

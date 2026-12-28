@@ -13,7 +13,9 @@ const templateShadowedNote = "Read-only: this statement has a form Builder canno
 // which value then applies.
 func (v *bgpTemplateBuilderView) inherit(parent string) {
 	templates := configmap.ProjectConfig(v.saved).PeerTemplates
-	context := newPeerSessionContext(nil, templates).Templates[parent]
+	sessions := newPeerSessionContext(nil, templates)
+	sessions.countTemplateRules(v.saved, templates)
+	context := sessions.Templates[parent]
 	v.Parent, v.Base, v.parentChannels, v.parentLocalAS = parent, context.Values, context.Channels, context.LocalAS
 	v.asDefines = configmap.ASDefines(v.saved)
 }

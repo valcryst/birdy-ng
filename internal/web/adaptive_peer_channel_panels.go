@@ -3,8 +3,10 @@ package web
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
@@ -121,12 +123,49 @@ func peerDirectionLabel(direction string) string {
 	return strings.ToUpper(direction[:1]) + direction[1:]
 }
 
-// peerPolicyText names a policy the way the form lists it; an inline chain has no name.
+// peerPolicyText names a policy the way the form lists it; an inline filter has no name.
 func peerPolicyText(value string) string {
 	if value == directionModeChain {
-		return "a numbered chain"
+		return "an " + peerChainUnreadable
 	}
 	return value
+}
+
+// chainSizeText matches what peer-channel-panel.js counts for the rules of the peer itself.
+func chainSizeText(spec chainSpec) string {
+	counted := func(count int, noun string) string {
+		if count != 1 {
+			noun += "s"
+		}
+		return strconv.Itoa(count) + " " + noun
+	}
+	text := counted(len(spec.Rules), "rule")
+	if actions := len(spec.Default.Actions); actions != 0 && spec.Default.Decision != chainReject {
+		text += ", " + counted(actions, "action")
+	}
+	return text
+}
+
+// countTemplateRules replaces the generic name of an inline filter with the size of its
+// rules, where the builder can read them.
+func (c peerSessionContext) countTemplateRules(parsed *birdcfg.ParsedConfig, templates []configmap.BGPSession) {
+	page := peerChainPage{parsed: parsed}
+	page.reader.catalog = newBGPTemplateCatalog(parsed.Files)
+	for _, template := range templates {
+		values := c.Templates[template.Name].Values
+		page.reader.localAS = template.LocalAS.Value
+		for _, channel := range template.Channels {
+			for _, direction := range adaptiveFilterDirections {
+				filter, input := channelFilter(channel, direction), channel.Family+"_"+direction
+				if filter.Mode != configmap.FilterInline || values[input] == "" {
+					continue
+				}
+				if spec, _, ok := page.readChain(page.reader.codec(channel.Family, direction), filter.Span); ok {
+					values[input] = chainSizeText(spec)
+				}
+			}
+		}
+	}
 }
 
 func (v adaptivePeerFormView) ChannelPanels() []peerChannelPanel {

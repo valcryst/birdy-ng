@@ -85,6 +85,7 @@
 							<div class="card-header"><span class="card-title">Routes</span></div>
 							<div class="card-body">
 								<fieldset class="rules static-rules" aria-label="Routes"{{if not .CanSave}} disabled{{end}}>
+									{{template "rule-operand-lists" .OperandLists}}
 									<div data-static-routes>{{range .RouteRows}}{{template "static-builder-route" .}}{{end}}</div>
 									{{if .CanSave}}<div class="rule-footer"><button type="button" class="btn btn-sm" data-static-add>{{template "icon-plus"}}Add route</button></div>{{end}}
 								</fieldset>
@@ -154,7 +155,8 @@
 		</div>
 	</div>
 </div>
-<script src="/static/static-block-builder.js?v=3"></script>
+<script src="/static/chain-condition-search.js?v=6"></script>
+<script src="/static/static-block-builder.js?v=4"></script>
 <script src="/static/live-preview.js?v=block2"></script>
 <script src="/static/editor-tabs.js?v=1"></script>
 </body>

@@ -78,6 +78,7 @@
 
 	function syncRoutes() {
 		Array.from(routes.children).forEach(syncRoute);
+		routes.closest('.rules').dispatchEvent(new Event('rules:renumber'));
 	}
 
 	function modeChanged(mode) {

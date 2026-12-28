@@ -169,6 +169,7 @@ type staticBlockBuilder struct {
 	File, URL, Code, Preview string
 	CloneFrom                string
 	actionErrors             map[string]string
+	operands                 chainRulesView
 }
 
 func (s *Server) staticBlockBuilder(r *http.Request) (staticBlockBuilder, bool) {
@@ -181,6 +182,7 @@ func (s *Server) staticBlockBuilder(r *http.Request) (staticBlockBuilder, bool) 
 	v.Files, _ = adaptivePolicyFiles(source)
 	v.Tables = configmap.TableDeclarations(source.parsed)
 	if v.IsNew {
+		v.operands = staticOperandLists(source.parsed, v.Files, birdcfg.Span{})
 		return staticBlockNewBuilder(v, r, source)
 	}
 	id := r.PathValue("id")
@@ -191,6 +193,7 @@ func (s *Server) staticBlockBuilder(r *http.Request) (staticBlockBuilder, bool) 
 	v.Block = page.Rows[i]
 	v.URL = adaptiveStaticRoutesPath + "/" + id + "/edit"
 	v.File = v.Block.File
+	v.operands = staticOperandLists(source.parsed, nil, birdcfg.Span{File: v.File, Start: birdcfg.Position{Offset: v.Block.Offset}})
 	v.Preview = v.Block.Code
 	v.setFields(v.Block.StaticBlock)
 	v.Raw = v.Block.FormProblem != ""

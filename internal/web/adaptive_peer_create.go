@@ -116,6 +116,7 @@ func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
 	}
 	v.templateSessions = configmap.ProjectConfig(source.parsed).PeerTemplates
 	v.SessionContext = newPeerSessionContext(configmap.ASDefines(source.parsed), v.templateSessions)
+	v.SessionContext.countTemplateRules(source.parsed, v.templateSessions)
 	v.policyFamilies = configmap.FilterFamilies(source.parsed)
 	for _, template := range v.templateSessions {
 		v.Templates = append(v.Templates, template.Name)
