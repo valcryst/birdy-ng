@@ -8,7 +8,7 @@
 		const [mode, accent = 'green'] = m ? decodeURIComponent(m[1]).split('.') : [];
 		// System leaves the decision to the prefers-color-scheme media query.
 		if (mode === 'system') el.removeAttribute('data-theme');
-		else el.setAttribute('data-theme', mode === 'light' || mode === 'dark' ? mode : 'ng-dark');
+		else el.setAttribute('data-theme', mode === 'light' || mode === 'ng-dark' ? mode : 'dark');
 		// green is the base :root, so it needs no attribute.
 		if (accent && accent !== "green") el.setAttribute("data-theme-accent", accent);
 		else el.removeAttribute("data-theme-accent");

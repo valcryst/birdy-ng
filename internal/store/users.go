@@ -7,7 +7,7 @@ import (
 )
 
 // DefaultThemeMode is used until a user chooses a theme.
-const DefaultThemeMode = "ng-dark"
+const DefaultThemeMode = "dark"
 
 // User is a local login account — normally just the admin created by birdy init.
 type User struct {

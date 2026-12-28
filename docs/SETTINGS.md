@@ -210,8 +210,9 @@ It never installs software. Changing the channel requires write access.
 ## Theme and navigation
 
 Under **Settings → Theme**, choose System, Light, Dark or NG Dark. The
-account stores your theme and accent color. NG Dark uses gold and keeps
-your preferred accent for the other modes.
+account stores your theme and accent color. New accounts start with Dark and
+the green accent. NG Dark uses gold and keeps your preferred accent for the
+other modes.
 
 The browser stores sidebar state, table density and dashboard columns.
 Press `Ctrl+K` or `Cmd+K` to search pages and actions.

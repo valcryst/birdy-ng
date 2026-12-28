@@ -14,8 +14,8 @@ func TestSaveUserThemeRoundTrip(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatal("user missing after create")
 	}
-	if u.ThemeMode != "ng-dark" || u.ThemeAccent != "green" {
-		t.Errorf("defaults = %q/%q, want ng-dark/green", u.ThemeMode, u.ThemeAccent)
+	if u.ThemeMode != "dark" || u.ThemeAccent != "green" {
+		t.Errorf("defaults = %q/%q, want dark/green", u.ThemeMode, u.ThemeAccent)
 	}
 
 	// Each setter writes a single column, so setting one never clobbers the other.
